@@ -1,6 +1,8 @@
 package casdoor
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -109,21 +111,56 @@ func claimsGuestIssuer(token string) bool {
 }
 
 func parseGuestToken(token string) (*guestClaims, error) {
+	return parseGuestTokenWithGrace(token, 0)
+}
+
+// GuestRunOfToken reads the run a guest token names, accepting it up to grace
+// after its expiry: a visitor who finished a run may keep its result a little
+// after the machine and its token are gone. Never use it to authorize a call.
+func GuestRunOfToken(token string, grace time.Duration) (runID, guestID string, err error) {
+	claims, err := parseGuestTokenWithGrace(token, grace)
+	if err != nil {
+		return "", "", err
+	}
+	return claims.Run, claims.Subject, nil
+}
+
+func parseGuestTokenWithGrace(token string, grace time.Duration) (*guestClaims, error) {
 	key := guestTokenKey()
 	if key == "" {
 		return nil, ErrGuestTokensDisabled
 	}
 	var claims guestClaims
+	// The signature is checked here, the times below: the expiry with grace.
 	_, err := jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) {
 		return []byte(key), nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithoutClaimsValidation())
 	if err != nil {
 		return nil, fmt.Errorf("invalid guest token: %w", err)
 	}
-	// Valid() checks exp only when present, and neither iss nor aud.
 	if claims.Issuer != GuestIssuer || !claims.VerifyAudience(GuestAudience, true) || claims.ExpiresAt == nil ||
 		!IsGuestUserID(claims.Subject) || claims.Run == "" {
 		return nil, errors.New("invalid guest token: wrong issuer, audience, expiry, subject or run")
 	}
+	now := time.Now()
+	if !now.Before(claims.ExpiresAt.Add(grace)) || !claims.VerifyIssuedAt(now, false) || !claims.VerifyNotBefore(now, false) {
+		return nil, errors.New("invalid guest token: expired or not valid yet")
+	}
 	return &claims, nil
+}
+
+// GuestKeyDigest is an HMAC-SHA256 of data under the guest token key,
+// separated by purpose so that no digest stands for a guest token or for a
+// digest of another purpose. A feature of the public challenges uses it to
+// rebuild a secret from what it stores, without storing the secret.
+func GuestKeyDigest(purpose string, data []byte) ([]byte, error) {
+	key := guestTokenKey()
+	if key == "" {
+		return nil, ErrGuestTokensDisabled
+	}
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(purpose))
+	mac.Write([]byte{0})
+	mac.Write(data)
+	return mac.Sum(nil), nil
 }
