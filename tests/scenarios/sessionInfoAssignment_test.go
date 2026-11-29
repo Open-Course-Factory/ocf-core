@@ -75,7 +75,7 @@ func TestGetSessionInfo_DeadlinePassed_StillReturnsDueAt(t *testing.T) {
 	assert.Equal(t, past.Format(time.RFC3339), body["due_at"])
 }
 
-func TestGetSessionInfo_OrgAssignmentWithoutDeadline_ReturnsNeither(t *testing.T) {
+func TestGetSessionInfo_OrgAssignmentWithoutDeadline_ReturnsOrganizationOnly(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := sessionInfoScenario(t, db)
 	orgID := createTestOrg(t, db, "org-owner")
@@ -85,7 +85,30 @@ func TestGetSessionInfo_OrgAssignmentWithoutDeadline_ReturnsNeither(t *testing.T
 	body := sessionInfoBody(t, db, runOf(t, db, scenario.ID, sessionInfoLearner))
 
 	assert.NotContains(t, body, "group_name", "an org-wide assignment names no class")
+	assert.NotContains(t, body, "parent_group_name")
 	assert.NotContains(t, body, "due_at")
+	assert.Equal(t, "Test Org", body["organization_name"], "the assignment's own organization")
+}
+
+// The chip reads "BTS SIO 1 · Groupe B": the parent class, then the class,
+// with the class's organization alongside.
+func TestGetSessionInfo_SubClassOfAnOrg_ReturnsParentAndOrganizationNames(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := sessionInfoScenario(t, db)
+	orgID := createTestOrg(t, db, "org-owner")
+	parent := createClassGroup(t, db, "bts-sio-1", "teacher-1", nil)
+	require.NoError(t, db.Model(&parent).Update("display_name", "BTS SIO 1").Error)
+	group := newGroupWithMember(t, db, "groupe-b", sessionInfoLearner)
+	require.NoError(t, db.Model(&group).Updates(map[string]any{
+		"display_name": "Groupe B", "parent_group_id": parent.ID, "organization_id": orgID,
+	}).Error)
+	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+
+	body := sessionInfoBody(t, db, runOf(t, db, scenario.ID, sessionInfoLearner))
+
+	assert.Equal(t, "Groupe B", body["group_name"])
+	assert.Equal(t, "BTS SIO 1", body["parent_group_name"])
+	assert.Equal(t, "Test Org", body["organization_name"])
 }
 
 func TestGetSessionInfo_PersonalRun_ReturnsNeither(t *testing.T) {
@@ -95,6 +118,8 @@ func TestGetSessionInfo_PersonalRun_ReturnsNeither(t *testing.T) {
 	body := sessionInfoBody(t, db, runOf(t, db, scenario.ID, sessionInfoLearner))
 
 	assert.NotContains(t, body, "group_name")
+	assert.NotContains(t, body, "parent_group_name")
+	assert.NotContains(t, body, "organization_name")
 	assert.NotContains(t, body, "due_at")
 }
 

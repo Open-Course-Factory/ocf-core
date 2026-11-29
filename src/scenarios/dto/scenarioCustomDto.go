@@ -44,11 +44,12 @@ type SessionResponse struct {
 	// MachineBoot is how that machine boots: the platform's defaults with the
 	// scenario's overrides, every key set (services.LocalMachineBootFor).
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
-	// GroupName and DueAt describe the assignment the run goes through
-	// (services.RunAssignmentOf): the class's name, absent for an
-	// organization-wide assignment, and its deadline, absent when it has none.
-	// A run with no assignment has neither.
-	GroupName   string     `json:"group_name,omitempty"`
+	// GroupName, ParentGroupName, OrganizationName and DueAt describe the
+	// assignment the run goes through (services.RunAssignmentOf). Each is
+	// absent when it does not apply, and a run with no assignment has none.
+	GroupName        string `json:"group_name,omitempty"`
+	ParentGroupName  string `json:"parent_group_name,omitempty"`
+	OrganizationName string `json:"organization_name,omitempty"`
 	DueAt       *time.Time `json:"due_at,omitempty"`
 	IsPreview   bool     `json:"is_preview,omitempty"`
 	Grade       *float64 `json:"grade,omitempty"`

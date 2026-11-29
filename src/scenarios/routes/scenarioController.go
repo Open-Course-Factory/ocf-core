@@ -137,7 +137,8 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 	if assignment, err := services.RunAssignmentOf(sc.db, session); err != nil {
 		slog.Warn("could not read the run's assignment", "session_id", session.ID, "err", err)
 	} else if assignment != nil {
-		response.GroupName, response.DueAt = assignment.GroupName, assignment.DueAt
+		response.GroupName, response.ParentGroupName = assignment.GroupName, assignment.ParentGroupName
+		response.OrganizationName, response.DueAt = assignment.OrganizationName, assignment.DueAt
 	}
 	if services.GradeWithheldForLearner(sc.db, session) {
 		response.Grade = nil
