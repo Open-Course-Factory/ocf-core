@@ -133,6 +133,12 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		Grade:                      session.Grade,
 		StartedAt:                  session.StartedAt,
 	}
+	// The page reads without it: a failed lookup only loses the chip.
+	if assignment, err := services.RunAssignmentOf(sc.db, session); err != nil {
+		slog.Warn("could not read the run's assignment", "session_id", session.ID, "err", err)
+	} else if assignment != nil {
+		response.GroupName, response.DueAt = assignment.GroupName, assignment.DueAt
+	}
 	if services.GradeWithheldForLearner(sc.db, session) {
 		response.Grade = nil
 		response.GradeWithheld = true

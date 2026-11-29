@@ -1,0 +1,116 @@
+package scenarios_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	orgModels "soli/formations/src/organizations/models"
+	"soli/formations/src/scenarios/models"
+)
+
+// The class lab page names the class a run was assigned through and the
+// assignment's deadline.
+const sessionInfoLearner = "info-learner"
+
+func sessionInfoBody(t *testing.T, db *gorm.DB, session models.ScenarioSession) map[string]any {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+session.ID.String()+"/info", nil)
+	setupTestRouterWithUser(db, session.UserID).ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	return body
+}
+
+func runOf(t *testing.T, db *gorm.DB, scenarioID uuid.UUID, userID string) models.ScenarioSession {
+	t.Helper()
+	session := models.ScenarioSession{ScenarioID: scenarioID, UserID: userID, Status: "active", StartedAt: time.Now()}
+	require.NoError(t, db.Create(&session).Error)
+	return session
+}
+
+func sessionInfoScenario(t *testing.T, db *gorm.DB) models.Scenario {
+	t.Helper()
+	scenario := models.Scenario{Name: "info-" + uuid.NewString(), Title: "Info", InstanceType: "debian", CreatedByID: "teacher-1"}
+	require.NoError(t, db.Create(&scenario).Error)
+	return scenario
+}
+
+func TestGetSessionInfo_AssignedThroughClass_ReturnsGroupNameAndDueAt(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := sessionInfoScenario(t, db)
+	group := newGroupWithMember(t, db, "groupe-b", sessionInfoLearner)
+	require.NoError(t, db.Model(&group).Update("display_name", "Groupe B").Error)
+	deadline := time.Date(2026, 12, 18, 17, 0, 0, 0, time.UTC)
+	assignment := createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+	require.NoError(t, db.Model(assignment).Update("deadline", deadline).Error)
+
+	body := sessionInfoBody(t, db, runOf(t, db, scenario.ID, sessionInfoLearner))
+
+	assert.Equal(t, "Groupe B", body["group_name"])
+	assert.Equal(t, deadline.Format(time.RFC3339), body["due_at"])
+}
+
+// The deadline is the class's even once it has passed: that is when the page
+// most needs to say so.
+func TestGetSessionInfo_DeadlinePassed_StillReturnsDueAt(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := sessionInfoScenario(t, db)
+	group := newGroupWithMember(t, db, "late", sessionInfoLearner)
+	past := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	assignment := createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+	require.NoError(t, db.Model(assignment).Update("deadline", past).Error)
+
+	body := sessionInfoBody(t, db, runOf(t, db, scenario.ID, sessionInfoLearner))
+
+	assert.Equal(t, past.Format(time.RFC3339), body["due_at"])
+}
+
+func TestGetSessionInfo_OrgAssignmentWithoutDeadline_ReturnsNeither(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := sessionInfoScenario(t, db)
+	orgID := createTestOrg(t, db, "org-owner")
+	addOrgMember(t, db, orgID, sessionInfoLearner, orgModels.OrgRoleMember)
+	createScenarioAssignment(t, db, scenario.ID, nil, &orgID, "org")
+
+	body := sessionInfoBody(t, db, runOf(t, db, scenario.ID, sessionInfoLearner))
+
+	assert.NotContains(t, body, "group_name", "an org-wide assignment names no class")
+	assert.NotContains(t, body, "due_at")
+}
+
+func TestGetSessionInfo_PersonalRun_ReturnsNeither(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := sessionInfoScenario(t, db)
+
+	body := sessionInfoBody(t, db, runOf(t, db, scenario.ID, sessionInfoLearner))
+
+	assert.NotContains(t, body, "group_name")
+	assert.NotContains(t, body, "due_at")
+}
+
+// Another class's assignment of the scenario is not the learner's: the run
+// reads like any unassigned one, and keeps the rest of its answer.
+func TestGetSessionInfo_AssignedToAnotherClassOnly_ReturnsNeither(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := sessionInfoScenario(t, db)
+	group := newGroupWithMember(t, db, "someone-elses", "another-learner")
+	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+	session := runOf(t, db, scenario.ID, sessionInfoLearner)
+
+	body := sessionInfoBody(t, db, session)
+
+	assert.NotContains(t, body, "group_name")
+	assert.NotContains(t, body, "due_at")
+	assert.Equal(t, session.ID.String(), body["id"])
+	assert.Equal(t, "active", body["status"])
+}
