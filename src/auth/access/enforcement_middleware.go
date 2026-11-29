@@ -176,6 +176,9 @@ func Layer2Enforcement() gin.HandlerFunc {
 		path := ctx.FullPath()
 
 		perm, found := RouteRegistry.Lookup(method, path)
+		if !admitGuest(ctx, perm, found) {
+			return
+		}
 		if !found {
 			ctx.Next()
 			return
@@ -219,6 +222,28 @@ func Layer2Enforcement() gin.HandlerFunc {
 // The boolean return is false when no authenticated user could be
 // resolved — the caller must treat this as "pass-through", NOT as a
 // rejection.
+// admitGuest refuses a guest token everywhere but the routes declared
+// AllowGuest, and there on any run but its own. It comes before the pass-through
+// of undeclared routes: a guest is denied by default, a member is not. A token
+// that claims to be a guest's and is not is refused outright.
+func admitGuest(ctx *gin.Context, perm RoutePermission, found bool) bool {
+	run, guest, err := casdoor.GuestRunOfRequest(ctx)
+	if err != nil {
+		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid guest token"})
+		return false
+	}
+	if !guest {
+		return true
+	}
+	if !found || !perm.AllowGuest {
+		return deny(ctx, "Not available without an account")
+	}
+	if ctx.Param("id") != run {
+		return deny(ctx, "Not your run")
+	}
+	return true
+}
+
 func resolveUserForEnforcement(ctx *gin.Context) (userID string, roles []string, ok bool) {
 	if existing, exists := ctx.Get("userId"); exists {
 		uid, _ := existing.(string)
