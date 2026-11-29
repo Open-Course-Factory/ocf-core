@@ -382,3 +382,35 @@ func TestPurgeGuestRuns_DeletesOldGuestRunsOnly(t *testing.T) {
 	assert.EqualValues(t, 1, count(recent.id))
 	assert.EqualValues(t, 1, count(w.learnerSession), "a member's run is not a guest's")
 }
+
+func TestChallengeEntity_AdminCreates_MemberRefused(t *testing.T) {
+	stack := newMatrixStack(t)
+	w := stack.freshWorld(t)
+	body := map[string]any{
+		"number": 12, "scenario_id": w.scenA, "publish_at": "2026-11-29T08:00:00Z",
+		"title_fr": "Le serveur", "title_en": "The server", "hook_fr": "Réparez-le", "hook_en": "Fix it",
+		"estimated_minutes": 10, "og_image_url": "", "min_step_seconds": 5,
+	}
+	code, out := stack.do(t, mxLearner, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})
+	assert.True(t, refused(code), "%d %s", code, out)
+	code, out = stack.do(t, mxAdmin, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})
+	require.Equal(t, http.StatusCreated, code, out)
+	var saved scenarioModels.Challenge
+	require.NoError(t, stack.db.First(&saved, "number = 12").Error)
+	assert.Equal(t, w.scenA, saved.ScenarioID)
+	assert.True(t, saved.PublishAt.Equal(time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)))
+	assert.Equal(t, 5, saved.MinStepSeconds)
+}
+
+func TestPublicChallenges_ReadableFromTheMarketingSite(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	for _, path := range []string{"/api/v1/public/challenges", "/api/v1/public/availability"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Origin", "https://www.labinux.com")
+		rec := httptest.NewRecorder()
+		stack.router.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code, path)
+		assert.Equal(t, "https://www.labinux.com", rec.Header().Get("Access-Control-Allow-Origin"), path)
+	}
+}
