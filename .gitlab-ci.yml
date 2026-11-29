@@ -315,12 +315,13 @@ build-docker:
 build-docker:staging:
   extends: build-docker
   needs: []
-  before_script:
-    - !reference [.build-docker, before_script]
+  script:
+    # STAGING_REF builds another branch from this pipeline, for a branch that
+    # predates this job (deploy-to-k8s README, "Staging").
+    - if [ -n "${STAGING_REF:-}" ]; then git fetch -q --depth 1 origin "$STAGING_REF" && git checkout -q FETCH_HEAD; fi
     # Staging's Casdoor signs with its own key, not prod's (group variable, type File).
     - cp "$STAGING_CASDOOR_CERT" ./token_jwt_key.pem
-  script:
-    - docker buildx build --pull --push -t "$CI_REGISTRY_IMAGE:staging-$CI_COMMIT_SHA" .
+    - docker buildx build --pull --push -t "$CI_REGISTRY_IMAGE:staging-$(git rev-parse HEAD)" .
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH
       when: manual
