@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -230,7 +229,7 @@ func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
 		}
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
-	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(title, description, image, frontendBaseURL()+page)))
+	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(title, description, image, services.FrontendBaseURL()+page)))
 }
 
 func openGraphTags(title, description, image, pageURL string) string {
@@ -248,12 +247,6 @@ func openGraphTags(title, description, image, pageURL string) string {
 	meta("property", "og:type", "website")
 	meta("name", "twitter:card", "summary_large_image")
 	return b.String()
-}
-
-// frontendBaseURL is the platform's first front (FRONTEND_URL may list several).
-func frontendBaseURL() string {
-	first, _, _ := strings.Cut(os.Getenv("FRONTEND_URL"), ",")
-	return strings.TrimRight(strings.TrimSpace(first), "/")
 }
 
 // publishedChallenge is the challenge the :number parameter names, if it is

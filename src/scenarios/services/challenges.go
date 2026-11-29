@@ -31,10 +31,13 @@ type GuestChallengeSettings struct {
 	TTLMinutes int `json:"ttl_minutes"`
 	// PerIPPer10Min is how many runs one address may start in 10 minutes.
 	PerIPPer10Min int `json:"per_ip_per_10min"`
+	// SubscribesPerIPPer10Min is how many mailing-list sign-ups one address
+	// may send in 10 minutes: each one can mail somebody.
+	SubscribesPerIPPer10Min int `json:"subscribes_per_ip_per_10min"`
 }
 
 // DefaultGuestChallengeSettings is what a key left out of the row takes.
-var DefaultGuestChallengeSettings = GuestChallengeSettings{Cap: 40, BusyRatio: 0.8, TTLMinutes: 20, PerIPPer10Min: 5}
+var DefaultGuestChallengeSettings = GuestChallengeSettings{Cap: 40, BusyRatio: 0.8, TTLMinutes: 20, PerIPPer10Min: 5, SubscribesPerIPPer10Min: 5}
 
 // DefaultGuestChallengeSettingsJSON seeds the feature row.
 func DefaultGuestChallengeSettingsJSON() string {

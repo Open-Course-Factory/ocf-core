@@ -125,6 +125,10 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		access.RoutePermission{Path: "/api/v1/public/availability", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Whether a visitor can start a challenge now (no sign-in needed)"},
 		access.RoutePermission{Path: "/api/v1/public/challenges/:number/start", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Start a challenge without an account; returns a guest token for that run only"},
 		access.RoutePermission{Path: "/api/v1/public/og", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Open Graph tags of a public page, for the front's nginx"},
+		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Sign up to the challenges' mailing list; mails a confirmation link (no sign-in needed)"},
+		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/confirm", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Confirm a mailing-list address with its mailed token (no sign-in needed)"},
+		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/unsubscribe", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Delete a mailing-list address and its kept times with its mailed token (no sign-in needed)"},
+		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/results", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "The times a mailing-list address kept, with its mailed token (no sign-in needed)"},
 	)
 
 	access.RegisterEnforced(enforcer, "Teacher Dashboard",

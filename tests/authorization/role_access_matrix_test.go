@@ -49,6 +49,7 @@ import (
 	userController "soli/formations/src/auth/routes/usersRoutes"
 	configModels "soli/formations/src/configuration/models"
 	sqldb "soli/formations/src/db"
+	emailModels "soli/formations/src/email/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementModels "soli/formations/src/entityManagement/models"
@@ -677,7 +678,7 @@ func (s *matrixStack) do(t *testing.T, actor string, req matrixRequest) (int, st
 // ---------------------------------------------------------------------------
 
 var matrixTables = []string{
-	"challenges", "scenario_step_progress", "scenario_flags", "scenario_sessions", "scenario_assignments",
+	"challenge_subscriber_results", "challenge_subscribers", "email_templates", "challenges", "scenario_step_progress", "scenario_flags", "scenario_sessions", "scenario_assignments",
 	"scenario_instance_types", "scenario_step_questions", "scenario_step_hints", "scenario_lexicon_names",
 	"scenario_lexicon_entries", "scenario_step_translations", "scenario_translations", "scenario_steps",
 	"scenarios", "project_files", "group_members", "class_groups", "organization_members", "organizations",
@@ -693,6 +694,7 @@ func migrateMatrixDB(t *testing.T, db *gorm.DB) {
 		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{},
 		&scenarioModels.ScenarioInstanceType{}, &scenarioModels.ScenarioTranslation{}, &scenarioModels.ScenarioStepTranslation{},
 		&scenarioModels.ScenarioLexiconEntry{}, &scenarioModels.ScenarioLexiconName{}, &scenarioModels.Challenge{},
+		&scenarioModels.ChallengeSubscriber{}, &scenarioModels.ChallengeSubscriberResult{}, &emailModels.EmailTemplate{},
 		&groupModels.ClassGroup{}, &groupModels.GroupMember{},
 		&orgModels.Organization{}, &orgModels.OrganizationMember{},
 		&terminalModels.Terminal{}, &terminalModels.UserTerminalKey{}, &terminalModels.SessionBlock{},
