@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"time"
 
-	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/errors"
 	emailServices "soli/formations/src/email/services"
 	"soli/formations/src/scenarios/dto"
@@ -46,8 +45,7 @@ func newChallengeSubscriberController(db *gorm.DB) *challengeSubscriberControlle
 // @Failure 503 {object} errors.APIError
 // @Router /public/challenge-subscribers [post]
 func (c *challengeSubscriberController) Subscribe(ctx *gin.Context) {
-	// The link tokens are derived under the guest token key.
-	if !casdoor.GuestTokensEnabled() {
+	if !services.ChallengeLinksEnabled() {
 		errors.Respond(ctx, http.StatusServiceUnavailable, "Sign-ups are closed")
 		return
 	}

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/mail"
+	"os"
 	"strings"
 	"time"
 
@@ -38,8 +40,28 @@ const RunTokenGrace = 24 * time.Hour
 // confirmation before it is deleted.
 const UnconfirmedSubscriberRetention = 7 * 24 * time.Hour
 
-// subscriberTokenPurpose separates the link tokens from any other use of the key.
-const subscriberTokenPurpose = "challenge-subscriber-link"
+// ChallengeLinkKeyEnv names the secret the mailed links are derived under, at
+// least 32 bytes. Its own, not the guest token key: the guest key must stay
+// free to rotate, and rotating this one breaks every link already mailed.
+// Without it nobody can sign up and no weekly mail goes out.
+const ChallengeLinkKeyEnv = "CHALLENGE_LINK_KEY"
+
+const challengeLinkKeyMinBytes = 32
+
+// ErrChallengeLinksDisabled: CHALLENGE_LINK_KEY is unset or too short.
+var ErrChallengeLinksDisabled = errors.New(ChallengeLinkKeyEnv + " is not set or shorter than 32 bytes: the challenges' mailing list is closed")
+
+func challengeLinkKey() []byte {
+	if key := os.Getenv(ChallengeLinkKeyEnv); len(key) >= challengeLinkKeyMinBytes {
+		return []byte(key)
+	}
+	return nil
+}
+
+// ChallengeLinksEnabled says whether the mailed links can be made.
+func ChallengeLinksEnabled() bool {
+	return challengeLinkKey() != nil
+}
 
 // ChallengeMailer sends one mail as HTML and plain text.
 type ChallengeMailer interface {
@@ -57,15 +79,17 @@ func NewChallengeSubscriptions(db *gorm.DB, mailer ChallengeMailer) *ChallengeSu
 	return &ChallengeSubscriptions{db: db, mailer: mailer, templates: emailServices.NewTemplateService(db)}
 }
 
-// ChallengeSubscriberToken is subscriber's link token: derived from its seed
-// under the guest token key, so the weekly mail can carry it again while the
+// ChallengeSubscriberToken is subscriber's link token: an HMAC of its seed
+// under CHALLENGE_LINK_KEY, so the weekly mail can carry it again while the
 // database holds only its hash.
 func ChallengeSubscriberToken(subscriber *models.ChallengeSubscriber) (string, error) {
-	digest, err := casdoor.GuestKeyDigest(subscriberTokenPurpose, []byte(subscriber.TokenSeed))
-	if err != nil {
-		return "", err
+	key := challengeLinkKey()
+	if key == nil {
+		return "", ErrChallengeLinksDisabled
 	}
-	return base64.RawURLEncoding.EncodeToString(digest), nil
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(subscriber.TokenSeed))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
 
 func hashSubscriberToken(token string) string {
@@ -346,6 +370,9 @@ func newestPublishedChallenge(db *gorm.DB, now time.Time) (*models.Challenge, bo
 // so that two replicas running the job send it once. A mail that fails gives
 // the claim back, for the next run to try again.
 func (s *ChallengeSubscriptions) SendWeekly(now time.Time) error {
+	if !ChallengeLinksEnabled() {
+		return ErrChallengeLinksDisabled
+	}
 	challenge, ok, err := newestPublishedChallenge(s.db, now)
 	if err != nil || !ok {
 		return err
