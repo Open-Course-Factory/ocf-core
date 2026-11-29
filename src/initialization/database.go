@@ -16,6 +16,7 @@ import (
 	"soli/formations/src/auth/casdoor"
 	authModels "soli/formations/src/auth/models"
 	configModels "soli/formations/src/configuration/models"
+	configServices "soli/formations/src/configuration/services"
 	courseModels "soli/formations/src/courses/models"
 	emailModels "soli/formations/src/email/models"
 	groupModels "soli/formations/src/groups/models"
@@ -248,6 +249,9 @@ func AutoMigrateAll(db *gorm.DB) {
 	// Configuration entities
 	migrate(db, &configModels.Feature{})
 	migrate(db, &configModels.Branding{})
+	if err := configServices.MigrateOldDefaultBrandingColors(db); err != nil {
+		log.Printf("failed to move the stored branding off the old default colors: %v", err)
+	}
 
 	// Audit logging entities (compliance & security)
 	migrate(db, &auditModels.AuditLog{})

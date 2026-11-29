@@ -16,6 +16,8 @@ type Branding struct {
 	SecondaryColor string `json:"secondary_color"`
 }
 
+// DefaultBranding is the identity of an instance that never chose one: the
+// front's design palette, blue-600 and slate-500.
 func DefaultBranding() Branding {
-	return Branding{ID: 1, Name: "Labinux", PrimaryColor: "#007bff", SecondaryColor: "#6c757d"}
+	return Branding{ID: 1, Name: "Labinux", PrimaryColor: "#2563eb", SecondaryColor: "#64748b"}
 }

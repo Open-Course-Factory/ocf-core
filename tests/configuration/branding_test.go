@@ -203,3 +203,46 @@ func TestBrandingUpdate_DefaultPaletteIsAccepted(t *testing.T) {
 	_, err := services.NewBrandingService(newBrandingTestServer(t).db).UpdateBranding(brandingInput("Labinux", nil))
 	assert.NoError(t, err)
 }
+
+// The default palette follows the front's design: blue-600 and slate-500.
+func TestDefaultBranding_IsTheDesignPalette(t *testing.T) {
+	d := models.DefaultBranding()
+	assert.Equal(t, "#2563eb", d.PrimaryColor)
+	assert.Equal(t, "#64748b", d.SecondaryColor)
+}
+
+// A row holding exactly the old default pair was the old default saved by a
+// form, not a choice: it moves to the new pair. Anything else is a choice.
+func TestMigrateOldDefaultBrandingColors_ConvertsOnlyTheExactOldPair(t *testing.T) {
+	for _, tc := range []struct {
+		name, primary, secondary, wantPrimary, wantSecondary string
+	}{
+		{"old default pair", "#007bff", "#6c757d", "#2563eb", "#64748b"},
+		{"old default pair in capitals", "#007BFF", "#6C757D", "#2563eb", "#64748b"},
+		{"old blue with a chosen grey", "#007bff", "#475569", "#007bff", "#475569"},
+		{"chosen blue with the old grey", "#1d4ed8", "#6c757d", "#1d4ed8", "#6c757d"},
+		{"a brand of its own", "#b91c1c", "#334155", "#b91c1c", "#334155"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newBrandingTestServer(t).db
+			require.NoError(t, db.Create(&models.Branding{ID: 1, Name: "Mine", PrimaryColor: tc.primary, SecondaryColor: tc.secondary}).Error)
+
+			require.NoError(t, services.MigrateOldDefaultBrandingColors(db))
+			require.NoError(t, services.MigrateOldDefaultBrandingColors(db), "running it again changes nothing")
+
+			stored, err := services.NewBrandingService(db).GetBranding()
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantPrimary, stored.PrimaryColor)
+			assert.Equal(t, tc.wantSecondary, stored.SecondaryColor)
+			assert.Equal(t, "Mine", stored.Name)
+		})
+	}
+}
+
+func TestMigrateOldDefaultBrandingColors_NoRow_WritesNone(t *testing.T) {
+	db := newBrandingTestServer(t).db
+	require.NoError(t, services.MigrateOldDefaultBrandingColors(db))
+	var count int64
+	require.NoError(t, db.Model(&models.Branding{}).Count(&count).Error)
+	assert.Zero(t, count, "an instance that never saved a branding keeps reading the defaults")
+}

@@ -28,8 +28,9 @@ const maxLogoBytes = 256 * 1024
 // minBrandContrast is the WCAG 2 AA ratio for UI components and large text.
 // Brand colors carry white button labels and are drawn on both the light and
 // the dark theme background, so they must reach it against all three.
-// ponytail: 3:1, not the 4.5:1 body-text ratio — OCF's own #007bff is 3.98:1
-// on white; raise it once the default palette is reworked.
+// ponytail: 3:1, not the 4.5:1 body-text ratio — the default #2563eb is 5.17:1
+// on white but 3.37:1 on the dark background; raise it only with a dark-theme
+// variant of the brand colors.
 const minBrandContrast = 3.0
 
 // Theme backgrounds a brand color is drawn on (variables.css --color-bg-primary).
@@ -60,6 +61,24 @@ func (s *BrandingService) GetBranding() (models.Branding, error) {
 		return models.DefaultBranding(), nil
 	}
 	return b, err
+}
+
+// The defaults before the front's redesign. The admin form used to send them
+// back with every save, so a row holding exactly this pair is the old default,
+// not a choice.
+const (
+	oldDefaultPrimaryColor   = "#007bff"
+	oldDefaultSecondaryColor = "#6c757d"
+)
+
+// MigrateOldDefaultBrandingColors moves a stored branding that still holds the
+// old default pair to the current default pair. Any other pair is left alone,
+// and running it again changes nothing.
+func MigrateOldDefaultBrandingColors(db *gorm.DB) error {
+	d := models.DefaultBranding()
+	return db.Model(&models.Branding{}).
+		Where("LOWER(primary_color) = ? AND LOWER(secondary_color) = ?", oldDefaultPrimaryColor, oldDefaultSecondaryColor).
+		Updates(map[string]any{"primary_color": d.PrimaryColor, "secondary_color": d.SecondaryColor}).Error
 }
 
 // GetLogo returns the stored logo as a data URI, "" when there is none.
