@@ -152,6 +152,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 	if err := sc.db.First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
 		response.ResumeMode = string(sc.sessionService.ResumeModeGiven(session, scenario.CrashTraps))
 		response.SessionUser = scenario.SessionUser
+		response.Hostname = scenario.Hostname
 		// Unparseable reads as none: the hooks refuse it on save.
 		response.MachineApps, _ = scenario.GetMachineApps()
 		response.MachineDisplay = scenario.MachineDisplay

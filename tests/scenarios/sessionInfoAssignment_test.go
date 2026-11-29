@@ -139,3 +139,17 @@ func TestGetSessionInfo_AssignedToAnotherClassOnly_ReturnsNeither(t *testing.T) 
 	assert.Equal(t, session.ID.String(), body["id"])
 	assert.Equal(t, "active", body["status"])
 }
+
+// The lab page titles the terminal card with the machine's name.
+func TestGetSessionInfo_ScenarioHostname_ReturnedWhenSet(t *testing.T) {
+	db := freshTestDB(t)
+	named := sessionInfoScenario(t, db)
+	require.NoError(t, db.Model(&named).Update("hostname", "srv-inventaire").Error)
+	unnamed := sessionInfoScenario(t, db)
+
+	body := sessionInfoBody(t, db, runOf(t, db, named.ID, sessionInfoLearner))
+	assert.Equal(t, "srv-inventaire", body["hostname"])
+
+	body = sessionInfoBody(t, db, runOf(t, db, unnamed.ID, sessionInfoLearner))
+	assert.NotContains(t, body, "hostname")
+}

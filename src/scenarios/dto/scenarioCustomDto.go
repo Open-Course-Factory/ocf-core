@@ -47,6 +47,9 @@ type SessionResponse struct {
 	// GroupName, ParentGroupName, OrganizationName and DueAt describe the
 	// assignment the run goes through (services.RunAssignmentOf). Each is
 	// absent when it does not apply, and a run with no assignment has none.
+	// Hostname is the scenario's name for the run's machine; absent when it
+	// names none.
+	Hostname         string `json:"hostname,omitempty"`
 	GroupName        string `json:"group_name,omitempty"`
 	ParentGroupName  string `json:"parent_group_name,omitempty"`
 	OrganizationName string `json:"organization_name,omitempty"`
