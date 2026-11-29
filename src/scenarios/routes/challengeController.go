@@ -1,0 +1,380 @@
+package scenarioController
+
+import (
+	stderrors "errors"
+	"fmt"
+	"html"
+	"log/slog"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"soli/formations/src/auth/casdoor"
+	"soli/formations/src/auth/errors"
+	paymentModels "soli/formations/src/payment/models"
+	"soli/formations/src/scenarios/dto"
+	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+	terminalServices "soli/formations/src/terminalTrainer/services"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// challengeController serves the public challenges: anyone reads the published
+// ones, and a visitor without an account starts a run of one on a machine in
+// their browser, under a guest token naming that run.
+type challengeController struct {
+	db     *gorm.DB
+	launch *scenarioLaunchController
+	starts *startsPerAddress
+	avail  availabilityMemo
+}
+
+func newChallengeController(db *gorm.DB, launch *scenarioLaunchController) *challengeController {
+	return &challengeController{db: db, launch: launch, starts: &startsPerAddress{starts: map[string][]time.Time{}}}
+}
+
+// guestRetryAfterSeconds is what a full or closed platform tells a visitor to wait.
+const guestRetryAfterSeconds = 60
+
+// guestPlan is the plan of every guest run: a machine in the browser, nothing else.
+var guestPlan = paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesByAccountDefault}
+
+// publicSiteOrigins may read the public GETs: the marketing site lists the
+// challenges. Not added to the platform's CORS origins, which would also let
+// it open the platform's WebSockets.
+var publicSiteOrigins = []string{"https://www.labinux.com", "https://labinux.com"}
+
+func allowPublicSiteOrigins(ctx *gin.Context) {
+	if origin := ctx.GetHeader("Origin"); slices.Contains(publicSiteOrigins, origin) {
+		ctx.Header("Access-Control-Allow-Origin", origin)
+		ctx.Header("Vary", "Origin")
+	}
+	ctx.Next()
+}
+
+// ListChallenges godoc
+// @Summary List the published challenges
+// @Description Published challenges, newest first, and when the next one is published (null when none is scheduled). No sign-in needed.
+// @Tags public
+// @Produce json
+// @Success 200 {object} dto.PublicChallengeListOutput
+// @Router /public/challenges [get]
+func (c *challengeController) ListChallenges(ctx *gin.Context) {
+	now := time.Now()
+	var challenges []models.Challenge
+	if err := c.db.Where("publish_at <= ?", now).Order("publish_at DESC").Find(&challenges).Error; err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
+		return
+	}
+	stepCounts, err := c.stepCounts(challenges)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
+		return
+	}
+	out := dto.PublicChallengeListOutput{Challenges: make([]dto.PublicChallengeOutput, 0, len(challenges))}
+	for i := range challenges {
+		out.Challenges = append(out.Challenges, publicChallenge(&challenges[i], stepCounts[challenges[i].ScenarioID]))
+	}
+	var next models.Challenge
+	if err := c.db.Where("publish_at > ?", now).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {
+		out.NextPublishAt = &next.PublishAt
+	}
+	ctx.Header("Cache-Control", "public, max-age=60")
+	ctx.JSON(http.StatusOK, out)
+}
+
+// GetChallenge godoc
+// @Summary Get a published challenge
+// @Description A published challenge by its number. No sign-in needed.
+// @Tags public
+// @Produce json
+// @Param number path int true "Challenge number"
+// @Success 200 {object} dto.PublicChallengeOutput
+// @Failure 404 {object} errors.APIError
+// @Router /public/challenges/{number} [get]
+func (c *challengeController) GetChallenge(ctx *gin.Context) {
+	challenge, ok := c.publishedChallenge(ctx)
+	if !ok {
+		return
+	}
+	stepCounts, err := c.stepCounts([]models.Challenge{*challenge})
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the challenge")
+		return
+	}
+	ctx.Header("Cache-Control", "public, max-age=60")
+	ctx.JSON(http.StatusOK, publicChallenge(challenge, stepCounts[challenge.ScenarioID]))
+}
+
+// GetAvailability godoc
+// @Summary Whether a visitor can start a challenge now
+// @Description state is open, busy, full or closed; free and cap count guest machines. No sign-in needed.
+// @Tags public
+// @Produce json
+// @Success 200 {object} dto.GuestAvailabilityOutput
+// @Router /public/availability [get]
+func (c *challengeController) GetAvailability(ctx *gin.Context) {
+	ctx.Header("Cache-Control", "public, max-age=10")
+	ctx.JSON(http.StatusOK, c.avail.get(time.Now(), func() dto.GuestAvailabilityOutput { return guestAvailability(c.db) }))
+}
+
+// StartChallenge godoc
+// @Summary Start a challenge without an account
+// @Description Starts a run of a published challenge on a machine in the visitor's browser, and returns the guest token that reaches that run only.
+// @Tags public
+// @Produce json
+// @Param number path int true "Challenge number"
+// @Success 201 {object} dto.GuestStartOutput
+// @Failure 404 {object} errors.APIError
+// @Failure 409 {object} errors.APIError
+// @Failure 429 {object} errors.APIError
+// @Failure 503 {object} dto.GuestAvailabilityOutput
+// @Router /public/challenges/{number}/start [post]
+func (c *challengeController) StartChallenge(ctx *gin.Context) {
+	open, settings := services.ReadGuestChallenges(c.db)
+	if !open {
+		respondGuestsRefused(ctx, "closed")
+		return
+	}
+	if !c.starts.allow(ctx.ClientIP(), settings.PerIPPer10Min, time.Now()) {
+		errors.Respond(ctx, http.StatusTooManyRequests, "Too many challenges started from this address. Try again in a few minutes.")
+		return
+	}
+	challenge, ok := c.publishedChallenge(ctx)
+	if !ok {
+		return
+	}
+	scenario, ok := c.browserScenario(ctx, challenge.ScenarioID)
+	if !ok {
+		return
+	}
+
+	guestID := casdoor.GuestUserIDPrefix + uuid.NewString()
+	input, err := services.LocalProvisioning(*scenario).ComposedSessionInput(c.db, guestID, scenario, "", nil, nil, "defi-")
+	if err != nil {
+		slog.Error("failed to compose a guest machine", "scenario", scenario.Name, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
+		return
+	}
+	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
+	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
+		respondGuestsRefused(ctx, "full")
+		return
+	}
+	if err != nil {
+		slog.Error("failed to start a guest machine", "scenario", scenario.Name, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
+		return
+	}
+	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, "")
+	if err != nil {
+		slog.Error("failed to start a guest run", "scenario", scenario.Name, "err", err)
+		if delErr := c.launch.terminalService.DeleteSession(terminal.SessionID); delErr != nil {
+			slog.Warn("failed to end the machine of a failed guest run", "terminal_session_id", terminal.SessionID, "err", delErr)
+		}
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
+		return
+	}
+	token, err := casdoor.IssueGuestToken(guestID, session.ID.String(), terminal.ExpiresAt)
+	if err != nil {
+		slog.Error("failed to sign a guest token", "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
+		return
+	}
+	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
+}
+
+// GetOpenGraph godoc
+// @Summary Open Graph tags of a public page
+// @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /defi/{number}, the platform's for any other path.
+// @Tags public
+// @Produce html
+// @Param path query string true "Page path, e.g. /defi/6"
+// @Success 200 {string} string
+// @Router /public/og [get]
+func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
+	page := ctx.Query("path")
+	title, description, image := "Labinux", "Des labs Linux et DevOps qui tournent dans votre navigateur.", ""
+	if rest, ok := strings.CutPrefix(page, "/defi/"); ok {
+		if number, err := strconv.Atoi(rest); err == nil {
+			var challenge models.Challenge
+			if err := c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error; err == nil {
+				title, description, image = challenge.TitleFr, challenge.HookFr, challenge.OgImageURL
+			}
+		}
+	}
+	ctx.Header("Cache-Control", "public, max-age=60")
+	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(title, description, image, frontendBaseURL()+page)))
+}
+
+func openGraphTags(title, description, image, pageURL string) string {
+	var b strings.Builder
+	meta := func(attr, name, content string) {
+		fmt.Fprintf(&b, "<meta %s=\"%s\" content=\"%s\">\n", attr, name, html.EscapeString(content))
+	}
+	fmt.Fprintf(&b, "<title>%s</title>\n", html.EscapeString(title))
+	meta("property", "og:title", title)
+	meta("property", "og:description", description)
+	if image != "" {
+		meta("property", "og:image", image)
+	}
+	meta("property", "og:url", pageURL)
+	meta("property", "og:type", "website")
+	meta("name", "twitter:card", "summary_large_image")
+	return b.String()
+}
+
+// frontendBaseURL is the platform's first front (FRONTEND_URL may list several).
+func frontendBaseURL() string {
+	first, _, _ := strings.Cut(os.Getenv("FRONTEND_URL"), ",")
+	return strings.TrimRight(strings.TrimSpace(first), "/")
+}
+
+// publishedChallenge is the challenge the :number parameter names, if it is
+// published. On failure it has answered the request, and reports false.
+func (c *challengeController) publishedChallenge(ctx *gin.Context) (*models.Challenge, bool) {
+	number, err := strconv.Atoi(ctx.Param("number"))
+	var challenge models.Challenge
+	if err == nil {
+		err = c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error
+	}
+	if err != nil {
+		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")
+		return nil, false
+	}
+	return &challenge, true
+}
+
+// browserScenario is the challenge's scenario, if a guest's run of it goes to
+// the browser. On failure it has answered the request, and reports false.
+func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.UUID) (*models.Scenario, bool) {
+	var scenario models.Scenario
+	if err := c.db.First(&scenario, "id = ?", scenarioID).Error; err != nil {
+		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")
+		return nil, false
+	}
+	decision, err := services.ReadMachineSwitches(c.db).RunMachine(c.db, &scenario, services.RunRequest{Plan: &guestPlan})
+	if err != nil || decision.Machine != models.ScenarioMachineLocal || scenario.IsArchived() {
+		errors.Respond(ctx, http.StatusConflict, "This challenge cannot run in the browser")
+		return nil, false
+	}
+	return &scenario, true
+}
+
+// stepCounts is the number of steps of each challenge's scenario.
+func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uuid.UUID]int, error) {
+	counts := map[uuid.UUID]int{}
+	if len(challenges) == 0 {
+		return counts, nil
+	}
+	ids := make([]uuid.UUID, 0, len(challenges))
+	for _, challenge := range challenges {
+		ids = append(ids, challenge.ScenarioID)
+	}
+	var rows []struct {
+		ScenarioID uuid.UUID
+		Steps      int
+	}
+	err := c.db.Model(&models.ScenarioStep{}).Select("scenario_id, COUNT(*) AS steps").
+		Where("scenario_id IN ?", ids).Group("scenario_id").Scan(&rows).Error
+	for _, row := range rows {
+		counts[row.ScenarioID] = row.Steps
+	}
+	return counts, err
+}
+
+func publicChallenge(c *models.Challenge, stepCount int) dto.PublicChallengeOutput {
+	return dto.PublicChallengeOutput{
+		Number: c.Number, TitleFr: c.TitleFr, TitleEn: c.TitleEn, HookFr: c.HookFr, HookEn: c.HookEn,
+		EstimatedMinutes: c.EstimatedMinutes, OgImageURL: c.OgImageURL, PublishAt: c.PublishAt, StepCount: stepCount,
+	}
+}
+
+// respondGuestsRefused answers a start the platform cannot take now: state is
+// "full" or "closed".
+func respondGuestsRefused(ctx *gin.Context, state string) {
+	ctx.Header("Retry-After", strconv.Itoa(guestRetryAfterSeconds))
+	ctx.JSON(http.StatusServiceUnavailable, gin.H{"state": state, "retry_after": guestRetryAfterSeconds})
+}
+
+// guestAvailability reads the guest machines against the cap.
+func guestAvailability(db *gorm.DB) dto.GuestAvailabilityOutput {
+	open, settings := services.ReadGuestChallenges(db)
+	out := dto.GuestAvailabilityOutput{State: "closed", Cap: settings.Cap, RetryAfter: guestRetryAfterSeconds}
+	if !open {
+		return out
+	}
+	live, err := terminalServices.CountLiveGuestMachines(db)
+	if err != nil {
+		slog.Error("failed to count guest machines", "err", err)
+		return out
+	}
+	out.Free = max(settings.Cap-live, 0)
+	switch {
+	case out.Free == 0:
+		out.State = "full"
+	case float64(live) >= settings.BusyRatio*float64(settings.Cap):
+		out.State, out.RetryAfter = "busy", 0
+	default:
+		out.State, out.RetryAfter = "open", 0
+	}
+	return out
+}
+
+// availabilityMemoTTL: the availability is read at most this often.
+const availabilityMemoTTL = 5 * time.Second
+
+type availabilityMemo struct {
+	mu    sync.Mutex
+	at    time.Time
+	value dto.GuestAvailabilityOutput
+}
+
+func (m *availabilityMemo) get(now time.Time, read func() dto.GuestAvailabilityOutput) dto.GuestAvailabilityOutput {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if now.Sub(m.at) >= availabilityMemoTTL {
+		m.value, m.at = read(), now
+	}
+	return m.value
+}
+
+// startWindow is the window of the per-address start limit.
+const startWindow = 10 * time.Minute
+
+// startsPerAddress counts the challenges each address started in the window.
+//
+// ponytail: in memory, per ocf-core replica, so N replicas allow N times the
+// limit; the guest machine cap is the hard limit. Move to the database or
+// Redis if one address must be limited across replicas.
+type startsPerAddress struct {
+	mu     sync.Mutex
+	starts map[string][]time.Time
+}
+
+// allow records a start from address unless limit starts already happened in the window.
+func (s *startsPerAddress) allow(address string, limit int, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cutoff := now.Add(-startWindow)
+	for a, times := range s.starts {
+		kept := slices.DeleteFunc(times, func(t time.Time) bool { return !t.After(cutoff) })
+		if len(kept) == 0 {
+			delete(s.starts, a)
+		} else {
+			s.starts[a] = kept
+		}
+	}
+	if len(s.starts[address]) >= limit {
+		return false
+	}
+	s.starts[address] = append(s.starts[address], now)
+	return true
+}

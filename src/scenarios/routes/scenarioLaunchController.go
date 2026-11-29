@@ -67,8 +67,12 @@ func NewScenarioLaunchController(db *gorm.DB) *scenarioLaunchController {
 	// the mirror image of the terminal-stop callback above.
 	terminalServices.SetConsoleShellKilledObserver(sessionService.EndCrashTrapRun)
 	// Same inversion for the learner's console attach, which is when a
-	// foreground script left pending by a build can finally be typed.
-	terminalServices.SetConsoleAttachedObserver(sessionService.DeliverPendingForeground)
+	// foreground script left pending by a build can finally be typed, and
+	// when the run's clock starts (ReadyAt).
+	terminalServices.SetConsoleAttachedObserver(func(terminalSessionID string) {
+		sessionService.MarkRunReady(terminalSessionID)
+		sessionService.DeliverPendingForeground(terminalSessionID)
+	})
 
 	return &scenarioLaunchController{
 		scenarioControllerBase: newScenarioControllerBase(db),

@@ -60,6 +60,14 @@ type SessionResponse struct {
 	// class's exam results.
 	GradeWithheld bool      `json:"grade_withheld,omitempty"`
 	StartedAt     time.Time `json:"started_at"`
+	// ReadyAt is when the learner first opened the console. Once the run is
+	// completed, DurationSeconds runs from it and Plausible says whether no
+	// step came faster than its challenge allows (services.ChallengeTiming).
+	ReadyAt         *time.Time `json:"ready_at,omitempty"`
+	DurationSeconds *int       `json:"duration_seconds,omitempty"`
+	Plausible       *bool      `json:"plausible,omitempty"`
+	// HintsUsed is how many hints the run revealed, all steps together.
+	HintsUsed int `json:"hints_used"`
 	// ScenarioText is the scenario's own prose in the language this session was
 	// started in. Served from here rather than left to the client to fetch,
 	// because the session is what knows the locale — a client asking the plain
