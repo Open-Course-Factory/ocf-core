@@ -37,49 +37,56 @@ func CheckScenarioAccess(db *gorm.DB, userID string, scenarioID uuid.UUID) (bool
 		return true, nil
 	}
 
-	groupIDs, err := OpenClassMembershipIDs(db, userID)
-	if err != nil {
+	reaching, err := AssignmentsReachingUser(db, userID)
+	if err != nil || reaching == nil {
 		return false, err
-	}
-
-	// Get user's org IDs
-	var orgIDs []uuid.UUID
-	if err := db.Model(&orgModels.OrganizationMember{}).
-		Where("organization_members.user_id = ? AND organization_members.is_active = true", userID).
-		Scopes(terminalModels.ExcludeOrgBlocked("organization_members.user_id", "organization_members.organization_id")).
-		Pluck("organization_members.organization_id", &orgIDs).Error; err != nil {
-		return false, err
-	}
-
-	// Build OR conditions for group and org scopes
-	var conditions []string
-	var args []any
-
-	args = append(args, scenarioID)
-
-	if len(groupIDs) > 0 {
-		conditions = append(conditions, "(scope = 'group' AND group_id IN ?)")
-		args = append(args, groupIDs)
-	}
-	if len(orgIDs) > 0 {
-		conditions = append(conditions, "(scope = 'org' AND organization_id IN ?)")
-		args = append(args, orgIDs)
-	}
-
-	if len(conditions) == 0 {
-		return false, nil
 	}
 
 	now := time.Now()
-	combined := strings.Join(conditions, " OR ")
-
 	var count int64
 	if err := db.Model(&models.ScenarioAssignment{}).
-		Where("scenario_id = ? AND is_active = true AND (deadline IS NULL OR deadline > ?) AND (start_date IS NULL OR start_date <= ?)", args[0], now, now).
-		Where(combined, args[1:]...).
+		Where("scenario_id = ? AND is_active = true AND (deadline IS NULL OR deadline > ?) AND (start_date IS NULL OR start_date <= ?)", scenarioID, now, now).
+		Scopes(reaching).
 		Count(&count).Error; err != nil {
 		return false, err
 	}
 
 	return count > 0, nil
+}
+
+// AssignmentsReachingUser is the one definition of the assignments that reach
+// a user: a class assignment on a class they are an open member of, or an
+// organization assignment on an organization they actively belong to and are
+// not blocked in. It returns a scope over scenario_assignments, or nil when
+// the user has neither, so no assignment can reach them. Whether an
+// assignment is active, or open today, is the caller's.
+func AssignmentsReachingUser(db *gorm.DB, userID string) (func(*gorm.DB) *gorm.DB, error) {
+	groupIDs, err := OpenClassMembershipIDs(db, userID)
+	if err != nil {
+		return nil, err
+	}
+	var orgIDs []uuid.UUID
+	if err := db.Model(&orgModels.OrganizationMember{}).
+		Where("organization_members.user_id = ? AND organization_members.is_active = true", userID).
+		Scopes(terminalModels.ExcludeOrgBlocked("organization_members.user_id", "organization_members.organization_id")).
+		Pluck("organization_members.organization_id", &orgIDs).Error; err != nil {
+		return nil, err
+	}
+
+	// Qualified: a caller may join a table with columns of the same names.
+	var conditions []string
+	var args []any
+	if len(groupIDs) > 0 {
+		conditions = append(conditions, "(scenario_assignments.scope = 'group' AND scenario_assignments.group_id IN ?)")
+		args = append(args, groupIDs)
+	}
+	if len(orgIDs) > 0 {
+		conditions = append(conditions, "(scenario_assignments.scope = 'org' AND scenario_assignments.organization_id IN ?)")
+		args = append(args, orgIDs)
+	}
+	if len(conditions) == 0 {
+		return nil, nil
+	}
+	combined := strings.Join(conditions, " OR ")
+	return func(q *gorm.DB) *gorm.DB { return q.Where(combined, args...) }, nil
 }
