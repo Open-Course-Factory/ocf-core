@@ -35,7 +35,7 @@ type MemberErasureReport struct {
 // elapsed. Runs daily; the first run happens at startup like the other cleanup
 // jobs.
 func StartMemberErasureJob(db *gorm.DB, eraser DepartedMemberEraser) {
-	startJob(db, "Member erasure", 24*time.Hour, func() { runMemberErasureAndLog(db, eraser) })
+	startJob("Member erasure", 24*time.Hour, func() { runMemberErasureAndLog(db, eraser) })
 }
 
 func runMemberErasureAndLog(db *gorm.DB, eraser DepartedMemberEraser) {

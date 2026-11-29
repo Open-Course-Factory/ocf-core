@@ -11,6 +11,6 @@ import (
 // StartWebhookCleanupJob starts a background job that periodically cleans up expired webhook events
 // This prevents the webhook_events table from growing indefinitely
 func StartWebhookCleanupJob(db *gorm.DB) {
-	startJob(db, "Webhook cleanup", time.Hour, func() { deleteExpired(db, &models.WebhookEvent{}, "WEBHOOK") })
+	startJob("Webhook cleanup", time.Hour, func() { deleteExpired(db, &models.WebhookEvent{}, "WEBHOOK") })
 }
 

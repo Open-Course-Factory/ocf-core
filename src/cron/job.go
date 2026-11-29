@@ -4,13 +4,16 @@ import (
 	"log"
 	"time"
 
+	sqldb "soli/formations/src/db"
+
 	"gorm.io/gorm"
 )
 
 // startJob runs fn once now, then every interval in the background, each
-// tick on one ocf-core replica at a time (onOnePod).
-func startJob(db *gorm.DB, name string, every time.Duration, fn func()) {
-	startPodJob(name, every, func() { onOnePod(db, name, fn) })
+// tick on one ocf-core replica at a time (onOnePod, locking on the platform
+// database).
+func startJob(name string, every time.Duration, fn func()) {
+	startPodJob(name, every, func() { onOnePod(sqldb.DB, name, fn) })
 }
 
 // startPodJob is startJob on every replica: for work on what this replica
@@ -27,12 +30,12 @@ func startPodJob(name string, every time.Duration, fn func()) {
 
 // onOnePod runs fn unless another replica is running the work named name,
 // under a PostgreSQL advisory lock on name: the replica that cannot take it
-// skips this round. Elsewhere (the tests' SQLite) fn just runs.
+// skips this round. Elsewhere (the tests' SQLite, or no database) fn just runs.
 //
 // The transaction holds the lock and nothing else: fn writes through db, so
 // it holds no row lock that the writes it triggers would wait on.
 func onOnePod(db *gorm.DB, name string, fn func()) {
-	if db.Dialector.Name() != "postgres" {
+	if db == nil || db.Dialector.Name() != "postgres" {
 		fn()
 		return
 	}
