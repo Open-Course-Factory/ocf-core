@@ -310,8 +310,9 @@ build-docker:
     - echo $token_jwt_key | base64 -d > ./token_jwt_key.pem
 
 # Image for the staging environment (deploy-to-k8s argocd/README.md, "Staging"),
-# built by hand on any branch. It gets its own staging- tag so it can never
-# replace the :$CI_COMMIT_SHA image a main build of the same commit releases.
+# built on each push to the staging branch. It gets its own staging- tag so it
+# can never replace the :$CI_COMMIT_SHA image a main build of the same commit
+# releases.
 build-docker:staging:
   extends: build-docker
   needs: []
@@ -322,9 +323,20 @@ build-docker:staging:
   script:
     - docker buildx build --pull --push -t "$CI_REGISTRY_IMAGE:staging-$CI_COMMIT_SHA" .
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH
-      when: manual
-      allow_failure: true
+    - if: $CI_COMMIT_BRANCH == "staging" && $CI_PIPELINE_SOURCE == "push"
+
+# Then deploys the staging branches of ocf-core, ocf-front and tt-backend to the
+# staging environment (deploy-to-k8s README, "Staging").
+deploy:staging:
+  stage: release
+  needs: [build-docker:staging]
+  inherit:
+    variables: false
+  trigger:
+    project: open-course-factory/deploy-to-k8s
+    branch: main
+  rules:
+    - if: $CI_COMMIT_BRANCH == "staging" && $CI_PIPELINE_SOURCE == "push"
 
 # Cuts a release from a main pipeline: commits the version bump straight to
 # main, and that commit's pipeline builds and tags it. No release branch, MR or
