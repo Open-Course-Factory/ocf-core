@@ -288,6 +288,9 @@ type SeedScenarioInput struct {
 	InstanceType         string `json:"instance_type"`
 	// Hostname is the terminal's name. Absent keeps.
 	Hostname         string `json:"hostname,omitempty"`
+	// ShellPrompt is the learner's PS1 (models.Scenario.ShellPrompt). Absent
+	// keeps; "" goes back to the image's prompt.
+	ShellPrompt      *string `json:"shell_prompt,omitempty"`
 	OsType           string `json:"os_type,omitempty"`
 	FlagsEnabled     bool   `json:"flags_enabled"`
 	AllowedFlagPaths string `json:"allowed_flag_paths,omitempty"`

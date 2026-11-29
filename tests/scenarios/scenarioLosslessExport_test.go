@@ -28,6 +28,7 @@ func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 	machine := models.ScenarioMachineLocal
 	machineDisplay := models.ScenarioMachineDisplayDesktop
 	noSound := false
+	shellPrompt := `\u@\h:\w\$ it's mine `
 	return dto.SeedScenarioInput{
 		Title:                   "Lossless Castle",
 		Description:             "Every field, once",
@@ -35,6 +36,7 @@ func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 		EstimatedTimeMinutes:    45,
 		InstanceType:            "ocf-castle",
 		Hostname:                "castle",
+		ShellPrompt:             &shellPrompt,
 		OsType:                  "deb",
 		FlagsEnabled:            true,
 		AllowedFlagPaths:        "/home,/srv",
@@ -208,6 +210,7 @@ func TestScenarioJSONReimport_WithoutOptionalFields_KeepsThem(t *testing.T) {
 	bare.Hostname, bare.Objectives, bare.Prerequisites, bare.DefaultLocale = "", "", "", ""
 	bare.Locales, bare.PortExposureAllowed, bare.Translations, bare.Lexicon = nil, nil, nil, nil
 	bare.SessionUser, bare.Machine, bare.MachineApps, bare.MachineDisplay, bare.MachineBoot = nil, nil, nil, nil, nil
+	bare.ShellPrompt = nil
 	bare.Steps = append([]dto.SeedStepInput(nil), full.Steps...)
 	bare.Steps[0].Translations = nil
 	_, isUpdate, err := seeder.SeedScenario(bare, "author", &org)

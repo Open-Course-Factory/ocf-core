@@ -23,6 +23,10 @@ type Scenario struct {
 	EstimatedTimeMinutes int  `gorm:"not null;default:0" json:"estimated_time_minutes"`
 	InstanceType   string     `gorm:"type:varchar(255);not null" json:"instance_type"` // Incus image id
 	Hostname       string     `gorm:"type:varchar(63)" json:"hostname,omitempty"`
+	// ShellPrompt is the PS1 the learner's login shell gets, written to
+	// /etc/profile.d before the setup script runs. Empty leaves the image's
+	// own prompt, which on a machine in the learner's browser is not Debian's.
+	ShellPrompt    string     `gorm:"type:text" json:"shell_prompt,omitempty" mapstructure:"shell_prompt"`
 	OsType           string     `gorm:"type:varchar(50)" json:"os_type,omitempty"`  // deb, rpm, apk, pacman
 	RequiredFeatures string     `gorm:"type:text" json:"required_features,omitempty"`
 	SourceType       string     `gorm:"type:varchar(50)" json:"source_type"`       // git, upload, builtin

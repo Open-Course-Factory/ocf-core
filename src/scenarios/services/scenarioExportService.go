@@ -164,6 +164,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		EstimatedTimeMinutes:    scenario.EstimatedTimeMinutes,
 		InstanceType:            scenario.InstanceType,
 		Hostname:                scenario.Hostname,
+		ShellPrompt:             nonEmpty(scenario.ShellPrompt),
 		OsType:                  scenario.OsType,
 		FlagsEnabled:            scenario.FlagsEnabled,
 		AllowedFlagPaths:        scenario.AllowedFlagPaths,
@@ -188,6 +189,15 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		Lexicon:                 lexicon,
 		Steps:                   steps,
 	}, nil
+}
+
+// nonEmpty is value as an optional field of an export: nil when empty, so the
+// file leaves it out and a re-import keeps what the target already has.
+func nonEmpty(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 // declaredImageNames lists the scenario's compatible distributions in the
@@ -503,8 +513,9 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		hostname := scenario.Hostname
 		ocf.Hostname = &hostname
 	}
+	ocf.ShellPrompt = nonEmpty(scenario.ShellPrompt)
 	if scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere ||
-		scenario.SessionUser != nil || scenario.Hostname != "" ||
+		scenario.SessionUser != nil || scenario.Hostname != "" || scenario.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}
 	}

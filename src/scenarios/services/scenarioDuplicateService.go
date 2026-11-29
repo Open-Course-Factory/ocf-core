@@ -75,6 +75,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			EstimatedTimeMinutes:  source.EstimatedTimeMinutes,
 			InstanceType:   source.InstanceType,
 			Hostname:       source.Hostname,
+			ShellPrompt:    source.ShellPrompt,
 			OsType:         source.OsType,
 			SourceType:     source.SourceType,
 			GitRepository:  source.GitRepository,

@@ -106,6 +106,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		EstimatedTimeMinutes:    input.EstimatedTimeMinutes,
 		InstanceType:            input.InstanceType,
 		Hostname:                input.Hostname,
+		ShellPrompt:             orDefault(input.ShellPrompt, ""),
 		OsType:                  input.OsType,
 		SourceType:              "seed",
 		IsPublic:                input.IsPublic != nil && *input.IsPublic,
@@ -326,6 +327,9 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	}
 	if input.Hostname != "" {
 		updates["hostname"] = built.Hostname
+	}
+	if input.ShellPrompt != nil {
+		updates["shell_prompt"] = built.ShellPrompt
 	}
 	if input.IsPublic != nil {
 		updates["is_public"] = built.IsPublic

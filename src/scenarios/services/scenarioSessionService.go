@@ -633,13 +633,14 @@ type buildJob struct {
 var errBuildAbandoned = errors.New("run no longer provisioning")
 
 // buildWorld is the one place that knows how a container becomes a scenario's
-// world at a given step: the vocabulary and the scenario's setup script, then
+// world at a given step: the shell prompt, the vocabulary and the scenario's setup script, then
 // every step's background script and flag, in order, through throughOrder.
 //
 // Status transitions and the failure policy are the caller's: this reports the
 // first script that failed, or errBuildAbandoned, and changes nothing else on
 // the run.
 func (s *ScenarioSessionService) buildWorld(job buildJob) error {
+	s.writeShellPrompt(job)
 	if err := s.runScenarioSetup(job); err != nil {
 		return err
 	}

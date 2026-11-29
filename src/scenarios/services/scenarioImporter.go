@@ -129,6 +129,9 @@ type KillerCodaOCF struct {
 	// prompt). Absent leaves the scenario's current hostname untouched, so a
 	// re-import of an older index.json does not wipe one set through the API.
 	Hostname *string `json:"hostname,omitempty"`
+	// ShellPrompt is the learner's PS1 (models.Scenario.ShellPrompt). Absent
+	// keeps on re-import, as for the hostname.
+	ShellPrompt *string `json:"shell_prompt,omitempty"`
 	// PortExposureAllowed lets learners publish a port of the lab at a public
 	// URL, when their plan allows it too. Absent keeps the scenario's current
 	// setting on re-import, as for SessionUser.
@@ -238,6 +241,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 			if ocf := index.Extensions; ocf != nil && ocf.OCF != nil {
 				if ocf.OCF.SessionUser != nil {
 					updates["session_user"] = scenario.SessionUser
+				}
+				if ocf.OCF.ShellPrompt != nil {
+					updates["shell_prompt"] = scenario.ShellPrompt
 				}
 				if ocf.OCF.PortExposureAllowed != nil {
 					updates["port_exposure_allowed"] = scenario.PortExposureAllowed
@@ -370,7 +376,9 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	machineApps := ""
 	machineBoot := ""
 	hostname := ""
+	shellPrompt := ""
 	if index.Extensions != nil && index.Extensions.OCF != nil {
+		shellPrompt = orDefault(index.Extensions.OCF.ShellPrompt, "")
 		if index.Extensions.OCF.Hostname != nil {
 			hostname = *index.Extensions.OCF.Hostname
 			if err := ValidateScenarioHostname(hostname); err != nil {
@@ -448,6 +456,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		MachineBoot:    machineBoot,
 		SessionUser:    sessionUser,
 		Hostname:       hostname,
+		ShellPrompt:    shellPrompt,
 		IntroText:      introText,
 		FinishText:     finishText,
 		SetupScript:    setupScript,

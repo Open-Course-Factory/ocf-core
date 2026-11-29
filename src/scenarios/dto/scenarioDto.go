@@ -15,6 +15,7 @@ type CreateScenarioInput struct {
 	EstimatedTimeMinutes int  `json:"estimated_time_minutes,omitempty" mapstructure:"estimated_time_minutes"`
 	InstanceType   string     `json:"instance_type" mapstructure:"instance_type" binding:"required"`
 	Hostname       string     `json:"hostname,omitempty" mapstructure:"hostname" binding:"omitempty,max=63"`
+	ShellPrompt    string     `json:"shell_prompt,omitempty" mapstructure:"shell_prompt"`
 	OsType           string     `json:"os_type,omitempty" mapstructure:"os_type" binding:"omitempty,oneof=deb rpm apk pacman"`
 	RequiredFeatures string     `json:"required_features,omitempty" mapstructure:"required_features"`
 	SourceType       string     `json:"source_type,omitempty" mapstructure:"source_type" binding:"omitempty,oneof=git upload builtin"`
@@ -50,6 +51,7 @@ type EditScenarioInput struct {
 	EstimatedTimeMinutes *int  `json:"estimated_time_minutes,omitempty" mapstructure:"estimated_time_minutes"`
 	InstanceType   *string    `json:"instance_type,omitempty" mapstructure:"instance_type"`
 	Hostname       *string    `json:"hostname,omitempty" mapstructure:"hostname" binding:"omitempty,max=63"`
+	ShellPrompt    *string    `json:"shell_prompt,omitempty" mapstructure:"shell_prompt"`
 	OsType           *string    `json:"os_type,omitempty" mapstructure:"os_type" binding:"omitempty,oneof=deb rpm apk pacman"`
 	RequiredFeatures *string    `json:"required_features,omitempty" mapstructure:"required_features"`
 	SourceType       *string    `json:"source_type,omitempty" mapstructure:"source_type" binding:"omitempty,oneof=git upload builtin"`
@@ -85,6 +87,7 @@ type ScenarioOutput struct {
 	EstimatedTimeMinutes int        `json:"estimated_time_minutes"`
 	InstanceType   string             `json:"instance_type"`
 	Hostname       string             `json:"hostname,omitempty"`
+	ShellPrompt    string             `json:"shell_prompt,omitempty"`
 	OsType           string             `json:"os_type,omitempty"`
 	RequiredFeatures string             `json:"required_features,omitempty"`
 	SourceType       string             `json:"source_type"`

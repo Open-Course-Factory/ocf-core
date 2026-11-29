@@ -44,6 +44,9 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 					if input.Hostname != nil {
 						updates["hostname"] = *input.Hostname
 					}
+					if input.ShellPrompt != nil {
+						updates["shell_prompt"] = *input.ShellPrompt
+					}
 					if input.OsType != nil {
 						updates["os_type"] = *input.OsType
 					}
@@ -187,6 +190,7 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		EstimatedTimeMinutes: input.EstimatedTimeMinutes,
 		InstanceType:         input.InstanceType,
 		Hostname:             input.Hostname,
+		ShellPrompt:          input.ShellPrompt,
 		OsType:               input.OsType,
 		RequiredFeatures:     input.RequiredFeatures,
 		SourceType:           input.SourceType,
@@ -225,6 +229,7 @@ func ScenarioToOutput(model *models.Scenario) dto.ScenarioOutput {
 		EstimatedTimeMinutes:  model.EstimatedTimeMinutes,
 		InstanceType:   model.InstanceType,
 		Hostname:       model.Hostname,
+		ShellPrompt:    model.ShellPrompt,
 		OsType:           model.OsType,
 		RequiredFeatures: model.RequiredFeatures,
 		SourceType:       model.SourceType,
