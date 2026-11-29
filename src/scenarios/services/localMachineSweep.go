@@ -3,6 +3,7 @@ package services
 import (
 	"time"
 
+	"soli/formations/src/auth/casdoor"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/utils"
 
@@ -13,6 +14,11 @@ import (
 // terminal ends (plan rule 9), so the learner may start another. Reopening the run
 // after that rebuilds it.
 const LocalMachineGrace = 15 * time.Minute
+
+// GuestConnectGrace is how long a guest's machine may wait for its tab to
+// connect at all: a start whose tab never opens must not hold the guest cap
+// for a whole LocalMachineGrace.
+const GuestConnectGrace = 2 * time.Minute
 
 // EndAbandonedLocalMachines does for machines in learners' browsers what
 // tt-backend does for containers: it ends a terminal whose tab has been away
@@ -28,7 +34,7 @@ func EndAbandonedLocalMachines(db *gorm.DB, grace time.Duration, end func(termin
 	now := time.Now()
 	for i := range open {
 		terminal := &open[i]
-		if terminal.IsLive() && !awayFor(terminal, grace, now) {
+		if terminal.IsLive() && !awayFor(terminal, awayGraceOf(terminal, grace), now) {
 			continue
 		}
 		if err := end(terminal.SessionID); err != nil {
@@ -49,6 +55,15 @@ func awayFor(terminal *terminalModels.Terminal, grace time.Duration, now time.Ti
 		lastSeen = *terminal.LocalAgentSeenAt
 	}
 	return now.Sub(lastSeen) >= grace
+}
+
+// awayGraceOf is how long terminal's tab may be away: grace, or at most
+// GuestConnectGrace for a guest's machine no tab ever connected to.
+func awayGraceOf(terminal *terminalModels.Terminal, grace time.Duration) time.Duration {
+	if casdoor.IsGuestUserID(terminal.UserID) && terminal.LocalAgentSeenAt == nil {
+		return min(grace, GuestConnectGrace)
+	}
+	return grace
 }
 
 // CloseEndedTabs closes the tabs this replica holds of terminals ended on the

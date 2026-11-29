@@ -12,6 +12,7 @@ import (
 	configModels "soli/formations/src/configuration/models"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	paymentModels "soli/formations/src/payment/models"
+	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
 	"soli/formations/src/scenarios/services"
@@ -770,4 +771,53 @@ func TestCompletingAnIncusRun_KeepsItsTerminal(t *testing.T) {
 	f.completeRun(t)
 
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t))
+}
+
+// Challenges get no Debian mirror in v1: a guest's machine is refused even
+// with its tab connected and its key announced.
+func TestMirrorAccess_RefusesAGuestsMachine(t *testing.T) {
+	f := newAgentFixture(t)
+	switchLocalMachines(t, f.db, true)
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.NotNil(t, conn)
+	key := uuid.NewString()
+	require.NoError(t, conn.WriteJSON(map[string]string{"event": "mirror_key", "key": key}))
+	f.setTerminal(t, map[string]any{"local_building_since": time.Now()})
+	require.Eventually(t, func() bool { return f.mirrorAccess(t, f.terminal, key) == http.StatusNoContent }, time.Second, 10*time.Millisecond)
+
+	f.setTerminal(t, map[string]any{"user_id": casdoor.GuestUserIDPrefix + uuid.NewString()})
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "not even while its world is built")
+	f.setTerminal(t, map[string]any{"local_building_since": nil, "composed_features": `{"network":true}`})
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "nor with the network")
+}
+
+// A guest's machine whose tab never connected stops holding the guest cap
+// after GuestConnectGrace; a member's, or a guest's whose tab connected once
+// (a reload), gets the whole LocalMachineGrace, as before.
+func TestLocalMachineSweep_EndsAGuestMachineWhoseTabNeverConnected(t *testing.T) {
+	f := newAgentFixture(t)
+	setOwnerAndAge := func(userID string, age time.Duration) {
+		require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).
+			Updates(map[string]any{"user_id": userID, "created_at": time.Now().Add(-age)}).Error)
+	}
+	sweep := func() { sweepLocalMachines(f.db, f.agents, services.LocalMachineGrace, endTerminal(f.db)) }
+
+	setOwnerAndAge(f.learner, services.GuestConnectGrace+time.Minute)
+	sweep()
+	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "a member's machine is not hurried")
+
+	guest := casdoor.GuestUserIDPrefix + uuid.NewString()
+	setOwnerAndAge(guest, 30*time.Second)
+	sweep()
+	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "a guest's tab may still be booting")
+
+	seen := time.Now().Add(-services.GuestConnectGrace - time.Minute)
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).Update("local_agent_seen_at", seen).Error)
+	setOwnerAndAge(guest, services.GuestConnectGrace+2*time.Minute)
+	sweep()
+	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "a guest's tab that connected once may come back")
+
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).Update("local_agent_seen_at", nil).Error)
+	sweep()
+	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t))
 }

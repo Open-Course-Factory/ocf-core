@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -15,6 +16,7 @@ import (
 
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/errors"
+	config "soli/formations/src/configuration"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
@@ -138,22 +140,38 @@ func (c *challengeController) GetAvailability(ctx *gin.Context) {
 // @Failure 503 {object} dto.GuestAvailabilityOutput
 // @Router /public/challenges/{number}/start [post]
 func (c *challengeController) StartChallenge(ctx *gin.Context) {
+	// Another site's page must not spend the platform's guest machines from
+	// its visitors' browsers. No Origin is a non-browser client, as for the agent.
+	if origin := ctx.GetHeader("Origin"); origin != "" && !config.IsOriginAllowed(origin) {
+		errors.Respond(ctx, http.StatusForbidden, "Challenges start from the platform's own pages")
+		return
+	}
 	open, settings := services.ReadGuestChallenges(c.db)
 	if !open {
 		respondGuestsRefused(ctx, "closed")
 		return
 	}
-	if !c.starts.allow(ctx.ClientIP(), settings.PerIPPer10Min, time.Now()) {
+	address := startAddressKey(ctx.ClientIP())
+	if !c.starts.allow(address, settings.PerIPPer10Min, time.Now()) {
 		errors.Respond(ctx, http.StatusTooManyRequests, "Too many challenges started from this address. Try again in a few minutes.")
 		return
 	}
+	// Only a started run counts against the address.
+	if !c.startGuestRun(ctx, settings) {
+		c.starts.refund(address)
+	}
+}
+
+// startGuestRun starts a guest's run of the challenge :number names and
+// answers the request. It reports whether a run was started.
+func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings) bool {
 	challenge, ok := c.publishedChallenge(ctx)
 	if !ok {
-		return
+		return false
 	}
 	scenario, ok := c.browserScenario(ctx, challenge.ScenarioID)
 	if !ok {
-		return
+		return false
 	}
 
 	guestID := casdoor.GuestUserIDPrefix + uuid.NewString()
@@ -161,17 +179,17 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 	if err != nil {
 		slog.Error("failed to compose a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return
+		return false
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
 		respondGuestsRefused(ctx, "full")
-		return
+		return false
 	}
 	if err != nil {
 		slog.Error("failed to start a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return
+		return false
 	}
 	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, "")
 	if err != nil {
@@ -180,15 +198,16 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 			slog.Warn("failed to end the machine of a failed guest run", "terminal_session_id", terminal.SessionID, "err", delErr)
 		}
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return
+		return false
 	}
 	token, err := casdoor.IssueGuestToken(guestID, session.ID.String(), terminal.ExpiresAt)
 	if err != nil {
 		slog.Error("failed to sign a guest token", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return
+		return false
 	}
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
+	return true
 }
 
 // GetOpenGraph godoc
@@ -258,6 +277,10 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 	var scenario models.Scenario
 	if err := c.db.First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")
+		return nil, false
+	}
+	if services.ChallengeScenarioProblem(c.db, &scenario) != nil {
+		errors.Respond(ctx, http.StatusConflict, "This challenge cannot run without an account")
 		return nil, false
 	}
 	decision, err := services.ReadMachineSwitches(c.db).RunMachine(c.db, &scenario, services.RunRequest{Plan: &guestPlan})
@@ -346,6 +369,16 @@ func (m *availabilityMemo) get(now time.Time, read func() dto.GuestAvailabilityO
 	return m.value
 }
 
+// startAddressKey is what the start limit counts by: the address, or for
+// IPv6 its /64, which one subscriber usually holds whole.
+func startAddressKey(ip string) string {
+	parsed := net.ParseIP(ip)
+	if parsed == nil || parsed.To4() != nil {
+		return ip
+	}
+	return parsed.Mask(net.CIDRMask(64, 128)).String() + "/64"
+}
+
 // startWindow is the window of the per-address start limit.
 const startWindow = 10 * time.Minute
 
@@ -377,4 +410,13 @@ func (s *startsPerAddress) allow(address string, limit int, now time.Time) bool 
 	}
 	s.starts[address] = append(s.starts[address], now)
 	return true
+}
+
+// refund takes back address's latest start, which did not start a run.
+func (s *startsPerAddress) refund(address string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if times := s.starts[address]; len(times) > 0 {
+		s.starts[address] = times[:len(times)-1]
+	}
 }

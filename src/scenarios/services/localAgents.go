@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"soli/formations/src/auth/casdoor"
 	config "soli/formations/src/configuration"
 	sqldb "soli/formations/src/db"
 	"soli/formations/src/scenarios/models"
@@ -236,7 +237,9 @@ func Building(terminal *terminalModels.Terminal) bool {
 // apps to install from the launcher keeps it for the whole run too, since the
 // installs come from it: the mirror is not the open internet.
 func MirrorOpen(terminal *terminalModels.Terminal, scenario models.Scenario) bool {
-	return terminal != nil && (Building(terminal) || scenario.OffersMachineApps() || terminal.HasNetwork())
+	// ponytail: challenges get no Debian mirror in v1; lift for guests once one needs apt.
+	return terminal != nil && !casdoor.IsGuestUserID(terminal.UserID) &&
+		(Building(terminal) || scenario.OffersMachineApps() || terminal.HasNetwork())
 }
 
 // ReplaceMachine makes the next machine to connect terminalID's own.
