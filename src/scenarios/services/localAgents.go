@@ -106,48 +106,44 @@ type agentCall func(req agentRequest, wait time.Duration) (agentReply, error)
 
 // LocalAgentsConfig is how one ocf-core replica reaches its peers.
 type LocalAgentsConfig struct {
-	// Self is this replica's relay address (host:port), RelaySecret what its
-	// peers present. Without both, relaying is off: the platform runs one
-	// replica, and a tab held elsewhere is not reachable.
-	Self, RelaySecret string
+	// Self is this replica's relay address (host:port); localhost when empty.
+	Self string
+	// RelaySecret is what peers present to relay a call; without it this
+	// replica neither relays nor accepts relayed calls (one replica).
+	RelaySecret string
 	// Heartbeat is how often the row of each held tab is refreshed;
 	// agentPingEvery when zero.
 	Heartbeat time.Duration
 }
 
-// soleReplica is the holder address of the only replica, relaying off.
-const soleReplica = "local"
-
 // LocalAgents holds the sockets of the tabs connected to this replica. What
-// every replica must know of a tab (who holds it, since when it is away, its
+// every replica must know of a tab (who holds it, when it was last seen, its
 // machine, its mirror key, its build) lives on its terminal row, so any
 // replica answers for any tab, and a call for a tab held elsewhere is relayed
 // to its holder (localAgentRelay.go).
 type LocalAgents struct {
 	db             *gorm.DB
 	self           string
-	relaySecret    string // "" when relaying is off
+	relaySecret    string
 	heartbeatEvery time.Duration
 
-	// mu guards the maps, and is held across the row writes that must agree
-	// with them (claim, detach, build marks).
-	mu       sync.Mutex
-	agents   map[string]*localAgent
-	arrivals map[string]chan struct{} // closed when the terminal's agent connects here
-	building map[string]int           // builds of each terminal running on this replica
+	// mu guards agents, and is held across the row writes that must agree
+	// with it (claim, detach): a reconnect on this replica racing a detach
+	// must not leave the row free under a live socket.
+	mu     sync.Mutex
+	agents map[string]*localAgent
 }
 
 func NewLocalAgents(db *gorm.DB, cfg LocalAgentsConfig) *LocalAgents {
 	h := &LocalAgents{
 		db:             db,
-		self:           soleReplica,
+		self:           cfg.Self,
+		relaySecret:    cfg.RelaySecret,
 		heartbeatEvery: cfg.Heartbeat,
 		agents:         map[string]*localAgent{},
-		arrivals:       map[string]chan struct{}{},
-		building:       map[string]int{},
 	}
-	if cfg.Self != "" && cfg.RelaySecret != "" {
-		h.self, h.relaySecret = cfg.Self, cfg.RelaySecret
+	if h.self == "" {
+		h.self = net.JoinHostPort("localhost", ocfCoreListenPort)
 	}
 	if h.heartbeatEvery <= 0 {
 		h.heartbeatEvery = agentPingEvery
@@ -175,20 +171,17 @@ const ocfCoreListenPort = "8080"
 // localAgentsConfigFromEnv: POD_IP comes from the Kubernetes downward API,
 // LOCAL_AGENT_RELAY_SECRET is shared by the replicas.
 func localAgentsConfigFromEnv() LocalAgentsConfig {
-	podIP, secret := config.GetEnv("POD_IP", ""), config.GetEnv("LOCAL_AGENT_RELAY_SECRET", "")
-	if podIP == "" || secret == "" {
-		if podIP != "" || secret != "" {
-			utils.Warn("local machines: POD_IP and LOCAL_AGENT_RELAY_SECRET must both be set to relay between replicas; relaying is off")
-		}
-		return LocalAgentsConfig{}
+	return LocalAgentsConfig{
+		Self:        net.JoinHostPort(config.GetEnv("POD_IP", "localhost"), ocfCoreListenPort),
+		RelaySecret: config.GetEnv("LOCAL_AGENT_RELAY_SECRET", ""),
 	}
-	return LocalAgentsConfig{Self: net.JoinHostPort(podIP, ocfCoreListenPort), RelaySecret: secret}
 }
 
-// MirrorKeyMatches reports whether terminal's tab is connected and announced
-// key as its machine's key for the Debian mirror. No key matches an empty one.
+// MirrorKeyMatches reports whether terminal (nil: none, or not live) has its
+// tab connected and announced key as its machine's key for the Debian mirror.
+// No key matches an empty one.
 func MirrorKeyMatches(terminal *terminalModels.Terminal, key string) bool {
-	if key == "" || terminal.LocalAgentHolder(time.Now()) == "" || terminal.LocalMirrorKeyHash == "" {
+	if terminal == nil || key == "" || terminal.LocalMirrorKeyHash == "" || terminal.LocalAgentHolder(time.Now()) == "" {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(mirrorKeyHash(key)), []byte(terminal.LocalMirrorKeyHash)) == 1
@@ -241,25 +234,16 @@ func (h *LocalAgents) ReplaceMachine(terminalID string) {
 }
 
 // startBuild marks terminalID as being built until the returned func is
-// called. Overlapping builds on this replica keep the mark until the last ends.
+// called. A terminal has one build: the launch's, or a rebuild's on a new
+// terminal.
 func (h *LocalAgents) startBuild(terminalID string) func() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.building[terminalID]++; h.building[terminalID] == 1 {
-		h.markBuilding(terminalID, time.Now())
-	}
-	return func() {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		if h.building[terminalID]--; h.building[terminalID] <= 0 {
-			delete(h.building, terminalID)
-			h.markBuilding(terminalID, nil)
-		}
-	}
+	now := time.Now()
+	h.markBuilding(terminalID, &now)
+	return func() { h.markBuilding(terminalID, nil) }
 }
 
-// markBuilding sets terminalID's build mark to since, a time or nil.
-func (h *LocalAgents) markBuilding(terminalID string, since any) {
+// markBuilding sets terminalID's build mark to since, nil clearing it.
+func (h *LocalAgents) markBuilding(terminalID string, since *time.Time) {
 	if err := h.terminalRow(terminalID).UpdateColumn("local_building_since", since).Error; err != nil {
 		utils.Error("marking the build of %s: %v", terminalID, err)
 	}
@@ -275,87 +259,48 @@ func (h *LocalAgents) heldRow(terminalID string) *gorm.DB {
 	return h.terminalRow(terminalID).Where("local_agent_addr = ?", h.self)
 }
 
-// reach returns how to call terminalID's agent now, nil when no reachable
-// replica holds it. row is the terminal's when it was read: always when call
-// is nil, unless there is no such terminal.
-func (h *LocalAgents) reach(terminalID string) (call agentCall, row *terminalModels.Terminal) {
-	h.mu.Lock()
-	agent := h.agents[terminalID]
-	h.mu.Unlock()
-	if agent != nil {
-		return agent.call, nil
-	}
-	var terminal terminalModels.Terminal
-	if err := h.db.Where("session_id = ?", terminalID).First(&terminal).Error; err != nil {
-		return nil, nil
-	}
-	holder := terminal.LocalAgentHolder(time.Now())
-	if holder == "" || holder == h.self || !h.relaying() {
-		return nil, &terminal
-	}
-	return h.relayTo(holder, terminalID), &terminal
-}
-
 // await returns how to call terminalID's agent. One that never connected is
 // waited for up to bootWait — the tab is booting its machine; one that
 // connected and left is not: the learner closed or reloaded the tab.
 func (h *LocalAgents) await(terminalID string, bootWait time.Duration) (agentCall, error) {
-	call, row := h.reach(terminalID)
-	if call != nil {
-		return call, nil
-	}
-	if row == nil || row.LocalBoot != "" {
-		return nil, ErrNoMachineAgent
-	}
-	if call := h.waitToReach(terminalID, bootWait); call != nil {
-		return call, nil
-	}
-	return nil, ErrNoMachineAgent
+	return h.waitFor(terminalID, bootWait, false)
 }
 
 // awaitReturn waits up to wait for terminalID to have an agent, one that
 // connected before included.
 func (h *LocalAgents) awaitReturn(terminalID string, wait time.Duration) bool {
-	return h.waitToReach(terminalID, wait) != nil
+	call, _ := h.waitFor(terminalID, wait, true)
+	return call != nil
 }
 
-// agentPollEvery: how often a wait for a tab reads the row, for a tab that
-// connects to another replica.
+// agentPollEvery: how often a wait for a tab reads its terminal's row.
 const agentPollEvery = 500 * time.Millisecond
 
-// waitToReach waits up to wait for terminalID's agent to be reachable: woken
-// at once by a tab connecting here, polling the row for one connecting
-// elsewhere. A wait released by the sweep (its terminal ended) finds none.
-func (h *LocalAgents) waitToReach(terminalID string, wait time.Duration) agentCall {
-	arrived := h.arrival(terminalID)
-	deadline := time.After(wait)
-	poll := time.NewTicker(agentPollEvery)
-	defer poll.Stop()
+// waitFor polls terminalID's row up to wait for a reachable agent: this
+// replica's socket, or a peer to relay to. It gives up at once when the
+// terminal is gone or no longer live and, unless orReturn, when its machine
+// is known but has no agent.
+func (h *LocalAgents) waitFor(terminalID string, wait time.Duration, orReturn bool) (agentCall, error) {
+	deadline := time.Now().Add(wait)
 	for {
-		if call, _ := h.reach(terminalID); call != nil {
-			return call
+		h.mu.Lock()
+		agent := h.agents[terminalID]
+		h.mu.Unlock()
+		if agent != nil {
+			return agent.call, nil
 		}
-		select {
-		case <-arrived:
-			call, _ := h.reach(terminalID)
-			return call
-		case <-poll.C:
-		case <-deadline:
-			return nil
+		var terminal terminalModels.Terminal
+		if err := h.db.Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || !terminal.IsLive() {
+			return nil, ErrNoMachineAgent
 		}
+		if holder := terminal.LocalAgentHolder(time.Now()); holder != "" && holder != h.self && h.relaying() {
+			return h.relayTo(holder, terminalID), nil
+		}
+		if (terminal.LocalBoot != "" && !orReturn) || time.Now().After(deadline) {
+			return nil, ErrNoMachineAgent
+		}
+		time.Sleep(agentPollEvery)
 	}
-}
-
-// arrival returns the channel closed when terminalID's agent connects here.
-func (h *LocalAgents) arrival(terminalID string) <-chan struct{} {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	arrived, ok := h.arrivals[terminalID]
-	if !ok {
-		arrived = make(chan struct{})
-		h.arrivals[terminalID] = arrived
-	}
-	return arrived
 }
 
 // replacedReason is what a socket replaced by its own machine's new one is told.
@@ -389,26 +334,18 @@ func (h *LocalAgents) attach(terminalID, boot string, conn *websocket.Conn) (age
 		pending: map[int]chan agentReply{}, done: make(chan struct{}),
 	}
 	h.agents[terminalID] = agent
-	if arrived, ok := h.arrivals[terminalID]; ok {
-		close(arrived)
-		delete(h.arrivals, terminalID)
-	}
 	return agent, stale, nil
 }
 
 // claimRow takes terminalID's row for a socket of this replica from the
-// machine boot, in one conditional write: when it is bound to boot (the same
-// machine replaces its stale socket, wherever held), or bound to no machine
-// and held by no live replica but this one. The holder test is
-// Terminal.LocalAgentHolder's rule, in SQL. The mirror key is the tab's to
-// announce again.
+// machine boot, in one conditional write, while the row is bound to boot (the
+// same machine replaces its stale socket, wherever held) or to no machine yet.
+// Every claim binds the row, so of two machines racing only one wins. The
+// mirror key is the tab's to announce again.
 func (h *LocalAgents) claimRow(terminalID, boot string) (bool, error) {
-	now := time.Now()
-	result := h.terminalRow(terminalID).
-		Where("local_boot = ? OR (local_boot = '' AND (local_agent_addr = '' OR local_agent_addr = ? OR local_agent_seen_at IS NULL OR local_agent_seen_at <= ?))",
-			boot, h.self, now.Add(-terminalModels.LocalAgentStale)).
+	result := h.terminalRow(terminalID).Where("local_boot IN ?", []string{"", boot}).
 		UpdateColumns(map[string]any{
-			"local_agent_addr": h.self, "local_agent_seen_at": now, "local_away_since": nil,
+			"local_agent_addr": h.self, "local_agent_seen_at": time.Now(),
 			"local_boot": boot, "local_mirror_key_hash": "",
 		})
 	return result.RowsAffected > 0, result.Error
@@ -421,8 +358,9 @@ func (h *LocalAgents) detach(agent *localAgent) {
 		return
 	}
 	delete(h.agents, agent.terminalID)
+	// Last seen now: the sweep counts the tab away from here.
 	if err := h.heldRow(agent.terminalID).
-		UpdateColumns(map[string]any{"local_agent_addr": "", "local_away_since": time.Now()}).Error; err != nil {
+		UpdateColumns(map[string]any{"local_agent_addr": "", "local_agent_seen_at": time.Now()}).Error; err != nil {
 		utils.Error("recording the tab of %s gone: %v", agent.terminalID, err)
 	}
 }
@@ -457,35 +395,15 @@ func (h *LocalAgents) recordMirrorKey(agent *localAgent, key string) {
 	}
 }
 
-// localTerminals lists the terminals this replica holds a tab or a wait for.
-func (h *LocalAgents) localTerminals() []string {
+// heldTerminals lists the terminals whose tab this replica holds.
+func (h *LocalAgents) heldTerminals() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	ids := make([]string, 0, len(h.agents)+len(h.arrivals))
+	ids := make([]string, 0, len(h.agents))
 	for id := range h.agents {
 		ids = append(ids, id)
 	}
-	for id := range h.arrivals {
-		if h.agents[id] == nil {
-			ids = append(ids, id)
-		}
-	}
 	return ids
-}
-
-// releaseWaitsBut releases the waits for every terminal not in live with no
-// build running here: a terminal ended here or elsewhere (an abandon, a
-// trainer's stop, a lost machine). A build is spared because its terminal may
-// have become live after live was read. The wait finds no agent.
-func (h *LocalAgents) releaseWaitsBut(live map[string]bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for terminalID, arrived := range h.arrivals {
-		if !live[terminalID] && h.agents[terminalID] == nil && h.building[terminalID] == 0 {
-			close(arrived)
-			delete(h.arrivals, terminalID)
-		}
-	}
 }
 
 // Close tells terminalID's agent, if connected here, why it is closed, and closes it.

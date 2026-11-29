@@ -28,9 +28,7 @@ func EndAbandonedLocalMachines(db *gorm.DB, grace time.Duration, end func(termin
 	now := time.Now()
 	for i := range open {
 		terminal := &open[i]
-		away := awaySince(db, terminal, now)
-		gone := !away.IsZero() && now.Sub(away) >= grace
-		if terminal.IsLive() && !gone {
+		if terminal.IsLive() && !awayFor(terminal, grace, now) {
 			continue
 		}
 		if err := end(terminal.SessionID); err != nil {
@@ -39,32 +37,25 @@ func EndAbandonedLocalMachines(db *gorm.DB, grace time.Duration, end func(termin
 	}
 }
 
-// awaySince returns since when terminal's tab has been away, zero while a
-// live replica holds it: since its socket ended, else since its holder's last
-// heartbeat (the holder died with it), else — never seen, or seen only by an
-// older ocf-core — from now, recorded.
-func awaySince(db *gorm.DB, terminal *terminalModels.Terminal, now time.Time) time.Time {
-	switch {
-	case terminal.LocalAgentHolder(now) != "":
-		return time.Time{}
-	case terminal.LocalAwaySince != nil:
-		return *terminal.LocalAwaySince
-	case terminal.LocalAgentSeenAt != nil:
-		return *terminal.LocalAgentSeenAt
+// awayFor reports whether terminal's tab has been away for grace: no live
+// replica holds it, and it was last seen — its socket ended, or its holder's
+// last heartbeat — grace ago, or created then if it never connected.
+func awayFor(terminal *terminalModels.Terminal, grace time.Duration, now time.Time) bool {
+	if terminal.LocalAgentHolder(now) != "" {
+		return false
 	}
-	if err := db.Model(&terminalModels.Terminal{}).Where("session_id = ? AND local_away_since IS NULL", terminal.SessionID).
-		UpdateColumn("local_away_since", now).Error; err != nil {
-		utils.Error("local machine sweep: recording %s away: %v", terminal.SessionID, err)
+	lastSeen := terminal.CreatedAt
+	if terminal.LocalAgentSeenAt != nil {
+		lastSeen = *terminal.LocalAgentSeenAt
 	}
-	return now
+	return now.Sub(lastSeen) >= grace
 }
 
-// CloseEndedTabs closes the tabs this replica holds, and releases the waits
-// it runs, of terminals ended on the server (a trainer's stop, a block, an
-// erasure, EndAbandonedLocalMachines), so their machines stop answering.
-// Every replica runs it, for its own tabs.
+// CloseEndedTabs closes the tabs this replica holds of terminals ended on the
+// server (a trainer's stop, a block, an erasure, EndAbandonedLocalMachines),
+// so their machines stop answering. Every replica runs it, for its own tabs.
 func (h *LocalAgents) CloseEndedTabs() {
-	ids := h.localTerminals()
+	ids := h.heldTerminals()
 	if len(ids) == 0 {
 		return
 	}
@@ -82,5 +73,4 @@ func (h *LocalAgents) CloseEndedTabs() {
 			h.Close(terminalID, AgentCloseEnded, "this run's machine has ended")
 		}
 	}
-	h.releaseWaitsBut(live)
 }

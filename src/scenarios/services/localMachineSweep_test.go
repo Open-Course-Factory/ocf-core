@@ -7,33 +7,30 @@ import (
 	terminalModels "soli/formations/src/terminalTrainer/models"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
-// A wait for the tab of a terminal ended elsewhere (an abandon, a trainer's
-// stop, a lost machine) is released by the next sweep; a live terminal's is kept.
-func TestCloseEndedTabs_ReleasesWaitsForTerminalsNoLongerLive(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&terminalModels.Terminal{}))
-	live := terminalModels.LocalSessionIDPrefix + "live"
-	require.NoError(t, db.Create(&terminalModels.Terminal{SessionID: live, UserID: "u", State: terminalModels.StateRunning,
-		ExpiresAt: time.Now().Add(time.Hour)}).Error)
-	ended := terminalModels.LocalSessionIDPrefix + "ended"
-
-	hub := NewLocalAgents(db, LocalAgentsConfig{})
-	waitingLive, waitingEnded := make(chan struct{}), make(chan struct{})
-	hub.arrivals[live], hub.arrivals[ended] = waitingLive, waitingEnded
-
-	hub.CloseEndedTabs()
-
-	assert.NotContains(t, hub.arrivals, ended)
-	assert.Contains(t, hub.arrivals, live)
-	select {
-	case <-waitingEnded:
-	default:
-		t.Fatal("a wait for the ended terminal's tab is not released")
+// A tab is away from when it was last seen: its socket's end, its holder's
+// last heartbeat, or the terminal's creation when it never connected.
+func TestAwayFor_CountsFromWhenTheTabWasLastSeen(t *testing.T) {
+	now := time.Now()
+	grace := 15 * time.Minute
+	longAgo, recently := now.Add(-grace), now.Add(-grace/2)
+	neverSeen := func(createdAt time.Time) (row terminalModels.Terminal) {
+		row.CreatedAt = createdAt
+		return row
+	}
+	cases := map[string]struct {
+		terminal terminalModels.Terminal
+		away     bool
+	}{
+		"held by a live replica": {terminalModels.Terminal{LocalAgentAddr: "pod-a", LocalAgentSeenAt: &now}, false},
+		"left recently":          {terminalModels.Terminal{LocalAgentSeenAt: &recently}, false},
+		"left grace ago":         {terminalModels.Terminal{LocalAgentSeenAt: &longAgo}, true},
+		"holder dead grace ago":  {terminalModels.Terminal{LocalAgentAddr: "pod-a", LocalAgentSeenAt: &longAgo}, true},
+		"never connected, new":   {neverSeen(recently), false},
+		"never connected, old":   {neverSeen(longAgo), true},
+	}
+	for name, c := range cases {
+		assert.Equal(t, c.away, awayFor(&c.terminal, grace, now), name)
 	}
 }

@@ -251,8 +251,7 @@ const LocalAgentStale = 90 * time.Second
 
 // LocalAgentHolder returns the relay address of the replica holding this
 // local session's tab now, "" when no live replica does. It is THE rule for
-// "the tab is connected"; the claim in scenarios/services (claimRow) states
-// the same rule in SQL.
+// "the tab is connected".
 func (t *Terminal) LocalAgentHolder(now time.Time) string {
 	if t == nil || t.LocalAgentAddr == "" || t.LocalAgentSeenAt == nil ||
 		now.Sub(*t.LocalAgentSeenAt) >= LocalAgentStale {
@@ -444,13 +443,11 @@ type Terminal struct {
 	// LocalAgents). All are empty for a container.
 	//
 	// LocalAgentAddr is the relay address of the replica holding the tab's
-	// socket, "" when none; LocalAgentSeenAt that replica's last heartbeat
-	// for it. Read them through LocalAgentHolder.
+	// socket, "" when none; LocalAgentSeenAt when the tab was last seen: that
+	// replica's last heartbeat, or when its socket ended. Read them through
+	// LocalAgentHolder.
 	LocalAgentAddr   string     `gorm:"type:varchar(255);default:''" json:"-"`
 	LocalAgentSeenAt *time.Time `json:"-"`
-	// LocalAwaySince is when the tab's socket ended, nil while it is held
-	// or before it was ever opened.
-	LocalAwaySince *time.Time `json:"-"`
 	// LocalMirrorKeyHash is the SHA-256, in hex, of the key the tab
 	// announced for the Debian mirror; never the key itself.
 	LocalMirrorKeyHash string `gorm:"type:varchar(64);default:''" json:"-"`
