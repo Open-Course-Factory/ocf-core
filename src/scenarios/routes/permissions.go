@@ -128,7 +128,7 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Sign up to the challenges' mailing list; mails a confirmation link (no sign-in needed)"},
 		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/confirm", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Confirm a mailing-list address with its mailed token (no sign-in needed)"},
 		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/unsubscribe", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Delete a mailing-list address and its kept times with its mailed token (no sign-in needed)"},
-		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/results", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "The times a mailing-list address kept, with its mailed token (no sign-in needed)"},
+		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/results", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "The times a mailing-list address kept, with its mailed token (no sign-in needed)"},
 	)
 
 	access.RegisterEnforced(enforcer, "Teacher Dashboard",

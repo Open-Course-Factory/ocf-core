@@ -102,7 +102,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	publicRoutes.POST("/challenge-subscribers", allowPublicSiteOrigins, subscriberCtrl.Subscribe)
 	publicRoutes.POST("/challenge-subscribers/confirm", allowPublicSiteOrigins, subscriberCtrl.ConfirmSubscriber)
 	publicRoutes.POST("/challenge-subscribers/unsubscribe", allowPublicSiteOrigins, subscriberCtrl.UnsubscribeSubscriber)
-	publicRoutes.GET("/challenge-subscribers/results", allowPublicSiteOrigins, subscriberCtrl.GetSubscriberResults)
+	publicRoutes.POST("/challenge-subscribers/results", allowPublicSiteOrigins, subscriberCtrl.ListSubscriberResults)
 
 	// Group-level scenario import/export routes (teachers/group admins)
 	groupScenarioRoutes := router.Group("/groups/:groupId/scenarios")

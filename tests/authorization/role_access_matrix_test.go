@@ -618,6 +618,10 @@ func newMatrixStack(t *testing.T) *matrixStack {
 	require.NoError(t, utils.AddGroupingPolicy(casdoor.Enforcer, mxAdmin, string(authModels.Administrator), opts))
 
 	r := gin.New()
+	// The global middleware main.go mounts before every route: it rewrites the
+	// URL (it drops ?token=), so a handler tested without it is not the one
+	// that runs in production.
+	r.Use(casdoor.MoveWebSocketTokenToHeader())
 	api := r.Group("/api/v1")
 	api.Use(access.Layer2Enforcement())
 	authMiddleware := authController.NewAuthMiddleware(db)

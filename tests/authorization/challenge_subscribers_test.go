@@ -168,10 +168,9 @@ func TestChallengeConfirm_ConfirmsAndKeepsACopyOfTheRun(t *testing.T) {
 	require.NoError(t, stack.db.Unscoped().Where("session_id = ?", run.id).Delete(&scenarioModels.ScenarioStepProgress{}).Error)
 	require.NoError(t, stack.db.Unscoped().Where("id = ?", run.id).Delete(&scenarioModels.ScenarioSession{}).Error)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/public/challenge-subscribers/results?token="+linkToken(t, confirmed), nil)
-	results := httptest.NewRecorder()
-	stack.router.ServeHTTP(results, req)
+	results := postPublic(t, stack, "/api/v1/public/challenge-subscribers/results", "203.0.113.2", map[string]any{"token": linkToken(t, confirmed)})
 	require.Equal(t, http.StatusOK, results.Code, results.Body.String())
+	assert.Equal(t, "no-store", results.Header().Get("Cache-Control"))
 	var out struct {
 		Results []map[string]any `json:"results"`
 	}
@@ -235,16 +234,13 @@ func TestChallengeSubscribe_RunToken(t *testing.T) {
 
 func TestChallengeSubscriberLinks_UnknownToken_NotFound(t *testing.T) {
 	stack := subscriberStack(t)
-	for _, path := range []string{"/api/v1/public/challenge-subscribers/confirm", "/api/v1/public/challenge-subscribers/unsubscribe"} {
+	for _, path := range []string{"/api/v1/public/challenge-subscribers/confirm", "/api/v1/public/challenge-subscribers/unsubscribe",
+		"/api/v1/public/challenge-subscribers/results"} {
 		for _, token := range []string{"nope", ""} {
 			rec := postPublic(t, stack, path, "203.0.113.4", map[string]any{"token": token})
 			assert.Equal(t, http.StatusNotFound, rec.Code, "%s %q", path, token)
 		}
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/public/challenge-subscribers/results?token=nope", nil)
-	rec := httptest.NewRecorder()
-	stack.router.ServeHTTP(rec, req)
-	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
 func TestChallengeUnsubscribe_DeletesTheAddressAndItsTimes(t *testing.T) {

@@ -110,17 +110,20 @@ func (c *challengeSubscriberController) UnsubscribeSubscriber(ctx *gin.Context) 
 	ctx.JSON(http.StatusOK, dto.ChallengeSubscribeOutput{Status: "unsubscribed"})
 }
 
-// GetSubscriberResults godoc
+// ListSubscriberResults godoc
 // @Summary The times a subscriber kept
-// @Description The kept results of the address the mailed token names, newest first.
+// @Description The kept results of the address the mailed token names, newest first. A POST, because the global middleware strips ?token= from every URL.
 // @Tags public
+// @Accept json
 // @Produce json
-// @Param token query string true "Link token"
+// @Param body body dto.ChallengeSubscriberTokenInput true "Link token"
 // @Success 200 {object} dto.ChallengeSubscriberResultsOutput
 // @Failure 404 {object} errors.APIError
-// @Router /public/challenge-subscribers/results [get]
-func (c *challengeSubscriberController) GetSubscriberResults(ctx *gin.Context) {
-	out, err := c.subscriptions.Results(ctx.Query("token"))
+// @Router /public/challenge-subscribers/results [post]
+func (c *challengeSubscriberController) ListSubscriberResults(ctx *gin.Context) {
+	var input dto.ChallengeSubscriberTokenInput
+	_ = ctx.ShouldBindJSON(&input)
+	out, err := c.subscriptions.Results(input.Token)
 	if c.respondSubscriberError(ctx, err) {
 		return
 	}
