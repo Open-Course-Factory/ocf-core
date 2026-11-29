@@ -11,6 +11,7 @@ import (
 	"time"
 
 	config "soli/formations/src/configuration"
+	sqldb "soli/formations/src/db"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 	"soli/formations/src/utils"
@@ -159,9 +160,10 @@ var platformAgents struct {
 }
 
 // Agents is the hub the platform serves agents from, over the platform's
-// database (the first db given; there is one).
-func Agents(db *gorm.DB) *LocalAgents {
-	platformAgents.once.Do(func() { platformAgents.hub = NewLocalAgents(db, localAgentsConfigFromEnv()) })
+// database. Built at first use, once main has opened it; without one (tests
+// building the platform's controllers) the hub has no machine.
+func Agents() *LocalAgents {
+	platformAgents.once.Do(func() { platformAgents.hub = NewLocalAgents(sqldb.DB, localAgentsConfigFromEnv()) })
 	return platformAgents.hub
 }
 
@@ -244,6 +246,9 @@ func (h *LocalAgents) startBuild(terminalID string) func() {
 
 // markBuilding sets terminalID's build mark to since, nil clearing it.
 func (h *LocalAgents) markBuilding(terminalID string, since *time.Time) {
+	if h.db == nil {
+		return
+	}
 	if err := h.terminalRow(terminalID).UpdateColumn("local_building_since", since).Error; err != nil {
 		utils.Error("marking the build of %s: %v", terminalID, err)
 	}
@@ -281,6 +286,9 @@ const agentPollEvery = 500 * time.Millisecond
 // terminal is gone or no longer live and, unless orReturn, when its machine
 // is known but has no agent.
 func (h *LocalAgents) waitFor(terminalID string, wait time.Duration, orReturn bool) (agentCall, error) {
+	if h.db == nil {
+		return nil, ErrNoMachineAgent
+	}
 	deadline := time.Now().Add(wait)
 	for {
 		h.mu.Lock()

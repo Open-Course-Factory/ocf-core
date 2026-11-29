@@ -307,7 +307,7 @@ userController.UsersRoutes(apiGroup, sqldb.DB)
 	}
 	// A peer replica relays here the engine's calls for the learner tabs this
 	// replica holds (#689); refused without LOCAL_AGENT_RELAY_SECRET.
-	r.POST(scenarioServices.LocalAgentRelayPath, gin.WrapF(scenarioServices.Agents(sqldb.DB).RelayHandler()))
+	r.POST(scenarioServices.LocalAgentRelayPath, gin.WrapF(scenarioServices.Agents().RelayHandler()))
 
 	// Admin Stripe queue visibility (admin only) — shares the queue instance
 	// constructed in InitPaymentEntities so the hook, worker, and endpoint all

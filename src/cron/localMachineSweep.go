@@ -15,7 +15,7 @@ import (
 // on every replica: the tabs live in each replica's memory.
 func StartLocalMachineSweepJob(db *gorm.DB) {
 	end := terminalServices.NewTerminalTrainerService(db).DeleteSession
-	agents := services.Agents(db)
+	agents := services.Agents()
 	startPodJob("Local machine sweep", time.Minute, func() {
 		onOnePod(db, "Local machine sweep", func() {
 			services.EndAbandonedLocalMachines(db, services.LocalMachineGrace, end)

@@ -7,8 +7,6 @@ import (
 
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
-
-	"gorm.io/gorm"
 )
 
 const (
@@ -122,8 +120,8 @@ func NewRunMachines(incus, local VerificationServiceInterface) *RunMachines {
 
 // PlatformRunMachines is what the engine runs scripts with: tt-backend's
 // containers, and the agents the platform serves.
-func PlatformRunMachines(db *gorm.DB) *RunMachines {
-	return NewRunMachines(NewVerificationService(), NewLocalMachineService(Agents(db), localBootWait, localReplyGrace))
+func PlatformRunMachines() *RunMachines {
+	return NewRunMachines(NewVerificationService(), NewLocalMachineService(Agents(), localBootWait, localReplyGrace))
 }
 
 func (m *RunMachines) of(sessionID string) VerificationServiceInterface {
