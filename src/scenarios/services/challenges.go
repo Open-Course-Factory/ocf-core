@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"sort"
 	"time"
@@ -56,6 +57,32 @@ func ReadGuestChallenges(db *gorm.DB) (open bool, settings GuestChallengeSetting
 		}
 	}
 	return feature.Enabled && casdoor.GuestTokensEnabled(), settings
+}
+
+// ErrChallengeScenarioNotPublic and ErrChallengeScenarioTrusted refuse a
+// scenario no visitor may run: one outside the public catalogue, and one whose
+// checks a learner who owns the machine could fake (an exam, crash traps).
+var (
+	ErrChallengeScenarioNotPublic = errors.New("a challenge needs a public scenario that belongs to no organization")
+	ErrChallengeScenarioTrusted   = errors.New("a challenge cannot run an exam or a crash-trap scenario")
+)
+
+// ChallengeScenarioProblem says why scenario cannot be a challenge's, nil when it can.
+func ChallengeScenarioProblem(db *gorm.DB, scenario *models.Scenario) error {
+	if !scenario.IsPublic || scenario.OrganizationID != nil {
+		return ErrChallengeScenarioNotPublic
+	}
+	if scenario.CrashTraps {
+		return ErrChallengeScenarioTrusted
+	}
+	exams, err := ExamScenarios(db, []uuid.UUID{scenario.ID})
+	if err != nil {
+		return err
+	}
+	if exams[scenario.ID] {
+		return ErrChallengeScenarioTrusted
+	}
+	return nil
 }
 
 // ChallengeTiming is how long a completed run took from ReadyAt, and whether

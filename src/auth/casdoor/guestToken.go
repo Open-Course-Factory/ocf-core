@@ -3,8 +3,10 @@ package casdoor
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -17,29 +19,52 @@ import (
 const (
 	GuestIssuer       = "ocf-guest"
 	GuestAudience     = "ocf"
-	GuestRole         = "guest"
+	// GuestRole is the Casbin subject of every guest; a name no Casdoor
+	// role mapping uses.
+	GuestRole         = "ocf-guest-run"
 	GuestUserIDPrefix = "guest-"
 
 	guestTokenKeyEnv = "GUEST_TOKEN_KEY"
+	// guestTokenMinKeyBytes: a shorter HMAC key could be guessed offline from one token.
+	guestTokenMinKeyBytes = 32
 	guestRunCtxKey   = "guestRun"
 )
 
 // ErrGuestTokensDisabled: without a key no guest token is issued or accepted.
-var ErrGuestTokensDisabled = errors.New("guest tokens are disabled: " + guestTokenKeyEnv + " is not set")
+var ErrGuestTokensDisabled = errors.New("guest tokens are disabled: " + guestTokenKeyEnv + " is not set or shorter than 32 bytes")
 
 type guestClaims struct {
 	Run string `json:"run"`
 	jwt.RegisteredClaims
 }
 
+// IsGuestUserID reports whether userID is a guest's.
+func IsGuestUserID(userID string) bool {
+	return strings.HasPrefix(userID, GuestUserIDPrefix)
+}
+
 // GuestTokensEnabled reports whether guest tokens can be issued.
 func GuestTokensEnabled() bool {
-	return os.Getenv(guestTokenKeyEnv) != ""
+	return guestTokenKey() != ""
 }
+
+// guestTokenKey is the signing key, "" when unset or too short to be safe.
+func guestTokenKey() string {
+	key := os.Getenv(guestTokenKeyEnv)
+	if key != "" && len(key) < guestTokenMinKeyBytes {
+		shortGuestKeyLogged.Do(func() {
+			log.Printf("%s is shorter than %d bytes: guest tokens stay disabled", guestTokenKeyEnv, guestTokenMinKeyBytes)
+		})
+		return ""
+	}
+	return key
+}
+
+var shortGuestKeyLogged sync.Once
 
 // IssueGuestToken signs the token of guestID for its one run, valid until expiresAt.
 func IssueGuestToken(guestID, runID string, expiresAt time.Time) (string, error) {
-	key := os.Getenv(guestTokenKeyEnv)
+	key := guestTokenKey()
 	if key == "" {
 		return "", ErrGuestTokensDisabled
 	}
@@ -84,7 +109,7 @@ func claimsGuestIssuer(token string) bool {
 }
 
 func parseGuestToken(token string) (*guestClaims, error) {
-	key := os.Getenv(guestTokenKeyEnv)
+	key := guestTokenKey()
 	if key == "" {
 		return nil, ErrGuestTokensDisabled
 	}
@@ -97,7 +122,7 @@ func parseGuestToken(token string) (*guestClaims, error) {
 	}
 	// Valid() checks exp only when present, and neither iss nor aud.
 	if claims.Issuer != GuestIssuer || !claims.VerifyAudience(GuestAudience, true) || claims.ExpiresAt == nil ||
-		!strings.HasPrefix(claims.Subject, GuestUserIDPrefix) || claims.Run == "" {
+		!IsGuestUserID(claims.Subject) || claims.Run == "" {
 		return nil, errors.New("invalid guest token: wrong issuer, audience, expiry, subject or run")
 	}
 	return &claims, nil

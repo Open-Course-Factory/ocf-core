@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"soli/formations/src/auth/casdoor"
 	config "soli/formations/src/configuration"
 	sqldb "soli/formations/src/db"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -233,7 +234,9 @@ func Building(terminal *terminalModels.Terminal) bool {
 // world is built (a scenario's build features), and after that only when the
 // run itself has the network, which a trainer may cut.
 func MirrorOpen(terminal *terminalModels.Terminal) bool {
-	return terminal != nil && (Building(terminal) || (terminal.ComposedWithNetwork() && !terminal.NetworkDisabled))
+	// ponytail: challenges get no Debian mirror in v1; lift for guests once one needs apt.
+	return terminal != nil && !casdoor.IsGuestUserID(terminal.UserID) &&
+		(Building(terminal) || (terminal.ComposedWithNetwork() && !terminal.NetworkDisabled))
 }
 
 // ReplaceMachine makes the next machine to connect terminalID's own.

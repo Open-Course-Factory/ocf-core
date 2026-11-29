@@ -8,6 +8,7 @@ package authorization_tests
 import (
 	"encoding/json"
 	stderrors "errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -25,6 +26,7 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
+	config "soli/formations/src/configuration"
 	configModels "soli/formations/src/configuration/models"
 	scenarioModels "soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
@@ -33,7 +35,7 @@ import (
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
-const guestTestKey = "guest-test-key"
+const guestTestKey = "guest-test-key-of-at-least-32-bytes"
 
 type seededGuestRun struct {
 	id      uuid.UUID
@@ -207,7 +209,7 @@ func seedChallenge(t *testing.T, db *gorm.DB, number int, machine string, publis
 	t.Helper()
 	scenario := scenarioModels.Scenario{
 		Name: "defi-" + uuid.NewString(), Title: "Défi", InstanceType: "s", SourceType: "seed", CreatedByID: mxAdmin,
-		Machine: machine, Steps: []scenarioModels.ScenarioStep{{Order: 0, Title: "Step 1", TextContent: "Repair it"}},
+		Machine: machine, IsPublic: true, Steps: []scenarioModels.ScenarioStep{{Order: 0, Title: "Step 1", TextContent: "Repair it"}},
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&scenarioModels.Challenge{
@@ -219,7 +221,7 @@ func seedChallenge(t *testing.T, db *gorm.DB, number int, machine string, publis
 func startChallenge(t *testing.T, stack *matrixStack, number int, address string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/public/challenges/"+strconv.Itoa(number)+"/start", nil)
-	req.RemoteAddr = address + ":4000"
+	req.RemoteAddr = net.JoinHostPort(address, "4000")
 	rec := httptest.NewRecorder()
 	stack.router.ServeHTTP(rec, req)
 	return rec
@@ -267,11 +269,45 @@ func TestStartChallenge_Refusals(t *testing.T) {
 		assert.Equal(t, "60", rec.Header().Get("Retry-After"))
 		assert.JSONEq(t, `{"state":"full","retry_after":60}`, rec.Body.String())
 	})
-	t.Run("per-address limit", func(t *testing.T) {
-		openGuestChallenges(t, stack.db, true, `{"cap":5,"per_ip_per_10min":1}`)
+	t.Run("per-address limit counts started runs only", func(t *testing.T) {
+		openGuestChallenges(t, stack.db, true, `{"cap":10,"per_ip_per_10min":1}`)
 		assert.Equal(t, http.StatusNotFound, startChallenge(t, stack, 99, "198.51.100.6").Code)
+		assert.Equal(t, http.StatusCreated, startChallenge(t, stack, 1, "198.51.100.6").Code, "a refused start is not charged")
 		assert.Equal(t, http.StatusTooManyRequests, startChallenge(t, stack, 1, "198.51.100.6").Code)
 	})
+	t.Run("per-address limit counts IPv6 by /64", func(t *testing.T) {
+		openGuestChallenges(t, stack.db, true, `{"cap":10,"per_ip_per_10min":1}`)
+		assert.Equal(t, http.StatusCreated, startChallenge(t, stack, 1, "2001:db8:1:2::1").Code)
+		assert.Equal(t, http.StatusTooManyRequests, startChallenge(t, stack, 1, "2001:db8:1:2::ffff").Code, "same /64")
+		assert.Equal(t, http.StatusCreated, startChallenge(t, stack, 1, "2001:db8:1:3::1").Code, "another /64")
+	})
+	t.Run("another site's page", func(t *testing.T) {
+		openGuestChallenges(t, stack.db, true, roomySettings)
+		config.InitAllowedOrigins()
+		start := func(origin string) int {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/public/challenges/99/start", nil)
+			req.Header.Set("Origin", origin)
+			rec := httptest.NewRecorder()
+			stack.router.ServeHTTP(rec, req)
+			return rec.Code
+		}
+		assert.Equal(t, http.StatusForbidden, start("https://evil.example"))
+		assert.Equal(t, http.StatusForbidden, start("https://www.labinux.com"), "the marketing site links to the player, it does not start runs")
+		assert.Equal(t, http.StatusNotFound, start("http://localhost:4000"), "the platform's own front passes the gate")
+	})
+	t.Run("scenario left the public catalogue", func(t *testing.T) {
+		openGuestChallenges(t, stack.db, true, roomySettings)
+		scenarioID := seedChallenge(t, stack.db, 4, scenarioModels.ScenarioMachineLocal, past)
+		require.NoError(t, stack.db.Model(&scenarioModels.Scenario{}).Where("id = ?", scenarioID).Update("is_public", false).Error)
+		assert.Equal(t, http.StatusConflict, startChallenge(t, stack, 4, "198.51.100.8").Code)
+	})
+}
+
+func TestGuestTokenKey_ShorterThan32Bytes_Disabled(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", "short-key")
+	assert.False(t, casdoor.GuestTokensEnabled())
+	_, err := casdoor.IssueGuestToken(casdoor.GuestUserIDPrefix+uuid.NewString(), uuid.NewString(), time.Now().Add(time.Minute))
+	assert.ErrorIs(t, err, casdoor.ErrGuestTokensDisabled)
 }
 
 func TestStartChallenge_Success_TokenReachesTheRun(t *testing.T) {
@@ -387,19 +423,32 @@ func TestChallengeEntity_AdminCreates_MemberRefused(t *testing.T) {
 	stack := newMatrixStack(t)
 	w := stack.freshWorld(t)
 	body := map[string]any{
-		"number": 12, "scenario_id": w.scenA, "publish_at": "2026-11-29T08:00:00Z",
+		"number": 12, "scenario_id": w.scenPub, "publish_at": "2026-11-29T08:00:00Z",
 		"title_fr": "Le serveur", "title_en": "The server", "hook_fr": "Réparez-le", "hook_en": "Fix it",
 		"estimated_minutes": 10, "og_image_url": "", "min_step_seconds": 5,
 	}
 	code, out := stack.do(t, mxLearner, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})
 	assert.True(t, refused(code), "%d %s", code, out)
+	body["scenario_id"] = w.scenA
+	code, out = stack.do(t, mxAdmin, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})
+	assert.Equal(t, http.StatusBadRequest, code, "an organization's scenario: %s", out)
+	body["scenario_id"] = w.scenPub
 	code, out = stack.do(t, mxAdmin, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})
 	require.Equal(t, http.StatusCreated, code, out)
 	var saved scenarioModels.Challenge
 	require.NoError(t, stack.db.First(&saved, "number = 12").Error)
-	assert.Equal(t, w.scenA, saved.ScenarioID)
+	assert.Equal(t, w.scenPub, saved.ScenarioID)
 	assert.True(t, saved.PublishAt.Equal(time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)))
 	assert.Equal(t, 5, saved.MinStepSeconds)
+
+	trap := scenarioModels.Scenario{Name: "trap", Title: "Trap", SourceType: "seed", CreatedByID: mxAdmin, IsPublic: true, CrashTraps: true}
+	require.NoError(t, stack.db.Create(&trap).Error)
+	body["number"], body["scenario_id"] = 13, trap.ID
+	code, out = stack.do(t, mxAdmin, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})
+	assert.Equal(t, http.StatusBadRequest, code, "a crash-trap scenario: %s", out)
+	code, out = stack.do(t, mxAdmin, matrixRequest{method: http.MethodPatch, path: "/api/v1/challenges/" + saved.ID.String(),
+		body: map[string]any{"scenario_id": w.scenA}})
+	assert.Equal(t, http.StatusBadRequest, code, "moving a challenge onto an organization's scenario: %s", out)
 }
 
 func TestPublicChallenges_ReadableFromTheMarketingSite(t *testing.T) {

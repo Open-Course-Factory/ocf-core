@@ -135,5 +135,12 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario step question authorization hook registered")
 	}
 
+	challengeScenarioHook := NewChallengeScenarioHook(db)
+	if err := hooks.GlobalHookRegistry.RegisterHook(challengeScenarioHook); err != nil {
+		log.Printf("Failed to register challenge scenario hook: %v", err)
+	} else {
+		log.Println("Challenge scenario hook registered")
+	}
+
 	log.Println("Scenario hooks initialization complete")
 }
