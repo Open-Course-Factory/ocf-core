@@ -66,20 +66,35 @@ func newAgentFixture(t *testing.T) agentFixture {
 	return f.restarted(t)
 }
 
-// restarted is f served by a new ocf-core: same database, an empty hub.
+// restarted is f served by a new ocf-core, the only replica: same database,
+// an empty hub, relaying off.
 func (f agentFixture) restarted(t *testing.T) agentFixture {
 	t.Helper()
+	return f.onPod(t, "", 0)
+}
+
+// onPod is f served by one more ocf-core replica over the same database. With
+// a relay secret, the pod relays to its peers, its address being its server's,
+// and refreshes the rows of its tabs every heartbeat.
+func (f agentFixture) onPod(t *testing.T, secret string, heartbeat time.Duration) agentFixture {
+	t.Helper()
 	db := f.db
-	agents := services.NewLocalAgents()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.Use(func(c *gin.Context) {
+	server := httptest.NewUnstartedServer(router)
+	config := services.LocalAgentsConfig{Heartbeat: heartbeat}
+	if secret != "" {
+		config.Self, config.RelaySecret = server.Listener.Addr().String(), secret
+	}
+	agents := services.NewLocalAgents(db, config)
+	router.POST(services.LocalAgentRelayPath, gin.WrapF(agents.RelayHandler()))
+	api := router.Group("/api/v1", func(c *gin.Context) {
 		c.Set("userId", c.GetHeader("X-Test-User"))
 		c.Set("userRoles", strings.Split(c.GetHeader("X-Test-Roles"), ","))
 		c.Next()
 	})
-	router.GET("/api/v1/scenario-sessions/:id/agent", scenarioController.NewLocalAgentController(db, agents, endTerminal(db)).ConnectAgent)
-	server := httptest.NewServer(router)
+	api.GET("/scenario-sessions/:id/agent", scenarioController.NewLocalAgentController(db, agents, endTerminal(db)).ConnectAgent)
+	server.Start()
 	t.Cleanup(server.Close)
 	f.agents, f.server = agents, server
 	return f

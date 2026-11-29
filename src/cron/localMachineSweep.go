@@ -15,6 +15,6 @@ import (
 func StartLocalMachineSweepJob(db *gorm.DB) {
 	end := terminalServices.NewTerminalTrainerService(db).DeleteSession
 	startJob("Local machine sweep", time.Minute, func() {
-		services.SweepLocalMachines(db, services.Agents(), services.LocalMachineGrace, end)
+		services.SweepLocalMachines(db, services.Agents(db), services.LocalMachineGrace, end)
 	})
 }

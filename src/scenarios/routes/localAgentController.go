@@ -93,9 +93,10 @@ func (c *LocalAgentController) ConnectAgent(ctx *gin.Context) {
 
 	// A browser cannot read why an upgrade was refused, so from here every
 	// refusal the tab acts on is a close code on an upgraded connection.
-	code, reason := c.refusal(terminalID, boot)
+	terminal := c.liveTerminal(terminalID)
+	code, reason := refusal(terminal, boot)
 	if code == services.AgentCloseMachineLost {
-		code = c.replaceLostMachine(terminalID)
+		code = c.replaceLostMachine(terminal)
 	}
 	conn, err := agentUpgrader.Upgrade(ctx.Writer, ctx.Request, nil)
 	if err != nil {
@@ -111,7 +112,6 @@ func (c *LocalAgentController) ConnectAgent(ctx *gin.Context) {
 		services.CloseConn(conn, services.AgentCloseOtherTab, err.Error())
 		return
 	}
-	c.recordBoot(terminalID, boot)
 	agent.Serve()
 }
 
@@ -119,42 +119,31 @@ func (c *LocalAgentController) ConnectAgent(ctx *gin.Context) {
 // sends a UUID.
 const maxBootID = 128
 
-// recordBoot keeps on terminalID's row the machine its agent came from, so a
-// restart does not forget it (LocalAgents.RecallBoot).
-func (c *LocalAgentController) recordBoot(terminalID, boot string) {
-	if err := c.db.Model(&terminalModels.Terminal{}).Where("session_id = ? AND local_boot <> ?", terminalID, boot).
-		Update("local_boot", boot).Error; err != nil {
-		utils.Error("recording the machine of %s: %v", terminalID, err)
-	}
-}
-
 // replaceLostMachine deals with a tab that booted another machine than the
 // terminal's: a reload, so the terminal's machine is lost. While its world is
 // built, the new machine takes its place and the build starts over on it
 // (0: admitted). Otherwise the terminal ends, so the run is rebuilt at its
 // step (plan rule 10), and the tab is told.
-func (c *LocalAgentController) replaceLostMachine(terminalID string) int {
-	if c.agents.Building(terminalID) {
-		c.agents.ReplaceMachine(terminalID)
+func (c *LocalAgentController) replaceLostMachine(terminal *terminalModels.Terminal) int {
+	if services.Building(terminal) {
+		c.agents.ReplaceMachine(terminal.SessionID)
 		return 0
 	}
-	if err := c.end(terminalID); err != nil {
-		utils.Error("ending the lost machine of %s: %v", terminalID, err)
+	if err := c.end(terminal.SessionID); err != nil {
+		utils.Error("ending the lost machine of %s: %v", terminal.SessionID, err)
 	}
 	return services.AgentCloseMachineLost
 }
 
-// refusal says why the machine boot may not serve terminalID, as a close
+// refusal says why the machine boot may not serve terminal (nil when not live), as a close
 // code, 0 when it may. A machine other than the terminal's own means the
 // tab was reloaded and booted an empty one: the terminal ends, so the run is
 // rebuilt at its step (plan rule 10).
-func (c *LocalAgentController) refusal(terminalID, boot string) (int, string) {
-	var terminal terminalModels.Terminal
-	if err := c.db.Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || !terminal.IsLive() {
+func refusal(terminal *terminalModels.Terminal, boot string) (int, string) {
+	if terminal == nil {
 		return services.AgentCloseEnded, "this run's machine has ended"
 	}
-	c.agents.RecallBoot(terminalID, terminal.LocalBoot)
-	switch err := c.agents.Admits(terminalID, boot); err {
+	switch err := services.AdmitsMachine(terminal, boot); err {
 	case nil:
 		return 0, ""
 	case services.ErrMachineLost:
@@ -162,6 +151,15 @@ func (c *LocalAgentController) refusal(terminalID, boot string) (int, string) {
 	default:
 		return services.AgentCloseOtherTab, err.Error()
 	}
+}
+
+// liveTerminal returns terminalID's terminal while it is live, nil otherwise.
+func (c *LocalAgentController) liveTerminal(terminalID string) *terminalModels.Terminal {
+	var terminal terminalModels.Terminal
+	if err := c.db.Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || !terminal.IsLive() {
+		return nil
+	}
+	return &terminal
 }
 
 // MirrorAccess godoc
@@ -184,12 +182,9 @@ func (c *LocalAgentController) refusal(terminalID, boot string) (int, string) {
 func (c *LocalAgentController) MirrorAccess(ctx *gin.Context) {
 	terminalID := ctx.GetHeader("X-Local-Machine")
 	key := ctx.GetHeader("X-Local-Machine-Key")
-	var terminal terminalModels.Terminal
 	allowed := terminalModels.IsLocalSessionID(terminalID) &&
 		terminalServices.LocalMachinesEnabled(c.db) &&
-		c.db.Where("session_id = ?", terminalID).First(&terminal).Error == nil &&
-		terminal.IsLive() &&
-		c.agents.MirrorKeyMatches(terminalID, key)
+		services.MirrorKeyMatches(c.liveTerminal(terminalID), key)
 	if !allowed {
 		ctx.Status(http.StatusForbidden)
 		return

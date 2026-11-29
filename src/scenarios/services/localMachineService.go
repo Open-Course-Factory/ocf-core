@@ -7,6 +7,8 @@ import (
 
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+
+	"gorm.io/gorm"
 )
 
 const (
@@ -32,11 +34,11 @@ func NewLocalMachineService(agents *LocalAgents, bootWait, replyGrace time.Durat
 }
 
 func (s *LocalMachineService) ExecInContainer(sessionID string, command []string, env map[string]string, timeout int) (int, string, string, error) {
-	agent, err := s.agents.await(sessionID, s.bootWait)
+	call, err := s.agents.await(sessionID, s.bootWait)
 	if err != nil {
 		return -1, "", "", err
 	}
-	reply, err := agent.call(agentRequest{Op: "exec", Command: command, Env: env, Timeout: timeout},
+	reply, err := call(agentRequest{Op: "exec", Command: command, Env: env, Timeout: timeout},
 		time.Duration(timeout)*time.Second+s.replyGrace)
 	if err != nil {
 		return -1, "", "", err
@@ -68,11 +70,11 @@ func (s *LocalMachineService) PushFile(sessionID string, targetPath string, cont
 
 // WriteToConsole types text into the learner's shell, as one line.
 func (s *LocalMachineService) WriteToConsole(sessionID string, text string) error {
-	agent, err := s.agents.await(sessionID, s.bootWait)
+	call, err := s.agents.await(sessionID, s.bootWait)
 	if err != nil {
 		return err
 	}
-	reply, err := agent.call(agentRequest{Op: "console", Data: text + "\n"}, s.replyGrace)
+	reply, err := call(agentRequest{Op: "console", Data: text + "\n"}, s.replyGrace)
 	if err != nil {
 		return err
 	}
@@ -120,8 +122,8 @@ func NewRunMachines(incus, local VerificationServiceInterface) *RunMachines {
 
 // PlatformRunMachines is what the engine runs scripts with: tt-backend's
 // containers, and the agents the platform serves.
-func PlatformRunMachines() *RunMachines {
-	return NewRunMachines(NewVerificationService(), NewLocalMachineService(Agents(), localBootWait, localReplyGrace))
+func PlatformRunMachines(db *gorm.DB) *RunMachines {
+	return NewRunMachines(NewVerificationService(), NewLocalMachineService(Agents(db), localBootWait, localReplyGrace))
 }
 
 func (m *RunMachines) of(sessionID string) VerificationServiceInterface {

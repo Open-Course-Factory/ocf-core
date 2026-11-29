@@ -69,7 +69,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	// No plan chain: the plan is resolved in the handler for the run's own
 	// organization, never the one the request claims.
 	sessionRoutes.POST("/:id/resume", middleware.AuthManagement(), launchController.ResumeScenario)
-	agentController := NewLocalAgentController(db, services.Agents(), terminalServices.NewTerminalTrainerService(db).DeleteSession)
+	agentController := NewLocalAgentController(db, services.Agents(db), terminalServices.NewTerminalTrainerService(db).DeleteSession)
 	sessionRoutes.GET("/:id/agent", middleware.AuthManagement(), agentController.ConnectAgent)
 	// Asked by the front's nginx, which has no learner token: the answer
 	// depends on the machine alone.
