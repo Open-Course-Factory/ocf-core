@@ -55,6 +55,7 @@ func TestLocalAgentReplicas_AnEngineCallOnAnotherPodReachesTheMachine(t *testing
 
 func TestLocalAgentReplicas_TheMirrorTrustsAKeyAnnouncedOnAnotherPod(t *testing.T) {
 	f := newAgentFixture(t)
+	f.setTerminal(t, map[string]any{"composed_features": `{"network":true}`})
 	switchLocalMachines(t, f.db, true)
 	a, b := f.onPod(t, relaySecret, time.Minute), f.onPod(t, relaySecret, time.Minute)
 	conn, _ := a.dial(t, f.run.ID, f.learner, "member")

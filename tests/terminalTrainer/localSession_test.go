@@ -85,6 +85,30 @@ func TestStartLocalSession_KeepsTheRowAndAsksTTBackendNothing(t *testing.T) {
 	assert.Empty(t, started.ConsoleURL, "no console on a server: the tab opens its own")
 }
 
+// A machine in a browser has the network (the Debian mirror) only when the
+// run asks for it and the plan grants it, as a container has the internet;
+// every other feature is dropped.
+func TestStartLocalSession_KeepsTheNetworkOnlyWhenThePlanGrantsIt(t *testing.T) {
+	svc, _, userID, plan := localSessionFixture(t)
+	asked := map[string]bool{"network": true, "docker": true}
+
+	plan.NetworkAccessEnabled = false
+	started, err := svc.StartLocalSession(userID, dto.CreateComposedSessionInput{Size: "S", Features: asked}, plan)
+	require.NoError(t, err)
+	row, err := svc.GetSessionInfo(started.SessionID)
+	require.NoError(t, err)
+	assert.False(t, row.ComposedWithNetwork(), "the plan grants no network")
+	require.NoError(t, svc.StopSession(started.SessionID))
+
+	plan.NetworkAccessEnabled = true
+	started, err = svc.StartLocalSession(userID, dto.CreateComposedSessionInput{Size: "S", Features: asked}, plan)
+	require.NoError(t, err)
+	row, err = svc.GetSessionInfo(started.SessionID)
+	require.NoError(t, err)
+	assert.True(t, row.ComposedWithNetwork())
+	assert.NotContains(t, row.ComposedFeatures, "docker", "no other feature reaches a machine in a browser")
+}
+
 // A local session's status is the platform's row: tt-backend does not know it,
 // and that is no reason to sync it.
 func TestGetSessionStatus_LocalSessionIsItsOwnRow(t *testing.T) {

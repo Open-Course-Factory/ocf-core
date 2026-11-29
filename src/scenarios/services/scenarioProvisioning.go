@@ -65,14 +65,24 @@ const localMachineDefaultSize = "s"
 // LocalProvisioning is the machine a run gets in the learner's browser: the
 // scenario's size, which sets the machine's memory and vCPUs
 // (LocalMachineMemoryMiB, LocalMachineCPUs) but reserves no budget (plan
-// rule 8), and nothing else — no host to place it on, no network, no build features.
+// rule 8), and the network when the scenario needs it to run (the Debian
+// mirror, MirrorOpen) — no host to place it on, no build features: the
+// machine has the mirror while its world is built.
 func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
 	size := strings.ToLower(scenario.InstanceType)
 	if _, known := catalog.LookupSize(size); !known {
 		size = localMachineDefaultSize
 	}
-	return ScenarioProvisioning{Backend: terminalModels.LocalBackend, Distribution: localDistribution, Size: size}
+	provisioning := ScenarioProvisioning{Backend: terminalModels.LocalBackend, Distribution: localDistribution, Size: size}
+	// An unreadable declaration leaves the machine offline.
+	if features, err := scenario.GetFeaturesMap(); err == nil && features[networkFeatureKey] {
+		provisioning.Features = map[string]bool{networkFeatureKey: true}
+	}
+	return provisioning
 }
+
+// networkFeatureKey is tt-backend's catalog key for internet access.
+const networkFeatureKey = "network"
 
 // IsLocal reports whether this provisioning is a machine in the learner's browser.
 func (p ScenarioProvisioning) IsLocal() bool {

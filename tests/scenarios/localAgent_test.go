@@ -533,6 +533,12 @@ func (f agentFixture) mirrorAccess(t *testing.T, terminalID, key string) int {
 	return w.Code
 }
 
+// setTerminal changes columns of the fixture's terminal row.
+func (f agentFixture) setTerminal(t *testing.T, columns map[string]any) {
+	t.Helper()
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).UpdateColumns(columns).Error)
+}
+
 func switchLocalMachines(t *testing.T, db *gorm.DB, on bool) {
 	t.Helper()
 	feature := configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x"}
@@ -544,6 +550,7 @@ func switchLocalMachines(t *testing.T, db *gorm.DB, on bool) {
 // run's tab is connected, the switch on; anything else is refused at once.
 func TestMirrorAccess_OnlyAConnectedLocalMachineWhileTheSwitchIsOn(t *testing.T) {
 	f := newAgentFixture(t)
+	f.setTerminal(t, map[string]any{"composed_features": `{"network":true}`})
 	switchLocalMachines(t, f.db, true)
 	key := uuid.NewString()
 	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "no tab connected")
@@ -570,6 +577,7 @@ func TestMirrorAccess_OnlyAConnectedLocalMachineWhileTheSwitchIsOn(t *testing.T)
 // only that tab knows, and which a reload replaces.
 func TestMirrorAccess_WantsTheKeyTheConnectedTabAnnounced(t *testing.T) {
 	f := newAgentFixture(t)
+	f.setTerminal(t, map[string]any{"composed_features": `{"network":true}`})
 	switchLocalMachines(t, f.db, true)
 	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
 	require.NotNil(t, conn)
@@ -586,6 +594,34 @@ func TestMirrorAccess_WantsTheKeyTheConnectedTabAnnounced(t *testing.T) {
 	require.NoError(t, conn.Close())
 	require.Eventually(t, func() bool { return !f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
 	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "the tab is gone, its key with it")
+}
+
+// The mirror is a machine in a browser's only way out, so it follows the
+// internet a container would have: a scenario that needs the network only to
+// build (build_features) has it while its world is built and not after, a run
+// with the network keeps it, and a trainer's cut closes it.
+func TestMirrorAccess_OnlyWhileTheRunHasTheNetwork(t *testing.T) {
+	f := newAgentFixture(t)
+	switchLocalMachines(t, f.db, true)
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.NotNil(t, conn)
+	key := uuid.NewString()
+	require.NoError(t, conn.WriteJSON(map[string]string{"event": "mirror_key", "key": key}))
+	require.Eventually(t, func() bool {
+		var row terminalModels.Terminal
+		return f.db.Where("session_id = ?", f.terminal).First(&row).Error == nil && services.MirrorKeyMatches(&row, key)
+	}, time.Second, 10*time.Millisecond)
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "a run without the network, its world built")
+
+	f.setTerminal(t, map[string]any{"local_building_since": time.Now()})
+	assert.Equal(t, http.StatusNoContent, f.mirrorAccess(t, f.terminal, key), "while its world is built")
+	f.setTerminal(t, map[string]any{"local_building_since": time.Now().Add(-time.Hour)})
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "a build mark past its ceiling")
+
+	f.setTerminal(t, map[string]any{"local_building_since": nil, "composed_features": `{"network":true}`})
+	assert.Equal(t, http.StatusNoContent, f.mirrorAccess(t, f.terminal, key), "a run with the network")
+	f.setTerminal(t, map[string]any{"network_disabled": true})
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "a trainer cut its internet")
 }
 
 // A network change can leave the server holding a half-open socket while the

@@ -228,6 +228,14 @@ func Building(terminal *terminalModels.Terminal) bool {
 	return terminal.LocalBuildingSince != nil && time.Since(*terminal.LocalBuildingSince) < maxLocalBuild
 }
 
+// MirrorOpen reports whether terminal's machine may use the Debian mirror,
+// its only way out, on the terms a container gets the internet: while its
+// world is built (a scenario's build features), and after that only when the
+// run itself has the network, which a trainer may cut.
+func MirrorOpen(terminal *terminalModels.Terminal) bool {
+	return terminal != nil && (Building(terminal) || (terminal.ComposedWithNetwork() && !terminal.NetworkDisabled))
+}
+
 // ReplaceMachine makes the next machine to connect terminalID's own.
 func (h *LocalAgents) ReplaceMachine(terminalID string) {
 	if err := h.terminalRow(terminalID).UpdateColumn("local_boot", "").Error; err != nil {

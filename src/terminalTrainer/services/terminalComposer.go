@@ -519,8 +519,9 @@ var ErrLocalMachineBusy = errors.New("you already have a machine running in your
 // browser tab. The platform decides what it decides for a container — blocks,
 // the plan's duration cap — but no server is asked for anything and no
 // CPU/RAM budget is reserved, since none is used (plan rule 8): the row is the
-// whole session. The machine keeps no files and has no network or build
-// features (plan rules 8 and 11).
+// whole session. The machine keeps no files and has no build features (plan
+// rules 8 and 11); it has the network only when the run asks for it and the
+// plan grants it.
 func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	// Only a plan allows a local machine, so there is always one here.
 	if plan == nil {
@@ -539,7 +540,13 @@ func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComp
 	}
 	input.Backend = models.LocalBackend
 	input.PersistenceMode = PersistenceModeEphemeral
+	// The only feature a machine in a browser has is the network, as the
+	// Debian mirror (MirrorOpen), when the plan grants it.
+	network := input.Features["network"] && plan.NetworkAccessEnabled
 	input.Features, input.BuildFeatures, input.Packages = nil, nil, nil
+	if network {
+		input.Features = map[string]bool{"network": true}
+	}
 	applyPlanLimits(&input, plan)
 
 	created, err := localHost{}.createSession(input.Backend, map[string]any{"expiry": input.Expiry}, userKey.APIKey)
