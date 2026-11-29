@@ -1,8 +1,6 @@
 package casdoor
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -147,20 +145,4 @@ func parseGuestTokenWithGrace(token string, grace time.Duration) (*guestClaims, 
 		return nil, errors.New("invalid guest token: expired or not valid yet")
 	}
 	return &claims, nil
-}
-
-// GuestKeyDigest is an HMAC-SHA256 of data under the guest token key,
-// separated by purpose so that no digest stands for a guest token or for a
-// digest of another purpose. A feature of the public challenges uses it to
-// rebuild a secret from what it stores, without storing the secret.
-func GuestKeyDigest(purpose string, data []byte) ([]byte, error) {
-	key := guestTokenKey()
-	if key == "" {
-		return nil, ErrGuestTokensDisabled
-	}
-	mac := hmac.New(sha256.New, []byte(key))
-	mac.Write([]byte(purpose))
-	mac.Write([]byte{0})
-	mac.Write(data)
-	return mac.Sum(nil), nil
 }

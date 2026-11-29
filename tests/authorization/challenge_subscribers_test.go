@@ -47,6 +47,7 @@ func (m *recordingMailer) SendAlternativeEmail(to, subject, html, text string, h
 func subscriberStack(t *testing.T) *matrixStack {
 	t.Helper()
 	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	t.Setenv("CHALLENGE_LINK_KEY", "link-test-key-of-at-least-32-bytes")
 	t.Setenv("FRONTEND_URL", "https://app.example.com")
 	stack := newMatrixStack(t)
 	stack.freshWorld(t)
@@ -357,4 +358,34 @@ func TestChallengeSubscribe_RateLimitedPerAddress(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, subscribe("198.51.100.7"))
 	assert.Equal(t, http.StatusTooManyRequests, subscribe("198.51.100.7"))
 	assert.Equal(t, http.StatusAccepted, subscribe("198.51.100.8"), "another address has its own allowance")
+}
+
+// The mailed links are derived under their own key, never the guest one: the
+// guest key must stay free to rotate.
+func TestChallengeLinks_WithoutTheirKey_SignUpClosedAndNoWeeklyMail(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriber := confirmedSubscriber(t, stack.db, mailer, "reader@example.com", "fr")
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
+	mailer.sent = nil
+
+	for _, key := range []string{"", "too-short"} {
+		t.Setenv("CHALLENGE_LINK_KEY", key)
+		rec := postPublic(t, stack, "/api/v1/public/challenge-subscribers", "192.0.2.10", map[string]any{"email": "new@example.com", "lang": "fr"})
+		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "key %q", key)
+		assert.ErrorIs(t, scenarioServices.NewChallengeSubscriptions(stack.db, mailer).SendWeekly(time.Now()), scenarioServices.ErrChallengeLinksDisabled)
+	}
+	assert.Empty(t, mailer.sent)
+	assert.Equal(t, subscriber.LastSentNumber, subscriberOf(t, stack.db, "reader@example.com").LastSentNumber, "nobody is marked as sent")
+}
+
+func TestChallengeSubscriberToken_DoesNotDependOnTheGuestKey(t *testing.T) {
+	t.Setenv("CHALLENGE_LINK_KEY", "link-test-key-of-at-least-32-bytes")
+	subscriber := scenarioModels.ChallengeSubscriber{TokenSeed: "seed"}
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	before := linkToken(t, subscriber)
+	t.Setenv("GUEST_TOKEN_KEY", "another-guest-key-of-at-least-32-bytes")
+	assert.Equal(t, before, linkToken(t, subscriber), "rotating the guest key keeps every mailed link")
+	t.Setenv("GUEST_TOKEN_KEY", "")
+	assert.Equal(t, before, linkToken(t, subscriber))
 }
