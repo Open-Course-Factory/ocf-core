@@ -11,7 +11,7 @@ import (
 
 // StartEmailVerificationCleanupJob starts a daily job to clean up expired email verification tokens
 func StartEmailVerificationCleanupJob(db *gorm.DB) {
-	startJob("Email verification cleanup", 24*time.Hour, func() { cleanupExpiredVerificationTokens(db) })
+	startJob(db, "Email verification cleanup", 24*time.Hour, func() { cleanupExpiredVerificationTokens(db) })
 }
 
 // cleanupExpiredVerificationTokens deletes email verification tokens that expired more than 48 hours ago

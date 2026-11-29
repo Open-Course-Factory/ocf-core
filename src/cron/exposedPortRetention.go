@@ -16,7 +16,7 @@ import (
 // abuse complaint — the audit trail keeps the who/what/when for longer —
 // short enough not to hoard container addresses and user ids.
 func StartExposedPortRetentionJob(db *gorm.DB) {
-	startJob("Exposed port retention", 6*time.Hour, func() {
+	startJob(db, "Exposed port retention", 6*time.Hour, func() {
 		retention := terminalServices.ExposedPortRetention(db)
 		result := db.Unscoped().Where("expires_at < ?", time.Now().Add(-retention)).Delete(&models.ExposedPort{})
 		if result.Error != nil {

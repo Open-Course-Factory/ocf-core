@@ -15,7 +15,7 @@ import (
 // every archived class and asks tt-backend about each, too slow for startup.
 func StartParticipationArchiveJob(db *gorm.DB) {
 	archiver := scenarioServices.NewTTBackendParticipationArchiver(db)
-	go startJob("Participation archive", 24*time.Hour, func() {
+	go startJob(db, "Participation archive", 24*time.Hour, func() {
 		if err := archiver.ArchiveDueClasses(time.Now()); err != nil {
 			log.Printf("❌ [PARTICIPATION ARCHIVE] %v", err)
 		}

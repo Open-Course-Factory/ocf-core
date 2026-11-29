@@ -76,16 +76,16 @@ func TestLocalAgentReplicas_ASweepOnAnotherPodEndsTheTabOfADeadPod(t *testing.T)
 	require.NotNil(t, conn)
 	f.heldBy(t, a)
 
-	services.SweepLocalMachines(f.db, b.agents, time.Hour, endTerminal(f.db))
+	sweepLocalMachines(f.db, b.agents, time.Hour, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "a tab held by a live pod is not away")
 
 	// A dies: its heartbeat stops.
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).
 		Update("local_agent_seen_at", time.Now().Add(-2*terminalModels.LocalAgentStale)).Error)
-	services.SweepLocalMachines(f.db, b.agents, time.Hour, endTerminal(f.db))
+	sweepLocalMachines(f.db, b.agents, time.Hour, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "within the grace delay")
 
-	services.SweepLocalMachines(f.db, b.agents, terminalModels.LocalAgentStale, endTerminal(f.db))
+	sweepLocalMachines(f.db, b.agents, terminalModels.LocalAgentStale, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t))
 }
 

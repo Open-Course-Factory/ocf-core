@@ -402,6 +402,13 @@ func TestLocalAgent_AnEndedTerminalIsToldSo(t *testing.T) {
 	assert.Equal(t, services.AgentCloseEnded, closeCode(t, conn))
 }
 
+// sweepLocalMachines is one tick of the local machine sweep on the replica
+// serving agents: what cron runs, without its one-replica guard (SQLite).
+func sweepLocalMachines(db *gorm.DB, agents *services.LocalAgents, grace time.Duration, end func(string) error) {
+	services.EndAbandonedLocalMachines(db, grace, end)
+	agents.CloseEndedTabs()
+}
+
 // Rule 9: a tab gone for the grace delay ends its run's terminal; reopening
 // the run rebuilds it.
 func TestSweepLocalMachines_EndsAMachineGoneForTheGraceDelay(t *testing.T) {
@@ -409,11 +416,11 @@ func TestSweepLocalMachines_EndsAMachineGoneForTheGraceDelay(t *testing.T) {
 	f.connectAndLeave(t, "boot-1")
 	grace := 200 * time.Millisecond
 
-	services.SweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
+	sweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "within the grace delay")
 
 	time.Sleep(grace)
-	services.SweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
+	sweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t))
 }
 
@@ -423,11 +430,11 @@ func TestSweepLocalMachines_CountsAnUnseenTabFromTheFirstSweep(t *testing.T) {
 	f := newAgentFixture(t)
 	grace := 200 * time.Millisecond
 
-	services.SweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
+	sweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t))
 
 	time.Sleep(grace)
-	services.SweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
+	sweepLocalMachines(f.db, f.agents, grace, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t))
 }
 
@@ -438,7 +445,7 @@ func TestSweepLocalMachines_KeepsAConnectedMachine(t *testing.T) {
 	require.NotNil(t, conn)
 	require.Eventually(t, func() bool { return f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
 
-	services.SweepLocalMachines(f.db, f.agents, 0, endTerminal(f.db))
+	sweepLocalMachines(f.db, f.agents, 0, endTerminal(f.db))
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t))
 	assert.True(t, f.agents.Connected(f.terminal))
 }
@@ -452,7 +459,7 @@ func TestSweepLocalMachines_ClosesTheTabOfAnEndedTerminal(t *testing.T) {
 	require.Eventually(t, func() bool { return f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
 	require.NoError(t, endTerminal(f.db)(f.terminal))
 
-	services.SweepLocalMachines(f.db, f.agents, time.Hour, endTerminal(f.db))
+	sweepLocalMachines(f.db, f.agents, time.Hour, endTerminal(f.db))
 	assert.Equal(t, services.AgentCloseEnded, closeCode(t, conn))
 }
 
@@ -465,7 +472,7 @@ func TestSweepLocalMachines_EndsAnExpiredMachine(t *testing.T) {
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).
 		Update("expires_at", time.Now().Add(-time.Minute)).Error)
 
-	services.SweepLocalMachines(f.db, f.agents, time.Hour, endTerminal(f.db))
+	sweepLocalMachines(f.db, f.agents, time.Hour, endTerminal(f.db))
 	assert.Equal(t, services.AgentCloseEnded, closeCode(t, conn))
 	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t))
 }

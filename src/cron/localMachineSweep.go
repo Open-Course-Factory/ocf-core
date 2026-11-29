@@ -10,11 +10,16 @@ import (
 )
 
 // StartLocalMachineSweepJob ends the local machines whose tab has been away
-// for the grace delay or whose time is up, and closes the tab of a run ended
-// on the server. Runs every minute.
+// for the grace delay or whose time is up, on one replica at a time, then
+// closes this replica's tabs of runs ended on the server. Runs every minute
+// on every replica: the tabs live in each replica's memory.
 func StartLocalMachineSweepJob(db *gorm.DB) {
 	end := terminalServices.NewTerminalTrainerService(db).DeleteSession
-	startJob("Local machine sweep", time.Minute, func() {
-		services.SweepLocalMachines(db, services.Agents(db), services.LocalMachineGrace, end)
+	agents := services.Agents(db)
+	startPodJob("Local machine sweep", time.Minute, func() {
+		onOnePod(db, "Local machine sweep", func() {
+			services.EndAbandonedLocalMachines(db, services.LocalMachineGrace, end)
+		})
+		agents.CloseEndedTabs()
 	})
 }

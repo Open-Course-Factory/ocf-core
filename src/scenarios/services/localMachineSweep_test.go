@@ -14,7 +14,7 @@ import (
 
 // A wait for the tab of a terminal ended elsewhere (an abandon, a trainer's
 // stop, a lost machine) is released by the next sweep; a live terminal's is kept.
-func TestSweepLocalMachines_ReleasesWaitsForTerminalsNoLongerLive(t *testing.T) {
+func TestCloseEndedTabs_ReleasesWaitsForTerminalsNoLongerLive(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&terminalModels.Terminal{}))
@@ -27,7 +27,7 @@ func TestSweepLocalMachines_ReleasesWaitsForTerminalsNoLongerLive(t *testing.T) 
 	waitingLive, waitingEnded := make(chan struct{}), make(chan struct{})
 	hub.arrivals[live], hub.arrivals[ended] = waitingLive, waitingEnded
 
-	SweepLocalMachines(db, hub, time.Hour, func(string) error { return nil })
+	hub.CloseEndedTabs()
 
 	assert.NotContains(t, hub.arrivals, ended)
 	assert.Contains(t, hub.arrivals, live)

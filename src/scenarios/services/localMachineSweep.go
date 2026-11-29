@@ -14,19 +14,11 @@ import (
 // after that rebuilds it.
 const LocalMachineGrace = 15 * time.Minute
 
-// SweepLocalMachines does for machines in learners' browsers what tt-backend
-// does for containers: it ends a terminal whose tab has been away for grace,
-// or whose time is up — on one replica at a time — then closes the tabs this
-// replica holds of terminals ended on the server (a trainer's stop, a block,
-// an erasure, this sweep), so their machines stop answering. Every replica
-// runs it. end ends a terminal the way the platform does.
-func SweepLocalMachines(db *gorm.DB, agents *LocalAgents, grace time.Duration, end func(terminalID string) error) {
-	onOneReplica(db, "local-machine-sweep", func() { endAbandonedLocalMachines(db, grace, end) })
-	agents.closeEnded()
-}
-
-// endAbandonedLocalMachines ends the local terminals away for grace or out of time.
-func endAbandonedLocalMachines(db *gorm.DB, grace time.Duration, end func(terminalID string) error) {
+// EndAbandonedLocalMachines does for machines in learners' browsers what
+// tt-backend does for containers: it ends a terminal whose tab has been away
+// for grace, or whose time is up. One replica at a time runs it (cron). end
+// ends a terminal the way the platform does.
+func EndAbandonedLocalMachines(db *gorm.DB, grace time.Duration, end func(terminalID string) error) {
 	var open []terminalModels.Terminal
 	if err := db.Where("session_id LIKE ? AND state = ?", terminalModels.LocalSessionIDPrefix+"%", terminalModels.StateRunning).
 		Find(&open).Error; err != nil {
@@ -67,9 +59,11 @@ func awaySince(db *gorm.DB, terminal *terminalModels.Terminal, now time.Time) ti
 	return now
 }
 
-// closeEnded closes the tabs this replica holds, and releases the waits it
-// runs, of terminals no longer live.
-func (h *LocalAgents) closeEnded() {
+// CloseEndedTabs closes the tabs this replica holds, and releases the waits
+// it runs, of terminals ended on the server (a trainer's stop, a block, an
+// erasure, EndAbandonedLocalMachines), so their machines stop answering.
+// Every replica runs it, for its own tabs.
+func (h *LocalAgents) CloseEndedTabs() {
 	ids := h.localTerminals()
 	if len(ids) == 0 {
 		return
@@ -89,30 +83,4 @@ func (h *LocalAgents) closeEnded() {
 		}
 	}
 	h.releaseWaitsBut(live)
-}
-
-// onOneReplica runs fn on one replica at a time, under a PostgreSQL advisory
-// lock named name: a replica that cannot take it skips this round. Elsewhere
-// (the tests' SQLite) fn just runs.
-//
-// The transaction holds the lock and nothing else: fn writes through db, so
-// it holds no row lock that the writes it triggers would wait on.
-func onOneReplica(db *gorm.DB, name string, fn func()) {
-	if db.Dialector.Name() != "postgres" {
-		fn()
-		return
-	}
-	err := db.Transaction(func(tx *gorm.DB) error {
-		var locked bool
-		if err := tx.Raw("SELECT pg_try_advisory_xact_lock(hashtext(?))", name).Row().Scan(&locked); err != nil {
-			return err
-		}
-		if locked {
-			fn()
-		}
-		return nil
-	})
-	if err != nil {
-		utils.Error("%s: taking its lock: %v", name, err)
-	}
 }
