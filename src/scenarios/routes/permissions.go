@@ -2,8 +2,10 @@ package scenarioController
 
 import (
 	"log"
+	"slices"
 
 	access "soli/formations/src/auth/access"
+	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/interfaces"
 )
 
@@ -13,7 +15,7 @@ import (
 func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 	log.Println("=== Setting up scenario permissions (from routes package) ===")
 
-	access.RegisterEnforced(enforcer, "Scenario Sessions",
+	access.RegisterEnforced(enforcer, "Scenario Sessions", withGuestAccess(
 		access.RoutePermission{
 			Path: "/api/v1/scenario-sessions/my", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
@@ -114,6 +116,15 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
 			Description: "Preview a scenario without group assignment (creator/org manager/admin)",
 		},
+	)...)
+	registerGuestPolicies(enforcer)
+
+	access.RegisterEnforced(enforcer, "Public Challenges",
+		access.RoutePermission{Path: "/api/v1/public/challenges", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "List the published challenges (no sign-in needed)"},
+		access.RoutePermission{Path: "/api/v1/public/challenges/:number", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Get a published challenge (no sign-in needed)"},
+		access.RoutePermission{Path: "/api/v1/public/availability", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Whether a visitor can start a challenge now (no sign-in needed)"},
+		access.RoutePermission{Path: "/api/v1/public/challenges/:number/start", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Start a challenge without an account; returns a guest token for that run only"},
+		access.RoutePermission{Path: "/api/v1/public/og", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Open Graph tags of a public page, for the front's nginx"},
 	)
 
 	access.RegisterEnforced(enforcer, "Teacher Dashboard",
@@ -420,5 +431,42 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		{"/api/v1/scenarios/:id/steps/copy", "POST"},
 	} {
 		access.ReconcilePolicy(enforcer, access.RoleAdministrator, route.path, route.method)
+	}
+}
+
+// GuestRoute is a route a guest token may call.
+type GuestRoute struct{ Method, Path string }
+
+// GuestRoutes are the ONLY routes a guest of a public challenge may call, each
+// on its own run only (:id is the run its token names): Layer 2 refuses a
+// guest everywhere else. Each one is also declared for members above, whose
+// rule (the run's owner) holds for the guest too.
+var GuestRoutes = []GuestRoute{
+	{"GET", "/api/v1/scenario-sessions/:id/info"},
+	{"GET", "/api/v1/scenario-sessions/:id/current-step"},
+	{"GET", "/api/v1/scenario-sessions/:id/step/:stepOrder"},
+	{"GET", "/api/v1/scenario-sessions/:id/flags"},
+	{"POST", "/api/v1/scenario-sessions/:id/verify"},
+	{"POST", "/api/v1/scenario-sessions/:id/continue"},
+	{"POST", "/api/v1/scenario-sessions/:id/submit-quiz"},
+	{"POST", "/api/v1/scenario-sessions/:id/submit-flag"},
+	{"POST", "/api/v1/scenario-sessions/:id/steps/:stepOrder/hints/:level/reveal"},
+	{"POST", "/api/v1/scenario-sessions/:id/abandon"},
+	{"POST", "/api/v1/scenario-sessions/:id/reprovision-step"},
+	{"GET", "/api/v1/scenario-sessions/:id/agent"},
+}
+
+// withGuestAccess marks the declarations of GuestRoutes AllowGuest.
+func withGuestAccess(perms ...access.RoutePermission) []access.RoutePermission {
+	for i := range perms {
+		perms[i].AllowGuest = slices.Contains(GuestRoutes, GuestRoute{perms[i].Method, perms[i].Path})
+	}
+	return perms
+}
+
+// registerGuestPolicies gives the guest role its Layer 1 grant on GuestRoutes.
+func registerGuestPolicies(enforcer interfaces.EnforcerInterface) {
+	for _, route := range GuestRoutes {
+		access.ReconcilePolicy(enforcer, casdoor.GuestRole, route.Path, route.Method)
 	}
 }

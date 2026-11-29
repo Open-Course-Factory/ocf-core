@@ -133,7 +133,10 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		ProvisioningTimeoutSeconds: sc.sessionService.CurrentStepProvisioningTimeout(session),
 		Grade:                      session.Grade,
 		StartedAt:                  session.StartedAt,
+		ReadyAt:                    session.ReadyAt,
 	}
+	response.DurationSeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
+	response.HintsUsed = services.HintsUsed(sc.db, session.ID)
 	// The page reads without it: a failed lookup only loses the chip.
 	if assignment, err := services.RunAssignmentOf(sc.db, session); err != nil {
 		slog.Warn("could not read the run's assignment", "session_id", session.ID, "err", err)
