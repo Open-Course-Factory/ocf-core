@@ -199,6 +199,8 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &scenarioModels.ParticipationArchive{})
 	migrate(db, &scenarioModels.ScenarioInstanceType{})
 	migrate(db, &scenarioModels.Challenge{})
+	migrate(db, &scenarioModels.ChallengeSubscriber{})
+	migrate(db, &scenarioModels.ChallengeSubscriberResult{})
 	migrate(db, &scenarioModels.ScenarioStepQuestion{})
 	migrate(db, &scenarioModels.ScenarioTranslation{})
 	migrate(db, &scenarioModels.ScenarioStepTranslation{})

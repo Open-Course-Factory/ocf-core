@@ -72,6 +72,12 @@ func InitDefaultTemplates(db *gorm.DB) {
 			IsActive: true,
 			IsSystem: true,
 		},
+		challengeTemplate(ChallengeWeeklyTemplate, "Public challenge of the week",
+			"Monday mail of the public challenges' mailing list: the new challenge, the subscriber's last time, the unsubscribe link",
+			getChallengeWeeklyTemplate()),
+		challengeTemplate(ChallengeConfirmTemplate, "Public challenges: confirm the address",
+			"Double opt-in of the public challenges' mailing list, or keeping a run's time on a confirmed address",
+			getChallengeConfirmTemplate()),
 	}
 
 	for _, template := range templates {
@@ -90,6 +96,25 @@ func InitDefaultTemplates(db *gorm.DB) {
 	}
 
 	log.Println("✅ Email templates initialization complete")
+}
+
+// challengeTemplate registers a public challenges mail. Its subject and its
+// copy are variables: the caller writes them in the subscriber's language.
+func challengeTemplate(name, displayName, description, body string) models.EmailTemplate {
+	vars, _ := json.Marshal([]models.EmailTemplateVariable{
+		{Name: "Subject", Description: "Subject, in the subscriber's language", Example: "Défi #2 : Plus personne n'entre en SSH"},
+		{Name: "Lang", Description: "fr or en", Example: "fr"},
+		{Name: "LogoURL", Description: "Absolute URL of the logo; empty shows the name", Example: "https://app.example.com/logo.png"},
+		{Name: "ButtonURL", Description: "The button's link", Example: "https://www.labinux.com/defi/2"},
+		{Name: "ButtonLabel", Description: "The button's label", Example: "Relever le défi"},
+		{Name: "Why", Description: "Why this address gets the mail", Example: "Vous recevez cet e-mail parce que vous avez inscrit cette adresse sur labinux.com."},
+		{Name: "UnsubscribeURL", Description: "Unsubscribe link", Example: "https://app.example.com/defis/desinscription?t=abc"},
+		{Name: "UnsubscribeLabel", Description: "Unsubscribe label", Example: "Se désinscrire"},
+	})
+	return models.EmailTemplate{
+		Name: name, DisplayName: displayName, Description: description,
+		Subject: "{{.Subject}}", HTMLBody: body, Variables: string(vars), IsActive: true, IsSystem: true,
+	}
 }
 
 // getPasswordResetTemplate returns the HTML template for password reset emails

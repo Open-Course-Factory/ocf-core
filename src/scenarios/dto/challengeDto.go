@@ -71,3 +71,46 @@ type GuestStartOutput struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
+
+// ChallengeSubscribeInput signs an address up to the public challenges'
+// mailing list. RunToken is the guest token of a completed run, to keep its time.
+type ChallengeSubscribeInput struct {
+	Email    string `json:"email"`
+	Lang     string `json:"lang"`
+	RunToken string `json:"run_token,omitempty"`
+}
+
+// ChallengeSubscriberTokenInput carries a subscriber's link token.
+type ChallengeSubscriberTokenInput struct {
+	Token string `json:"token"`
+}
+
+// ChallengeSubscribeOutput is the same for every address: "pending".
+type ChallengeSubscribeOutput struct {
+	Status string `json:"status"`
+}
+
+// ChallengeSubscriberConfirmOutput: Email is masked; ResultKept names the
+// challenge whose time this confirmation kept, null when none.
+type ChallengeSubscriberConfirmOutput struct {
+	Email      string               `json:"email"`
+	ResultKept *ChallengeResultKept `json:"result_kept"`
+}
+
+type ChallengeResultKept struct {
+	Number int `json:"number"`
+}
+
+type ChallengeSubscriberResultOutput struct {
+	Number          int       `json:"number"`
+	TitleFr         string    `json:"title_fr"`
+	TitleEn         string    `json:"title_en"`
+	DurationSeconds *int      `json:"duration_seconds"`
+	HintsUsed       int       `json:"hints_used"`
+	Plausible       *bool     `json:"plausible"`
+	CompletedAt     time.Time `json:"completed_at"`
+}
+
+type ChallengeSubscriberResultsOutput struct {
+	Results []ChallengeSubscriberResultOutput `json:"results"`
+}
