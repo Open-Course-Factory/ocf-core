@@ -245,6 +245,22 @@ func (t *Terminal) IsLive() bool {
 		t.ExpiresAt.After(time.Now())
 }
 
+// LocalAgentStale: a replica refreshes LocalAgentSeenAt every 30 s (the
+// agent's ping); three missed beats and it is presumed dead with its socket.
+const LocalAgentStale = 90 * time.Second
+
+// LocalAgentHolder returns the relay address of the replica holding this
+// local session's tab now, "" when no live replica does. It is THE rule for
+// "the tab is connected"; the claim in scenarios/services (claimRow) states
+// the same rule in SQL.
+func (t *Terminal) LocalAgentHolder(now time.Time) string {
+	if t == nil || t.LocalAgentAddr == "" || t.LocalAgentSeenAt == nil ||
+		now.Sub(*t.LocalAgentSeenAt) >= LocalAgentStale {
+		return ""
+	}
+	return t.LocalAgentAddr
+}
+
 // PersistenceModePersistent marks a terminal whose container (and disk)
 // tt-backend keeps across a stop, until the reap deadline.
 const PersistenceModePersistent = "persistent"
@@ -423,6 +439,24 @@ type Terminal struct {
 	// is still told from the run's own. Empty for a container, and until the
 	// tab first connects.
 	LocalBoot string `gorm:"type:varchar(128);default:''" json:"-"`
+	// The tab of a local session holds a socket on one ocf-core replica;
+	// what every replica must know of it lives here (scenarios/services
+	// LocalAgents). All are empty for a container.
+	//
+	// LocalAgentAddr is the relay address of the replica holding the tab's
+	// socket, "" when none; LocalAgentSeenAt that replica's last heartbeat
+	// for it. Read them through LocalAgentHolder.
+	LocalAgentAddr   string     `gorm:"type:varchar(255);default:''" json:"-"`
+	LocalAgentSeenAt *time.Time `json:"-"`
+	// LocalAwaySince is when the tab's socket ended, nil while it is held
+	// or before it was ever opened.
+	LocalAwaySince *time.Time `json:"-"`
+	// LocalMirrorKeyHash is the SHA-256, in hex, of the key the tab
+	// announced for the Debian mirror; never the key itself.
+	LocalMirrorKeyHash string `gorm:"type:varchar(64);default:''" json:"-"`
+	// LocalBuildingSince is when a build of the session's world started, nil
+	// when none runs.
+	LocalBuildingSince *time.Time `json:"-"`
 	// Denormalized resource footprint (MR-CORE-3). Populated by the
 	// BeforeCreate hook in a later MR from the size catalog so the budget
 	// quota counter can sum CPU/RAM without re-joining against tt-backend.
