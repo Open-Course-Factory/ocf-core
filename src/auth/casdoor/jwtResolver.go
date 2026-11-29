@@ -115,6 +115,15 @@ func ParseUserIDFromRequest(ctx *gin.Context) (userID string, tokenJTI string, e
 		return "", "", err
 	}
 
+	if claimsGuestIssuer(token) {
+		guest, err := parseGuestToken(token)
+		if err != nil {
+			return "", "", err
+		}
+		ctx.Set(guestRunCtxKey, guest.Run)
+		return guest.Subject, "", nil
+	}
+
 	claims, err := JwtTokenParser(token)
 	if err != nil {
 		return "", "", err
@@ -138,6 +147,11 @@ func ResolveUserFromRequest(ctx *gin.Context) (userID string, roles []string, er
 	userID, _, err = ParseUserIDFromRequest(ctx)
 	if err != nil {
 		return "", nil, err
+	}
+
+	// A guest holds no Casbin binding: its one role comes with its token.
+	if _, guest := GuestRun(ctx); guest {
+		return userID, []string{GuestRole}, nil
 	}
 
 	if Enforcer == nil {

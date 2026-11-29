@@ -63,6 +63,10 @@ type RoutePermission struct {
 	// NoGateway declares the route in the registry but registers NO Casbin
 	// policy — for routes mounted without AuthManagement().
 	NoGateway bool `json:"no_gateway,omitempty"`
+	// AllowGuest lets a guest token (casdoor.GuestIssuer) call the route, on
+	// the run its :id names and that run only. Every other route refuses a
+	// guest, declared or not (Layer2Enforcement).
+	AllowGuest bool `json:"allow_guest,omitempty"`
 }
 
 // EntityCRUDPermissions describes, for the permission reference page only, who

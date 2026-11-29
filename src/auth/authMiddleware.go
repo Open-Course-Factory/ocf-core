@@ -60,30 +60,8 @@ func (am *AuthMiddleware) AuthManagement() gin.HandlerFunc {
 			return
 		}
 
-		// Check if token is blacklisted
-		if isTokenBlacklisted(tokenJTI) {
-			// 🔍 AUDIT LOG: Attempted use of revoked token
-			userUUID, _ := uuid.Parse(userId)
-			am.auditService.LogSecurityEvent(ctx, models.AuditEventAccessDenied, &userUUID, nil, "Attempted use of revoked token", models.AuditSeverityWarning)
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"msg": "token has been invalidated"})
-			return
-		}
-
-		// A blocked account's JWT is still cryptographically valid until it
-		// expires; 401 makes the front log the user out.
-		if isAccountBlocked(userId) {
-			userUUID, _ := uuid.Parse(userId)
-			am.auditService.LogSecurityEvent(ctx, models.AuditEventAccessDenied, &userUUID, nil, "Attempted use of a blocked account's token", models.AuditSeverityWarning)
-			errors.Abort(ctx, http.StatusUnauthorized, authModels.ErrAccountBlocked.Error())
-			return
-		}
-
-		// Get user roles first
-		var userRoles []string
-		userRoles, errRoles := casdoor.Enforcer.GetRolesForUser(userId)
-		if errRoles != nil {
-			errors.Respond(ctx, http.StatusInternalServerError, errRoles.Error())
-			ctx.Abort()
+		userRoles, ok := am.callerRoles(ctx, userId, tokenJTI)
+		if !ok {
 			return
 		}
 
@@ -132,6 +110,42 @@ func (am *AuthMiddleware) AuthManagement() gin.HandlerFunc {
 			impersonationHandler(ctx)
 		}
 	}
+}
+
+// callerRoles are the platform roles the request is checked with. A guest
+// (casdoor.GuestRun) has no account to revoke, block or bind: its role comes
+// with the token ocf-core signed. On a refusal it has answered the request,
+// and reports false.
+func (am *AuthMiddleware) callerRoles(ctx *gin.Context, userId, tokenJTI string) ([]string, bool) {
+	if _, guest := casdoor.GuestRun(ctx); guest {
+		return []string{casdoor.GuestRole}, true
+	}
+
+	// Check if token is blacklisted
+	if isTokenBlacklisted(tokenJTI) {
+		// 🔍 AUDIT LOG: Attempted use of revoked token
+		userUUID, _ := uuid.Parse(userId)
+		am.auditService.LogSecurityEvent(ctx, models.AuditEventAccessDenied, &userUUID, nil, "Attempted use of revoked token", models.AuditSeverityWarning)
+		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"msg": "token has been invalidated"})
+		return nil, false
+	}
+
+	// A blocked account's JWT is still cryptographically valid until it
+	// expires; 401 makes the front log the user out.
+	if isAccountBlocked(userId) {
+		userUUID, _ := uuid.Parse(userId)
+		am.auditService.LogSecurityEvent(ctx, models.AuditEventAccessDenied, &userUUID, nil, "Attempted use of a blocked account's token", models.AuditSeverityWarning)
+		errors.Abort(ctx, http.StatusUnauthorized, authModels.ErrAccountBlocked.Error())
+		return nil, false
+	}
+
+	userRoles, errRoles := casdoor.Enforcer.GetRolesForUser(userId)
+	if errRoles != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, errRoles.Error())
+		ctx.Abort()
+		return nil, false
+	}
+	return userRoles, true
 }
 
 // IdentifyIfPresent authenticates the caller when a usable token is supplied and
