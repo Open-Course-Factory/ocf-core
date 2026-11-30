@@ -1,0 +1,7 @@
+# CI lints new code only (`make lint`, --new-from-rev): main predates this config and
+# still carries findings and gofmt-dirty files. Fix them in the code you touch.
+version: "2"
+
+formatters:
+  enable:
+    - gofmt
