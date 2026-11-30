@@ -33,41 +33,39 @@ OCF has a two-layer, fully extensible permission system. All code lives in `src/
 
 ### Two Layers
 
-**Layer 1 — RBAC Gateway** (`AuthManagement()` middleware): Controls which HTTP methods a role can use on a route. Only two built-in platform roles: `member` (all real users) and `administrator` (platform ops). Policies are registered per module in `permissions.go` files via `access.ReconcilePolicy()`.
+**Layer 1 — RBAC Gateway** (`AuthManagement()` middleware): Controls which HTTP methods a role can use on a route. Only two built-in platform roles: `member` (all real users) and `administrator` (platform ops). Policies are derived from the route declarations in each module's `permissions.go` (see below).
 
 **Layer 2 — Business Logic** (`Layer2Enforcement()` middleware): Enforces fine-grained access rules (ownership, group role, org role) from declarative `RoutePermission` entries in the `RouteRegistry`. Applied globally — acts only on registered routes, passes through unregistered ones.
 
 ### Adding a new route
 
-When you add a route with `AuthManagement()`:
+Declare it once, in your module's `permissions.go`, with `access.RegisterEnforced`:
 
-1. **Register the RBAC policy** in your module's `permissions.go`:
-   ```go
-   access.ReconcilePolicy(enforcer, "member", "/api/v1/my-route", "POST")
-   ```
-2. **Declare the access rule** in the same file:
-   ```go
-   access.RouteRegistry.Register("MyModule",
-       access.RoutePermission{
-           Path: "/api/v1/my-route", Method: "POST",
-           Role: "member", Access: access.AccessRule{Type: access.SelfScoped},
-           Description: "Do something for the authenticated user",
-       },
-   )
-   ```
-3. **Add a test** in `tests/authorization/all_permissions_test.go`
+```go
+access.RegisterEnforced(enforcer, "MyModule",
+    access.RoutePermission{
+        Path: "/api/v1/my-route", Method: "POST",
+        Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+        Description: "Do something for the authenticated user",
+    },
+)
+```
+
+That one declaration registers the Layer 2 rule **and** derives the Layer 1 Casbin policy, so the
+two layers cannot drift. Two escape hatches on `RoutePermission`: `CasbinPath` when the Casbin path
+differs (keyMatch2 wants `/*` where the registry wants `/*path`), and `NoGateway` for a route
+mounted without `AuthManagement()` (declared for Layer 2, no Casbin policy).
+
+Never call `access.ReconcilePolicy` by hand for a member route: it grants the Casbin policy
+without a `RoutePermission`, so the route works but gets no Layer 2 enforcement at all.
+
+Then add a test in `tests/authorization/all_permissions_test.go`.
 
 ### Module permission files
 
-| Module | File |
-|---|---|
-| Auth | `src/auth/routes/usersRoutes/permissions.go` |
-| Terminal | `src/terminalTrainer/routes/permissions.go` |
-| Security admin | `src/auth/routes/securityAdminRoutes/permissions.go` |
-| Payment | `src/payment/routes/permissions.go` |
-| Scenarios | `src/scenarios/routes/permissions.go` |
-| Courses | `src/courses/routes/courseRoutes/permissions.go` |
-| Organizations | `src/organizations/routes/permissions.go` |
+`initialization.RegisterPermissions` (`src/initialization/permissions.go`) calls every module's
+`Register*Permissions` function; it is the list of permission files. A new module goes there:
+`main.go` and the strict CI guard both call it.
 
 ### Role hierarchy
 
@@ -238,8 +236,11 @@ Layer 2 enforcement uses `OrgRole` with `MinRole: "manager"` — declared in `sr
 
 ### Key rules
 
-- `ReconcilePolicy` lives in `src/auth/access/reconcile.go` — **never import `initialization` from module permission files** (pulls in swagger → CI failure)
+- **Never import `initialization` from module permission files** (pulls in swagger → CI failure); use `src/auth/access`
 - Entity CRUD routes get policies automatically via entity registration (`/:id` pattern, not `/*`)
-- Custom routes need manual policy + RouteRegistry declaration in the module's `permissions.go`
+- Custom routes are declared once with `access.RegisterEnforced` in the module's `permissions.go`
 - The enforcement middleware handles `AdminOnly`, `EntityOwner`, `GroupRole`, `OrgRole` automatically. `SelfScoped` is documentation-only — handlers must verify userId scoping themselves.
-- `ValidatePermissionSetup(router)` runs at startup and warns about routes without declarations or access types without enforcers
+- `ValidatePermissionSetup(router)` only logs at startup; `PERMISSION_VALIDATION_STRICT=true` makes startup fail instead
+- Two CI tests guard the setup, both in `tests/authorization/`:
+  - `TestPermissionSetup_ProductionRoutesHaveEnforcers_Strict` (`strict_validation_test.go`) fails when a declared access rule type has no registered enforcer
+  - `TestMemberWritesWithoutBeforeHook_RealRegistry_ReportsNone` (`member_write_hooks_test.go`) fails when a member-writable entity route has no Before hook
