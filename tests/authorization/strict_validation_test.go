@@ -9,15 +9,7 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/mocks"
-	impersonationController "soli/formations/src/auth/routes/impersonationRoutes"
-	securityAdminController "soli/formations/src/auth/routes/securityAdminRoutes"
-	userController "soli/formations/src/auth/routes/usersRoutes"
-	adminUsersController "soli/formations/src/admin/routes/adminUsersRoutes"
-	courseController "soli/formations/src/courses/routes/courseRoutes"
-	observabilityController "soli/formations/src/observability/routes"
-	organizationRoutes "soli/formations/src/organizations/routes"
-	paymentController "soli/formations/src/payment/routes"
-	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/initialization"
 	terminalController "soli/formations/src/terminalTrainer/routes"
 )
 
@@ -89,26 +81,11 @@ func TestValidatePermissionSetupStrict_AllRuleTypesRegistered_ReturnsNil(t *test
 	assert.NoError(t, err, "strict validation must pass when all rule types have enforcers")
 }
 
-// registerAllProductionPermissions mirrors the permission-registration block in
-// main.go (RegisterAuthPermissions ... RegisterOrganizationPermissions). Each of
-// these Register* functions populates the global RouteRegistry with that
-// module's RoutePermission declarations. The enforcer argument only receives the
-// Casbin policies (which we discard via a mock), so we pass a throwaway mock.
+// registerAllProductionPermissions runs the same permission registration as
+// main.go, so these tests validate the routes production declares. The Casbin
+// policies land in a throwaway mock.
 func registerAllProductionPermissions() {
-	enforcer := mocks.NewMockEnforcer()
-	userController.RegisterAuthPermissions(enforcer)
-	userController.RegisterUserPermissions(enforcer)
-	userController.RegisterFeedbackPermissions(enforcer)
-	terminalController.RegisterTerminalPermissions(enforcer)
-	securityAdminController.RegisterSecurityAdminPermissions(enforcer)
-	scenarioController.RegisterScenarioPermissions(enforcer)
-	courseController.RegisterCoursePermissions(enforcer)
-	paymentController.RegisterPaymentPermissions(enforcer)
-	paymentController.RegisterAdminStripePermissions(enforcer)
-	organizationRoutes.RegisterOrganizationPermissions(enforcer)
-	impersonationController.RegisterImpersonationPermissions(enforcer)
-	adminUsersController.RegisterPermissions(enforcer)
-	observabilityController.RegisterPermissions(enforcer)
+	initialization.RegisterPermissions(mocks.NewMockEnforcer())
 }
 
 // TestPermissionSetup_ProductionRoutesHaveEnforcers_Strict is THE CI guard.
