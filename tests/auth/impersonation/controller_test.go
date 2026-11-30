@@ -177,10 +177,6 @@ func newCtrl(t *testing.T, validator impersonationRoutes.UserValidator) (*impers
 // ---------------------------------------------------------------------------
 
 func TestStartImpersonation_Success_Returns201WithSessionInfo(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -211,10 +207,6 @@ func TestStartImpersonation_Success_Returns201WithSessionInfo(t *testing.T) {
 // so the frontend can populate the impersonation banner without a follow-up
 // lookup. Bug 2 from B3 manual testing — banner showed empty target name.
 func TestStartImpersonation_Success_IncludesTargetProfile_InResponse(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -241,10 +233,6 @@ func TestStartImpersonation_Success_IncludesTargetProfile_InResponse(t *testing.
 }
 
 func TestStartImpersonation_Success_PersistsSessionInDB(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, db := newCtrl(t, validator)
 
@@ -271,10 +259,6 @@ func TestStartImpersonation_Success_PersistsSessionInDB(t *testing.T) {
 }
 
 func TestStartImpersonation_Success_RecordsClientIPAndUserAgent(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, db := newCtrl(t, validator)
 
@@ -309,10 +293,6 @@ func TestStartImpersonation_Success_RecordsClientIPAndUserAgent(t *testing.T) {
 }
 
 func TestStartImpersonation_HeaderPresent_Returns409Chaining(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -334,10 +314,6 @@ func TestStartImpersonation_HeaderPresent_Returns409Chaining(t *testing.T) {
 }
 
 func TestStartImpersonation_MissingBody_Returns400(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -357,10 +333,6 @@ func TestStartImpersonation_MissingBody_Returns400(t *testing.T) {
 }
 
 func TestStartImpersonation_MissingTargetUserID_Returns400(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -380,10 +352,6 @@ func TestStartImpersonation_MissingTargetUserID_Returns400(t *testing.T) {
 }
 
 func TestStartImpersonation_SelfTarget_Returns400(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlAdminUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -403,10 +371,6 @@ func TestStartImpersonation_SelfTarget_Returns400(t *testing.T) {
 }
 
 func TestStartImpersonation_TargetNotFound_Returns404(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	// Validator does NOT know the target.
 	validator := newKnownValidator()
 	ctrl, _, _ := newCtrl(t, validator)
@@ -426,10 +390,6 @@ func TestStartImpersonation_TargetNotFound_Returns404(t *testing.T) {
 }
 
 func TestStartImpersonation_UserValidatorError_Returns500(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := &fakeUserValidator{err: errors.New("casdoor unreachable")}
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -448,10 +408,6 @@ func TestStartImpersonation_UserValidatorError_Returns500(t *testing.T) {
 }
 
 func TestStartImpersonation_AlreadyImpersonating_Returns409(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	// Both targets are known so the validator does not block either request.
 	validator := newKnownValidator(ctrlTargetUser, ctrlOtherTarget)
 	ctrl, _, _ := newCtrl(t, validator)
@@ -484,10 +440,6 @@ func TestStartImpersonation_AlreadyImpersonating_Returns409(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestStopImpersonation_Success_Returns204_AndClosesSession(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, svc, _ := newCtrl(t, validator)
 
@@ -515,10 +467,6 @@ func TestStopImpersonation_Success_Returns204_AndClosesSession(t *testing.T) {
 }
 
 func TestStopImpersonation_Success_RecordsManualReason(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, svc, db := newCtrl(t, validator)
 
@@ -543,10 +491,6 @@ func TestStopImpersonation_Success_RecordsManualReason(t *testing.T) {
 }
 
 func TestStopImpersonation_NoUserId_Returns401Unauthenticated(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -564,10 +508,6 @@ func TestStopImpersonation_NoUserId_Returns401Unauthenticated(t *testing.T) {
 }
 
 func TestStopImpersonation_NoActiveSession_Returns404(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -593,10 +533,6 @@ func TestStopImpersonation_NoActiveSession_Returns404(t *testing.T) {
 // active session as long as they are authenticated. Bug 1 from B3 manual
 // testing — DB row would otherwise stay open until the 30-min sweep.
 func TestStopImpersonation_HeaderNotPresent_StillStopsSessionByAuthenticatedAdmin(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, svc, db := newCtrl(t, validator)
 
@@ -631,10 +567,6 @@ func TestStopImpersonation_HeaderNotPresent_StillStopsSessionByAuthenticatedAdmi
 // ---------------------------------------------------------------------------
 
 func TestGetActiveImpersonation_NoSession_Returns204(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, _, _ := newCtrl(t, validator)
 
@@ -654,10 +586,6 @@ func TestGetActiveImpersonation_NoSession_Returns204(t *testing.T) {
 }
 
 func TestGetActiveImpersonation_HasSession_Returns200WithDetails(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, svc, _ := newCtrl(t, validator)
 
@@ -685,10 +613,6 @@ func TestGetActiveImpersonation_HasSession_Returns200WithDetails(t *testing.T) {
 }
 
 func TestGetActiveImpersonation_DoesNotReturnEndedSessions(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	validator := newKnownValidator(ctrlTargetUser)
 	ctrl, svc, _ := newCtrl(t, validator)
 

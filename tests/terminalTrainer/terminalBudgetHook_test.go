@@ -9,8 +9,8 @@
 //     (SizeCPU / SizeMemoryMB) — always, even for legacy "count" plans.
 //  2. Enforces CPU / RAM budget caps from the resolved plan.
 //
-// SQLite covers correctness (no real concurrency); a PostgreSQL-only race
-// test is gated with `testing.Short()` and a runtime PG check.
+// These tests run on SQLite and cover correctness only: SQLite has no real
+// concurrency, so the race the hook protects against is not tested here.
 package terminalTrainer_tests
 
 import (

@@ -15,10 +15,6 @@ import (
 // inserting a session with a zero ID assigns a fresh UUID via the
 // BeforeCreate GORM hook.
 func TestImpersonationSession_BeforeCreate_GeneratesUUID(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 
 	session := &authModels.ImpersonationSession{
@@ -36,10 +32,6 @@ func TestImpersonationSession_BeforeCreate_GeneratesUUID(t *testing.T) {
 // TestImpersonationSession_BeforeCreate_PreservesGivenUUID verifies that
 // supplying an explicit UUID is honored (helps with deterministic tests).
 func TestImpersonationSession_BeforeCreate_PreservesGivenUUID(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 
 	explicit := uuid.New()
@@ -58,10 +50,6 @@ func TestImpersonationSession_BeforeCreate_PreservesGivenUUID(t *testing.T) {
 // TestImpersonationSession_BeforeCreate_SetsTimestamps verifies that
 // StartedAt and LastActivityAt default to "now" when zero.
 func TestImpersonationSession_BeforeCreate_SetsTimestamps(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 
 	before := time.Now().Add(-1 * time.Second)

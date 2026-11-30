@@ -29,10 +29,6 @@ func newImpersonationService(t *testing.T) (services.ImpersonationService, *gorm
 // --- StartSession ---
 
 func TestImpersonationService_StartSession_Success(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, db := newImpersonationService(t)
 
 	before := time.Now().Add(-1 * time.Second)
@@ -56,10 +52,6 @@ func TestImpersonationService_StartSession_Success(t *testing.T) {
 }
 
 func TestImpersonationService_StartSession_AlreadyActive_ReturnsError(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, db := newImpersonationService(t)
 
 	_, err := svc.StartSession(testImpersonator, testTarget, testIP, testUA)
@@ -78,10 +70,6 @@ func TestImpersonationService_StartSession_AlreadyActive_ReturnsError(t *testing
 }
 
 func TestImpersonationService_StartSession_SelfImpersonation_ReturnsError(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, db := newImpersonationService(t)
 
 	session, err := svc.StartSession(testImpersonator, testImpersonator, testIP, testUA)
@@ -95,10 +83,6 @@ func TestImpersonationService_StartSession_SelfImpersonation_ReturnsError(t *tes
 }
 
 func TestImpersonationService_StartSession_AfterStop_AllowsNewSession(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, _ := newImpersonationService(t)
 
 	_, err := svc.StartSession(testImpersonator, testTarget, testIP, testUA)
@@ -115,10 +99,6 @@ func TestImpersonationService_StartSession_AfterStop_AllowsNewSession(t *testing
 }
 
 func TestImpersonationService_PersistsActorContext(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, db := newImpersonationService(t)
 
 	_, err := svc.StartSession(testImpersonator, testTarget, "192.168.42.7", "curl/8.0")
@@ -133,10 +113,6 @@ func TestImpersonationService_PersistsActorContext(t *testing.T) {
 // --- StopSession ---
 
 func TestImpersonationService_StopSession_Success(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, db := newImpersonationService(t)
 
 	_, err := svc.StartSession(testImpersonator, testTarget, testIP, testUA)
@@ -155,10 +131,6 @@ func TestImpersonationService_StopSession_Success(t *testing.T) {
 }
 
 func TestImpersonationService_StopSession_NoActive_ReturnsError(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, _ := newImpersonationService(t)
 
 	err := svc.StopSession(testImpersonator, "manual")
@@ -169,10 +141,6 @@ func TestImpersonationService_StopSession_NoActive_ReturnsError(t *testing.T) {
 // --- GetActiveSession ---
 
 func TestImpersonationService_GetActiveSession_Success(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, _ := newImpersonationService(t)
 
 	created, err := svc.StartSession(testImpersonator, testTarget, testIP, testUA)
@@ -188,10 +156,6 @@ func TestImpersonationService_GetActiveSession_Success(t *testing.T) {
 }
 
 func TestImpersonationService_GetActiveSession_NoActive_ReturnsError(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, _ := newImpersonationService(t)
 
 	got, err := svc.GetActiveSession(testImpersonator)
@@ -201,10 +165,6 @@ func TestImpersonationService_GetActiveSession_NoActive_ReturnsError(t *testing.
 }
 
 func TestImpersonationService_GetActiveSession_IgnoresEndedSessions(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, _ := newImpersonationService(t)
 
 	// Start then stop a session.
@@ -222,10 +182,6 @@ func TestImpersonationService_GetActiveSession_IgnoresEndedSessions(t *testing.T
 // --- Touch ---
 
 func TestImpersonationService_Touch_UpdatesLastActivityAt(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, db := newImpersonationService(t)
 
 	created, err := svc.StartSession(testImpersonator, testTarget, testIP, testUA)
@@ -245,10 +201,6 @@ func TestImpersonationService_Touch_UpdatesLastActivityAt(t *testing.T) {
 }
 
 func TestImpersonationService_Touch_OnEndedSession_ReturnsError(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, _ := newImpersonationService(t)
 
 	created, err := svc.StartSession(testImpersonator, testTarget, testIP, testUA)
@@ -262,10 +214,6 @@ func TestImpersonationService_Touch_OnEndedSession_ReturnsError(t *testing.T) {
 // --- ExpireStale ---
 
 func TestImpersonationService_ExpireStale_ClosesIdleSessions(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, db := newImpersonationService(t)
 
 	// Stale session: started long ago, no recent activity.
@@ -301,10 +249,6 @@ func TestImpersonationService_ExpireStale_ClosesIdleSessions(t *testing.T) {
 }
 
 func TestImpersonationService_ExpireStale_NoStaleSessions_ReturnsZero(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc, _ := newImpersonationService(t)
 
 	// Only fresh sessions exist.

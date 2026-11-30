@@ -191,10 +191,6 @@ func TestCurrentUserOutput_ImpersonatedBy_AvatarOmitempty(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestGetCurrentUser_WithImpersonatorContext_PopulatesImpersonatedBy(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping handler test in short mode")
-	}
-
 	const (
 		targetUserID    = "target-uuid"
 		impersonatorID  = "admin-uuid"
