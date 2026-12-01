@@ -6,6 +6,7 @@ package authorization_tests
 
 import (
 	"bytes"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +18,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"github.com/google/uuid"
+
 	scenarioModels "soli/formations/src/scenarios/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 func postChallengeEvent(t *testing.T, stack *matrixStack, number int, body string) int {
@@ -115,4 +120,48 @@ func TestChallengeEvents_Start_CountsStartAndFullWithTheDevice(t *testing.T) {
 	assert.Equal(t, []string{
 		"1 start  phone", "1 start  unknown", "1 start  unknown", "1 full  tablet", "1 full  desktop",
 	}, countedEvents(t, stack.db), "an unknown challenge counts nothing")
+}
+
+// finishRun opens the run's console twice and passes its only step.
+func finishRun(t *testing.T, stack *matrixStack, actor string, run scenarioModels.ScenarioSession) {
+	t.Helper()
+	terminalServices.ReportConsoleAttach(*run.TerminalSessionID)
+	terminalServices.ReportConsoleAttach(*run.TerminalSessionID)
+	code, body := stack.do(t, actor, matrixRequest{method: http.MethodPost, path: "/api/v1/scenario-sessions/" + run.ID.String() + "/verify"})
+	require.Equal(t, http.StatusOK, code, body)
+	require.NoError(t, stack.db.First(&run, "id = ?", run.ID).Error)
+	require.Equal(t, "completed", run.Status)
+}
+
+func TestChallengeEvents_ReadyAndFinish_CountedOnceForGuestRunsOnly(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t) // wires the console-attach observer, as main does
+	stack.freshWorld(t)
+	scenarioID := seedChallenge(t, stack.db, 5, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+
+	terminalID := terminalModels.LocalSessionIDPrefix + uuid.NewString()
+	require.NoError(t, stack.db.Create(&terminalModels.Terminal{
+		SessionID: terminalID, UserID: mxLearner, State: terminalModels.StateRunning,
+		ExpiresAt: time.Now().Add(time.Hour), UserTerminalKeyID: uuid.New(),
+	}).Error)
+	memberRun := scenarioModels.ScenarioSession{ScenarioID: scenarioID, UserID: mxLearner, Status: "active", StartedAt: time.Now(),
+		TerminalSessionID: &terminalID, Machine: scenarioModels.ScenarioMachineLocal}
+	require.NoError(t, stack.db.Create(&memberRun).Error)
+	require.NoError(t, stack.db.Create(&scenarioModels.ScenarioStepProgress{SessionID: memberRun.ID, StepOrder: 0, Status: "active"}).Error)
+	finishRun(t, stack, mxLearner, memberRun)
+	assert.Empty(t, countedEvents(t, stack.db), "a member's run of the challenge's scenario is not a guest's")
+
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	rec := startChallengeFrom(t, stack, 5, `{"device":"tablet"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var started struct {
+		SessionID string `json:"session_id"`
+		Token     string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &started))
+	var guestRun scenarioModels.ScenarioSession
+	require.NoError(t, stack.db.First(&guestRun, "id = ?", started.SessionID).Error)
+	finishRun(t, stack, started.Token, guestRun)
+
+	assert.Equal(t, []string{"5 start  tablet", "5 ready  tablet", "5 finish  tablet"}, countedEvents(t, stack.db))
 }

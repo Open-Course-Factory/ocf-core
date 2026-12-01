@@ -2701,6 +2701,8 @@ func (s *ScenarioSessionService) finishAdvance(session *models.ScenarioSession, 
 	}
 	if session.Status == "completed" {
 		s.endLocalMachine(session)
+		// After the commit: a failed count must not roll back the run's end.
+		countGuestChallengeRun(s.db, session, ChallengeEventFinish)
 	}
 	return dto.StepProvisioningStatus{}
 }
