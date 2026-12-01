@@ -75,3 +75,44 @@ func TestChallengeEvents_PublicRoute_RecordsBrowserEventsOnly(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), events[0].CreatedAt, time.Minute)
 	assert.Equal(t, "trainer_cta", events[3].Event)
 }
+
+func startChallengeFrom(t *testing.T, stack *matrixStack, number int, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/public/challenges/"+strconv.Itoa(number)+"/start", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = net.JoinHostPort("198.51.100.41", "4000")
+	rec := httptest.NewRecorder()
+	stack.router.ServeHTTP(rec, req)
+	return rec
+}
+
+func countedEvents(t *testing.T, db *gorm.DB) []string {
+	t.Helper()
+	var counted []string
+	for _, e := range challengeEvents(t, db) {
+		counted = append(counted, strconv.Itoa(e.ChallengeNumber)+" "+e.Event+" "+e.Detail+" "+e.Device)
+	}
+	return counted
+}
+
+func TestChallengeEvents_Start_CountsStartAndFullWithTheDevice(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	require.Equal(t, http.StatusCreated, startChallengeFrom(t, stack, 1, `{"device":"phone"}`).Code)
+	require.Equal(t, http.StatusCreated, startChallengeFrom(t, stack, 1, "").Code)
+	require.Equal(t, http.StatusCreated, startChallengeFrom(t, stack, 1, `{"device":"watch"}`).Code)
+
+	openGuestChallenges(t, stack.db, true, `{"cap":3,"per_ip_per_10min":100}`)
+	require.Equal(t, http.StatusServiceUnavailable, startChallengeFrom(t, stack, 1, `{"device":"tablet"}`).Code)
+	openGuestChallenges(t, stack.db, false, roomySettings)
+	require.Equal(t, http.StatusServiceUnavailable, startChallengeFrom(t, stack, 1, `{"device":"desktop"}`).Code)
+	require.Equal(t, http.StatusServiceUnavailable, startChallengeFrom(t, stack, 99, `{"device":"desktop"}`).Code)
+
+	assert.Equal(t, []string{
+		"1 start  phone", "1 start  unknown", "1 start  unknown", "1 full  tablet", "1 full  desktop",
+	}, countedEvents(t, stack.db), "an unknown challenge counts nothing")
+}
