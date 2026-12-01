@@ -72,6 +72,20 @@ type GuestStartOutput struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
+// ChallengeEventInput is an event a challenge's page reports; the allowed
+// values are services.IsBrowserChallengeEvent's.
+type ChallengeEventInput struct {
+	Event  string `json:"event"`
+	Detail string `json:"detail"`
+	Device string `json:"device"`
+}
+
+// GuestStartInput is the optional body of a guest start: the visitor's device
+// class, counted with the start (missing or unknown counts as "unknown").
+type GuestStartInput struct {
+	Device string `json:"device"`
+}
+
 // ChallengeSubscribeInput signs an address up to the public challenges'
 // mailing list. RunToken is the guest token of a completed run, to keep its time.
 type ChallengeSubscribeInput struct {
