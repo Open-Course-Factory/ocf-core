@@ -1,0 +1,106 @@
+package scenarioRegistration
+
+import (
+	"net/http"
+
+	authModels "soli/formations/src/auth/models"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	"soli/formations/src/scenarios/dto"
+	"soli/formations/src/scenarios/models"
+)
+
+// RegisterChallenge: administrators only. Visitors read published challenges
+// through /public/challenges.
+func RegisterChallenge(service *ems.EntityRegistrationService) {
+	ems.RegisterTypedEntity[models.Challenge, dto.CreateChallengeInput, dto.EditChallengeInput, dto.ChallengeOutput](
+		service,
+		"Challenge",
+		entityManagementInterfaces.TypedEntityRegistration[models.Challenge, dto.CreateChallengeInput, dto.EditChallengeInput, dto.ChallengeOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.Challenge, dto.CreateChallengeInput, dto.EditChallengeInput, dto.ChallengeOutput]{
+				ModelToDto: func(model *models.Challenge) (dto.ChallengeOutput, error) {
+					return dto.ChallengeOutput{
+						ID: model.ID,
+						CreateChallengeInput: dto.CreateChallengeInput{
+							Number:           model.Number,
+							ScenarioID:       model.ScenarioID,
+							PublishAt:        model.PublishAt,
+							TitleFr:          model.TitleFr,
+							TitleEn:          model.TitleEn,
+							HookFr:           model.HookFr,
+							HookEn:           model.HookEn,
+							EstimatedMinutes: model.EstimatedMinutes,
+							OgImageURL:       model.OgImageURL,
+							MinStepSeconds:   model.MinStepSeconds,
+						},
+						CreatedAt: model.CreatedAt,
+						UpdatedAt: model.UpdatedAt,
+					}, nil
+				},
+				DtoToModel: func(input dto.CreateChallengeInput) *models.Challenge {
+					return &models.Challenge{
+						Number:           input.Number,
+						ScenarioID:       input.ScenarioID,
+						PublishAt:        input.PublishAt,
+						TitleFr:          input.TitleFr,
+						TitleEn:          input.TitleEn,
+						HookFr:           input.HookFr,
+						HookEn:           input.HookEn,
+						EstimatedMinutes: input.EstimatedMinutes,
+						OgImageURL:       input.OgImageURL,
+						MinStepSeconds:   input.MinStepSeconds,
+					}
+				},
+				DtoToMap: func(input dto.EditChallengeInput) map[string]any {
+					updates := make(map[string]any)
+					if input.Number != nil {
+						updates["number"] = *input.Number
+					}
+					if input.ScenarioID != nil {
+						updates["scenario_id"] = *input.ScenarioID
+					}
+					if input.PublishAt != nil {
+						updates["publish_at"] = *input.PublishAt
+					}
+					if input.TitleFr != nil {
+						updates["title_fr"] = *input.TitleFr
+					}
+					if input.TitleEn != nil {
+						updates["title_en"] = *input.TitleEn
+					}
+					if input.HookFr != nil {
+						updates["hook_fr"] = *input.HookFr
+					}
+					if input.HookEn != nil {
+						updates["hook_en"] = *input.HookEn
+					}
+					if input.EstimatedMinutes != nil {
+						updates["estimated_minutes"] = *input.EstimatedMinutes
+					}
+					if input.OgImageURL != nil {
+						updates["og_image_url"] = *input.OgImageURL
+					}
+					if input.MinStepSeconds != nil {
+						updates["min_step_seconds"] = *input.MinStepSeconds
+					}
+					return updates
+				},
+			},
+			Roles: entityManagementInterfaces.EntityRoles{
+				Roles: map[string]string{
+					string(authModels.Admin): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+				},
+			},
+			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
+				Tag:        "challenges",
+				EntityName: "Challenge",
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List all challenges", Description: "Every challenge, published or not (admin only)", Tags: []string{"challenges"}, Security: true},
+				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a challenge", Description: "A challenge by ID (admin only)", Tags: []string{"challenges"}, Security: true},
+				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a challenge", Description: "Schedule a public challenge (admin only)", Tags: []string{"challenges"}, Security: true},
+				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Update a challenge", Description: "Update a public challenge (admin only)", Tags: []string{"challenges"}, Security: true},
+				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a challenge", Description: "Delete a public challenge (admin only)", Tags: []string{"challenges"}, Security: true},
+			},
+		},
+	)
+}
+

@@ -57,5 +57,18 @@ func (s *ScenariosModuleConfig) GetFeatures() []models.FeatureDefinition {
 			Module:      "scenarios",
 			Value:       "",
 		},
+		{
+			// Disabled, so a platform stays closed to visitors until an
+			// administrator opens it; it needs GUEST_TOKEN_KEY too. The
+			// challenges' mailing list needs CHALLENGE_LINK_KEY instead
+			// (services.ChallengeLinkKeyEnv), and is not gated by this flag.
+			Key:         services.GuestChallengesFeatureKey,
+			Name:        "Public challenges without an account",
+			Description: "Let visitors run the published challenges in their browser without an account. JSON value: cap (guest machines at once), busy_ratio, ttl_minutes, per_ip_per_10min, subscribes_per_ip_per_10min (mailing-list sign-ups).",
+			Enabled:     false,
+			Category:    "settings",
+			Module:      "scenarios",
+			Value:       services.DefaultGuestChallengeSettingsJSON(),
+		},
 	}
 }

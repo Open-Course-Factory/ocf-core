@@ -51,6 +51,9 @@ type ScenarioSession struct {
 	ProvisioningPhase string     `gorm:"type:varchar(50);default:''" json:"provisioning_phase,omitempty"`
 	StartedAt         time.Time  `gorm:"not null" json:"started_at"`
 	CompletedAt       *time.Time `json:"completed_at,omitempty"`
+	// ReadyAt is when the learner first opened the run's console: the start
+	// of a challenge's clock, set once (MarkRunReady).
+	ReadyAt *time.Time `json:"ready_at,omitempty"`
 	Grade             *float64   `gorm:"type:decimal(5,2)" json:"grade,omitempty"`
 	TrainerID         *string    `gorm:"type:varchar(255)" json:"trainer_id,omitempty" mapstructure:"trainer_id"`
 	IsPreview         bool       `gorm:"default:false" json:"is_preview,omitempty" mapstructure:"is_preview"`

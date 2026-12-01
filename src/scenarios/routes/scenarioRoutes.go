@@ -89,6 +89,21 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 		launchController.LaunchScenario,
 	)...)
 
+	// Public challenges: no AuthManagement, anyone may call them. A guest
+	// token is refused here like everywhere outside GuestRoutes.
+	challengeCtrl := newChallengeController(db, launchController)
+	publicRoutes := router.Group("/public")
+	publicRoutes.GET("/challenges", allowPublicSiteOrigins, challengeCtrl.ListChallenges)
+	publicRoutes.GET("/challenges/:number", allowPublicSiteOrigins, challengeCtrl.GetChallenge)
+	publicRoutes.GET("/availability", allowPublicSiteOrigins, challengeCtrl.GetAvailability)
+	publicRoutes.POST("/challenges/:number/start", challengeCtrl.StartChallenge)
+	publicRoutes.GET("/og", challengeCtrl.GetOpenGraph)
+	subscriberCtrl := newChallengeSubscriberController(db)
+	publicRoutes.POST("/challenge-subscribers", allowPublicSiteOrigins, subscriberCtrl.Subscribe)
+	publicRoutes.POST("/challenge-subscribers/confirm", allowPublicSiteOrigins, subscriberCtrl.ConfirmSubscriber)
+	publicRoutes.POST("/challenge-subscribers/unsubscribe", allowPublicSiteOrigins, subscriberCtrl.UnsubscribeSubscriber)
+	publicRoutes.POST("/challenge-subscribers/results", allowPublicSiteOrigins, subscriberCtrl.ListSubscriberResults)
+
 	// Group-level scenario import/export routes (teachers/group admins)
 	groupScenarioRoutes := router.Group("/groups/:groupId/scenarios")
 	groupScenarioRoutes.GET("", middleware.AuthManagement(), managementController.ListGroupAvailableScenarios)

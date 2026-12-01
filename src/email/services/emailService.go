@@ -2,9 +2,12 @@ package services
 
 import (
 	"crypto/tls"
+	"encoding/base64"
 	"fmt"
+	"mime"
 	"net"
 	"net/smtp"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,6 +23,7 @@ type EmailService interface {
 	SendEmailWithAttachment(to, subject, body, attachmentName, attachmentBase64 string) error
 	SendPasswordResetEmail(to, resetToken, resetURL string) error
 	SendTemplatedEmail(to, templateName string, variables map[string]any) error
+	SendAlternativeEmail(to, subject, html, text string, headers map[string]string) error
 }
 
 type emailService struct {
@@ -137,6 +141,47 @@ func (s *emailService) SendEmailWithAttachment(to, subject, body, attachmentName
 		return s.sendMailTLS(addr, from, to, []byte(msg))
 	}
 	return s.sendMailSTARTTLS(addr, from, to, []byte(msg))
+}
+
+// SendAlternativeEmail sends one message as HTML and plain text, the client
+// showing the one it can, with extra headers such as List-Unsubscribe. The
+// subject may hold any UTF-8: it is encoded for the header.
+func (s *emailService) SendAlternativeEmail(to, subject, html, text string, headers map[string]string) error {
+	if s.smtpUsername == "" || s.smtpPassword == "" {
+		return fmt.Errorf("SMTP credentials not configured")
+	}
+	from := fmt.Sprintf("%s <%s>", s.fromName, s.fromEmail)
+	addr := fmt.Sprintf("%s:%s", s.smtpHost, s.smtpPort)
+	msg := alternativeMessage(from, to, subject, html, text, headers, fmt.Sprintf("----=_OCF_Alt_%d", time.Now().UnixNano()))
+	if s.smtpPort == "465" {
+		return s.sendMailTLS(addr, from, to, msg)
+	}
+	return s.sendMailSTARTTLS(addr, from, to, msg)
+}
+
+// alternativeMessage is the multipart/alternative message SendAlternativeEmail
+// sends: plain text first, as RFC 2046 orders them, the client's favourite last.
+func alternativeMessage(from, to, subject, html, text string, headers map[string]string, boundary string) []byte {
+	var b strings.Builder
+	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\n", from, to, mime.QEncoding.Encode("utf-8", subject))
+	names := make([]string, 0, len(headers))
+	for name := range headers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		fmt.Fprintf(&b, "%s: %s\r\n", name, headers[name])
+	}
+	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", boundary)
+	for _, part := range []struct{ contentType, body string }{{"text/plain", text}, {"text/html", html}} {
+		fmt.Fprintf(&b, "--%s\r\nContent-Type: %s; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", boundary, part.contentType)
+		encoded := base64.StdEncoding.EncodeToString([]byte(part.body))
+		for i := 0; i < len(encoded); i += 76 {
+			b.WriteString(encoded[i:min(i+76, len(encoded))] + "\r\n")
+		}
+	}
+	fmt.Fprintf(&b, "--%s--\r\n", boundary)
+	return []byte(b.String())
 }
 
 // sendMailSTARTTLS sends email using port 587 (STARTTLS)

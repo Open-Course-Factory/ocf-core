@@ -1,0 +1,174 @@
+package services
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"sort"
+	"time"
+
+	"soli/formations/src/auth/casdoor"
+	configRepositories "soli/formations/src/configuration/repositories"
+	"soli/formations/src/scenarios/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// GuestChallengesFeatureKey opens the public challenges to visitors without an
+// account. Declared disabled, so a platform stays closed until an
+// administrator opens it.
+const GuestChallengesFeatureKey = "guest_challenges"
+
+// GuestChallengeSettings is the feature row's JSON Value.
+type GuestChallengeSettings struct {
+	// Cap is how many guest machines may run at once.
+	Cap int `json:"cap"`
+	// BusyRatio of Cap in use reads as busy.
+	BusyRatio float64 `json:"busy_ratio"`
+	// TTLMinutes is a guest run's life.
+	TTLMinutes int `json:"ttl_minutes"`
+	// PerIPPer10Min is how many runs one address may start in 10 minutes.
+	PerIPPer10Min int `json:"per_ip_per_10min"`
+	// SubscribesPerIPPer10Min is how many mailing-list sign-ups one address
+	// may send in 10 minutes: each one can mail somebody.
+	SubscribesPerIPPer10Min int `json:"subscribes_per_ip_per_10min"`
+}
+
+// DefaultGuestChallengeSettings is what a key left out of the row takes.
+var DefaultGuestChallengeSettings = GuestChallengeSettings{Cap: 40, BusyRatio: 0.8, TTLMinutes: 20, PerIPPer10Min: 5, SubscribesPerIPPer10Min: 5}
+
+// DefaultGuestChallengeSettingsJSON seeds the feature row.
+func DefaultGuestChallengeSettingsJSON() string {
+	raw, _ := json.Marshal(DefaultGuestChallengeSettings)
+	return string(raw)
+}
+
+// ReadGuestChallenges says whether guests may start challenges, and with
+// which settings. Closed too when ocf-core cannot sign their tokens.
+func ReadGuestChallenges(db *gorm.DB) (open bool, settings GuestChallengeSettings) {
+	settings = DefaultGuestChallengeSettings
+	feature, err := configRepositories.NewFeatureRepository(db).GetFeatureByKey(GuestChallengesFeatureKey)
+	if err != nil {
+		return false, settings
+	}
+	if feature.Value != "" {
+		if err := json.Unmarshal([]byte(feature.Value), &settings); err != nil {
+			slog.Warn("guest challenge settings unreadable: using the defaults", "err", err)
+			settings = DefaultGuestChallengeSettings
+		}
+	}
+	return feature.Enabled && casdoor.GuestTokensEnabled(), settings
+}
+
+// ErrChallengeScenarioNotPublic and ErrChallengeScenarioTrusted refuse a
+// scenario no visitor may run: one outside the public catalogue, and one whose
+// checks a learner who owns the machine could fake (an exam, crash traps).
+var (
+	ErrChallengeScenarioNotPublic = errors.New("a challenge needs a public scenario that belongs to no organization")
+	ErrChallengeScenarioTrusted   = errors.New("a challenge cannot run an exam or a crash-trap scenario")
+)
+
+// ChallengeScenarioProblem says why scenario cannot be a challenge's, nil when it can.
+func ChallengeScenarioProblem(db *gorm.DB, scenario *models.Scenario) error {
+	if !scenario.IsPublic || scenario.OrganizationID != nil {
+		return ErrChallengeScenarioNotPublic
+	}
+	if scenario.CrashTraps {
+		return ErrChallengeScenarioTrusted
+	}
+	exams, err := ExamScenarios(db, []uuid.UUID{scenario.ID})
+	if err != nil {
+		return err
+	}
+	if exams[scenario.ID] {
+		return ErrChallengeScenarioTrusted
+	}
+	return nil
+}
+
+// ChallengeTiming is how long a completed run took from ReadyAt, and whether
+// it is plausible: no step completed sooner than its challenge's
+// MinStepSeconds after the previous mark. Both nil until the run is completed
+// with a ReadyAt.
+func ChallengeTiming(db *gorm.DB, session *models.ScenarioSession) (durationSeconds *int, plausible *bool) {
+	if session.Status != "completed" || session.CompletedAt == nil || session.ReadyAt == nil {
+		return nil, nil
+	}
+	duration := int(session.CompletedAt.Sub(*session.ReadyAt).Seconds())
+
+	var minStepSeconds int
+	if err := db.Model(&models.Challenge{}).Where("scenario_id = ?", session.ScenarioID).
+		Select("COALESCE(MAX(min_step_seconds), 0)").Scan(&minStepSeconds).Error; err != nil {
+		slog.Warn("could not read the challenge of a run", "session_id", session.ID, "err", err)
+	}
+	var progress []models.ScenarioStepProgress
+	if err := db.Where("session_id = ? AND completed_at IS NOT NULL", session.ID).Find(&progress).Error; err != nil {
+		slog.Warn("could not read a run's steps", "session_id", session.ID, "err", err)
+		return &duration, nil
+	}
+	ok := stepsPlausible(*session.ReadyAt, progress, time.Duration(minStepSeconds)*time.Second)
+	return &duration, &ok
+}
+
+// stepsPlausible: each step completed at least min after the previous mark,
+// the first one after ready.
+func stepsPlausible(ready time.Time, progress []models.ScenarioStepProgress, min time.Duration) bool {
+	sort.Slice(progress, func(i, j int) bool { return progress[i].StepOrder < progress[j].StepOrder })
+	mark := ready
+	for _, step := range progress {
+		if step.CompletedAt.Sub(mark) < min {
+			return false
+		}
+		mark = *step.CompletedAt
+	}
+	return true
+}
+
+// HintsUsed is how many hints the run revealed, all steps together.
+func HintsUsed(db *gorm.DB, sessionID uuid.UUID) int {
+	var used int
+	if err := db.Model(&models.ScenarioStepProgress{}).Where("session_id = ?", sessionID).
+		Select("COALESCE(SUM(hints_revealed), 0)").Scan(&used).Error; err != nil {
+		slog.Warn("could not count a run's hints", "session_id", sessionID, "err", err)
+	}
+	return used
+}
+
+// MarkRunReady records, once, when the learner first opened the console of
+// the run on terminalSessionID.
+func (s *ScenarioSessionService) MarkRunReady(terminalSessionID string) {
+	if err := s.db.Model(&models.ScenarioSession{}).
+		Where("terminal_session_id = ? AND ready_at IS NULL", terminalSessionID).
+		Update("ready_at", time.Now()).Error; err != nil {
+		slog.Error("could not record when a run's console opened", "terminal_session_id", terminalSessionID, "err", err)
+	}
+}
+
+// GuestRunRetention is how long a guest's runs are kept.
+const GuestRunRetention = 30 * 24 * time.Hour
+
+// PurgeGuestRuns deletes the guests' runs started before cutoff, with their
+// steps and flags, and the guests' terminals and key rows created before it.
+func PurgeGuestRuns(db *gorm.DB, cutoff time.Time) error {
+	guests := casdoor.GuestUserIDPrefix + "%"
+	return db.Transaction(func(tx *gorm.DB) error {
+		runs := tx.Model(&models.ScenarioSession{}).Unscoped().Select("id").
+			Where("user_id LIKE ? AND started_at < ?", guests, cutoff)
+		for _, model := range []any{&models.ScenarioStepProgress{}, &models.ScenarioFlag{}} {
+			if err := tx.Unscoped().Where("session_id IN (?)", runs).Delete(model).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Unscoped().Where("user_id LIKE ? AND started_at < ?", guests, cutoff).Delete(&models.ScenarioSession{}).Error; err != nil {
+			return err
+		}
+		for _, model := range []any{&terminalModels.Terminal{}, &terminalModels.UserTerminalKey{}} {
+			if err := tx.Unscoped().Where("user_id LIKE ? AND created_at < ?", guests, cutoff).Delete(model).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

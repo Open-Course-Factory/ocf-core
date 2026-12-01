@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/casdoor"
 	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/scenarios/models"
 )
@@ -152,4 +153,24 @@ func TestGetSessionInfo_ScenarioHostname_ReturnedWhenSet(t *testing.T) {
 
 	body = sessionInfoBody(t, db, runOf(t, db, unnamed.ID, sessionInfoLearner))
 	assert.NotContains(t, body, "hostname")
+}
+
+// A guest has no class: its run reads like any unassigned one, even when the
+// challenge is assigned to some class, and the challenge player still gets the
+// machine's name for the terminal card.
+func TestGetSessionInfo_GuestRun_NoClassButHostname(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := sessionInfoScenario(t, db)
+	require.NoError(t, db.Model(&scenario).Update("hostname", "srv-inventaire").Error)
+	group := newGroupWithMember(t, db, "someone-elses", "another-learner")
+	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+	session := runOf(t, db, scenario.ID, casdoor.GuestUserIDPrefix+uuid.NewString())
+
+	body := sessionInfoBody(t, db, session)
+
+	for _, key := range []string{"group_name", "parent_group_name", "organization_name", "due_at"} {
+		assert.NotContains(t, body, key)
+	}
+	assert.Equal(t, "srv-inventaire", body["hostname"])
+	assert.Equal(t, session.ID.String(), body["id"])
 }

@@ -19,7 +19,7 @@ func TestInitDefaultTemplates_CreatesExpectedTemplates(t *testing.T) {
 	err := db.Find(&templates).Error
 	require.NoError(t, err)
 
-	assert.Len(t, templates, 3)
+	assert.Len(t, templates, 5)
 
 	// Collect names
 	names := make(map[string]bool)
@@ -30,6 +30,8 @@ func TestInitDefaultTemplates_CreatesExpectedTemplates(t *testing.T) {
 	assert.True(t, names["password_reset"], "password_reset template should exist")
 	assert.True(t, names["welcome"], "welcome template should exist")
 	assert.True(t, names["email_verification"], "email_verification template should exist")
+	assert.True(t, names["challenge_weekly"], "challenge_weekly template should exist")
+	assert.True(t, names["challenge_confirm"], "challenge_confirm template should exist")
 }
 
 func TestInitDefaultTemplates_Idempotent(t *testing.T) {
@@ -43,8 +45,8 @@ func TestInitDefaultTemplates_Idempotent(t *testing.T) {
 	err := db.Model(&emailModels.EmailTemplate{}).Count(&count).Error
 	require.NoError(t, err)
 
-	// Should still have exactly 3 templates, not 6
-	assert.Equal(t, int64(3), count)
+	// Should still have exactly 5 templates, not 10
+	assert.Equal(t, int64(5), count)
 }
 
 func TestInitDefaultTemplates_RequiredFields(t *testing.T) {

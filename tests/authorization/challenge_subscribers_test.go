@@ -1,0 +1,387 @@
+package authorization_tests
+
+// The public challenges' mailing list: a double opt-in sign-up that may keep a
+// guest run's time, links carrying one token per address, and the Monday mail.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"soli/formations/src/auth/casdoor"
+	emailServices "soli/formations/src/email/services"
+	scenarioModels "soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
+)
+
+type sentMail struct {
+	to, subject, html, text string
+	headers                 map[string]string
+}
+
+// recordingMailer keeps what it is asked to send; failing makes it refuse.
+type recordingMailer struct {
+	sent    []sentMail
+	failing bool
+}
+
+func (m *recordingMailer) SendAlternativeEmail(to, subject, html, text string, headers map[string]string) error {
+	if m.failing {
+		return errors.New("smtp down")
+	}
+	m.sent = append(m.sent, sentMail{to, subject, html, text, headers})
+	return nil
+}
+
+func subscriberStack(t *testing.T) *matrixStack {
+	t.Helper()
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	t.Setenv("CHALLENGE_LINK_KEY", "link-test-key-of-at-least-32-bytes")
+	t.Setenv("FRONTEND_URL", "https://app.example.com")
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	emailServices.InitDefaultTemplates(stack.db)
+	return stack
+}
+
+func postPublic(t *testing.T, stack *matrixStack, path, address string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	payload, err := json.Marshal(body)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = net.JoinHostPort(address, "4000")
+	rec := httptest.NewRecorder()
+	stack.router.ServeHTTP(rec, req)
+	return rec
+}
+
+func subscriberOf(t *testing.T, db *gorm.DB, email string) scenarioModels.ChallengeSubscriber {
+	t.Helper()
+	var subscriber scenarioModels.ChallengeSubscriber
+	require.NoError(t, db.Where("email = ?", email).First(&subscriber).Error)
+	return subscriber
+}
+
+func linkToken(t *testing.T, subscriber scenarioModels.ChallengeSubscriber) string {
+	t.Helper()
+	token, err := scenarioServices.ChallengeSubscriberToken(&subscriber)
+	require.NoError(t, err)
+	return token
+}
+
+// completedGuestRun is a finished guest run of challenge number: 100 s, two hints.
+func completedGuestRun(t *testing.T, db *gorm.DB, number int) seededGuestRun {
+	t.Helper()
+	scenarioID := seedChallenge(t, db, number, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	run := seedGuestRun(t, db, scenarioID)
+	ready := time.Now().Add(-10 * time.Minute)
+	done := ready.Add(100 * time.Second)
+	require.NoError(t, db.Model(&scenarioModels.ScenarioSession{}).Where("id = ?", run.id).
+		Updates(map[string]any{"status": "completed", "ready_at": ready, "completed_at": done}).Error)
+	require.NoError(t, db.Model(&scenarioModels.ScenarioStepProgress{}).Where("session_id = ?", run.id).
+		Updates(map[string]any{"status": "completed", "completed_at": done, "hints_revealed": 2}).Error)
+	return run
+}
+
+func confirmedSubscriber(t *testing.T, db *gorm.DB, mailer *recordingMailer, email, lang string) scenarioModels.ChallengeSubscriber {
+	t.Helper()
+	subscriptions := scenarioServices.NewChallengeSubscriptions(db, mailer)
+	require.NoError(t, subscriptions.Subscribe(email, lang, ""))
+	_, err := subscriptions.Confirm(linkToken(t, subscriberOf(t, db, email)))
+	require.NoError(t, err)
+	return subscriberOf(t, db, email)
+}
+
+// Whatever the address's state, the answer is the same: nobody can probe the list.
+func TestChallengeSubscribe_AlwaysAccepted_WhateverTheAddress(t *testing.T) {
+	stack := subscriberStack(t)
+	confirmedSubscriber(t, stack.db, &recordingMailer{}, "known@example.com", "fr")
+
+	for _, email := range []string{"new@example.com", "new@example.com", "known@example.com", "KNOWN@example.com"} {
+		rec := postPublic(t, stack, "/api/v1/public/challenge-subscribers", "203.0.113.1", map[string]any{"email": email, "lang": "fr"})
+		assert.Equal(t, http.StatusAccepted, rec.Code, email)
+		assert.JSONEq(t, `{"status":"pending"}`, rec.Body.String(), email)
+	}
+	var count int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriber{}).Count(&count).Error)
+	assert.EqualValues(t, 2, count, "one row per address, lower-cased")
+
+	rec := postPublic(t, stack, "/api/v1/public/challenge-subscribers", "203.0.113.9", map[string]any{"email": "not an address", "lang": "fr"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	rec = postPublic(t, stack, "/api/v1/public/challenge-subscribers", "203.0.113.9", map[string]any{"email": "x@example.com", "lang": "de"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestChallengeSubscribe_MailsTheConfirmationLink_ConfirmedAddressGetsNothing(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+
+	require.NoError(t, subscriptions.Subscribe("Learner@Example.com", "en", ""))
+	require.Len(t, mailer.sent, 1)
+	token := linkToken(t, subscriberOf(t, stack.db, "learner@example.com"))
+	assert.Equal(t, "learner@example.com", mailer.sent[0].to)
+	assert.Equal(t, "Confirm your address", mailer.sent[0].subject)
+	assert.Contains(t, mailer.sent[0].html, "https://app.example.com/defis/confirmer?t="+token)
+	assert.Contains(t, mailer.sent[0].text, "https://app.example.com/defis/confirmer?t="+token)
+	assert.Equal(t, "<https://app.example.com/defis/desinscription?t="+token+">", mailer.sent[0].headers["List-Unsubscribe"])
+
+	_, err := subscriptions.Confirm(token)
+	require.NoError(t, err)
+	require.NoError(t, subscriptions.Subscribe("learner@example.com", "en", ""))
+	assert.Len(t, mailer.sent, 1, "a confirmed address asking again gets nothing")
+}
+
+func TestChallengeConfirm_ConfirmsAndKeepsACopyOfTheRun(t *testing.T) {
+	stack := subscriberStack(t)
+	run := completedGuestRun(t, stack.db, 1)
+	mailer := &recordingMailer{}
+	require.NoError(t, scenarioServices.NewChallengeSubscriptions(stack.db, mailer).Subscribe("runner@example.com", "fr", run.token))
+	require.Len(t, mailer.sent, 1)
+	assert.Contains(t, mailer.sent[0].text, "garder votre temps sur le défi #1")
+	pending := subscriberOf(t, stack.db, "runner@example.com")
+	assert.Nil(t, pending.ConfirmedAt)
+	var none int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriberResult{}).Count(&none).Error)
+	assert.Zero(t, none, "nothing is kept before the confirmation")
+
+	rec := postPublic(t, stack, "/api/v1/public/challenge-subscribers/confirm", "203.0.113.2", map[string]any{"token": linkToken(t, pending)})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"email":"r***@example.com","result_kept":{"number":1}}`, rec.Body.String())
+
+	confirmed := subscriberOf(t, stack.db, "runner@example.com")
+	assert.NotNil(t, confirmed.ConfirmedAt)
+	assert.Nil(t, confirmed.PendingSessionID)
+	// The guest's run goes with the 30-day purge; the kept time must not.
+	require.NoError(t, stack.db.Unscoped().Where("session_id = ?", run.id).Delete(&scenarioModels.ScenarioStepProgress{}).Error)
+	require.NoError(t, stack.db.Unscoped().Where("id = ?", run.id).Delete(&scenarioModels.ScenarioSession{}).Error)
+
+	results := postPublic(t, stack, "/api/v1/public/challenge-subscribers/results", "203.0.113.2", map[string]any{"token": linkToken(t, confirmed)})
+	require.Equal(t, http.StatusOK, results.Code, results.Body.String())
+	assert.Equal(t, "no-store", results.Header().Get("Cache-Control"))
+	var out struct {
+		Results []map[string]any `json:"results"`
+	}
+	require.NoError(t, json.Unmarshal(results.Body.Bytes(), &out))
+	require.Len(t, out.Results, 1)
+	assert.EqualValues(t, 1, out.Results[0]["number"])
+	assert.Equal(t, "Le serveur", out.Results[0]["title_fr"])
+	assert.Equal(t, "The server", out.Results[0]["title_en"])
+	assert.EqualValues(t, 100, out.Results[0]["duration_seconds"])
+	assert.EqualValues(t, 2, out.Results[0]["hints_used"])
+	assert.Equal(t, true, out.Results[0]["plausible"])
+	assert.NotEmpty(t, out.Results[0]["completed_at"])
+
+	again := postPublic(t, stack, "/api/v1/public/challenge-subscribers/confirm", "203.0.113.2", map[string]any{"token": linkToken(t, confirmed)})
+	assert.JSONEq(t, `{"email":"r***@example.com","result_kept":null}`, again.Body.String(), "a second click keeps nothing new")
+}
+
+// A confirmed address cannot have a time added without its owner's click.
+func TestChallengeSubscribe_ConfirmedAddressWithARun_AsksToKeepIt(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriber := confirmedSubscriber(t, stack.db, mailer, "fan@example.com", "en")
+	run := completedGuestRun(t, stack.db, 1)
+
+	require.NoError(t, scenarioServices.NewChallengeSubscriptions(stack.db, mailer).Subscribe("fan@example.com", "en", run.token))
+	require.Len(t, mailer.sent, 2)
+	assert.Equal(t, "Keep your time on challenge #1", mailer.sent[1].subject)
+	var kept int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriberResult{}).Count(&kept).Error)
+	assert.Zero(t, kept)
+
+	out, err := scenarioServices.NewChallengeSubscriptions(stack.db, mailer).Confirm(linkToken(t, subscriber))
+	require.NoError(t, err)
+	require.NotNil(t, out.ResultKept)
+	assert.Equal(t, 1, out.ResultKept.Number)
+}
+
+// A run token is a guest token of a completed run, still good a day after expiry.
+func TestChallengeSubscribe_RunToken(t *testing.T) {
+	stack := subscriberStack(t)
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, &recordingMailer{})
+	run := completedGuestRun(t, stack.db, 1)
+
+	expired, err := casdoor.IssueGuestToken(run.guestID, run.id.String(), time.Now().Add(-23*time.Hour))
+	require.NoError(t, err)
+	assert.NoError(t, subscriptions.Subscribe("late@example.com", "fr", expired), "within the 24 h grace")
+
+	tooLate, err := casdoor.IssueGuestToken(run.guestID, run.id.String(), time.Now().Add(-25*time.Hour))
+	require.NoError(t, err)
+	assert.ErrorIs(t, subscriptions.Subscribe("later@example.com", "fr", tooLate), scenarioServices.ErrInvalidRunToken)
+
+	open := seedGuestRun(t, stack.db, seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour)))
+	assert.ErrorIs(t, subscriptions.Subscribe("open@example.com", "fr", open.token), scenarioServices.ErrInvalidRunToken,
+		"a run still going has no time to keep")
+	assert.ErrorIs(t, subscriptions.Subscribe("forged@example.com", "fr", "not-a-token"), scenarioServices.ErrInvalidRunToken)
+
+	rec := postPublic(t, stack, "/api/v1/public/challenge-subscribers", "203.0.113.3",
+		map[string]any{"email": "forged@example.com", "lang": "fr", "run_token": "not-a-token"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestChallengeSubscriberLinks_UnknownToken_NotFound(t *testing.T) {
+	stack := subscriberStack(t)
+	for _, path := range []string{"/api/v1/public/challenge-subscribers/confirm", "/api/v1/public/challenge-subscribers/unsubscribe",
+		"/api/v1/public/challenge-subscribers/results"} {
+		for _, token := range []string{"nope", ""} {
+			rec := postPublic(t, stack, path, "203.0.113.4", map[string]any{"token": token})
+			assert.Equal(t, http.StatusNotFound, rec.Code, "%s %q", path, token)
+		}
+	}
+}
+
+func TestChallengeUnsubscribe_DeletesTheAddressAndItsTimes(t *testing.T) {
+	stack := subscriberStack(t)
+	run := completedGuestRun(t, stack.db, 1)
+	mailer := &recordingMailer{}
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	require.NoError(t, subscriptions.Subscribe("leaving@example.com", "fr", run.token))
+	token := linkToken(t, subscriberOf(t, stack.db, "leaving@example.com"))
+	_, err := subscriptions.Confirm(token)
+	require.NoError(t, err)
+	staying := confirmedSubscriber(t, stack.db, mailer, "staying@example.com", "fr")
+
+	rec := postPublic(t, stack, "/api/v1/public/challenge-subscribers/unsubscribe", "203.0.113.5", map[string]any{"token": token})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	var subscribers []scenarioModels.ChallengeSubscriber
+	require.NoError(t, stack.db.Find(&subscribers).Error)
+	require.Len(t, subscribers, 1)
+	assert.Equal(t, staying.ID, subscribers[0].ID)
+	var results int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriberResult{}).Count(&results).Error)
+	assert.Zero(t, results)
+	assert.Equal(t, http.StatusNotFound,
+		postPublic(t, stack, "/api/v1/public/challenge-subscribers/unsubscribe", "203.0.113.5", map[string]any{"token": token}).Code)
+}
+
+func TestChallengeWeeklyMail_NewestOnce_ConfirmedOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	run := completedGuestRun(t, stack.db, 1)
+	mailer := &recordingMailer{}
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	require.NoError(t, subscriptions.Subscribe("reader@example.com", "fr", run.token))
+	_, err := subscriptions.Confirm(linkToken(t, subscriberOf(t, stack.db, "reader@example.com")))
+	require.NoError(t, err)
+	require.NoError(t, subscriptions.Subscribe("pending@example.com", "en", ""))
+	require.Equal(t, 1, subscriberOf(t, stack.db, "reader@example.com").LastSentNumber, "a new address starts after the challenges already out")
+
+	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+	mailer.sent = nil
+	seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
+	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 2").
+		Updates(map[string]any{"title_fr": "Plus personne n'entre en SSH", "hook_fr": "Rouvrez la porte.", "estimated_minutes": 12}).Error)
+	seedChallenge(t, stack.db, 3, scenarioModels.ScenarioMachineLocal, time.Now().Add(time.Hour))
+
+	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+
+	require.Len(t, mailer.sent, 1, "once, to the confirmed address only, for the newest published challenge")
+	mail := mailer.sent[0]
+	token := linkToken(t, subscriberOf(t, stack.db, "reader@example.com"))
+	assert.Equal(t, "reader@example.com", mail.to)
+	assert.Equal(t, "Défi #2 : Plus personne n'entre en SSH", mail.subject)
+	for _, part := range []string{mail.html, mail.text} {
+		assert.Contains(t, part, "https://www.labinux.com/defi/2")
+		assert.Contains(t, part, "https://app.example.com/defis/mes-temps?t="+token)
+		assert.Contains(t, part, "https://app.example.com/defis/desinscription?t="+token)
+		assert.Contains(t, part, "12 minutes.")
+		assert.Contains(t, part, "La semaine dernière, vous avez résolu le défi #1 en 1 min 40.")
+	}
+	assert.True(t, strings.Contains(mail.html, "Rouvrez la porte."))
+	assert.Equal(t, "<https://app.example.com/defis/desinscription?t="+token+">", mail.headers["List-Unsubscribe"])
+	assert.Equal(t, 2, subscriberOf(t, stack.db, "reader@example.com").LastSentNumber)
+}
+
+// A mail that fails is tried again on the next run, not marked as sent.
+func TestChallengeWeeklyMail_SendFails_TriedAgain(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	confirmedSubscriber(t, stack.db, mailer, "retry@example.com", "en")
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	mailer.sent = nil
+
+	mailer.failing = true
+	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+	assert.Equal(t, 0, subscriberOf(t, stack.db, "retry@example.com").LastSentNumber)
+
+	mailer.failing = false
+	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+	require.Len(t, mailer.sent, 1)
+	assert.Equal(t, "Challenge #1: The server", mailer.sent[0].subject)
+}
+
+func TestPurgeUnconfirmedChallengeSubscribers_AfterAWeek(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	require.NoError(t, subscriptions.Subscribe("stale@example.com", "fr", ""))
+	require.NoError(t, subscriptions.Subscribe("fresh@example.com", "fr", ""))
+	confirmedSubscriber(t, stack.db, mailer, "kept@example.com", "fr")
+	eightDaysAgo := time.Now().Add(-8 * 24 * time.Hour)
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriber{}).
+		Where("email IN ?", []string{"stale@example.com", "kept@example.com"}).Update("created_at", eightDaysAgo).Error)
+
+	require.NoError(t, scenarioServices.PurgeUnconfirmedChallengeSubscribers(stack.db, time.Now().Add(-scenarioServices.UnconfirmedSubscriberRetention)))
+
+	var left []string
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriber{}).Order("email").Pluck("email", &left).Error)
+	assert.Equal(t, []string{"fresh@example.com", "kept@example.com"}, left)
+}
+
+func TestChallengeSubscribe_RateLimitedPerAddress(t *testing.T) {
+	stack := subscriberStack(t)
+	openGuestChallenges(t, stack.db, true, `{"subscribes_per_ip_per_10min":2}`)
+	subscribe := func(address string) int {
+		return postPublic(t, stack, "/api/v1/public/challenge-subscribers", address,
+			map[string]any{"email": uuid.NewString() + "@example.com", "lang": "fr"}).Code
+	}
+	assert.Equal(t, http.StatusAccepted, subscribe("198.51.100.7"))
+	assert.Equal(t, http.StatusAccepted, subscribe("198.51.100.7"))
+	assert.Equal(t, http.StatusTooManyRequests, subscribe("198.51.100.7"))
+	assert.Equal(t, http.StatusAccepted, subscribe("198.51.100.8"), "another address has its own allowance")
+}
+
+// The mailed links are derived under their own key, never the guest one: the
+// guest key must stay free to rotate.
+func TestChallengeLinks_WithoutTheirKey_SignUpClosedAndNoWeeklyMail(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriber := confirmedSubscriber(t, stack.db, mailer, "reader@example.com", "fr")
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
+	mailer.sent = nil
+
+	for _, key := range []string{"", "too-short"} {
+		t.Setenv("CHALLENGE_LINK_KEY", key)
+		rec := postPublic(t, stack, "/api/v1/public/challenge-subscribers", "192.0.2.10", map[string]any{"email": "new@example.com", "lang": "fr"})
+		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "key %q", key)
+		assert.ErrorIs(t, scenarioServices.NewChallengeSubscriptions(stack.db, mailer).SendWeekly(time.Now()), scenarioServices.ErrChallengeLinksDisabled)
+	}
+	assert.Empty(t, mailer.sent)
+	assert.Equal(t, subscriber.LastSentNumber, subscriberOf(t, stack.db, "reader@example.com").LastSentNumber, "nobody is marked as sent")
+}
+
+func TestChallengeSubscriberToken_DoesNotDependOnTheGuestKey(t *testing.T) {
+	t.Setenv("CHALLENGE_LINK_KEY", "link-test-key-of-at-least-32-bytes")
+	subscriber := scenarioModels.ChallengeSubscriber{TokenSeed: "seed"}
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	before := linkToken(t, subscriber)
+	t.Setenv("GUEST_TOKEN_KEY", "another-guest-key-of-at-least-32-bytes")
+	assert.Equal(t, before, linkToken(t, subscriber), "rotating the guest key keeps every mailed link")
+	t.Setenv("GUEST_TOKEN_KEY", "")
+	assert.Equal(t, before, linkToken(t, subscriber))
+}
