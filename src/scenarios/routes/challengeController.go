@@ -34,15 +34,21 @@ type challengeController struct {
 	db     *gorm.DB
 	launch *scenarioLaunchController
 	starts *startsPerAddress
+	events *startsPerAddress
 	avail  availabilityMemo
 }
 
 func newChallengeController(db *gorm.DB, launch *scenarioLaunchController) *challengeController {
-	return &challengeController{db: db, launch: launch, starts: &startsPerAddress{starts: map[string][]time.Time{}}}
+	return &challengeController{db: db, launch: launch, starts: &startsPerAddress{starts: map[string][]time.Time{}},
+		events: &startsPerAddress{starts: map[string][]time.Time{}}}
 }
 
 // guestRetryAfterSeconds is what a full or closed platform tells a visitor to wait.
 const guestRetryAfterSeconds = 60
+
+// eventsPerAddressPer10Min is generous: a visitor reports a handful of events
+// per challenge, the limit only stops a script from filling the table.
+const eventsPerAddressPer10Min = 60
 
 // guestPlan is the plan of every guest run: a machine in the browser, nothing else.
 var guestPlan = paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesByAccountDefault}
@@ -217,6 +223,26 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 // @Param path query string true "Page path, e.g. /defi/6"
 // @Success 200 {string} string
 // @Router /public/og [get]
+// RecordEvent counts what only the visitor's browser sees: a view, a refusal,
+// a share or a click on the trainers' link. Nothing about the visitor is kept.
+func (c *challengeController) RecordEvent(ctx *gin.Context) {
+	if !c.events.allow(startAddressKey(ctx.ClientIP()), eventsPerAddressPer10Min, time.Now()) {
+		errors.Respond(ctx, http.StatusTooManyRequests, "Too many events from this address")
+		return
+	}
+	var input dto.ChallengeEventInput
+	if err := ctx.ShouldBindJSON(&input); err != nil || !services.IsBrowserChallengeEvent(input.Event, input.Detail, input.Device) {
+		errors.Respond(ctx, http.StatusBadRequest, "Unknown event, detail or device")
+		return
+	}
+	challenge, ok := c.publishedChallenge(ctx)
+	if !ok {
+		return
+	}
+	services.RecordChallengeEvent(c.db, challenge.Number, input.Event, input.Detail, input.Device)
+	ctx.Status(http.StatusNoContent)
+}
+
 func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
 	page := ctx.Query("path")
 	title, description, image := "Labinux", "Des labs Linux et DevOps qui tournent dans votre navigateur.", ""
