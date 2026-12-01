@@ -145,14 +145,14 @@ func (c *challengeController) GetAvailability(ctx *gin.Context) {
 // @Failure 503 {object} dto.GuestAvailabilityOutput
 // @Router /public/challenges/{number}/start [post]
 func (c *challengeController) StartChallenge(ctx *gin.Context) {
-	// Another site's page must not spend the platform's guest machines from
-	// its visitors' browsers. No Origin is a non-browser client, as for the agent.
 	if origin := ctx.GetHeader("Origin"); origin != "" && !config.IsOriginAllowed(origin) {
 		errors.Respond(ctx, http.StatusForbidden, "Challenges start from the platform's own pages")
 		return
 	}
+	device := startDevice(ctx)
 	open, settings := services.ReadGuestChallenges(c.db)
 	if !open {
+		c.countRefusedStart(ctx, device)
 		respondGuestsRefused(ctx, "closed")
 		return
 	}
@@ -161,15 +161,32 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusTooManyRequests, "Too many challenges started from this address. Try again in a few minutes.")
 		return
 	}
-	// Only a started run counts against the address.
-	if !c.startGuestRun(ctx, settings) {
+	if !c.startGuestRun(ctx, settings, device) {
 		c.starts.refund(address)
 	}
 }
 
-// startGuestRun starts a guest's run of the challenge :number names and
-// answers the request. It reports whether a run was started.
-func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings) bool {
+// startDevice is the device class the start's optional body names.
+func startDevice(ctx *gin.Context) string {
+	var input dto.GuestStartInput
+	_ = ctx.ShouldBindJSON(&input) // the body is optional: no body counts as unknown
+	return services.ChallengeDevice(input.Device)
+}
+
+// countRefusedStart counts a start refused while guests are closed, for a
+// published challenge only: an unknown number is not a refused visitor.
+func (c *challengeController) countRefusedStart(ctx *gin.Context, device string) {
+	number, err := strconv.Atoi(ctx.Param("number"))
+	if err != nil {
+		return
+	}
+	var published int64
+	if err := c.db.Model(&models.Challenge{}).Where("number = ? AND publish_at <= ?", number, time.Now()).Count(&published).Error; err == nil && published > 0 {
+		services.RecordChallengeEvent(c.db, number, services.ChallengeEventFull, "", device)
+	}
+}
+
+func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device string) bool {
 	challenge, ok := c.publishedChallenge(ctx)
 	if !ok {
 		return false
@@ -188,6 +205,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
+		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device)
 		respondGuestsRefused(ctx, "full")
 		return false
 	}
@@ -197,6 +215,9 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		return false
 	}
 	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, "")
+	if err == nil {
+		err = c.db.Model(session).Updates(map[string]any{"challenge_number": challenge.Number, "challenge_device": device}).Error
+	}
 	if err != nil {
 		slog.Error("failed to start a guest run", "scenario", scenario.Name, "err", err)
 		if delErr := c.launch.terminalService.DeleteSession(terminal.SessionID); delErr != nil {
@@ -211,6 +232,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return false
 	}
+	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device)
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
 	return true
 }
