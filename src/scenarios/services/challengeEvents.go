@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"slices"
 
+	genericServices "soli/formations/src/entityManagement/services"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -59,11 +60,12 @@ func ChallengeDevice(device string) string {
 	return DeviceUnknown
 }
 
-// RecordChallengeEvent counts one event. A count never fails what it counts:
-// an error is logged and dropped.
+// RecordChallengeEvent counts one event through the ChallengeEvent entity's
+// generic service, with no user: an anonymous count has no owner. A count
+// never fails what it counts: an error is logged and dropped.
 func RecordChallengeEvent(db *gorm.DB, number int, event, detail, device string) {
-	row := models.ChallengeEvent{ChallengeNumber: number, Event: event, Detail: detail, Device: device}
-	if err := db.Create(&row).Error; err != nil {
+	input := dto.CreateChallengeEventInput{ChallengeNumber: number, Event: event, Detail: detail, Device: device}
+	if _, err := genericServices.NewGenericService(db, nil).CreateEntity(input, "ChallengeEvent"); err != nil {
 		slog.Error("could not count a challenge event", "number", number, "event", event, "err", err)
 	}
 }

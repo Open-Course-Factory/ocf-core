@@ -60,6 +60,7 @@ func RegisterEntities() {
 	scenarioRegistration.RegisterScenarioAssignment(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioInstanceType(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterChallenge(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterChallengeEvent(ems.GlobalEntityRegistrationService)
 
 	configRegistration.RegisterFeature(ems.GlobalEntityRegistrationService)
 
