@@ -1,6 +1,7 @@
 package configuration_tests
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,9 +15,13 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/mocks"
+	entityRegistration "soli/formations/src/configuration/entityRegistration"
 	"soli/formations/src/configuration/models"
 	"soli/formations/src/configuration/repositories"
 	"soli/formations/src/configuration/routes/featureRoutes"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
+	controller "soli/formations/src/entityManagement/routes"
 )
 
 type publicFeature struct {
@@ -100,4 +105,56 @@ func TestPublicFeatures_NoFeatures_ReturnsEmptyArray(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `[]`, w.Body.String(), "the front expects an array, never null")
+}
+
+// patchFeature drives the generic PATCH /features/:id handler with the real
+// Feature registration. Who may PATCH is Layer 1's job, pinned by
+// feature_authorization_test.go; this checks what the administrator's write
+// stores.
+func patchFeature(t *testing.T, db *gorm.DB, id, body string) {
+	t.Helper()
+	prevSvc, prevHooks := ems.GlobalEntityRegistrationService, hooks.GlobalHookRegistry
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	hooks.GlobalHookRegistry = hooks.NewHookRegistry()
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService, hooks.GlobalHookRegistry = prevSvc, prevHooks })
+	entityRegistration.RegisterFeature(ems.GlobalEntityRegistrationService)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	gc := controller.NewGenericController(db, nil)
+	r.PATCH("/api/v1/features/:id", func(c *gin.Context) { gc.EditEntity(c) })
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/features/"+id, bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
+
+func reloadFeature(t *testing.T, db *gorm.DB, key string) models.Feature {
+	t.Helper()
+	var f models.Feature
+	require.NoError(t, db.Where("key = ?", key).First(&f).Error)
+	return f
+}
+
+func TestFeaturePatch_AdministratorSetsPublic_IsStored(t *testing.T) {
+	_, db := newPublicFeaturesServer(t)
+	feature := models.Feature{Key: "labs", Name: "Labs", Enabled: true}
+	require.NoError(t, db.Create(&feature).Error)
+
+	patchFeature(t, db, feature.ID.String(), `{"public": true}`)
+
+	assert.True(t, reloadFeature(t, db, "labs").Public)
+}
+
+func TestFeaturePatch_WithoutPublic_KeepsIt(t *testing.T) {
+	_, db := newPublicFeaturesServer(t)
+	feature := models.Feature{Key: "labs", Name: "Labs", Enabled: true, Public: true}
+	require.NoError(t, db.Create(&feature).Error)
+
+	patchFeature(t, db, feature.ID.String(), `{"enabled": false}`)
+
+	got := reloadFeature(t, db, "labs")
+	assert.False(t, got.Enabled)
+	assert.True(t, got.Public, "a PATCH that does not mention public must leave it alone")
 }
