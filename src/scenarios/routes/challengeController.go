@@ -265,6 +265,16 @@ func (c *challengeController) RecordEvent(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
+// GetStats is every challenge's anonymous counts, for platform administrators.
+func (c *challengeController) GetStats(ctx *gin.Context) {
+	stats, err := services.ReadChallengeStats(c.db)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the challenge statistics")
+		return
+	}
+	ctx.JSON(http.StatusOK, stats)
+}
+
 func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
 	page := ctx.Query("path")
 	title, description, image := "Labinux", "Des labs Linux et DevOps qui tournent dans votre navigateur.", ""
