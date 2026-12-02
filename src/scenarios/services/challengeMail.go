@@ -153,7 +153,7 @@ func weeklyMail(templates emailServices.TemplateService, subscriber *models.Chal
 	if last != nil && last.DurationSeconds != nil {
 		vars["LastLine"] = fmt.Sprintf(words.lastLine, last.Number, formatRunTime(*last.DurationSeconds))
 	}
-	vars["ButtonLabel"], vars["ButtonURL"] = words.cta, fmt.Sprintf("%s/defi/%d", links.site, challenge.Number)
+	vars["ButtonLabel"], vars["ButtonURL"] = words.cta, fmt.Sprintf("%s/defi/%d?src=mail", links.site, challenge.Number)
 	vars["TimesLabel"], vars["TimesURL"] = words.timesLabel, links.page("/defis/mes-temps", token)
 
 	lines := []string{vars["Kicker"].(string), strings.TrimSpace(title + " " + vars["TimeLine"].(string)), hook,

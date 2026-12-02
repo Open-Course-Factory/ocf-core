@@ -295,7 +295,7 @@ func TestChallengeWeeklyMail_NewestOnce_ConfirmedOnly(t *testing.T) {
 	assert.Equal(t, "reader@example.com", mail.to)
 	assert.Equal(t, "Défi #2 : Plus personne n'entre en SSH", mail.subject)
 	for _, part := range []string{mail.html, mail.text} {
-		assert.Contains(t, part, "https://www.labinux.com/defi/2")
+		assert.Contains(t, part, "https://www.labinux.com/defi/2?src=mail", "the page counts the visit as coming from the mail")
 		assert.Contains(t, part, "https://app.example.com/defis/mes-temps?t="+token)
 		assert.Contains(t, part, "https://app.example.com/defis/desinscription?t="+token)
 		assert.Contains(t, part, "12 minutes.")
