@@ -47,7 +47,7 @@ func (h *ChallengeScenarioHook) Execute(ctx *hooks.HookContext) error {
 	}
 	var scenario models.Scenario
 	if err := h.db.First(&scenario, "id = ?", scenarioID).Error; err != nil {
-		return entityErrors.NewValidationError("scenario_id", "scenario not found")
+		return entityErrors.NewValidationError("scenario_id", "lab not found")
 	}
 	if err := services.ChallengeScenarioProblem(h.db, &scenario); err != nil {
 		return entityErrors.NewValidationError("scenario_id", err.Error())
