@@ -179,7 +179,7 @@ func TestChallengeConfirm_ConfirmsAndKeepsACopyOfTheRun(t *testing.T) {
 	assert.EqualValues(t, 1, out.Results[0]["number"])
 	assert.Equal(t, "Le serveur", out.Results[0]["title_fr"])
 	assert.Equal(t, "The server", out.Results[0]["title_en"])
-	assert.EqualValues(t, 100, out.Results[0]["duration_seconds"])
+	assert.EqualValues(t, 100+15+30, out.Results[0]["duration_seconds"], "the time kept includes its hints' penalty")
 	assert.EqualValues(t, 2, out.Results[0]["hints_used"])
 	assert.Equal(t, true, out.Results[0]["plausible"])
 	assert.NotEmpty(t, out.Results[0]["completed_at"])
@@ -299,7 +299,7 @@ func TestChallengeWeeklyMail_NewestOnce_ConfirmedOnly(t *testing.T) {
 		assert.Contains(t, part, "https://app.example.com/defis/mes-temps?t="+token)
 		assert.Contains(t, part, "https://app.example.com/defis/desinscription?t="+token)
 		assert.Contains(t, part, "12 minutes.")
-		assert.Contains(t, part, "La semaine dernière, vous avez résolu le défi #1 en 1 min 40.")
+		assert.Contains(t, part, "La semaine dernière, vous avez résolu le défi #1 en 2 min 25.", "100 s plus 45 s for two hints")
 	}
 	assert.True(t, strings.Contains(mail.html, "Rouvrez la porte."))
 	assert.Equal(t, "<https://app.example.com/defis/desinscription?t="+token+">", mail.headers["List-Unsubscribe"])

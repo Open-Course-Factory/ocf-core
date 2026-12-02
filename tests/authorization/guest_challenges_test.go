@@ -387,11 +387,55 @@ func TestChallengeTiming_CompletedRun_DurationAndPlausible(t *testing.T) {
 		return out
 	}
 	out := timing(30)
-	assert.EqualValues(t, 100, out["duration_seconds"])
+	assert.EqualValues(t, 100+15+30, out["duration_seconds"], "100 s, plus the step's two hints")
 	assert.Equal(t, true, out["plausible"])
 	assert.NotEmpty(t, out["ready_at"])
 	assert.EqualValues(t, 2, out["hints_used"])
 	assert.Equal(t, false, timing(200)["plausible"], "a step faster than min_step_seconds is implausible")
+}
+
+// completeRun finishes run 100 seconds after its console opened, with each
+// step's hints revealed as given, and returns what the run's info says.
+func completeRun(t *testing.T, stack *matrixStack, run seededGuestRun, hintsPerStep ...int) map[string]any {
+	t.Helper()
+	ready := time.Now().Add(-10 * time.Minute)
+	done := ready.Add(100 * time.Second)
+	require.NoError(t, stack.db.Model(&scenarioModels.ScenarioSession{}).Where("id = ?", run.id).
+		Updates(map[string]any{"status": "completed", "ready_at": ready, "completed_at": done}).Error)
+	require.NoError(t, stack.db.Where("session_id = ?", run.id).Delete(&scenarioModels.ScenarioStepProgress{}).Error)
+	for order, hints := range hintsPerStep {
+		require.NoError(t, stack.db.Create(&scenarioModels.ScenarioStepProgress{SessionID: run.id, StepOrder: order,
+			Status: "completed", CompletedAt: &done, HintsRevealed: hints}).Error)
+	}
+	code, body := stack.do(t, run.token, matrixRequest{method: http.MethodGet, path: "/api/v1/scenario-sessions/" + run.id.String() + "/info"})
+	require.Equal(t, http.StatusOK, code, body)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &out))
+	return out
+}
+
+func TestChallengeTiming_HintsAddTheirPenaltyToTheTime(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	scenarioID := seedChallenge(t, stack.db, 8, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+
+	// A little help costs 15 s, a big help 30 s, the solution 60 s: one hint
+	// on the first step, all three on the second.
+	out := completeRun(t, stack, seedGuestRun(t, stack.db, scenarioID), 1, 3)
+	assert.EqualValues(t, 15+105, out["penalty_seconds"])
+	assert.EqualValues(t, 100+120, out["duration_seconds"])
+	assert.EqualValues(t, 4, out["hints_used"])
+}
+
+func TestChallengeTiming_OrdinaryLab_HintsCostNothing(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	w := stack.freshWorld(t)
+
+	out := completeRun(t, stack, seedGuestRun(t, stack.db, w.scenA), 2)
+	assert.EqualValues(t, 0, out["penalty_seconds"])
+	assert.EqualValues(t, 100, out["duration_seconds"])
 }
 
 func TestPurgeGuestRuns_DeletesOldGuestRunsOnly(t *testing.T) {

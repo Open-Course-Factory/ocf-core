@@ -72,6 +72,8 @@ type SessionResponse struct {
 	Plausible       *bool      `json:"plausible,omitempty"`
 	// HintsUsed is how many hints the run revealed, all steps together.
 	HintsUsed int `json:"hints_used"`
+	// PenaltySeconds is the part of DurationSeconds the hints added.
+	PenaltySeconds int `json:"penalty_seconds"`
 	// ScenarioText is the scenario's own prose in the language this session was
 	// started in. Served from here rather than left to the client to fetch,
 	// because the session is what knows the locale — a client asking the plain
