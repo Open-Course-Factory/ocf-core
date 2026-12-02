@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -276,32 +277,68 @@ func (c *challengeController) GetStats(ctx *gin.Context) {
 }
 
 func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
-	page := ctx.Query("path")
-	title, description, image := "Labinux", "Des labs Linux et DevOps qui tournent dans votre navigateur.", ""
-	if rest, ok := strings.CutPrefix(page, "/defi/"); ok {
-		if number, err := strconv.Atoi(rest); err == nil {
-			var challenge models.Challenge
-			if err := c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error; err == nil {
-				title, description, image = challenge.TitleFr, challenge.HookFr, challenge.OgImageURL
-			}
-		}
+	preview := openGraphPreview{
+		title: "Labinux", description: "Des labs Linux et DevOps qui tournent dans votre navigateur.",
+		pageURL: services.FrontendBaseURL() + ctx.Query("path"),
+	}
+	if challenge := c.challengeOfPage(ctx.Query("path")); challenge != nil {
+		preview = challengePreview(challenge, ctx.Query("r"))
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
-	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(title, description, image, services.FrontendBaseURL()+page)))
+	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(preview)))
 }
 
-func openGraphTags(title, description, image, pageURL string) string {
+type openGraphPreview struct {
+	title, description, image, pageURL string
+}
+
+// challengeOfPage is the published challenge a /defi/{number} page shows, nil
+// for any other page.
+func (c *challengeController) challengeOfPage(page string) *models.Challenge {
+	rest, ok := strings.CutPrefix(page, "/defi/")
+	number, err := strconv.Atoi(rest)
+	if !ok || err != nil {
+		return nil
+	}
+	var challenge models.Challenge
+	if c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error != nil {
+		return nil
+	}
+	return &challenge
+}
+
+// challengePreview is the challenge's own card, or the result share carries
+// when it is signed: a crawler re-reading og:url must keep that result.
+func challengePreview(challenge *models.Challenge, share string) openGraphPreview {
+	page := services.FrontendBaseURL() + fmt.Sprintf("/defi/%d", challenge.Number)
+	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, share)
+	if !ok {
+		return openGraphPreview{title: challenge.TitleFr, description: challenge.HookFr, image: challenge.OgImageURL, pageURL: page}
+	}
+	query := "?r=" + url.QueryEscape(share)
+	return openGraphPreview{
+		title: challengeResultTitle(challenge, result), description: challenge.HookFr,
+		image: page + "/result.png" + query, pageURL: page + query,
+	}
+}
+
+// challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice".
+func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult) string {
+	return fmt.Sprintf("Défi #%d — %s — %s", challenge.Number, challenge.TitleFr, result.Summary())
+}
+
+func openGraphTags(preview openGraphPreview) string {
 	var b strings.Builder
 	meta := func(attr, name, content string) {
 		fmt.Fprintf(&b, "<meta %s=\"%s\" content=\"%s\">\n", attr, name, html.EscapeString(content))
 	}
-	fmt.Fprintf(&b, "<title>%s</title>\n", html.EscapeString(title))
-	meta("property", "og:title", title)
-	meta("property", "og:description", description)
-	if image != "" {
-		meta("property", "og:image", image)
+	fmt.Fprintf(&b, "<title>%s</title>\n", html.EscapeString(preview.title))
+	meta("property", "og:title", preview.title)
+	meta("property", "og:description", preview.description)
+	if preview.image != "" {
+		meta("property", "og:image", preview.image)
 	}
-	meta("property", "og:url", pageURL)
+	meta("property", "og:url", preview.pageURL)
 	meta("property", "og:type", "website")
 	meta("name", "twitter:card", "summary_large_image")
 	return b.String()
