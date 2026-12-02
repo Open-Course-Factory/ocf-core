@@ -75,6 +75,9 @@ type SessionResponse struct {
 	// PenaltySeconds is what the hints revealed so far add to a challenge's
 	// time; DurationSeconds includes it.
 	PenaltySeconds int `json:"penalty_seconds"`
+	// ResultShare signs a challenge run's plausible time and hints, for the
+	// link that shares it (services.SignChallengeResult); absent otherwise.
+	ResultShare string `json:"result_share,omitempty"`
 	// ScenarioText is the scenario's own prose in the language this session was
 	// started in. Served from here rather than left to the client to fetch,
 	// because the session is what knows the locale — a client asking the plain

@@ -83,13 +83,19 @@ func NewChallengeSubscriptions(db *gorm.DB, mailer ChallengeMailer) *ChallengeSu
 // under CHALLENGE_LINK_KEY, so the weekly mail can carry it again while the
 // database holds only its hash.
 func ChallengeSubscriberToken(subscriber *models.ChallengeSubscriber) (string, error) {
+	return signWithChallengeLinkKey(subscriber.TokenSeed, sha256.Size)
+}
+
+// signWithChallengeLinkKey is the first size bytes of message's HMAC under
+// CHALLENGE_LINK_KEY, base64url.
+func signWithChallengeLinkKey(message string, size int) (string, error) {
 	key := challengeLinkKey()
 	if key == nil {
 		return "", ErrChallengeLinksDisabled
 	}
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(subscriber.TokenSeed))
-	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
+	mac.Write([]byte(message))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:size]), nil
 }
 
 func hashSubscriberToken(token string) string {
