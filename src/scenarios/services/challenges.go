@@ -102,43 +102,53 @@ func hintPenalty(revealed int) int {
 	return total
 }
 
-// ChallengeTiming is how long a completed run took from ReadyAt, hint
-// penalties included when its lab is a challenge's, and whether it is
-// plausible: no step completed sooner than its challenge's MinStepSeconds
-// after the previous mark. The penalties stay out of plausibility, which
-// judges how fast the steps really went. Nil and zero until the run is
-// completed with a ReadyAt.
-func ChallengeTiming(db *gorm.DB, session *models.ScenarioSession) (durationSeconds *int, penaltySeconds int, plausible *bool) {
-	if session.Status != "completed" || session.CompletedAt == nil || session.ReadyAt == nil {
-		return nil, 0, nil
+// ChallengePenaltySeconds is what the hints a run revealed add to its time
+// when its lab is a challenge's: zero for any other lab. It counts while the
+// run goes on, so the challenge's clock can show it.
+func ChallengePenaltySeconds(db *gorm.DB, session *models.ScenarioSession) int {
+	var challenges int64
+	if err := db.Model(&models.Challenge{}).Where("scenario_id = ?", session.ScenarioID).Count(&challenges).Error; err != nil {
+		slog.Warn("could not read the challenge of a run", "session_id", session.ID, "err", err)
+		return 0
 	}
-	duration := int(session.CompletedAt.Sub(*session.ReadyAt).Seconds())
+	if challenges == 0 {
+		return 0
+	}
+	var revealed []int
+	if err := db.Model(&models.ScenarioStepProgress{}).Where("session_id = ?", session.ID).Pluck("hints_revealed", &revealed).Error; err != nil {
+		slog.Warn("could not count a run's hints", "session_id", session.ID, "err", err)
+		return 0
+	}
+	penalty := 0
+	for _, hints := range revealed {
+		penalty += hintPenalty(hints)
+	}
+	return penalty
+}
 
-	var challenge struct {
-		Count          int
-		MinStepSeconds int
+// ChallengeTiming is how long a completed run took from ReadyAt, its hints'
+// penalty included, and whether it is plausible: no step completed sooner
+// than its challenge's MinStepSeconds after the previous mark. The penalty
+// stays out of plausibility, which judges how fast the steps really went.
+// Both nil until the run is completed with a ReadyAt.
+func ChallengeTiming(db *gorm.DB, session *models.ScenarioSession) (durationSeconds *int, plausible *bool) {
+	if session.Status != "completed" || session.CompletedAt == nil || session.ReadyAt == nil {
+		return nil, nil
 	}
+	duration := int(session.CompletedAt.Sub(*session.ReadyAt).Seconds()) + ChallengePenaltySeconds(db, session)
+
+	var minStepSeconds int
 	if err := db.Model(&models.Challenge{}).Where("scenario_id = ?", session.ScenarioID).
-		Select("COUNT(*) AS count, COALESCE(MAX(min_step_seconds), 0) AS min_step_seconds").Scan(&challenge).Error; err != nil {
+		Select("COALESCE(MAX(min_step_seconds), 0)").Scan(&minStepSeconds).Error; err != nil {
 		slog.Warn("could not read the challenge of a run", "session_id", session.ID, "err", err)
 	}
 	var progress []models.ScenarioStepProgress
-	if err := db.Where("session_id = ?", session.ID).Find(&progress).Error; err != nil {
+	if err := db.Where("session_id = ? AND completed_at IS NOT NULL", session.ID).Find(&progress).Error; err != nil {
 		slog.Warn("could not read a run's steps", "session_id", session.ID, "err", err)
-		return &duration, 0, nil
+		return &duration, nil
 	}
-	var completed []models.ScenarioStepProgress
-	for _, step := range progress {
-		if challenge.Count > 0 {
-			penaltySeconds += hintPenalty(step.HintsRevealed)
-		}
-		if step.CompletedAt != nil {
-			completed = append(completed, step)
-		}
-	}
-	duration += penaltySeconds
-	ok := stepsPlausible(*session.ReadyAt, completed, time.Duration(challenge.MinStepSeconds)*time.Second)
-	return &duration, penaltySeconds, &ok
+	ok := stepsPlausible(*session.ReadyAt, progress, time.Duration(minStepSeconds)*time.Second)
+	return &duration, &ok
 }
 
 // stepsPlausible: each step completed at least min after the previous mark,
