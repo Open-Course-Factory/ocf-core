@@ -139,10 +139,28 @@ func HintsUsed(db *gorm.DB, sessionID uuid.UUID) int {
 // MarkRunReady records, once, when the learner first opened the console of
 // the run on terminalSessionID.
 func (s *ScenarioSessionService) MarkRunReady(terminalSessionID string) {
-	if err := s.db.Model(&models.ScenarioSession{}).
+	marked := s.db.Model(&models.ScenarioSession{}).
 		Where("terminal_session_id = ? AND ready_at IS NULL", terminalSessionID).
-		Update("ready_at", time.Now()).Error; err != nil {
-		slog.Error("could not record when a run's console opened", "terminal_session_id", terminalSessionID, "err", err)
+		Update("ready_at", time.Now())
+	if marked.Error != nil {
+		slog.Error("could not record when a run's console opened", "terminal_session_id", terminalSessionID, "err", marked.Error)
+		return
+	}
+	if marked.RowsAffected == 0 {
+		return
+	}
+	var run models.ScenarioSession
+	if err := s.db.Select("challenge_number", "challenge_device").
+		Where("terminal_session_id = ?", terminalSessionID).First(&run).Error; err == nil {
+		countGuestChallengeRun(s.db, &run, ChallengeEventReady)
+	}
+}
+
+// countGuestChallengeRun counts event for a guest's run of a public
+// challenge, and nothing for any other run.
+func countGuestChallengeRun(db *gorm.DB, run *models.ScenarioSession, event string) {
+	if run.ChallengeNumber != nil {
+		RecordChallengeEvent(db, *run.ChallengeNumber, event, "", run.ChallengeDevice)
 	}
 }
 

@@ -54,6 +54,11 @@ type ScenarioSession struct {
 	// ReadyAt is when the learner first opened the run's console: the start
 	// of a challenge's clock, set once (MarkRunReady).
 	ReadyAt *time.Time `json:"ready_at,omitempty"`
+	// ChallengeNumber and ChallengeDevice mark a guest's run of a public
+	// challenge, so its ready and finish are counted in challenge_events with
+	// the device sent at start. Nil on every other run. Purged with the run.
+	ChallengeNumber *int   `gorm:"index" json:"-"`
+	ChallengeDevice string `gorm:"type:varchar(10);default:''" json:"-"`
 	Grade             *float64   `gorm:"type:decimal(5,2)" json:"grade,omitempty"`
 	TrainerID         *string    `gorm:"type:varchar(255)" json:"trainer_id,omitempty" mapstructure:"trainer_id"`
 	IsPreview         bool       `gorm:"default:false" json:"is_preview,omitempty" mapstructure:"is_preview"`

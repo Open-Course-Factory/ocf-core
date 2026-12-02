@@ -72,6 +72,81 @@ type GuestStartOutput struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
+// ChallengeEventInput is an event a challenge's page reports; the allowed
+// values are services.IsBrowserChallengeEvent's.
+type ChallengeEventInput struct {
+	Event  string `json:"event"`
+	Detail string `json:"detail"`
+	Device string `json:"device"`
+}
+
+// GuestStartInput is the optional body of a guest start: the visitor's device
+// class, counted with the start (missing or unknown counts as "unknown").
+type GuestStartInput struct {
+	Device string `json:"device"`
+}
+
+// CreateChallengeEventInput is one count, written by the server only: the
+// generic ChallengeEvent routes are read-only.
+type CreateChallengeEventInput struct {
+	ChallengeNumber int    `json:"challenge_number" mapstructure:"challenge_number"`
+	Event           string `json:"event" mapstructure:"event"`
+	Detail          string `json:"detail" mapstructure:"detail"`
+	Device          string `json:"device" mapstructure:"device"`
+}
+
+// EditChallengeEventInput is empty: a count is never edited.
+type EditChallengeEventInput struct{}
+
+type ChallengeEventOutput struct {
+	ID uuid.UUID `json:"id"`
+	CreateChallengeEventInput
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// ChallengeStatsOutput is every challenge's anonymous counts, newest number
+// first. Counts at zero are left out; readers fill the gaps.
+type ChallengeStatsOutput struct {
+	Challenges []ChallengeStats `json:"challenges"`
+}
+
+type ChallengeStats struct {
+	Number        int                     `json:"number"`
+	TitleFr       string                  `json:"title_fr"`
+	TitleEn       string                  `json:"title_en"`
+	PublishAt     time.Time               `json:"publish_at"`
+	ByDevice      []ChallengeDeviceFunnel `json:"by_device"`
+	ViewsBySource []ChallengeSourceCount  `json:"views_by_source"`
+	Refusals      []ChallengeReasonCount  `json:"refusals"`
+	Shares        []ChallengeChannelCount `json:"shares"`
+	TrainerCTA    int64                   `json:"trainer_cta"`
+}
+
+type ChallengeDeviceFunnel struct {
+	Device  string `json:"device"`
+	View    int64  `json:"view"`
+	Refused int64  `json:"refused"`
+	Start   int64  `json:"start"`
+	Full    int64  `json:"full"`
+	Ready   int64  `json:"ready"`
+	Finish  int64  `json:"finish"`
+}
+
+type ChallengeSourceCount struct {
+	Source string `json:"source"`
+	Count  int64  `json:"count"`
+}
+
+type ChallengeReasonCount struct {
+	Reason string `json:"reason"`
+	Count  int64  `json:"count"`
+}
+
+type ChallengeChannelCount struct {
+	Channel string `json:"channel"`
+	Count   int64  `json:"count"`
+}
+
 // ChallengeSubscribeInput signs an address up to the public challenges'
 // mailing list. RunToken is the guest token of a completed run, to keep its time.
 type ChallengeSubscribeInput struct {

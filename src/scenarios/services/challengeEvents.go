@@ -1,0 +1,155 @@
+package services
+
+import (
+	"log/slog"
+	"slices"
+
+	genericServices "soli/formations/src/entityManagement/services"
+	"soli/formations/src/scenarios/dto"
+	"soli/formations/src/scenarios/models"
+
+	"gorm.io/gorm"
+)
+
+// The devices and events of challenge_events: the one list the public route,
+// the server's writers and the statistics read.
+const DeviceUnknown = "unknown"
+
+var ChallengeDevices = []string{"phone", "tablet", "desktop", DeviceUnknown}
+
+// Events only the server writes; the public route refuses them.
+const (
+	ChallengeEventStart  = "start"
+	ChallengeEventFull   = "full"
+	ChallengeEventReady  = "ready"
+	ChallengeEventFinish = "finish"
+)
+
+// Events the browser reports, with the details each one accepts.
+const (
+	ChallengeEventView       = "view"
+	ChallengeEventRefused    = "refused"
+	ChallengeEventShare      = "share"
+	ChallengeEventTrainerCTA = "trainer_cta"
+)
+
+var (
+	ChallengeViewSources    = []string{"linkedin", "x", "facebook", "bluesky", "instagram", "labinux", "email", "direct", "other"}
+	ChallengeRefusalReasons = []string{"device", "browser", "memory"}
+	ChallengeShareChannels  = []string{"linkedin", "x", "facebook", "bluesky", "instagram", "copy", "native", "email"}
+)
+
+var browserChallengeEvents = map[string][]string{
+	ChallengeEventView:       ChallengeViewSources,
+	ChallengeEventRefused:    ChallengeRefusalReasons,
+	ChallengeEventShare:      ChallengeShareChannels,
+	ChallengeEventTrainerCTA: {""},
+}
+
+// IsBrowserChallengeEvent says whether the public route may record this event.
+func IsBrowserChallengeEvent(event, detail, device string) bool {
+	details, ok := browserChallengeEvents[event]
+	return ok && slices.Contains(details, detail) && slices.Contains(ChallengeDevices, device)
+}
+
+// ChallengeDevice is device when it is one of ChallengeDevices, else unknown.
+func ChallengeDevice(device string) string {
+	if slices.Contains(ChallengeDevices, device) {
+		return device
+	}
+	return DeviceUnknown
+}
+
+// RecordChallengeEvent counts one event through the ChallengeEvent entity's
+// generic service, with no user: an anonymous count has no owner. A count
+// never fails what it counts: an error is logged and dropped.
+func RecordChallengeEvent(db *gorm.DB, number int, event, detail, device string) {
+	input := dto.CreateChallengeEventInput{ChallengeNumber: number, Event: event, Detail: detail, Device: device}
+	if _, err := genericServices.NewGenericService(db, nil).CreateEntity(input, "ChallengeEvent"); err != nil {
+		slog.Error("could not count a challenge event", "number", number, "event", event, "err", err)
+	}
+}
+
+// challengeEventCounts are one challenge's counts, summed two ways.
+type challengeEventCounts struct {
+	byDevice map[string]map[string]int64 // event → device → count
+	byDetail map[string]map[string]int64 // event → detail → count
+}
+
+func (c *challengeEventCounts) add(event, detail, device string, count int64) {
+	addCount(c.byDevice, event, device, count)
+	addCount(c.byDetail, event, detail, count)
+}
+
+func addCount(counts map[string]map[string]int64, event, key string, count int64) {
+	if counts[event] == nil {
+		counts[event] = map[string]int64{}
+	}
+	counts[event][key] += count
+}
+
+// ReadChallengeStats is every challenge's counts, all time, newest number first.
+func ReadChallengeStats(db *gorm.DB) (dto.ChallengeStatsOutput, error) {
+	var challenges []models.Challenge
+	if err := db.Order("number DESC").Find(&challenges).Error; err != nil {
+		return dto.ChallengeStatsOutput{}, err
+	}
+	var rows []struct {
+		ChallengeNumber       int
+		Event, Detail, Device string
+		Count                 int64
+	}
+	if err := db.Model(&models.ChallengeEvent{}).Select("challenge_number, event, detail, device, COUNT(*) AS count").
+		Group("challenge_number, event, detail, device").Scan(&rows).Error; err != nil {
+		return dto.ChallengeStatsOutput{}, err
+	}
+	counts := map[int]*challengeEventCounts{}
+	for _, row := range rows {
+		if counts[row.ChallengeNumber] == nil {
+			counts[row.ChallengeNumber] = &challengeEventCounts{byDevice: map[string]map[string]int64{}, byDetail: map[string]map[string]int64{}}
+		}
+		counts[row.ChallengeNumber].add(row.Event, row.Detail, row.Device, row.Count)
+	}
+	out := dto.ChallengeStatsOutput{Challenges: make([]dto.ChallengeStats, 0, len(challenges))}
+	for _, challenge := range challenges {
+		out.Challenges = append(out.Challenges, challengeStats(challenge, counts[challenge.Number]))
+	}
+	return out, nil
+}
+
+func challengeStats(challenge models.Challenge, counts *challengeEventCounts) dto.ChallengeStats {
+	stats := dto.ChallengeStats{
+		Number: challenge.Number, TitleFr: challenge.TitleFr, TitleEn: challenge.TitleEn, PublishAt: challenge.PublishAt,
+		ByDevice: []dto.ChallengeDeviceFunnel{}, ViewsBySource: []dto.ChallengeSourceCount{},
+		Refusals: []dto.ChallengeReasonCount{}, Shares: []dto.ChallengeChannelCount{},
+	}
+	if counts == nil {
+		return stats
+	}
+	for _, device := range ChallengeDevices {
+		funnel := dto.ChallengeDeviceFunnel{Device: device,
+			View: counts.byDevice[ChallengeEventView][device], Refused: counts.byDevice[ChallengeEventRefused][device],
+			Start: counts.byDevice[ChallengeEventStart][device], Full: counts.byDevice[ChallengeEventFull][device],
+			Ready: counts.byDevice[ChallengeEventReady][device], Finish: counts.byDevice[ChallengeEventFinish][device]}
+		if funnel != (dto.ChallengeDeviceFunnel{Device: device}) {
+			stats.ByDevice = append(stats.ByDevice, funnel)
+		}
+	}
+	for _, source := range ChallengeViewSources {
+		if n := counts.byDetail[ChallengeEventView][source]; n > 0 {
+			stats.ViewsBySource = append(stats.ViewsBySource, dto.ChallengeSourceCount{Source: source, Count: n})
+		}
+	}
+	for _, reason := range ChallengeRefusalReasons {
+		if n := counts.byDetail[ChallengeEventRefused][reason]; n > 0 {
+			stats.Refusals = append(stats.Refusals, dto.ChallengeReasonCount{Reason: reason, Count: n})
+		}
+	}
+	for _, channel := range ChallengeShareChannels {
+		if n := counts.byDetail[ChallengeEventShare][channel]; n > 0 {
+			stats.Shares = append(stats.Shares, dto.ChallengeChannelCount{Channel: channel, Count: n})
+		}
+	}
+	stats.TrainerCTA = counts.byDetail[ChallengeEventTrainerCTA][""]
+	return stats
+}
