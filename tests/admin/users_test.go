@@ -478,9 +478,6 @@ func TestAdminUsersHandler_OverrideListAllCasdoorUsers_ReturnsExpectedJSON(t *te
 
 // A removed membership (soft-deleted row, is_active still true) is not listed.
 func TestBuildUserListings_RemovedOrgMembership_Excluded(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
 	db := freshTestDB(t)
 	orgID := seedOrg(t, db, "org-removed", "someone")
 	seedOrgMember(t, db, orgID, uidAlice, orgModels.OrgRoleMember, true)
@@ -492,9 +489,6 @@ func TestBuildUserListings_RemovedOrgMembership_Excluded(t *testing.T) {
 }
 
 func TestBuildUserListings_RemovedGroupMembership_Excluded(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
 	db := freshTestDB(t)
 	groupID := seedGroup(t, db, "group-removed", "someone")
 	seedGroupMember(t, db, groupID, uidAlice, groupModels.GroupMemberRoleMember, true)

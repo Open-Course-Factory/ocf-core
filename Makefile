@@ -89,10 +89,12 @@ test-watch:
 	air -c .air-test.toml
 
 # Vérification de la qualité du code
+# Lints only the lines changed since LINT_BASE: main predates the lint config (see .golangci.yml).
+LINT_BASE ?= origin/main
 lint:
 	@echo "🔍 Vérification du code avec golangci-lint..."
 	@which golangci-lint > /dev/null || (echo "❌ 'golangci-lint' n'est pas installé" && exit 1)
-	golangci-lint run ./tests/entityManagement/...
+	golangci-lint run --new-from-rev=$(LINT_BASE) ./...
 
 # Tests de race conditions spécifiquement
 test-race:
@@ -115,10 +117,14 @@ pre-commit: clean test-unit coverage lint
 	@echo "✅ Validation pré-commit terminée avec succès!"
 
 # Installation des outils nécessaires
-install-tools:
+install-tools: install-lint
 	@echo "🛠️  Installation des outils de développement..."
 	go install github.com/air-verse/air@latest
-	go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+
+# Pinned: CI installs through this target too, so local and CI lint agree.
+GOLANGCI_LINT_VERSION := v2.15.0
+install-lint:
+	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 # Affichage des statistiques de test
 test-stats:

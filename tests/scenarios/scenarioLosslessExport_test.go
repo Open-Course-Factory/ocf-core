@@ -242,6 +242,25 @@ func TestScenarioArchiveExport_ImportedIntoAnotherOrg_KeepsWhatTheArchiveCarries
 	assert.Equal(t, want, got)
 }
 
+// A quiz-only scenario must come back from its archive still hiding its
+// machine, not showing a terminal.
+func TestScenarioArchiveExport_KeepsANoneDisplay(t *testing.T) {
+	db := freshTestDB(t)
+	org := uuid.New()
+	input := fullyPopulatedScenarioInput()
+	none := models.ScenarioMachineDisplayNone
+	input.MachineDisplay = &none
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author-a", &org)
+	require.NoError(t, err)
+
+	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
+	require.NoError(t, err)
+	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author-b", &org, "upload")
+	require.NoError(t, err)
+
+	assert.Equal(t, models.ScenarioMachineDisplayNone, imported.MachineDisplay)
+}
+
 func withoutJSONOnlyFields(in dto.SeedScenarioInput) dto.SeedScenarioInput {
 	out := in
 	out.Translations, out.Lexicon, out.Locales = nil, nil, nil

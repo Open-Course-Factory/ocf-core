@@ -122,10 +122,6 @@ func decodeProbe(t *testing.T, body []byte) probePayload {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_NoHeader_Passthrough(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc := services.NewImpersonationService(freshTestDB(t))
 	resolver := fakeRolesFor(nil)
 
@@ -146,10 +142,6 @@ func TestImpersonationMiddleware_NoHeader_Passthrough(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_NoHeader_DoesNotTouchContext(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc := services.NewImpersonationService(freshTestDB(t))
 	resolver := fakeRolesFor(nil)
 
@@ -169,10 +161,6 @@ func TestImpersonationMiddleware_NoHeader_DoesNotTouchContext(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_HeaderWithoutAuth_Returns401Unauthenticated(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc := services.NewImpersonationService(freshTestDB(t))
 	resolver := fakeRolesFor(nil)
 
@@ -193,10 +181,6 @@ func TestImpersonationMiddleware_HeaderWithoutAuth_Returns401Unauthenticated(t *
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_NonAdmin_Returns403Forbidden(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc := services.NewImpersonationService(freshTestDB(t))
 	resolver := fakeRolesFor(nil)
 
@@ -216,10 +200,6 @@ func TestImpersonationMiddleware_NonAdmin_Returns403Forbidden(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_AdminButNoActiveSession_Returns401Invalid(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	svc := services.NewImpersonationService(freshTestDB(t))
 	resolver := fakeRolesFor(nil)
 
@@ -239,10 +219,6 @@ func TestImpersonationMiddleware_AdminButNoActiveSession_Returns401Invalid(t *te
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_TargetMismatch_Returns401Invalid(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 	svc := services.NewImpersonationService(db)
 	resolver := fakeRolesFor(nil)
@@ -272,10 +248,6 @@ func TestImpersonationMiddleware_TargetMismatch_Returns401Invalid(t *testing.T) 
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_StaleSession_Returns401Expired_AndClosesSession(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 	svc := services.NewImpersonationService(db)
 	resolver := fakeRolesFor(nil)
@@ -319,10 +291,6 @@ func TestImpersonationMiddleware_StaleSession_Returns401Expired_AndClosesSession
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_ValidSession_SwapsContext(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 	svc := services.NewImpersonationService(db)
 	targetRoles := []string{roleMember}
@@ -355,10 +323,6 @@ func TestImpersonationMiddleware_ValidSession_SwapsContext(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_ValidSession_TouchesSession(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 	svc := services.NewImpersonationService(db)
 	resolver := fakeRolesFor(map[string][]string{
@@ -395,10 +359,6 @@ func TestImpersonationMiddleware_ValidSession_TouchesSession(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_ResolveRolesError_Returns500(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 	svc := services.NewImpersonationService(db)
 	resolver := errorRolesResolver(assertSentinelError("casdoor unreachable"))
@@ -422,10 +382,6 @@ func TestImpersonationMiddleware_ResolveRolesError_Returns500(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationMiddleware_AdminUppercase_StillRecognized(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 	svc := services.NewImpersonationService(db)
 	targetRoles := []string{roleMember}
@@ -466,10 +422,6 @@ func TestImpersonationMiddleware_AdminUppercase_StillRecognized(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestImpersonationViaAuthManagement_E2E_SwapsContext(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping DB test in short mode")
-	}
-
 	db := freshTestDB(t)
 	svc := services.NewImpersonationService(db)
 	targetRoles := []string{roleMember}

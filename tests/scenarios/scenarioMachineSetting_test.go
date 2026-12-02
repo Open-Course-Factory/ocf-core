@@ -102,7 +102,7 @@ func TestScenarioMachineApps_SeedKeepsWhenAbsentAndRefusesUnknown(t *testing.T) 
 }
 
 func TestScenarioMachineDisplayProblem_ClosedSet(t *testing.T) {
-	for _, value := range []string{"", models.ScenarioMachineDisplayTerminal, models.ScenarioMachineDisplayDesktop} {
+	for _, value := range []string{"", models.ScenarioMachineDisplayTerminal, models.ScenarioMachineDisplayDesktop, models.ScenarioMachineDisplayNone} {
 		assert.Empty(t, models.ScenarioMachineDisplayProblem(value), "%q is a display", value)
 	}
 	assert.NotEmpty(t, models.ScenarioMachineDisplayProblem("fullscreen"))

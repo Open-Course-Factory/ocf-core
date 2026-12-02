@@ -252,11 +252,14 @@ func (s Scenario) MachineProblems() []MachineFieldProblem {
 	return problems
 }
 
-// What a run's machine in the learner's browser shows: a terminal, or
-// unkernel's desktop with the scenario's MachineApps in its launcher.
+// What a run's machine in the learner's browser shows: a terminal,
+// unkernel's desktop with the scenario's MachineApps in its launcher, or
+// nothing at all for a lab made only of quizzes. A "none" run still gets a
+// machine, the scenario's own size: the learner just never sees it.
 const (
 	ScenarioMachineDisplayTerminal = "terminal"
 	ScenarioMachineDisplayDesktop  = "desktop"
+	ScenarioMachineDisplayNone     = "none"
 )
 
 // NeedsDesktop says a run of the scenario shows unkernel's desktop, which
@@ -270,10 +273,10 @@ func (s *Scenario) NeedsDesktop() bool {
 // terminal.
 func ScenarioMachineDisplayProblem(display string) string {
 	switch display {
-	case "", ScenarioMachineDisplayTerminal, ScenarioMachineDisplayDesktop:
+	case "", ScenarioMachineDisplayTerminal, ScenarioMachineDisplayDesktop, ScenarioMachineDisplayNone:
 		return ""
 	}
-	return fmt.Sprintf("machine_display %q is not one of %s, %s", display, ScenarioMachineDisplayTerminal, ScenarioMachineDisplayDesktop)
+	return fmt.Sprintf("machine_display %q is not one of %s, %s, %s", display, ScenarioMachineDisplayTerminal, ScenarioMachineDisplayDesktop, ScenarioMachineDisplayNone)
 }
 
 // LocalMachineApps is every app a scenario may offer on a machine in the

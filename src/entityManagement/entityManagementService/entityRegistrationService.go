@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"maps"
+	"slices"
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/interfaces"
@@ -141,6 +142,11 @@ func (s *EntityRegistrationService) GetAllSwaggerConfigs() map[string]*entityMan
 func (s *EntityRegistrationService) GetEntityInterface(name string) (any, bool) {
 	entityType, exists := s.registry[name]
 	return entityType, exists
+}
+
+// EntityModels returns the model of every registered entity.
+func (s *EntityRegistrationService) EntityModels() []any {
+	return slices.Collect(maps.Values(s.registry))
 }
 
 func (s *EntityRegistrationService) GetSubEntites(entityName string) []any {

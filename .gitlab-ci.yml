@@ -221,6 +221,20 @@ test:unit:
       - tests.log
     expire_in: 1 week
 
+# Lint the lines this MR changes (golangci-lint, gofmt included): main predates the
+# lint config, so its existing findings stay out of the way. See .golangci.yml.
+test:lint:
+  extends: .test_job_base
+  variables:
+    GIT_DEPTH: 0  # --new-from-rev needs the MR's base commit in the clone
+  script:
+    - |
+      if [ -z "$CI_MERGE_REQUEST_DIFF_BASE_SHA" ]; then
+        echo "Not an MR pipeline: no base to compare against, nothing to lint."
+        exit 0
+      fi
+    - make install-lint lint LINT_BASE=$CI_MERGE_REQUEST_DIFF_BASE_SHA
+
 # Integration tests for Casdoor authentication flow (//go:build integration).
 # PostgreSQL, MySQL and Casdoor run as job services: each job gets its own stack
 # on its own network, so jobs run in parallel without sharing state.
