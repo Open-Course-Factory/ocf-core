@@ -428,6 +428,22 @@ func TestChallengeTiming_HintsAddTheirPenaltyToTheTime(t *testing.T) {
 	assert.EqualValues(t, 4, out["hints_used"])
 }
 
+func TestChallengePenalty_ShownWhileTheRunGoesOn(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	run := seedGuestRun(t, stack.db, seedChallenge(t, stack.db, 9, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour)))
+	require.NoError(t, stack.db.Model(&scenarioModels.ScenarioStepProgress{}).Where("session_id = ?", run.id).
+		Update("hints_revealed", 2).Error)
+
+	code, body := stack.do(t, run.token, matrixRequest{method: http.MethodGet, path: "/api/v1/scenario-sessions/" + run.id.String() + "/info"})
+	require.Equal(t, http.StatusOK, code, body)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &out))
+	assert.EqualValues(t, 15+30, out["penalty_seconds"], "the clock adds it before the run is over")
+	assert.Nil(t, out["duration_seconds"])
+}
+
 func TestChallengeTiming_OrdinaryLab_HintsCostNothing(t *testing.T) {
 	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
 	stack := newMatrixStack(t)

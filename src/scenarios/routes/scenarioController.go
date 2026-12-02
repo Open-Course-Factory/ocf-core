@@ -135,7 +135,8 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		StartedAt:                  session.StartedAt,
 		ReadyAt:                    session.ReadyAt,
 	}
-	response.DurationSeconds, response.PenaltySeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
+	response.DurationSeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
+	response.PenaltySeconds = services.ChallengePenaltySeconds(sc.db, session)
 	response.HintsUsed = services.HintsUsed(sc.db, session.ID)
 	// The page reads without it: a failed lookup only loses the chip.
 	if assignment, err := services.RunAssignmentOf(sc.db, session); err != nil {

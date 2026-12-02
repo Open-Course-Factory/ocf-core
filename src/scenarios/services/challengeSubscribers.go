@@ -276,7 +276,7 @@ func keepRunResult(tx *gorm.DB, subscriberID, runID uuid.UUID) (number int, kept
 	if number, err = challengeNumberOf(tx, run.ScenarioID); err != nil {
 		return 0, false, nil
 	}
-	duration, _, plausible := ChallengeTiming(tx, &run)
+	duration, plausible := ChallengeTiming(tx, &run)
 	completedAt := time.Now()
 	if run.CompletedAt != nil {
 		completedAt = *run.CompletedAt
