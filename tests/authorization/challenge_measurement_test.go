@@ -219,3 +219,15 @@ func must(b []byte, err error) []byte {
 	}
 	return b
 }
+
+func TestChallengeEvents_Table_HoldsNothingPersonal(t *testing.T) {
+	stack := newMatrixStack(t)
+	columns, err := stack.db.Migrator().ColumnTypes(&scenarioModels.ChallengeEvent{})
+	require.NoError(t, err)
+	var names []string
+	for _, column := range columns {
+		names = append(names, column.Name())
+	}
+	assert.ElementsMatch(t, []string{"id", "challenge_number", "event", "detail", "device", "created_at"}, names,
+		"no address, run, session, user or user agent: the counts outlive the guest runs")
+}
