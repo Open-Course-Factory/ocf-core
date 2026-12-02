@@ -66,8 +66,8 @@ func ReadGuestChallenges(db *gorm.DB) (open bool, settings GuestChallengeSetting
 // scenario no visitor may run: one outside the public catalogue, and one whose
 // checks a learner who owns the machine could fake (an exam, crash traps).
 var (
-	ErrChallengeScenarioNotPublic = errors.New("a challenge needs a public scenario that belongs to no organization")
-	ErrChallengeScenarioTrusted   = errors.New("a challenge cannot run an exam or a crash-trap scenario")
+	ErrChallengeScenarioNotPublic = errors.New("a challenge needs a public lab that belongs to no organization")
+	ErrChallengeScenarioTrusted   = errors.New("a challenge cannot run an exam or a crash-trap lab")
 )
 
 // ChallengeScenarioProblem says why scenario cannot be a challenge's, nil when it can.
