@@ -37,3 +37,9 @@ type FeatureOutput struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
+
+// PublicFeatureOutput is all a visitor who is not signed in learns about a flag.
+type PublicFeatureOutput struct {
+	Key     string `json:"key"`
+	Enabled bool   `json:"enabled"`
+}

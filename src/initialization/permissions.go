@@ -7,6 +7,7 @@ import (
 	securityAdminController "soli/formations/src/auth/routes/securityAdminRoutes"
 	userController "soli/formations/src/auth/routes/usersRoutes"
 	brandingRoutes "soli/formations/src/configuration/routes/brandingRoutes"
+	featureRoutes "soli/formations/src/configuration/routes/featureRoutes"
 	courseController "soli/formations/src/courses/routes/courseRoutes"
 	observabilityController "soli/formations/src/observability/routes"
 	organizationController "soli/formations/src/organizations/routes"
@@ -34,4 +35,5 @@ func RegisterPermissions(enforcer interfaces.EnforcerInterface) {
 	adminUsersController.RegisterPermissions(enforcer)
 	observabilityController.RegisterPermissions(enforcer)
 	brandingRoutes.RegisterBrandingPermissions(enforcer)
+	featureRoutes.RegisterPublicFeaturePermissions(enforcer)
 }
