@@ -52,6 +52,7 @@ func TestChallengeEvents_PublicRoute_RecordsBrowserEventsOnly(t *testing.T) {
 		`{"event":"view","detail":"linkedin","device":"desktop"}`,
 		`{"event":"refused","detail":"memory","device":"phone"}`,
 		`{"event":"share","detail":"copy","device":"tablet"}`,
+		`{"event":"share","detail":"email","device":"phone"}`,
 		`{"event":"trainer_cta","detail":"","device":"unknown"}`,
 	}
 	for _, body := range accepted {
@@ -75,10 +76,10 @@ func TestChallengeEvents_PublicRoute_RecordsBrowserEventsOnly(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, postChallengeEvent(t, stack, 99, accepted[0]), "unknown")
 
 	events := challengeEvents(t, stack.db)
-	require.Len(t, events, 4)
+	require.Len(t, events, 5)
 	assert.Equal(t, []any{1, "view", "linkedin", "desktop"}, []any{events[0].ChallengeNumber, events[0].Event, events[0].Detail, events[0].Device})
 	assert.WithinDuration(t, time.Now(), events[0].CreatedAt, time.Minute)
-	assert.Equal(t, "trainer_cta", events[3].Event)
+	assert.Equal(t, "trainer_cta", events[4].Event)
 }
 
 func startChallengeFrom(t *testing.T, stack *matrixStack, number int, body string) *httptest.ResponseRecorder {
