@@ -385,3 +385,35 @@ func TestChallengeSubscriberToken_DoesNotDependOnTheGuestKey(t *testing.T) {
 	t.Setenv("GUEST_TOKEN_KEY", "")
 	assert.Equal(t, before, linkToken(t, subscriber))
 }
+
+func TestChallengeSubscriberEntities_AdminReadsWithoutTokens_MemberRefused_NoGenericWrites(t *testing.T) {
+	stack := subscriberStack(t)
+	subscriber := confirmedSubscriber(t, stack.db, &recordingMailer{}, "reader@example.com", "fr")
+	result := scenarioModels.ChallengeSubscriberResult{ID: uuid.New(), SubscriberID: subscriber.ID, Number: 1, HintsUsed: 2, CompletedAt: time.Now()}
+	require.NoError(t, stack.db.Create(&result).Error)
+
+	for collection, id := range map[string]string{
+		"/api/v1/challenge-subscribers":        subscriber.ID.String(),
+		"/api/v1/challenge-subscriber-results": result.ID.String(),
+	} {
+		for _, path := range []string{collection, collection + "/" + id} {
+			code, body := stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path})
+			assert.Equal(t, http.StatusForbidden, code, "%s: %s", path, body)
+			code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path})
+			require.Equal(t, http.StatusOK, code, "%s: %s", path, body)
+			assert.Contains(t, body, id)
+			assert.NotContains(t, body, "token", "%s: the link token derives from the seed, so neither leaves the server", path)
+		}
+		for _, req := range []matrixRequest{
+			{method: http.MethodPost, path: collection, body: map[string]any{}},
+			{method: http.MethodPatch, path: collection + "/" + id, body: map[string]any{}},
+			{method: http.MethodDelete, path: collection + "/" + id},
+		} {
+			code, body := stack.do(t, mxAdmin, req)
+			assert.Equal(t, http.StatusNotFound, code, "%s %s is not mounted: %s", req.method, req.path, body)
+		}
+	}
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/challenge-subscribers/" + subscriber.ID.String()})
+	require.Equal(t, http.StatusOK, code)
+	assert.Contains(t, body, `"email":"reader@example.com"`)
+}
