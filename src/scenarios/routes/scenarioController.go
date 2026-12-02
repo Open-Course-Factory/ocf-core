@@ -137,6 +137,9 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 	response.DurationSeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
 	response.PenaltySeconds = services.ChallengePenaltySeconds(sc.db, session)
 	response.HintsUsed = services.HintsUsed(sc.db, session.ID)
+	if response.Plausible != nil && *response.Plausible {
+		response.ResultShare = services.SignChallengeResult(session.ScenarioID, *response.DurationSeconds, response.HintsUsed)
+	}
 	// The page reads without it: a failed lookup only loses the chip.
 	if assignment, err := services.RunAssignmentOf(sc.db, session); err != nil {
 		slog.Warn("could not read the run's assignment", "session_id", session.ID, "err", err)
