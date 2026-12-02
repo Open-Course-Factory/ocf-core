@@ -189,3 +189,30 @@ type ChallengeSubscriberResultOutput struct {
 type ChallengeSubscriberResultsOutput struct {
 	Results []ChallengeSubscriberResultOutput `json:"results"`
 }
+
+// ChallengeSubscriberOutput is an address of the mailing list as administrators
+// read it: never its token seed or hash, from which its links derive.
+type ChallengeSubscriberOutput struct {
+	ID             uuid.UUID  `json:"id"`
+	Email          string     `json:"email"`
+	Lang           string     `json:"lang"`
+	ConfirmedAt    *time.Time `json:"confirmed_at"`
+	LastSentNumber int        `json:"last_sent_number"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+// ChallengeSubscriberKeptResultOutput is a time a subscriber kept, as
+// administrators read it.
+type ChallengeSubscriberKeptResultOutput struct {
+	ID              uuid.UUID `json:"id"`
+	SubscriberID    uuid.UUID `json:"subscriber_id"`
+	Number          int       `json:"number"`
+	DurationSeconds *int      `json:"duration_seconds"`
+	HintsUsed       int       `json:"hints_used"`
+	Plausible       *bool     `json:"plausible"`
+	CompletedAt     time.Time `json:"completed_at"`
+}
+
+// NoChallengeSubscriberInput: the mailing list is written only by its public
+// routes (services.ChallengeSubscriptions), never through the generic ones.
+type NoChallengeSubscriberInput struct{}

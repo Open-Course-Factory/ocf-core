@@ -35,6 +35,10 @@ type ChallengeSubscriber struct {
 
 func (ChallengeSubscriber) TableName() string { return "challenge_subscribers" }
 
+// GetID registers the list as an entity without BaseModel: its soft delete
+// would keep the addresses this list promises to delete.
+func (s ChallengeSubscriber) GetID() uuid.UUID { return s.ID }
+
 // ChallengeSubscriberResult is a run's result kept by a subscriber: a copy,
 // because the guest's run itself is purged after a month.
 type ChallengeSubscriberResult struct {
@@ -48,3 +52,5 @@ type ChallengeSubscriberResult struct {
 }
 
 func (ChallengeSubscriberResult) TableName() string { return "challenge_subscriber_results" }
+
+func (r ChallengeSubscriberResult) GetID() uuid.UUID { return r.ID }
