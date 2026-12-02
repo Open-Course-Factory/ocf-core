@@ -19,6 +19,7 @@ import (
 	"soli/formations/src/configuration/models"
 	"soli/formations/src/configuration/repositories"
 	"soli/formations/src/configuration/routes/featureRoutes"
+	"soli/formations/src/configuration/services"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	controller "soli/formations/src/entityManagement/routes"
@@ -157,4 +158,19 @@ func TestFeaturePatch_WithoutPublic_KeepsIt(t *testing.T) {
 	got := reloadFeature(t, db, "labs")
 	assert.False(t, got.Enabled)
 	assert.True(t, got.Public, "a PATCH that does not mention public must leave it alone")
+}
+
+func TestFeatureSeed_DeclaredPublic_IsSeededPublic(t *testing.T) {
+	_, db := newPublicFeaturesServer(t)
+	prev := services.GlobalFeatureRegistry
+	t.Cleanup(func() { services.GlobalFeatureRegistry = prev })
+	services.InitFeatureRegistry(db)
+	registry := services.GlobalFeatureRegistry
+	registry.RegisterFeature(models.FeatureDefinition{Key: "labs", Name: "Labs", Enabled: true, Public: true})
+	registry.RegisterFeature(models.FeatureDefinition{Key: "courses", Name: "Courses", Enabled: true})
+
+	registry.SeedRegisteredFeatures()
+
+	assert.True(t, reloadFeature(t, db, "labs").Public)
+	assert.False(t, reloadFeature(t, db, "courses").Public, "a flag is not public unless its module says so")
 }

@@ -27,6 +27,7 @@ type FeatureDefinition struct {
 	Name        string
 	Description string
 	Enabled     bool   // Default enabled state
+	Public      bool   // Opened to visitors who are not signed in
 	Category    string // e.g., "modules", "features"
 	Module      string // Module name that owns this feature
 	Value       string
