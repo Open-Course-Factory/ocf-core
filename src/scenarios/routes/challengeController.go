@@ -322,6 +322,35 @@ func challengePreview(challenge *models.Challenge, share string) openGraphPrevie
 	}
 }
 
+// GetResultCard godoc
+// @Summary Picture of a shared challenge result
+// @Description The 1200x630 PNG a shared result's link previews (og:image). Only for a result its run signed; the same link always gives the same picture.
+// @Tags public
+// @Produce png
+// @Param number path int true "Challenge number"
+// @Param r query string true "The result, as its run signed it (result_share)"
+// @Success 200 {file} binary
+// @Failure 404 {object} errors.APIError "Unknown challenge, or a result not signed"
+// @Router /public/challenges/{number}/result.png [get]
+func (c *challengeController) GetResultCard(ctx *gin.Context) {
+	challenge, ok := c.publishedChallenge(ctx)
+	if !ok {
+		return
+	}
+	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, ctx.Query("r"))
+	if !ok {
+		errors.Respond(ctx, http.StatusNotFound, "No such result")
+		return
+	}
+	card, err := services.DrawChallengeResultCard(challenge, result)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the result")
+		return
+	}
+	ctx.Header("Cache-Control", "public, max-age=86400")
+	ctx.Data(http.StatusOK, "image/png", card)
+}
+
 // challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice".
 func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult) string {
 	return fmt.Sprintf("Défi #%d — %s — %s", challenge.Number, challenge.TitleFr, result.Summary())

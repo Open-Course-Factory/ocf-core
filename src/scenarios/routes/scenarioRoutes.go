@@ -99,6 +99,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	publicRoutes.POST("/challenges/:number/start", challengeCtrl.StartChallenge)
 	publicRoutes.POST("/challenges/:number/events", allowPublicSiteOrigins, challengeCtrl.RecordEvent)
 	publicRoutes.GET("/og", challengeCtrl.GetOpenGraph)
+	publicRoutes.GET("/challenges/:number/result.png", challengeCtrl.GetResultCard)
 	router.GET("/challenge-stats", middleware.AuthManagement(), challengeCtrl.GetStats)
 	subscriberCtrl := newChallengeSubscriberController(db)
 	publicRoutes.POST("/challenge-subscribers", allowPublicSiteOrigins, subscriberCtrl.Subscribe)
