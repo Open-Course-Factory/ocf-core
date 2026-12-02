@@ -69,3 +69,35 @@ func TestPublicFeatures_AnonymousEnabledAndPublic_IsOn(t *testing.T) {
 
 	assert.Equal(t, map[string]bool{"labs": true}, getPublicFeatures(t, router))
 }
+
+func TestPublicFeatures_EnabledButNotPublic_IsOff(t *testing.T) {
+	router, db := newPublicFeaturesServer(t)
+	require.NoError(t, db.Create(&models.Feature{Key: "labs", Name: "Labs", Enabled: true}).Error)
+
+	assert.Equal(t, map[string]bool{"labs": false}, getPublicFeatures(t, router))
+}
+
+func TestPublicFeatures_PublicButDisabled_IsOff(t *testing.T) {
+	router, db := newPublicFeaturesServer(t)
+	require.NoError(t, db.Create(&models.Feature{Key: "labs", Name: "Labs", Public: true}).Error)
+
+	assert.Equal(t, map[string]bool{"labs": false}, getPublicFeatures(t, router))
+}
+
+// Rows that existed before the column was added hold NULL there: they must
+// read as not public, not break the endpoint.
+func TestPublicFeatures_RowFromBeforeTheColumn_IsOff(t *testing.T) {
+	router, db := newPublicFeaturesServer(t)
+	require.NoError(t, db.Exec(`INSERT INTO features (id, key, name, enabled, public) VALUES ('00000000-0000-0000-0000-000000000001', 'labs', 'Labs', true, NULL)`).Error)
+
+	assert.Equal(t, map[string]bool{"labs": false}, getPublicFeatures(t, router))
+}
+
+func TestPublicFeatures_NoFeatures_ReturnsEmptyArray(t *testing.T) {
+	router, _ := newPublicFeaturesServer(t)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/public-features", nil))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `[]`, w.Body.String(), "the front expects an array, never null")
+}
