@@ -61,6 +61,8 @@ func RegisterEntities() {
 	scenarioRegistration.RegisterScenarioInstanceType(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterChallenge(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterChallengeEvent(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterChallengeSubscriber(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterChallengeSubscriberResult(ems.GlobalEntityRegistrationService)
 
 	configRegistration.RegisterFeature(ems.GlobalEntityRegistrationService)
 
