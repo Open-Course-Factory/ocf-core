@@ -36,7 +36,7 @@ const (
 var (
 	ChallengeViewSources    = []string{"linkedin", "x", "facebook", "bluesky", "instagram", "labinux", "email", "direct", "other"}
 	ChallengeRefusalReasons = []string{"device", "browser", "memory"}
-	ChallengeShareChannels  = []string{"linkedin", "x", "facebook", "bluesky", "instagram", "copy", "native"}
+	ChallengeShareChannels  = []string{"linkedin", "x", "facebook", "bluesky", "instagram", "copy", "native", "email"}
 )
 
 var browserChallengeEvents = map[string][]string{
