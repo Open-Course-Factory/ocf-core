@@ -132,6 +132,10 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/results", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "The times a mailing-list address kept, with its mailed token (no sign-in needed)"},
 	)
 
+	access.RegisterEnforced(enforcer, "Challenge Statistics",
+		access.RoutePermission{Path: "/api/v1/challenge-stats", Method: "GET", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Every public challenge's anonymous counts: views, refusals, starts, full, ready, finish, shares (admin only)"},
+	)
+
 	access.RegisterEnforced(enforcer, "Teacher Dashboard",
 		access.RoutePermission{
 			// Self-scoped rather than GroupRole: there is no :groupId to enforce on.

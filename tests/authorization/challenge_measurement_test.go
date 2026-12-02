@@ -165,3 +165,57 @@ func TestChallengeEvents_ReadyAndFinish_CountedOnceForGuestRunsOnly(t *testing.T
 
 	assert.Equal(t, []string{"5 start  tablet", "5 ready  tablet", "5 finish  tablet"}, countedEvents(t, stack.db))
 }
+
+func TestChallengeStats_AdminReadsCountsPerChallenge_MemberRefused(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-48*time.Hour))
+	seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, time.Now().Add(time.Hour))
+	for _, e := range []scenarioModels.ChallengeEvent{
+		{ChallengeNumber: 1, Event: "view", Detail: "linkedin", Device: "phone"},
+		{ChallengeNumber: 1, Event: "view", Detail: "linkedin", Device: "desktop"},
+		{ChallengeNumber: 1, Event: "view", Detail: "direct", Device: "desktop"},
+		{ChallengeNumber: 1, Event: "refused", Detail: "memory", Device: "phone"},
+		{ChallengeNumber: 1, Event: "start", Device: "desktop"},
+		{ChallengeNumber: 1, Event: "full", Device: "desktop"},
+		{ChallengeNumber: 1, Event: "ready", Device: "desktop"},
+		{ChallengeNumber: 1, Event: "finish", Device: "desktop"},
+		{ChallengeNumber: 1, Event: "share", Detail: "copy", Device: "desktop"},
+		{ChallengeNumber: 1, Event: "trainer_cta", Device: "phone"},
+		{ChallengeNumber: 1, Event: "trainer_cta", Device: "desktop"},
+	} {
+		require.NoError(t, stack.db.Create(&e).Error)
+	}
+
+	code, body := stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: "/api/v1/challenge-stats"})
+	assert.Equal(t, http.StatusForbidden, code, body)
+
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/challenge-stats"})
+	require.Equal(t, http.StatusOK, code, body)
+	var out struct {
+		Challenges []map[string]any `json:"challenges"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &out))
+	require.Len(t, out.Challenges, 2)
+	assert.EqualValues(t, 2, out.Challenges[0]["number"], "newest number first")
+	assert.Empty(t, out.Challenges[0]["by_device"])
+
+	first, err := json.Marshal(out.Challenges[1])
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"number": 1, "title_fr": "Le serveur", "title_en": "The server", "publish_at": `+string(must(json.Marshal(out.Challenges[1]["publish_at"])))+`,
+		"by_device": [
+			{"device":"phone","view":1,"refused":1,"start":0,"full":0,"ready":0,"finish":0},
+			{"device":"desktop","view":2,"refused":0,"start":1,"full":1,"ready":1,"finish":1}],
+		"views_by_source": [{"source":"linkedin","count":2},{"source":"direct","count":1}],
+		"refusals": [{"reason":"memory","count":1}],
+		"shares": [{"channel":"copy","count":1}],
+		"trainer_cta": 2}`, string(first))
+}
+
+func must(b []byte, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
