@@ -4,7 +4,10 @@ package authorization_tests
 // carrying that signature gets a link preview of the result itself.
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -73,4 +76,24 @@ func TestChallengeResultShare_OpenGraph_ShowsTheSignedResultOnly(t *testing.T) {
 		assert.NotContains(t, tags, "result.png", name)
 		assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/defi/7">`, name)
 	}
+}
+
+func TestChallengeResultShare_Image_DrawnForASignedResultOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	share := resultShareOf(t, stack, completedGuestRun(t, stack.db, 7))
+
+	rec := getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "image/png", rec.Header().Get("Content-Type"))
+	assert.Contains(t, rec.Header().Get("Cache-Control"), "public")
+	card, err := png.Decode(bytes.NewReader(rec.Body.Bytes()))
+	require.NoError(t, err)
+	assert.Equal(t, image.Rect(0, 0, 1200, 630), card.Bounds(), "the size link previews draw")
+	again := getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share))
+	assert.Equal(t, rec.Body.Bytes(), again.Body.Bytes(), "one link, one picture: caches may keep it")
+
+	forged := strings.Replace(share, "145.", "14.", 1)
+	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(forged)).Code)
+	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/7/result.png").Code)
+	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/99/result.png?r="+url.QueryEscape(share)).Code)
 }
