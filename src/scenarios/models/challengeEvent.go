@@ -1,17 +1,24 @@
 package models
 
-import "time"
+import entityManagementModels "soli/formations/src/entityManagement/models"
 
 // ChallengeEvent is one anonymous count on a public challenge's funnel. It
 // outlives the guest runs it counts, so it holds nothing that leads back to a
-// person or a run: no address, run, user or user agent.
+// person or a run: no address, run, user or user agent, and no owner.
 type ChallengeEvent struct {
-	ID              int64     `gorm:"primaryKey"`
-	ChallengeNumber int       `gorm:"not null;index"`
-	Event           string    `gorm:"type:varchar(20);not null"`
-	Detail          string    `gorm:"type:varchar(20);not null;default:''"`
-	Device          string    `gorm:"type:varchar(10);not null;default:'unknown'"`
-	CreatedAt       time.Time `gorm:"not null;index"`
+	entityManagementModels.BaseModel
+	ChallengeNumber int    `gorm:"not null;index" json:"challenge_number" mapstructure:"challenge_number"`
+	Event           string `gorm:"type:varchar(20);not null" json:"event" mapstructure:"event"`
+	Detail          string `gorm:"type:varchar(20);not null;default:''" json:"detail" mapstructure:"detail"`
+	Device          string `gorm:"type:varchar(10);not null;default:'unknown'" json:"device" mapstructure:"device"`
+}
+
+func (e ChallengeEvent) GetBaseModel() entityManagementModels.BaseModel {
+	return e.BaseModel
+}
+
+func (e ChallengeEvent) GetReferenceObject() string {
+	return "ChallengeEvent"
 }
 
 func (ChallengeEvent) TableName() string {

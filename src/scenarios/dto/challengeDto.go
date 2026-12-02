@@ -86,6 +86,24 @@ type GuestStartInput struct {
 	Device string `json:"device"`
 }
 
+// CreateChallengeEventInput is one count, written by the server only: the
+// generic ChallengeEvent routes are read-only.
+type CreateChallengeEventInput struct {
+	ChallengeNumber int    `json:"challenge_number" mapstructure:"challenge_number"`
+	Event           string `json:"event" mapstructure:"event"`
+	Detail          string `json:"detail" mapstructure:"detail"`
+	Device          string `json:"device" mapstructure:"device"`
+}
+
+// EditChallengeEventInput is empty: a count is never edited.
+type EditChallengeEventInput struct{}
+
+type ChallengeEventOutput struct {
+	ID uuid.UUID `json:"id"`
+	CreateChallengeEventInput
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // ChallengeStatsOutput is every challenge's anonymous counts, newest number
 // first. Counts at zero are left out; readers fill the gaps.
 type ChallengeStatsOutput struct {

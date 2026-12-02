@@ -38,7 +38,7 @@ func postChallengeEvent(t *testing.T, stack *matrixStack, number int, body strin
 func challengeEvents(t *testing.T, db *gorm.DB) []scenarioModels.ChallengeEvent {
 	t.Helper()
 	var events []scenarioModels.ChallengeEvent
-	require.NoError(t, db.Order("id").Find(&events).Error)
+	require.NoError(t, db.Order("created_at, id").Find(&events).Error)
 	return events
 }
 
@@ -76,7 +76,7 @@ func TestChallengeEvents_PublicRoute_RecordsBrowserEventsOnly(t *testing.T) {
 
 	events := challengeEvents(t, stack.db)
 	require.Len(t, events, 4)
-	assert.Equal(t, scenarioModels.ChallengeEvent{ID: events[0].ID, ChallengeNumber: 1, Event: "view", Detail: "linkedin", Device: "desktop", CreatedAt: events[0].CreatedAt}, events[0])
+	assert.Equal(t, []any{1, "view", "linkedin", "desktop"}, []any{events[0].ChallengeNumber, events[0].Event, events[0].Detail, events[0].Device})
 	assert.WithinDuration(t, time.Now(), events[0].CreatedAt, time.Minute)
 	assert.Equal(t, "trainer_cta", events[3].Event)
 }
@@ -222,12 +222,45 @@ func must(b []byte, err error) []byte {
 
 func TestChallengeEvents_Table_HoldsNothingPersonal(t *testing.T) {
 	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	require.Equal(t, http.StatusNoContent, postChallengeEvent(t, stack, 1, `{"event":"view","detail":"direct","device":"phone"}`))
+
 	columns, err := stack.db.Migrator().ColumnTypes(&scenarioModels.ChallengeEvent{})
 	require.NoError(t, err)
 	var names []string
 	for _, column := range columns {
 		names = append(names, column.Name())
 	}
-	assert.ElementsMatch(t, []string{"id", "challenge_number", "event", "detail", "device", "created_at"}, names,
+	assert.ElementsMatch(t, []string{"id", "created_at", "updated_at", "deleted_at", "owner_ids", "challenge_number", "event", "detail", "device"}, names,
 		"no address, run, session, user or user agent: the counts outlive the guest runs")
+	events := challengeEvents(t, stack.db)
+	require.Len(t, events, 1)
+	assert.Empty(t, events[0].OwnerIDs, "an anonymous count has no owner")
+}
+
+func TestChallengeEventEntity_AdminReads_MemberRefused_NoGenericWrites(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	require.Equal(t, http.StatusNoContent, postChallengeEvent(t, stack, 1, `{"event":"share","detail":"x","device":"tablet"}`))
+	id := challengeEvents(t, stack.db)[0].ID.String()
+
+	for _, path := range []string{"/api/v1/challenge-events", "/api/v1/challenge-events/" + id} {
+		code, body := stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path})
+		assert.Equal(t, http.StatusForbidden, code, "%s: %s", path, body)
+		code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path})
+		require.Equal(t, http.StatusOK, code, "%s: %s", path, body)
+		assert.Contains(t, body, `"event":"share"`)
+		assert.Contains(t, body, `"device":"tablet"`)
+	}
+	for _, req := range []matrixRequest{
+		{method: http.MethodPost, path: "/api/v1/challenge-events", body: map[string]any{"challenge_number": 1, "event": "finish"}},
+		{method: http.MethodPatch, path: "/api/v1/challenge-events/" + id, body: map[string]any{"event": "finish"}},
+		{method: http.MethodDelete, path: "/api/v1/challenge-events/" + id},
+	} {
+		code, body := stack.do(t, mxAdmin, req)
+		assert.Equal(t, http.StatusNotFound, code, "%s %s is not mounted: %s", req.method, req.path, body)
+	}
+	assert.Len(t, challengeEvents(t, stack.db), 1)
 }
