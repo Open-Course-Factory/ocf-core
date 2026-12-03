@@ -90,9 +90,12 @@ type ChallengeEventInput struct {
 }
 
 // GuestStartInput is the optional body of a guest start: the visitor's device
-// class, counted with the start (missing or unknown counts as "unknown").
+// class, counted with the start (missing or unknown counts as "unknown"), and
+// the language the page is shown in, which the run takes when the challenge
+// offers it.
 type GuestStartInput struct {
 	Device string `json:"device"`
+	Locale string `json:"locale"`
 }
 
 // CreateChallengeEventInput is one count, written by the server only: the
