@@ -205,7 +205,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 
 	guestID := casdoor.GuestUserIDPrefix + uuid.NewString()
-	input, err := services.LocalProvisioning(*scenario).ComposedSessionInput(c.db, guestID, scenario, "", nil, nil, "defi-")
+	input, err := services.LocalProvisioning(*scenario).ComposedSessionInput(c.db, guestID, scenario, "", nil, nil, "challenge-")
 	if err != nil {
 		slog.Error("failed to compose a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
@@ -258,10 +258,10 @@ func (c *challengeController) offeredLocale(scenarioID uuid.UUID, locale string)
 
 // GetOpenGraph godoc
 // @Summary Open Graph tags of a public page
-// @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /defi/{number}, the platform's for any other path.
+// @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /challenges/{number}, the platform's for any other path.
 // @Tags public
 // @Produce html
-// @Param path query string true "Page path, e.g. /defi/6"
+// @Param path query string true "Page path, e.g. /challenges/6"
 // @Success 200 {string} string
 // @Router /public/og [get]
 // RecordEvent counts what only the visitor's browser sees: a view, a refusal,
@@ -310,10 +310,10 @@ type openGraphPreview struct {
 	title, description, image, pageURL string
 }
 
-// challengeOfPage is the published challenge a /defi/{number} page shows, nil
+// challengeOfPage is the published challenge a /challenges/{number} page shows, nil
 // for any other page.
 func (c *challengeController) challengeOfPage(page string) *models.Challenge {
-	rest, ok := strings.CutPrefix(page, "/defi/")
+	rest, ok := strings.CutPrefix(page, "/challenges/")
 	number, err := strconv.Atoi(rest)
 	if !ok || err != nil {
 		return nil
@@ -328,7 +328,7 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 // challengePreview is the challenge's own card, or the result share carries
 // when it is signed: a crawler re-reading og:url must keep that result.
 func challengePreview(challenge *models.Challenge, share string) openGraphPreview {
-	page := services.FrontendBaseURL() + fmt.Sprintf("/defi/%d", challenge.Number)
+	page := services.FrontendBaseURL() + fmt.Sprintf("/challenges/%d", challenge.Number)
 	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, share)
 	if !ok {
 		return openGraphPreview{title: challenge.TitleFr, description: challenge.HookFr, image: challenge.OgImageURL, pageURL: page}

@@ -8,7 +8,7 @@ import (
 )
 
 // Challenge is a public weekly challenge: a scenario anyone may run in their
-// browser without an account, from /defi/:number once PublishAt has passed.
+// browser without an account, from /challenges/:number once PublishAt has passed.
 type Challenge struct {
 	entityManagementModels.BaseModel
 	Number     int       `gorm:"uniqueIndex;not null;check:chk_challenges_number_positive,number > 0" json:"number" mapstructure:"number"`

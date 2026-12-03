@@ -59,22 +59,22 @@ func TestChallengeResultShare_OpenGraph_ShowsTheSignedResultOnly(t *testing.T) {
 	share := resultShareOf(t, stack, completedGuestRun(t, stack.db, 7))
 	otherShare := resultShareOf(t, stack, completedGuestRun(t, stack.db, 8))
 	og := func(r string) string {
-		rec := getPublic(t, stack, "/api/v1/public/og?path=/defi/7&r="+url.QueryEscape(r))
+		rec := getPublic(t, stack, "/api/v1/public/og?path=/challenges/7&r="+url.QueryEscape(r))
 		require.Equal(t, http.StatusOK, rec.Code)
 		return rec.Body.String()
 	}
 
 	tags := og(share)
 	assert.Contains(t, tags, `<meta property="og:title" content="Défi #7 — Le serveur — 2 min 25, 2 indices">`)
-	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/defi/7/result.png?r=`+share+`">`)
-	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/defi/7?r=`+share+`">`, "a crawler re-reading og:url keeps the result")
+	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/challenges/7/result.png?r=`+share+`">`)
+	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges/7?r=`+share+`">`, "a crawler re-reading og:url keeps the result")
 
 	forged := strings.Replace(share, "145.", "14.", 1)
 	for name, r := range map[string]string{"forged time": forged, "another challenge's": otherShare, "garbage": "x.y", "none": ""} {
 		tags := og(r)
 		assert.Contains(t, tags, `<meta property="og:title" content="Le serveur">`, name)
 		assert.NotContains(t, tags, "result.png", name)
-		assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/defi/7">`, name)
+		assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges/7">`, name)
 	}
 }
 

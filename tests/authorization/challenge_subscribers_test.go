@@ -134,9 +134,9 @@ func TestChallengeSubscribe_MailsTheConfirmationLink_ConfirmedAddressGetsNothing
 	token := linkToken(t, subscriberOf(t, stack.db, "learner@example.com"))
 	assert.Equal(t, "learner@example.com", mailer.sent[0].to)
 	assert.Equal(t, "Confirm your address", mailer.sent[0].subject)
-	assert.Contains(t, mailer.sent[0].html, "https://app.example.com/defis/confirmer?t="+token)
-	assert.Contains(t, mailer.sent[0].text, "https://app.example.com/defis/confirmer?t="+token)
-	assert.Equal(t, "<https://app.example.com/defis/desinscription?t="+token+">", mailer.sent[0].headers["List-Unsubscribe"])
+	assert.Contains(t, mailer.sent[0].html, "https://app.example.com/challenges/confirm?t="+token)
+	assert.Contains(t, mailer.sent[0].text, "https://app.example.com/challenges/confirm?t="+token)
+	assert.Equal(t, "<https://app.example.com/challenges/unsubscribe?t="+token+">", mailer.sent[0].headers["List-Unsubscribe"])
 
 	_, err := subscriptions.Confirm(token)
 	require.NoError(t, err)
@@ -295,14 +295,14 @@ func TestChallengeWeeklyMail_NewestOnce_ConfirmedOnly(t *testing.T) {
 	assert.Equal(t, "reader@example.com", mail.to)
 	assert.Equal(t, "Défi #2 : Plus personne n'entre en SSH", mail.subject)
 	for _, part := range []string{mail.html, mail.text} {
-		assert.Contains(t, part, "https://www.labinux.com/defi/2?src=mail", "the page counts the visit as coming from the mail")
-		assert.Contains(t, part, "https://app.example.com/defis/mes-temps?t="+token)
-		assert.Contains(t, part, "https://app.example.com/defis/desinscription?t="+token)
+		assert.Contains(t, part, "https://www.labinux.com/challenges/2?src=mail", "the page counts the visit as coming from the mail")
+		assert.Contains(t, part, "https://app.example.com/challenges/my-times?t="+token)
+		assert.Contains(t, part, "https://app.example.com/challenges/unsubscribe?t="+token)
 		assert.Contains(t, part, "12 minutes.")
 		assert.Contains(t, part, "La semaine dernière, vous avez résolu le défi #1 en 2 min 25.", "100 s plus 45 s for two hints")
 	}
 	assert.True(t, strings.Contains(mail.html, "Rouvrez la porte."))
-	assert.Equal(t, "<https://app.example.com/defis/desinscription?t="+token+">", mail.headers["List-Unsubscribe"])
+	assert.Equal(t, "<https://app.example.com/challenges/unsubscribe?t="+token+">", mail.headers["List-Unsubscribe"])
 	assert.Equal(t, 2, subscriberOf(t, stack.db, "reader@example.com").LastSentNumber)
 }
 
