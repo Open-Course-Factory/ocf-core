@@ -97,3 +97,25 @@ func TestChallengeResultShare_Image_DrawnForASignedResultOnly(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/7/result.png").Code)
 	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/99/result.png?r="+url.QueryEscape(share)).Code)
 }
+
+func TestChallengeResultShare_Challenge_CarriesTheSignedResultOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	share := resultShareOf(t, stack, completedGuestRun(t, stack.db, 7))
+	otherShare := resultShareOf(t, stack, completedGuestRun(t, stack.db, 8))
+	sharedResult := func(r string) map[string]any {
+		rec := getPublic(t, stack, "/api/v1/public/challenges/7?r="+url.QueryEscape(r))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct {
+			SharedResult map[string]any `json:"shared_result"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out.SharedResult
+	}
+
+	assert.Equal(t, map[string]any{"seconds": float64(145), "hints": float64(2)}, sharedResult(share),
+		"the page a shared link opens shows the time to beat")
+	forged := strings.Replace(share, "145.", "14.", 1)
+	for name, r := range map[string]string{"forged time": forged, "another challenge's": otherShare, "garbage": "x.y", "none": ""} {
+		assert.Nil(t, sharedResult(r), name)
+	}
+}
