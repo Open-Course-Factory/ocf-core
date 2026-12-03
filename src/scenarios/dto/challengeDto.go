@@ -51,6 +51,15 @@ type PublicChallengeOutput struct {
 	OgImageURL       string    `json:"og_image_url"`
 	PublishAt        time.Time `json:"publish_at"`
 	StepCount        int       `json:"step_count"`
+	// SharedResult is the result a shared link (?r=) carries, once its
+	// signature is checked: the time to beat on the page it opens.
+	SharedResult *SharedChallengeResult `json:"shared_result,omitempty"`
+}
+
+// SharedChallengeResult is a run's time, hint penalty included, and hints.
+type SharedChallengeResult struct {
+	Seconds int `json:"seconds"`
+	Hints   int `json:"hints"`
 }
 
 type PublicChallengeListOutput struct {

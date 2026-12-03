@@ -104,6 +104,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 // @Tags public
 // @Produce json
 // @Param number path int true "Challenge number"
+// @Param r query string false "A shared result (result_share): returned as shared_result when its signature holds"
 // @Success 200 {object} dto.PublicChallengeOutput
 // @Failure 404 {object} errors.APIError
 // @Router /public/challenges/{number} [get]
@@ -117,8 +118,12 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the challenge")
 		return
 	}
+	out := publicChallenge(challenge, stepCounts[challenge.ScenarioID])
+	if result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, ctx.Query("r")); ok {
+		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints}
+	}
 	ctx.Header("Cache-Control", "public, max-age=60")
-	ctx.JSON(http.StatusOK, publicChallenge(challenge, stepCounts[challenge.ScenarioID]))
+	ctx.JSON(http.StatusOK, out)
 }
 
 // GetAvailability godoc
