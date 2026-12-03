@@ -105,10 +105,10 @@ func challengeTemplate(name, displayName, description, body string) models.Email
 		{Name: "Subject", Description: "Subject, in the subscriber's language", Example: "Défi #2 : Plus personne n'entre en SSH"},
 		{Name: "Lang", Description: "fr or en", Example: "fr"},
 		{Name: "LogoURL", Description: "Absolute URL of the logo; empty shows the name", Example: "https://app.example.com/logo.png"},
-		{Name: "ButtonURL", Description: "The button's link", Example: "https://www.labinux.com/defi/2?src=mail"},
+		{Name: "ButtonURL", Description: "The button's link", Example: "https://www.labinux.com/challenges/2?src=mail"},
 		{Name: "ButtonLabel", Description: "The button's label", Example: "Relever le défi"},
 		{Name: "Why", Description: "Why this address gets the mail", Example: "Vous recevez cet e-mail parce que vous avez inscrit cette adresse sur labinux.com."},
-		{Name: "UnsubscribeURL", Description: "Unsubscribe link", Example: "https://app.example.com/defis/desinscription?t=abc"},
+		{Name: "UnsubscribeURL", Description: "Unsubscribe link", Example: "https://app.example.com/challenges/unsubscribe?t=abc"},
 		{Name: "UnsubscribeLabel", Description: "Unsubscribe label", Example: "Se désinscrire"},
 	})
 	return models.EmailTemplate{

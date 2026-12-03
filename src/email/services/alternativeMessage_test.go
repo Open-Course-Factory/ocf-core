@@ -16,7 +16,7 @@ import (
 func TestAlternativeMessage_ClientReadsBothPartsAndHeaders(t *testing.T) {
 	html := "<p>" + strings.Repeat("Défi ", 40) + "</p>"
 	raw := alternativeMessage("Labinux <noreply@example.com>", "learner@example.com", "Défi #2 : Plus personne",
-		html, "Défi #2", map[string]string{"List-Unsubscribe": "<https://app.example.com/defis/desinscription?t=x>"}, "b0undary")
+		html, "Défi #2", map[string]string{"List-Unsubscribe": "<https://app.example.com/challenges/unsubscribe?t=x>"}, "b0undary")
 
 	msg, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
@@ -26,7 +26,7 @@ func TestAlternativeMessage_ClientReadsBothPartsAndHeaders(t *testing.T) {
 	if err != nil || subject != "Défi #2 : Plus personne" {
 		t.Fatalf("subject %q, %v", subject, err)
 	}
-	if msg.Header.Get("List-Unsubscribe") != "<https://app.example.com/defis/desinscription?t=x>" {
+	if msg.Header.Get("List-Unsubscribe") != "<https://app.example.com/challenges/unsubscribe?t=x>" {
 		t.Fatalf("List-Unsubscribe %q", msg.Header.Get("List-Unsubscribe"))
 	}
 	_, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
