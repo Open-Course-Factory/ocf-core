@@ -523,3 +523,32 @@ func TestPublicChallenges_ReadableFromTheMarketingSite(t *testing.T) {
 		assert.Equal(t, "https://www.labinux.com", rec.Header().Get("Access-Control-Allow-Origin"), path)
 	}
 }
+
+func TestStartChallenge_RunsInTheVisitorsLanguage_WhenTheChallengeOffersIt(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	scenarioID := seedChallenge(t, stack.db, 7, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	locales, err := scenarioServices.EncodeNameList([]string{"fr", "en"})
+	require.NoError(t, err)
+	require.NoError(t, stack.db.Model(&scenarioModels.Scenario{}).Where("id = ?", scenarioID).
+		Updates(map[string]any{"default_locale": "fr", "locales": locales}).Error)
+	openGuestChallenges(t, stack.db, true, roomySettings)
+
+	runLocale := func(body string) string {
+		rec := startChallengeFrom(t, stack, 7, body)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		var started struct {
+			SessionID string `json:"session_id"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &started))
+		var run scenarioModels.ScenarioSession
+		require.NoError(t, stack.db.First(&run, "id = ?", started.SessionID).Error)
+		return run.Locale
+	}
+
+	assert.Equal(t, "fr", runLocale(`{"locale":"fr"}`))
+	assert.Equal(t, "", runLocale(`{"locale":"en"}`), "English is not translated yet: the run keeps the challenge's own language")
+	assert.Equal(t, "", runLocale(`{"locale":"xx"}`))
+	assert.Equal(t, "", runLocale(`{}`))
+}
