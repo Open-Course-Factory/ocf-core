@@ -155,7 +155,8 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusForbidden, "Challenges start from the platform's own pages")
 		return
 	}
-	device := startDevice(ctx)
+	start := startInput(ctx)
+	device := services.ChallengeDevice(start.Device)
 	open, settings := services.ReadGuestChallenges(c.db)
 	if !open {
 		c.countRefusedStart(ctx, device)
@@ -167,16 +168,17 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusTooManyRequests, "Too many challenges started from this address. Try again in a few minutes.")
 		return
 	}
-	if !c.startGuestRun(ctx, settings, device) {
+	if !c.startGuestRun(ctx, settings, device, start.Locale) {
 		c.starts.refund(address)
 	}
 }
 
-// startDevice is the device class the start's optional body names.
-func startDevice(ctx *gin.Context) string {
+// startInput is the start's optional body: no body counts as an unknown
+// device and the challenge's own language.
+func startInput(ctx *gin.Context) dto.GuestStartInput {
 	var input dto.GuestStartInput
-	_ = ctx.ShouldBindJSON(&input) // the body is optional: no body counts as unknown
-	return services.ChallengeDevice(input.Device)
+	_ = ctx.ShouldBindJSON(&input)
+	return input
 }
 
 // countRefusedStart counts a start refused while guests are closed, for a
@@ -192,7 +194,7 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device string)
 	}
 }
 
-func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device string) bool {
+func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device, locale string) bool {
 	challenge, ok := c.publishedChallenge(ctx)
 	if !ok {
 		return false
@@ -220,7 +222,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return false
 	}
-	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, "")
+	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, locale))
 	if err == nil {
 		err = c.db.Model(session).Updates(map[string]any{"challenge_number": challenge.Number, "challenge_device": device}).Error
 	}
@@ -241,6 +243,17 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device)
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
 	return true
+}
+
+// offeredLocale is the visitor's language when the challenge offers it in
+// full, else "": the challenge's own language. A visitor never gets a refusal
+// for a language, only the challenge as it was written.
+func (c *challengeController) offeredLocale(scenarioID uuid.UUID, locale string) string {
+	launchable, err := services.LaunchableLocales(c.db, scenarioID)
+	if err != nil || !slices.Contains(launchable, locale) {
+		return ""
+	}
+	return locale
 }
 
 // GetOpenGraph godoc
