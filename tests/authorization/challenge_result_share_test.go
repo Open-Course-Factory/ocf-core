@@ -1,0 +1,99 @@
+package authorization_tests
+
+// A shared result: the run's info signs its time and hints, and a link
+// carrying that signature gets a link preview of the result itself.
+
+import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	scenarioModels "soli/formations/src/scenarios/models"
+)
+
+// resultShareOf is the result_share of run's info, "" when it has none.
+func resultShareOf(t *testing.T, stack *matrixStack, run seededGuestRun) string {
+	t.Helper()
+	code, body := stack.do(t, run.token, matrixRequest{method: http.MethodGet, path: "/api/v1/scenario-sessions/" + run.id.String() + "/info"})
+	require.Equal(t, http.StatusOK, code, body)
+	var out struct {
+		ResultShare string `json:"result_share"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &out))
+	return out.ResultShare
+}
+
+func TestChallengeResultShare_SessionInfo_SignsPlausibleTimesOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	run := completedGuestRun(t, stack.db, 7)
+
+	share := resultShareOf(t, stack, run)
+	assert.Regexp(t, `^145\.2\.[A-Za-z0-9_-]{22}$`, share, "seconds with the two hints' penalty, hints, then the signature")
+
+	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 7").Update("min_step_seconds", 200).Error)
+	assert.Empty(t, resultShareOf(t, stack, run), "an implausible time is never signed")
+
+	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 7").Update("min_step_seconds", 0).Error)
+	t.Setenv("CHALLENGE_LINK_KEY", "")
+	assert.Empty(t, resultShareOf(t, stack, run), "without the link key nothing is signed")
+}
+
+func getPublic(t *testing.T, stack *matrixStack, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	stack.router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec
+}
+
+func TestChallengeResultShare_OpenGraph_ShowsTheSignedResultOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	share := resultShareOf(t, stack, completedGuestRun(t, stack.db, 7))
+	otherShare := resultShareOf(t, stack, completedGuestRun(t, stack.db, 8))
+	og := func(r string) string {
+		rec := getPublic(t, stack, "/api/v1/public/og?path=/defi/7&r="+url.QueryEscape(r))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+
+	tags := og(share)
+	assert.Contains(t, tags, `<meta property="og:title" content="Défi #7 — Le serveur — 2 min 25, 2 indices">`)
+	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/defi/7/result.png?r=`+share+`">`)
+	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/defi/7?r=`+share+`">`, "a crawler re-reading og:url keeps the result")
+
+	forged := strings.Replace(share, "145.", "14.", 1)
+	for name, r := range map[string]string{"forged time": forged, "another challenge's": otherShare, "garbage": "x.y", "none": ""} {
+		tags := og(r)
+		assert.Contains(t, tags, `<meta property="og:title" content="Le serveur">`, name)
+		assert.NotContains(t, tags, "result.png", name)
+		assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/defi/7">`, name)
+	}
+}
+
+func TestChallengeResultShare_Image_DrawnForASignedResultOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	share := resultShareOf(t, stack, completedGuestRun(t, stack.db, 7))
+
+	rec := getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "image/png", rec.Header().Get("Content-Type"))
+	assert.Contains(t, rec.Header().Get("Cache-Control"), "public")
+	card, err := png.Decode(bytes.NewReader(rec.Body.Bytes()))
+	require.NoError(t, err)
+	assert.Equal(t, image.Rect(0, 0, 1200, 630), card.Bounds(), "the size link previews draw")
+	again := getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share))
+	assert.Equal(t, rec.Body.Bytes(), again.Body.Bytes(), "one link, one picture: caches may keep it")
+
+	forged := strings.Replace(share, "145.", "14.", 1)
+	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(forged)).Code)
+	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/7/result.png").Code)
+	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/99/result.png?r="+url.QueryEscape(share)).Code)
+}
