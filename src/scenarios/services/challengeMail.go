@@ -104,7 +104,7 @@ func commonVars(words challengeMailCopy, lang, subject, token string, links chal
 	return map[string]any{
 		"Subject": subject, "Lang": lang, "LogoURL": links.logo,
 		"Why": fmt.Sprintf(words.why, links.siteHost()), "UnsubscribeLabel": words.unsubscribe,
-		"UnsubscribeURL": links.page("/defis/desinscription", token),
+		"UnsubscribeURL": links.page("/challenges/unsubscribe", token),
 	}
 }
 
@@ -131,7 +131,7 @@ func confirmMail(templates emailServices.TemplateService, subscriber *models.Cha
 		sentence = fmt.Sprintf(words.signUpKeepSentence, keptNumber)
 	}
 	vars := commonVars(words, subscriber.Lang, subject, token, links)
-	vars["Sentence"], vars["ButtonLabel"], vars["ButtonURL"] = sentence, button, links.page("/defis/confirmer", token)
+	vars["Sentence"], vars["ButtonLabel"], vars["ButtonURL"] = sentence, button, links.page("/challenges/confirm", token)
 	text := strings.Join([]string{sentence, button + "\n" + vars["ButtonURL"].(string), textFooter(vars)}, "\n\n")
 	return renderChallengeMail(templates, emailServices.ChallengeConfirmTemplate, vars, text)
 }
@@ -153,8 +153,8 @@ func weeklyMail(templates emailServices.TemplateService, subscriber *models.Chal
 	if last != nil && last.DurationSeconds != nil {
 		vars["LastLine"] = fmt.Sprintf(words.lastLine, last.Number, formatRunTime(*last.DurationSeconds))
 	}
-	vars["ButtonLabel"], vars["ButtonURL"] = words.cta, fmt.Sprintf("%s/defi/%d?src=mail", links.site, challenge.Number)
-	vars["TimesLabel"], vars["TimesURL"] = words.timesLabel, links.page("/defis/mes-temps", token)
+	vars["ButtonLabel"], vars["ButtonURL"] = words.cta, fmt.Sprintf("%s/challenges/%d?src=mail", links.site, challenge.Number)
+	vars["TimesLabel"], vars["TimesURL"] = words.timesLabel, links.page("/challenges/my-times", token)
 
 	lines := []string{vars["Kicker"].(string), strings.TrimSpace(title + " " + vars["TimeLine"].(string)), hook,
 		words.cta + "\n" + vars["ButtonURL"].(string), vars["LastLine"].(string),

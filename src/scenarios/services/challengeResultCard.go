@@ -19,7 +19,7 @@ import (
 )
 
 // The result card a shared link previews: the front's share card
-// (DefiResult.vue, .ocf-defi-result-card) at the 1200x630 Open Graph size,
+// (ChallengeResultCard.vue) at the 1200x630 Open Graph size,
 // with its colors (variables.css, --color-billboard-*, --gradient-brand).
 const (
 	resultCardWidth  = 1200
