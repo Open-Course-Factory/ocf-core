@@ -793,6 +793,7 @@ func TestLaunchLab_TTBackendRefusals(t *testing.T) {
 		"another 429":                {http.StatusTooManyRequests, `{"error":"rate_limited"}`, http.StatusInternalServerError, ""},
 		"no host has room":           {http.StatusServiceUnavailable, `{"error":"no backend available"}`, http.StatusServiceUnavailable, "capacity"},
 		"tt-backend fails":           {http.StatusInternalServerError, `oops`, http.StatusInternalServerError, ""},
+		"an answer it cannot read":   {http.StatusOK, `not json`, http.StatusInternalServerError, ""},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -878,4 +879,56 @@ func TestBulkStart_LabOfSeveralMachines_RefusedWithItsReason(t *testing.T) {
 
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), `"reason":"lab_run_bulk_start"`)
+}
+
+// tt-backend answering a lab without one of its machines: the run is not
+// half-written, and the lab tt-backend made is deleted.
+func TestLaunchLab_AnswerMissingAMachine_LabDeletedAndNothingCounts(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	f.tt.labStatus, f.tt.labStatusBody = http.StatusOK, `{"lab_id":"lab-half","sessions":[{"id":"sess-main","name":"main","status":0}]}`
+
+	w := f.launch(t)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.Equal(t, []string{"lab-half"}, f.tt.deletedLabs)
+	var counting int64
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ? AND state <> ?", f.learner, terminalModels.StateDeleted).Count(&counting).Error)
+	assert.Zero(t, counting)
+}
+
+// Stopping any machine of a lab run ends the whole lab: every machine's row,
+// and the ports any of them published.
+func TestLabRun_StopOneMachine_EndsTheLabAndItsExposedPorts(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	machines := f.labTerminals(t)
+	router := machines["router"]
+	require.NoError(t, f.db.Create(&terminalModels.ExposedPort{TerminalID: router.ID, SessionID: router.SessionID,
+		UserID: f.learner, ContainerPort: 8080}).Error)
+
+	require.NoError(t, terminalServices.NewTerminalTrainerService(f.db).StopSession(router.SessionID))
+
+	assert.Equal(t, []string{router.LabRunID}, f.tt.deletedLabs)
+	for machine, terminal := range f.labTerminals(t) {
+		assert.Equal(t, terminalModels.StateDeleted, terminal.State, "machine %s", machine)
+	}
+	var ports int64
+	require.NoError(t, f.db.Model(&terminalModels.ExposedPort{}).Where("session_id = ?", router.SessionID).Count(&ports).Error)
+	assert.Zero(t, ports)
+}
+
+// Rewiring a run that is no lab run is refused: it has no cable to change.
+func TestLabRun_Rewiring_LoneRunRefused(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ?", f.learner).
+		Updates(map[string]any{"lab_run_id": "", "lab_machine": ""}).Error)
+
+	w := f.setPort(t, run.ID, f.learner, "router", "eth0", false)
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Empty(t, f.tt.nics)
 }
