@@ -117,15 +117,7 @@ func (sc *scenarioLaunchController) GetMySessions(ctx *gin.Context) {
 func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	userID := ctx.GetString("userId")
 
-	// Read org context from middleware (set by InjectOrgContext)
-	var orgID *uuid.UUID
-	if orgCtx, exists := ctx.Get("org_context_id"); exists {
-		if orgStr, ok := orgCtx.(string); ok && orgStr != "" {
-			if parsed, parseErr := uuid.Parse(orgStr); parseErr == nil {
-				orgID = &parsed
-			}
-		}
-	}
+	orgID := paymentMiddleware.OrgContextID(ctx)
 
 	var scenarios []models.Scenario
 
@@ -633,15 +625,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 		return
 	}
 
-	// Read org context from middleware (set by InjectOrgContext)
-	var orgID *uuid.UUID
-	if orgCtx, exists := ctx.Get("org_context_id"); exists {
-		if orgStr, ok := orgCtx.(string); ok && orgStr != "" {
-			if parsed, parseErr := uuid.Parse(orgStr); parseErr == nil {
-				orgID = &parsed
-			}
-		}
-	}
+	orgID := paymentMiddleware.OrgContextID(ctx)
 
 	// Read plan from middleware context (set by InjectEffectivePlan + RequirePlan)
 	planInterface, exists := ctx.Get("subscription_plan")
