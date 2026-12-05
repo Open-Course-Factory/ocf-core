@@ -1,0 +1,343 @@
+package scenarios_test
+
+// A lab of several machines runs as one lab run on tt-backend (POST
+// /1.0/labs): every machine a session, the main one the run's terminal. A lab
+// of one machine keeps the single session it always had.
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	entityManagementModels "soli/formations/src/entityManagement/models"
+	paymentMiddleware "soli/formations/src/payment/middleware"
+	paymentModels "soli/formations/src/payment/models"
+	paymentServices "soli/formations/src/payment/services"
+	"soli/formations/src/scenarios/models"
+	scenarioController "soli/formations/src/scenarios/routes"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
+)
+
+// labTTBackend is a fake tt-backend that runs labs: it records the lab run
+// requests, the single sessions, the commands run per session and the
+// deletions.
+type labTTBackend struct {
+	mu            sync.Mutex
+	labBodies     []map[string]any
+	sessionCalls  int
+	execs         []labExec
+	deletedLabs   []string
+	deletedSess   []string
+	nics          []string
+	labStatus     int    // answer POST /1.0/labs with this status when set
+	labStatusBody string // and this body
+}
+
+type labExec struct {
+	sessionID string
+	script    string
+}
+
+func (tt *labTTBackend) scriptsOn(sessionID string) []string {
+	tt.mu.Lock()
+	defer tt.mu.Unlock()
+	var scripts []string
+	for _, e := range tt.execs {
+		if e.sessionID == sessionID {
+			scripts = append(scripts, e.script)
+		}
+	}
+	return scripts
+}
+
+func newLabTTBackend(t *testing.T) *labTTBackend {
+	t.Helper()
+	tt := &labTTBackend{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/1.0/metrics":
+			_ = json.NewEncoder(w).Encode(map[string]any{"ram_available_gb": 16.0, "ram_percent": 10.0})
+		case r.Method == http.MethodGet && r.URL.Path == "/1.0/distributions":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{
+				"name": "debian", "prefix": "deb", "os_type": "deb", "is_global": true,
+				"min_size_key": "XS", "default_size_key": "S", "supported_features": []string{"network"},
+			}})
+		case r.Method == http.MethodGet && r.URL.Path == "/1.0/sizes":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"key": "XS", "name": "Extra Small", "cpu": 1, "memory": "256MiB", "disk": "1GiB", "sort_order": 0},
+				{"key": "S", "name": "Small", "cpu": 1, "memory": "512MiB", "disk": "2GiB", "sort_order": 1},
+				{"key": "M", "name": "Medium", "cpu": 1, "memory": "1GiB", "disk": "5GiB", "sort_order": 2},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/1.0/features":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"key": "network", "name": "Network"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/1.0/terms":
+			_ = json.NewEncoder(w).Encode(map[string]any{"terms": "accepted", "hash": "deadbeef"})
+		case r.Method == http.MethodPost && r.URL.Path == "/1.0/labs":
+			tt.answerLab(w, r)
+		case r.Method == http.MethodPost && r.URL.Path == "/1.0/sessions":
+			tt.mu.Lock()
+			tt.sessionCalls++
+			tt.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "single-" + uuid.NewString(), "status": 0,
+				"expires_at": time.Now().Add(time.Hour).Unix(), "backend": "local"})
+		case r.Method == http.MethodPost && r.URL.Path == "/1.0/exec":
+			var body struct {
+				SessionID string   `json:"session_id"`
+				Command   []string `json:"command"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			tt.mu.Lock()
+			tt.execs = append(tt.execs, labExec{sessionID: body.SessionID, script: strings.Join(body.Command, " ")})
+			tt.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"exit_code": 0, "stdout": "", "stderr": ""})
+		case r.Method == http.MethodPost && r.URL.Path == "/1.0/file-push":
+			var body struct {
+				SessionID string `json:"session_id"`
+				Content   string `json:"content"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			tt.mu.Lock()
+			tt.execs = append(tt.execs, labExec{sessionID: body.SessionID, script: body.Content})
+			tt.mu.Unlock()
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/1.0/labs/"):
+			tt.mu.Lock()
+			body, _ := io.ReadAll(r.Body)
+			tt.nics = append(tt.nics, r.URL.Path+" "+string(body))
+			tt.mu.Unlock()
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/1.0/labs/"):
+			tt.mu.Lock()
+			tt.deletedLabs = append(tt.deletedLabs, strings.TrimPrefix(r.URL.Path, "/1.0/labs/"))
+			tt.mu.Unlock()
+			_, _ = w.Write([]byte(`{"success":true}`))
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/1.0/sessions/"):
+			tt.mu.Lock()
+			tt.deletedSess = append(tt.deletedSess, strings.TrimPrefix(r.URL.Path, "/1.0/sessions/"))
+			tt.mu.Unlock()
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	configureTTServerForPersistence(t, srv.URL)
+	return tt
+}
+
+// answerLab records the lab run and answers it as tt-backend does: one
+// session per machine, in request order, named after the machine.
+func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	tt.mu.Lock()
+	tt.labBodies = append(tt.labBodies, body)
+	status, statusBody := tt.labStatus, tt.labStatusBody
+	tt.mu.Unlock()
+	if status != 0 {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(statusBody))
+		return
+	}
+	var sessions []map[string]any
+	for _, m := range body["machines"].([]any) {
+		name := m.(map[string]any)["name"].(string)
+		sessions = append(sessions, map[string]any{"id": "sess-" + name + "-" + uuid.NewString()[:8], "name": name,
+			"instance_name": "inst-" + name, "status": 0, "expires_at": time.Now().Add(time.Hour).Unix(), "backend": "local"})
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": "lab-" + uuid.NewString()[:8], "sessions": sessions})
+}
+
+// labRunFixture is a learner whose plan allows labs of maxMachines machines,
+// both platform switches on, and a public lab: the main machine and a router
+// on a LAN switch, its one step run on the router.
+type labRunFixture struct {
+	db      *gorm.DB
+	learner string
+	lab     *models.Scenario
+	tt      *labTTBackend
+}
+
+func newLabRunFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labRunFixture {
+	t.Helper()
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	switchMultiMachineLabs(t, db, multiMachineLabs)
+	learner := "lab-learner-" + uuid.NewString()[:8]
+	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()}, Name: "Lab plan " + learner,
+		Priority: 10, MaxSessionDurationMinutes: 60, MaxCPU: 8000, MaxMemoryMB: 8192, IsActive: true,
+		BillingInterval: "month", Currency: "eur", MaxMachinesPerLab: maxMachines, NetworkAccessEnabled: true}
+	require.NoError(t, db.Create(plan).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: learner, SubscriptionPlanID: plan.ID, Status: "active",
+		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
+	seedPersistenceUserKey(t, db, learner)
+
+	lab := &models.Scenario{Name: "lab-run-" + uuid.NewString()[:8], Title: "Lab run", IsPublic: true, CreatedByID: "author",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", OsType: "deb", SetupScript: "echo main-setup"})}
+	require.NoError(t, db.Create(lab).Error)
+	router := models.MachineTemplate{Name: "router", InstanceType: "S", OsType: "deb", SetupScript: "echo router-setup", IsPublic: true}
+	require.NoError(t, db.Create(&router).Error)
+	routerMachine := models.ScenarioMachine{ScenarioID: lab.ID, Name: "router", Order: 1, MachineTemplateID: router.ID}
+	require.NoError(t, db.Create(&routerMachine).Error)
+	lan := models.ScenarioSwitch{ScenarioID: lab.ID, Name: "lan", Kind: models.SwitchKindLab}
+	require.NoError(t, db.Create(&lan).Error)
+	for _, machineID := range []uuid.UUID{lab.MainMachine().ID, routerMachine.ID} {
+		require.NoError(t, db.Create(&models.ScenarioCable{ScenarioID: lab.ID, MachineID: machineID, Port: "eth0", SwitchID: lan.ID, Vlan: 10}).Error)
+	}
+	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: lab.ID, Order: 0, Title: "Route", StepType: "terminal",
+		Machine: "router", BackgroundScript: "echo router-step"}).Error)
+	return labRunFixture{db: db, learner: learner, lab: lab, tt: newLabTTBackend(t)}
+}
+
+func (f labRunFixture) launch(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("userId", f.learner)
+		c.Set("userRoles", []string{"member"})
+		c.Next()
+	})
+	ctrl := scenarioController.NewScenarioLaunchController(f.db)
+	router.POST("/api/v1/scenario-sessions/launch", paymentMiddleware.InjectOrgContext(),
+		paymentMiddleware.InjectEffectivePlan(paymentServices.NewEffectivePlanService(f.db)), paymentMiddleware.RequirePlan(), ctrl.LaunchScenario)
+	body, _ := json.Marshal(map[string]string{"scenario_id": f.lab.ID.String()})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/scenario-sessions/launch", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	return w
+}
+
+func (f labRunFixture) labTerminals(t *testing.T) map[string]terminalModels.Terminal {
+	t.Helper()
+	var terminals []terminalModels.Terminal
+	require.NoError(t, f.db.Where("user_id = ? AND lab_run_id <> ''", f.learner).Find(&terminals).Error)
+	byMachine := map[string]terminalModels.Terminal{}
+	for _, terminal := range terminals {
+		byMachine[terminal.LabMachine] = terminal
+	}
+	return byMachine
+}
+
+func TestLaunchLab_SeveralMachines_OneLabRunAndATerminalPerMachine(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Len(t, f.tt.labBodies, 1, "one lab run")
+	assert.Zero(t, f.tt.sessionCalls, "no single session")
+	machines := f.tt.labBodies[0]["machines"].([]any)
+	require.Len(t, machines, 2)
+	main := machines[0].(map[string]any)
+	assert.Equal(t, f.lab.MainMachine().Name, main["name"])
+	assert.Equal(t, []any{map[string]any{"port": "eth0", "switch": "lan", "vlan": float64(10)}}, main["nics"])
+	assert.Equal(t, []any{map[string]any{"name": "lan", "kind": "lab"}}, f.tt.labBodies[0]["switches"])
+
+	terminals := f.labTerminals(t)
+	require.Len(t, terminals, 2)
+	assert.Equal(t, terminals["router"].LabRunID, terminals[f.lab.MainMachine().Name].LabRunID)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	require.NotNil(t, run.TerminalSessionID)
+	assert.Equal(t, terminals[f.lab.MainMachine().Name].SessionID, *run.TerminalSessionID, "the run's terminal is the main machine's")
+}
+
+func TestLaunchLab_OneMachineOnNoSwitch_KeepsTheLoneSession(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioCable{}).Error)
+	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioSwitch{}).Error)
+	require.NoError(t, f.db.Where("scenario_id = ? AND name = ?", f.lab.ID, "router").Delete(&models.ScenarioMachine{}).Error)
+	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("machine", "").Error)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, 1, f.tt.sessionCalls, "a lone session, as before")
+	assert.Empty(t, f.tt.labBodies)
+	assert.Empty(t, f.labTerminals(t))
+}
+
+func TestLaunchLab_Refusals_BeforeAnythingStarts(t *testing.T) {
+	cases := map[string]struct {
+		multiMachineLabs bool
+		maxMachines      int
+		reason           string
+	}{
+		"switch off":            {false, 2, "multi_machine_labs_off"},
+		"plan allows 1 machine": {true, 1, "too_many_machines"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newLabRunFixture(t, c.multiMachineLabs, c.maxMachines)
+
+			w := f.launch(t)
+
+			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+			assert.Contains(t, w.Body.String(), c.reason)
+			assert.Empty(t, f.tt.labBodies, "tt-backend is never asked")
+			var runs int64
+			require.NoError(t, f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Count(&runs).Error)
+			assert.Zero(t, runs)
+		})
+	}
+}
+
+func TestLaunchLab_TTBackendBusyWithAnotherRun_AsksToRetryAndCountsNothing(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	f.tt.labStatus, f.tt.labStatusBody = http.StatusTooManyRequests, "this key is already creating a lab run; retry once it is done"
+
+	w := f.launch(t)
+
+	assert.Equal(t, http.StatusTooManyRequests, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "retry")
+	var counting int64
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ? AND state <> ?", f.learner, terminalModels.StateDeleted).Count(&counting).Error)
+	assert.Zero(t, counting, "every machine's reservation is released")
+}
+
+// The run is weighed as a whole: two machines of size S against a budget
+// that holds one.
+func TestLaunchLab_BudgetForOneMachineOnly_Refused(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Updates(map[string]any{"max_cpu": 1000, "max_memory_mb": 600}).Error)
+
+	w := f.launch(t)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "budget")
+	assert.Empty(t, f.tt.labBodies)
+}
+
+// Ending the run's terminal ends the whole lab run: one DELETE /1.0/labs/{id},
+// every machine's row deleted so none keeps its budget.
+func TestLabRun_DeletingTheMainTerminal_DeletesTheWholeRun(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	terminals := f.labTerminals(t)
+	main := terminals[f.lab.MainMachine().Name]
+
+	require.NoError(t, terminalServices.NewTerminalTrainerService(f.db).DeleteSession(main.SessionID))
+
+	assert.Equal(t, []string{main.LabRunID}, f.tt.deletedLabs)
+	assert.Empty(t, f.tt.deletedSess, "no machine is deleted on its own")
+	for name, terminal := range f.labTerminals(t) {
+		assert.Equal(t, terminalModels.StateDeleted, terminal.State, name)
+	}
+}

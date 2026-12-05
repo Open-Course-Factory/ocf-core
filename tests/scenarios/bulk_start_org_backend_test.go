@@ -169,6 +169,12 @@ func (m *capturingTTService) GetSessionOptions(*paymentModels.SubscriptionPlan, 
 }
 func (m *capturingTTService) EnrichSessionOptionsBudget(*ttDto.SessionOptionsResponse, *paymentModels.SubscriptionPlan, string) {
 }
+func (m *capturingTTService) StartLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.LabRunResponse, error) {
+	return nil, nil
+}
+
+func (m *capturingTTService) SetLabPort(string, string, string, bool) error { return nil }
+
 func (m *capturingTTService) StartLocalSession(string, ttDto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	return nil, nil
 }
