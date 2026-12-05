@@ -403,6 +403,10 @@ func (s *TeacherDashboardService) CalculateGrade(sessionID uuid.UUID) float64 {
 	return grade
 }
 
+// ErrBulkStartLabRun refuses a class start of a lab of several machines: each
+// learner launches it, as one lab run.
+var ErrBulkStartLabRun = errors.New("a lab of several machines is launched by each learner, not started for the class")
+
 // BulkStartScenario creates terminal sessions and scenario sessions for the
 // LEARNERS of a group. Auto-provisions terminal keys for those who lack one.
 //
@@ -413,10 +417,6 @@ func (s *TeacherDashboardService) CalculateGrade(sessionID uuid.UUID) float64 {
 //
 // sessionDurationMinutes controls terminal session lifetime (default: 240 = 4 hours).
 // trainerID identifies the trainer who initiated the bulk start (for Qualiopi traceability).
-// ErrBulkStartLabRun refuses a class start of a lab of several machines: each
-// learner launches it, as one lab run.
-var ErrBulkStartLabRun = errors.New("a lab of several machines is launched by each learner, not started for the class")
-
 func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioID uuid.UUID, provisioning ScenarioProvisioning, sessionDurationMinutes int, trainerID string) (*BulkStartResult, error) {
 	// An archived class has no future to start: the same rule the hooks apply
 	// to new members and assignments (groupHooks.GroupArchivedHook).
