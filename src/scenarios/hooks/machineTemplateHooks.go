@@ -400,3 +400,26 @@ func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
 	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
 }
+
+// NewScenarioImageRecipeHook keeps a template's recipe hash current when its
+// images change through the administrators' image routes
+// (/scenario-instance-types), which write the image rows directly.
+func NewScenarioImageRecipeHook(db *gorm.DB) hooks.Hook {
+	return &scenarioImageRecipeHook{db: db, BaseHook: hooks.BaseHook{
+		Name: "scenario_image_recipe", EntityName: "ScenarioInstanceType", Enabled: true, Priority: 10,
+		HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterUpdate, hooks.AfterDelete},
+	}}
+}
+
+type scenarioImageRecipeHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *scenarioImageRecipeHook) Execute(ctx *hooks.HookContext) error {
+	image, ok := ctx.NewEntity.(*models.ScenarioInstanceType)
+	if !ok || image.MachineTemplateID == nil {
+		return nil
+	}
+	return models.RefreshRecipeHash(h.db, *image.MachineTemplateID)
+}
