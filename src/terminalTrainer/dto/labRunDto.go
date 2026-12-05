@@ -40,3 +40,11 @@ type TTLabSession struct {
 	TerminalTrainerSessionResponse
 	Name string `json:"name"`
 }
+
+// LabPortState is one port of a machine of a lab run and whether it is
+// connected, as tt-backend's LabNICState.
+type LabPortState struct {
+	Machine   string `json:"machine"`
+	Port      string `json:"port"`
+	Connected bool   `json:"connected"`
+}

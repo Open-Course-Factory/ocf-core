@@ -55,6 +55,10 @@ type labTTBackend struct {
 	ramAvailableGB float64             // the host's free RAM, 16 GB when unset
 	onExec         func(script string) // called on each command run, when set
 	nicStatus      int                 // answer a port's rewiring with this status when set
+	labStateStatus int                 // answer GET /1.0/labs/{id} with this status when set
+	machineOf      map[string]string   // each lab session's machine
+	unplugged      map[string]bool     // "machine/port" the learner unplugged
+	cutMachines    map[string]bool     // machines whose internet a trainer cut
 }
 
 type labExec struct {
@@ -77,7 +81,7 @@ func (tt *labTTBackend) scriptsOn(sessionID string) []string {
 
 func newLabTTBackend(t *testing.T) *labTTBackend {
 	t.Helper()
-	tt := &labTTBackend{}
+	tt := &labTTBackend{machineOf: map[string]string{}, unplugged: map[string]bool{}, cutMachines: map[string]bool{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -142,10 +146,31 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 			body, _ := io.ReadAll(r.Body)
 			tt.nics = append(tt.nics, r.URL.Path+" "+string(body))
 			status := tt.nicStatus
+			if status == 0 {
+				// /1.0/labs/{id}/machines/{name}/nics/{port}
+				parts := strings.Split(r.URL.Path, "/")
+				var nic struct {
+					Connected bool `json:"connected"`
+				}
+				_ = json.Unmarshal(body, &nic)
+				tt.unplugged[parts[5]+"/"+parts[7]] = !nic.Connected
+			}
 			tt.mu.Unlock()
 			if status != 0 {
 				w.WriteHeader(status)
 			}
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/1.0/labs/"):
+			tt.answerLabState(w, strings.TrimPrefix(r.URL.Path, "/1.0/labs/"))
+		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/1.0/admin/sessions/") && strings.HasSuffix(r.URL.Path, "/network"):
+			var toggle struct {
+				Enabled bool `json:"enabled"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&toggle)
+			tt.mu.Lock()
+			tt.otherCalls = append(tt.otherCalls, r.Method+" "+r.URL.Path)
+			tt.cutMachines[tt.machineOf[strings.Split(r.URL.Path, "/")[4]]] = !toggle.Enabled
+			tt.mu.Unlock()
 			_, _ = w.Write([]byte(`{}`))
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/1.0/labs/"):
 			tt.mu.Lock()
@@ -188,12 +213,48 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sessions []map[string]any
+	tt.mu.Lock()
 	for _, m := range body["machines"].([]any) {
 		name := m.(map[string]any)["name"].(string)
-		sessions = append(sessions, map[string]any{"id": "sess-" + name + "-" + uuid.NewString()[:8], "name": name,
+		id := "sess-" + name + "-" + uuid.NewString()[:8]
+		tt.machineOf[id] = name
+		sessions = append(sessions, map[string]any{"id": id, "name": name,
 			"instance_name": "inst-" + name, "status": 0, "expires_at": time.Now().Add(time.Hour).Unix(), "backend": "local"})
 	}
+	tt.mu.Unlock()
 	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": "lab-" + uuid.NewString()[:8], "sessions": sessions})
+}
+
+// answerLabState answers GET /1.0/labs/{id} as tt-backend does, from the
+// last lab run asked for: each port of each machine and whether it is
+// connected, which an unplugged cable and a trainer's internet cut are not.
+func (tt *labTTBackend) answerLabState(w http.ResponseWriter, labID string) {
+	tt.mu.Lock()
+	defer tt.mu.Unlock()
+	if tt.labStateStatus != 0 {
+		w.WriteHeader(tt.labStateStatus)
+		_, _ = w.Write([]byte(`{"error":"backend unavailable"}`))
+		return
+	}
+	body := tt.labBodies[len(tt.labBodies)-1]
+	internet := map[string]bool{}
+	for _, sw := range body["switches"].([]any) {
+		internet[sw.(map[string]any)["name"].(string)] = sw.(map[string]any)["kind"] == "internet"
+	}
+	ports := []map[string]any{}
+	for _, m := range body["machines"].([]any) {
+		machine := m.(map[string]any)
+		name := machine["name"].(string)
+		nics, _ := machine["nics"].([]any)
+		for _, n := range nics {
+			nic := n.(map[string]any)
+			port := nic["port"].(string)
+			cut := internet[nic["switch"].(string)] && tt.cutMachines[name]
+			connected := !tt.unplugged[name+"/"+port] && !cut
+			ports = append(ports, map[string]any{"lab_id": labID, "machine": name, "port": port, "connected": connected})
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": labID, "ports": ports})
 }
 
 // labRunFixture is a learner whose plan allows labs of maxMachines machines,
@@ -1025,14 +1086,17 @@ func (f labRunFixture) labCables(t *testing.T, runID uuid.UUID) map[string]bool 
 			Cables []struct {
 				Machine   string `json:"machine"`
 				Port      string `json:"port"`
-				Connected bool   `json:"connected"`
+				Connected *bool  `json:"connected"`
 			} `json:"cables"`
 		} `json:"lab"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
 	connected := map[string]bool{}
 	for _, c := range info.Lab.Cables {
-		connected[c.Machine+"/"+c.Port] = c.Connected
+		if c.Connected == nil {
+			continue
+		}
+		connected[c.Machine+"/"+c.Port] = *c.Connected
 	}
 	return connected
 }
@@ -1052,4 +1116,16 @@ func TestLabRun_Info_SaysWhichCablesAreConnected(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, f.setPort(t, run.ID, f.learner, "router", "eth0", true).Code)
 	assert.Equal(t, map[string]bool{"main/eth0": true, "router/eth0": true}, f.labCables(t, run.ID))
+}
+
+// tt-backend unable to say which cables are connected: the lab is drawn
+// without the state, never with a guessed one.
+func TestLabRun_Info_TtBackendCannotTell_NoCableState(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	f.tt.labStateStatus = http.StatusServiceUnavailable
+
+	assert.Empty(t, f.labCables(t, run.ID))
 }

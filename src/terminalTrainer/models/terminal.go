@@ -444,10 +444,6 @@ type Terminal struct {
 	// lone session.
 	LabRunID   string `gorm:"type:varchar(64);default:'';index" json:"lab_run_id,omitempty"`
 	LabMachine string `gorm:"type:varchar(63);default:''" json:"lab_machine,omitempty"`
-	// UnpluggedPorts are the ports of this lab machine the learner unplugged,
-	// comma-separated: tt-backend does not report a port's state, so the
-	// drawing of the lab reads it here.
-	UnpluggedPorts string `gorm:"type:text;default:''" json:"-"`
 	// MachineTemplateID is the machine template a lab's session was built
 	// from, nil for a session no lab composed: the record of which machine
 	// the learner had, kept with the row after the session ends.
@@ -532,19 +528,4 @@ func (t Terminal) ComposedWithNetwork() bool {
 // composed with the network (which the plan grants) and no trainer has cut it.
 func (t Terminal) HasNetwork() bool {
 	return t.ComposedWithNetwork() && !t.NetworkDisabled
-}
-
-// PortConnected says whether the learner left port of this lab machine
-// plugged in.
-func (t Terminal) PortConnected(port string) bool {
-	return !slices.Contains(strings.Split(t.UnpluggedPorts, ","), port)
-}
-
-// WithPort is UnpluggedPorts once port is plugged in (connected) or unplugged.
-func (t Terminal) WithPort(port string, connected bool) string {
-	unplugged := slices.DeleteFunc(strings.Split(t.UnpluggedPorts, ","), func(p string) bool { return p == "" || p == port })
-	if !connected {
-		unplugged = append(unplugged, port)
-	}
-	return strings.Join(unplugged, ",")
 }

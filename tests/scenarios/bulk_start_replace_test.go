@@ -193,6 +193,10 @@ func (m *mockTTService) SetLabPort(string, string, string, bool) error {
 	return errors.New("this stub rewires no lab")
 }
 
+func (m *mockTTService) LabPortStates(string) ([]ttDto.LabPortState, error) {
+	return nil, errors.New("this stub reads no lab")
+}
+
 func (m *mockTTService) StartLocalSession(string, ttDto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	return nil, nil
 }
