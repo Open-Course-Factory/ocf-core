@@ -166,7 +166,7 @@ func TestCalculateGrade_QuizSession_UsesWeightedFormula(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "wgrade-quiz", Title: "Weighted Grade Quiz",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -210,7 +210,7 @@ func TestGetScenarioResults_PartialGrade_UsesWeightedFormula(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "wgrade-results", Title: "Weighted Results",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -314,7 +314,7 @@ func TestComputeCorrectCounts_SurveyStep_Ignored(t *testing.T) {
 func gradeFixture(t *testing.T, learner string, stepTypes ...string) (uuid.UUID, uuid.UUID, models.ScenarioSession, []uuid.UUID) {
 	t.Helper()
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "grade-" + uuid.NewString(), Title: "Grade", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "grade-" + uuid.NewString(), Title: "Grade", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	group := newGroupWithMember(t, db, "class-"+uuid.NewString(), learner)
 	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")

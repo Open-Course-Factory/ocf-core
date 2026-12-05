@@ -288,7 +288,7 @@ func TestDeleteScenarioAssignment_PublicScenario_KeepsRuns(t *testing.T) {
 	srv, rec := newPersistenceTTBackend(t)
 	configureTTServerForPersistence(t, srv.URL)
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "public-assigned", Title: "Public Assigned", MachineTemplate: &models.MachineTemplate{InstanceType: "xs"}, CreatedByID: "author", IsPublic: true}
+	scenario := models.Scenario{Name: "public-assigned", Title: "Public Assigned", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"}), CreatedByID: "author", IsPublic: true}
 	require.NoError(t, db.Create(&scenario).Error)
 	class := createClassGroup(t, db, "public-class", "trainer", nil).ID
 	addGroupMember(t, db, class, "public-learner", groupModels.GroupMemberRoleMember)

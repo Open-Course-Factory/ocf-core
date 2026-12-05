@@ -26,7 +26,7 @@ func TestGetAvailableScenarios_CanManage_TeacherTrueLearnerFalse(t *testing.T) {
 	// Managing the class alone does not once teachers author scenarios
 	// (fix/scenario-authoring-teacher-role): it lets them run a colleague's
 	// lab, not edit it.
-	scenario := models.Scenario{Name: "can-manage", Title: "Can Manage", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
+	scenario := models.Scenario{Name: "can-manage", Title: "Can Manage", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
 		CreatedByID: teacher, OrganizationID: &orgID}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -67,9 +67,9 @@ func TestGetAvailableScenarios_CanManage_TeacherTrueLearnerFalse(t *testing.T) {
 // card says so, like any other lab outside the catalogue.
 func TestGetAvailableScenarios_ChallengeLab_AdminOnlyForAdministrator(t *testing.T) {
 	db := freshTestDB(t)
-	course := models.Scenario{Name: "public-course", Title: "Public course", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
+	course := models.Scenario{Name: "public-course", Title: "Public course", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
 		CreatedByID: "author", IsPublic: true}
-	challenge := models.Scenario{Name: "challenge-lab", Title: "Challenge lab", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
+	challenge := models.Scenario{Name: "challenge-lab", Title: "Challenge lab", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
 		CreatedByID: "author", IsPublic: true, Kind: models.ScenarioKindChallenge}
 	require.NoError(t, db.Create(&course).Error)
 	require.NoError(t, db.Create(&challenge).Error)

@@ -28,7 +28,7 @@ import (
 func seedExpertLevel(t *testing.T, db *gorm.DB, number, stepCount int) uuid.UUID {
 	t.Helper()
 	scenario := scenarioModels.Scenario{
-		Name: "expert-" + uuid.NewString(), Title: "Expert", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "s"}, SourceType: "seed", CreatedByID: mxAdmin,
+		Name: "expert-" + uuid.NewString(), Title: "Expert", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "s"}), SourceType: "seed", CreatedByID: mxAdmin,
 		Machine: scenarioModels.ScenarioMachineLocal, IsPublic: true,
 	}
 	for i := range stepCount {

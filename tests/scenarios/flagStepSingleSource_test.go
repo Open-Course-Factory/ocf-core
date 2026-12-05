@@ -30,7 +30,7 @@ import (
 func createScenarioForFlagRule(t *testing.T, db *gorm.DB, name string) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name: name, Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "flag-rule-author",
+		Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "flag-rule-author",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 	return scenario

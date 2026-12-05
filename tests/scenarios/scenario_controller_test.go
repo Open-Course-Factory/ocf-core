@@ -100,7 +100,7 @@ func TestGetCurrentStep_Success(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "get-step-ctrl",
 		Title:        "Get Step Controller",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -166,7 +166,7 @@ func TestVerifyStep_NoTerminal(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "verify-no-term",
 		Title:        "Verify No Terminal",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -208,7 +208,7 @@ func TestSubmitFlag_Success(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "flag-ctrl-test",
 		Title:        "Flag Controller Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -311,7 +311,7 @@ func TestAbandonSession_Success(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "abandon-ctrl",
 		Title:        "Abandon Controller",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -375,7 +375,7 @@ func TestGetSessionByTerminal_Success(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "terminal-lookup",
 		Title:        "Terminal Lookup Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -413,7 +413,7 @@ func TestGetSessionByTerminal_SaysWhichUserTheConsoleRunsAs(t *testing.T) {
 	uid := 1000
 	for name, sessionUser := range map[string]*int{"a learner uid": &uid, "root": nil} {
 		t.Run(name, func(t *testing.T) {
-			scenario := models.Scenario{Name: "console-user-" + uuid.NewString(), Title: "Console User", MachineTemplate: &models.MachineTemplate{InstanceType: "debian", SessionUser: sessionUser},
+			scenario := models.Scenario{Name: "console-user-" + uuid.NewString(), Title: "Console User", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", SessionUser: sessionUser}),
 				CreatedByID: "creator-1"}
 			require.NoError(t, db.Create(&scenario).Error)
 			terminalID := "local-" + uuid.NewString()
@@ -443,7 +443,7 @@ func TestGetSessionByTerminal_GivesTheAppsTheMachineOffers(t *testing.T) {
 	router := setupTestRouter(db)
 	for name, machineApps := range map[string]string{"some apps": `["python","nvim"]`, "none": ""} {
 		t.Run(name, func(t *testing.T) {
-			scenario := models.Scenario{Name: "machine-apps-" + uuid.NewString(), Title: "Machine Apps", MachineTemplate: &models.MachineTemplate{InstanceType: "debian", MachineApps: machineApps},
+			scenario := models.Scenario{Name: "machine-apps-" + uuid.NewString(), Title: "Machine Apps", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", MachineApps: machineApps}),
 				CreatedByID: "creator-1", Machine: models.ScenarioMachineLocal}
 			require.NoError(t, db.Create(&scenario).Error)
 			terminalID := "local-" + uuid.NewString()
@@ -473,7 +473,7 @@ func TestGetSessionByTerminal_GivesTheMachineDisplay(t *testing.T) {
 	router := setupTestRouter(db)
 	for _, display := range []string{models.ScenarioMachineDisplayTerminal, models.ScenarioMachineDisplayDesktop} {
 		t.Run(display, func(t *testing.T) {
-			scenario := models.Scenario{Name: "machine-display-" + uuid.NewString(), Title: "Machine Display", MachineTemplate: &models.MachineTemplate{InstanceType: "debian", MachineApps: `["nvim"]`, MachineDisplay: display},
+			scenario := models.Scenario{Name: "machine-display-" + uuid.NewString(), Title: "Machine Display", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", MachineApps: `["nvim"]`, MachineDisplay: display}),
 				CreatedByID: "creator-1", Machine: models.ScenarioMachineLocal}
 			require.NoError(t, db.Create(&scenario).Error)
 			terminalID := "local-" + uuid.NewString()
@@ -500,7 +500,7 @@ func TestGetSessionByTerminal_GivesTheMachineMemoryOfTheScenarioSize(t *testing.
 	router := setupTestRouter(db)
 	for size, want := range map[string]float64{"xs": 1024, "s": 1024, "M": 1024, "l": 2048, "xl": 4096, "": 1024, "debian": 1024} {
 		t.Run("size "+size, func(t *testing.T) {
-			scenario := models.Scenario{Name: "machine-memory-" + uuid.NewString(), Title: "Machine Memory", MachineTemplate: &models.MachineTemplate{InstanceType: size},
+			scenario := models.Scenario{Name: "machine-memory-" + uuid.NewString(), Title: "Machine Memory", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: size}),
 				CreatedByID: "creator-1", Machine: models.ScenarioMachineLocal}
 			require.NoError(t, db.Create(&scenario).Error)
 			terminalID := "local-" + uuid.NewString()
@@ -527,7 +527,7 @@ func TestGetSessionByTerminal_GivesTheMachineCPUsOfTheScenarioSize(t *testing.T)
 	router := setupTestRouter(db)
 	for size, want := range map[string]float64{"xs": 1, "s": 1, "M": 2, "l": 4, "": 1, "debian": 1} {
 		t.Run("size "+size, func(t *testing.T) {
-			scenario := models.Scenario{Name: "machine-cpus-" + uuid.NewString(), Title: "Machine CPUs", MachineTemplate: &models.MachineTemplate{InstanceType: size},
+			scenario := models.Scenario{Name: "machine-cpus-" + uuid.NewString(), Title: "Machine CPUs", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: size}),
 				CreatedByID: "creator-1", Machine: models.ScenarioMachineLocal}
 			require.NoError(t, db.Create(&scenario).Error)
 			terminalID := "local-" + uuid.NewString()
@@ -560,7 +560,7 @@ func TestGetSessionByTerminal_GivesTheMachineBootOfThePlatformUnderTheScenario(t
 		`{"jit":true,"append":"init=/x"}`: {"jit": true, "verbose": false, "display": true, "sound": true, "append": "quiet", "console_hidden": false},
 	} {
 		t.Run("overrides "+overrides, func(t *testing.T) {
-			scenario := models.Scenario{Name: "machine-boot-" + uuid.NewString(), Title: "Machine Boot", MachineTemplate: &models.MachineTemplate{InstanceType: "s", MachineBoot: overrides},
+			scenario := models.Scenario{Name: "machine-boot-" + uuid.NewString(), Title: "Machine Boot", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", MachineBoot: overrides}),
 				CreatedByID: "creator-1", Machine: models.ScenarioMachineLocal}
 			require.NoError(t, db.Create(&scenario).Error)
 			terminalID := "local-" + uuid.NewString()
@@ -725,7 +725,7 @@ func TestGetSessionByTerminal_IDOR_Returns403(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "idor-test",
 		Title:        "IDOR Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -767,7 +767,7 @@ func TestGetSessionByTerminal_OtherUsersSession_Denied(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "by-terminal-selfscope",
 		Title:        "By-terminal self-scope guard",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -994,8 +994,8 @@ func TestSeedScenario_WithOsType(t *testing.T) {
 
 	// Verify persisted in DB
 	var scenario models.Scenario
-	db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&scenario, "name = ?", "ostype-test-scenario")
-	assert.Equal(t, "deb", scenario.MachineTemplate.OsType)
+	db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&scenario, "name = ?", "ostype-test-scenario")
+	assert.Equal(t, "deb", scenario.MainTemplate().OsType)
 }
 
 func TestSeedScenario_NoSteps(t *testing.T) {
@@ -1023,7 +1023,7 @@ func TestGetSessionInfo_OwnerCanAccess(t *testing.T) {
 	router := setupTestRouter(db)
 
 	scenario := models.Scenario{
-		Name: "info-test", Title: "Info Test", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "creator-1",
+		Name: "info-test", Title: "Info Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -1059,7 +1059,7 @@ func TestGetSessionInfo_NonOwnerGetsForbidden(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "info-idor", Title: "Info IDOR", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "creator-1",
+		Name: "info-idor", Title: "Info IDOR", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -1225,11 +1225,11 @@ func TestGetAvailableScenarios_ReturnsOnlyAssigned(t *testing.T) {
 	db := freshTestDB(t)
 
 	// Create 3 scenarios
-	scenario1 := models.Scenario{Name: "avail-assigned", Title: "Assigned Scenario", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario1 := models.Scenario{Name: "avail-assigned", Title: "Assigned Scenario", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario1).Error)
-	scenario2 := models.Scenario{Name: "avail-other1", Title: "Other Scenario 1", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario2 := models.Scenario{Name: "avail-other1", Title: "Other Scenario 1", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario2).Error)
-	scenario3 := models.Scenario{Name: "avail-other2", Title: "Other Scenario 2", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario3 := models.Scenario{Name: "avail-other2", Title: "Other Scenario 2", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario3).Error)
 
 	// Create group and add user as member
@@ -1276,11 +1276,11 @@ func TestGetAvailableScenarios_AdminSeesAll(t *testing.T) {
 	db := freshTestDB(t)
 
 	// Create 3 scenarios with no assignments
-	scenario1 := models.Scenario{Name: "admin-all-1", Title: "Admin All 1", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario1 := models.Scenario{Name: "admin-all-1", Title: "Admin All 1", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario1).Error)
-	scenario2 := models.Scenario{Name: "admin-all-2", Title: "Admin All 2", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario2 := models.Scenario{Name: "admin-all-2", Title: "Admin All 2", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario2).Error)
-	scenario3 := models.Scenario{Name: "admin-all-3", Title: "Admin All 3", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario3 := models.Scenario{Name: "admin-all-3", Title: "Admin All 3", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario3).Error)
 
 	router := setupAvailableRouter(db, "admin-user-all", []string{"admin"})
@@ -1303,7 +1303,7 @@ func TestGetAvailableScenarios_EmptyWhenNoAssignments(t *testing.T) {
 	db := freshTestDB(t)
 
 	// Create a scenario (but don't assign it)
-	scenario := models.Scenario{Name: "empty-test", Title: "Empty Test", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario := models.Scenario{Name: "empty-test", Title: "Empty Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 
 	// Create group and add user as member
@@ -1339,11 +1339,11 @@ func TestGetAvailableScenarios_ExcludesExpiredAndInactive(t *testing.T) {
 	db := freshTestDB(t)
 
 	// Create 3 scenarios
-	activeScenario := models.Scenario{Name: "filter-active", Title: "Active Scenario", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	activeScenario := models.Scenario{Name: "filter-active", Title: "Active Scenario", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&activeScenario).Error)
-	expiredScenario := models.Scenario{Name: "filter-expired", Title: "Expired Scenario", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	expiredScenario := models.Scenario{Name: "filter-expired", Title: "Expired Scenario", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&expiredScenario).Error)
-	inactiveScenario := models.Scenario{Name: "filter-inactive", Title: "Inactive Scenario", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	inactiveScenario := models.Scenario{Name: "filter-inactive", Title: "Inactive Scenario", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&inactiveScenario).Error)
 
 	// Create group and add user as member
@@ -1413,7 +1413,7 @@ func TestGetAvailableScenarios_IncludesOrgAssignment(t *testing.T) {
 	db := freshTestDB(t)
 
 	// Create a scenario
-	scenario := models.Scenario{Name: "org-avail", Title: "Org Available", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "creator-1"}
+	scenario := models.Scenario{Name: "org-avail", Title: "Org Available", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 
 	// Create organization and add user as org member

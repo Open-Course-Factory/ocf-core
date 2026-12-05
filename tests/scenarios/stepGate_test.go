@@ -45,7 +45,7 @@ func gatedRunFixture(t *testing.T, db *gorm.DB, stepTypes ...string) gatedRun {
 // firstOrder: imported scenarios start at 0, editor-made ones at 1.
 func gatedRunFixtureFrom(t *testing.T, db *gorm.DB, firstOrder int, stepTypes ...string) gatedRun {
 	t.Helper()
-	scenario := models.Scenario{Name: "gated-" + uuid.NewString(), Title: "Gated", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "teacher-1"}
+	scenario := models.Scenario{Name: "gated-" + uuid.NewString(), Title: "Gated", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "teacher-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i, stepType := range stepTypes {
 		step := models.ScenarioStep{ScenarioID: scenario.ID, Order: firstOrder + i, Title: "Step", StepType: stepType, ShowImmediateFeedback: true}

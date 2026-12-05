@@ -37,7 +37,7 @@ func openSweepTestDB(t *testing.T) *gorm.DB {
 func TestStartScenarioSessionCleanupJob_DoesNotBlockOnASlowSync(t *testing.T) {
 	db := openSweepTestDB(t)
 	require.NoError(t, db.AutoMigrate(&models.UserTerminalKey{}, &models.Terminal{},
-		&scenarioModels.Scenario{}, &scenarioModels.ScenarioSession{}))
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSession{}))
 
 	// A learner whose terminal auto-stopped at its TTL: the sweep syncs them.
 	userID := "boot-sweep-owner"
@@ -105,7 +105,7 @@ func TestStartScenarioSessionCleanupJob_DoesNotBlockOnASlowSync(t *testing.T) {
 func TestSweepScenarioSessions_ReleasesStalledReplaysAndDeletesTheirTerminals(t *testing.T) {
 	db := openSweepTestDB(t)
 	require.NoError(t, db.AutoMigrate(&models.UserTerminalKey{}, &models.Terminal{},
-		&scenarioModels.Scenario{}, &scenarioModels.ScenarioSession{}))
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSession{}))
 
 	var mu sync.Mutex
 	var deleted []string

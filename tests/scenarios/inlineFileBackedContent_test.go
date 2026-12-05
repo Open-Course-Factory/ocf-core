@@ -41,7 +41,7 @@ func TestInlineFileBackedContent_FileWinsOverDivergedInline(t *testing.T) {
 	intro := createContentFile(t, db, "markdown", "intro from file", nil)
 	finish := createContentFile(t, db, "markdown", "finish from file", nil)
 	scenario := models.Scenario{
-		Name: "inline-migration", Title: "Inline", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed",
+		Name: "inline-migration", Title: "Inline", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed",
 		IntroText: "stale intro", FinishText: "",
 		SetupScriptID: &setup, IntroFileID: &intro, FinishFileID: &finish,
 	}
@@ -104,7 +104,7 @@ func TestInlineFileBackedContent_DanglingPointer_KeepsInline(t *testing.T) {
 	deleted := createContentFile(t, db, "script", "echo deleted file", nil)
 	require.NoError(t, db.Delete(&models.ProjectFile{}, "id = ?", deleted).Error)
 	scenario := models.Scenario{
-		Name: "inline-dangling", Title: "Dangling", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed",
+		Name: "inline-dangling", Title: "Dangling", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed",
 		IntroText: "inline intro", IntroFileID: &missing,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -126,7 +126,7 @@ func TestInlineFileBackedContent_DanglingPointer_KeepsInline(t *testing.T) {
 
 func TestInlineFileBackedContent_FileSharedByTwoColumns_CopiedIntoBoth(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "inline-shared", Title: "Shared", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed"}
+	scenario := models.Scenario{Name: "inline-shared", Title: "Shared", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed"}
 	require.NoError(t, db.Create(&scenario).Error)
 	shared := createContentFile(t, db, "markdown", "shared text", nil)
 	step := models.ScenarioStep{
@@ -145,7 +145,7 @@ func TestInlineFileBackedContent_FileSharedByTwoColumns_CopiedIntoBoth(t *testin
 
 func TestInlineFileBackedContent_KeepsImagesAndFilesItDidNotInline(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "inline-images", Title: "Images", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed"}
+	scenario := models.Scenario{Name: "inline-images", Title: "Images", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed"}
 	require.NoError(t, db.Create(&scenario).Error)
 	image := createContentFile(t, db, "image", "aW1hZ2U=", &scenario.ID)
 	pointedImage := createContentFile(t, db, "image", "aW1hZ2U=", nil)
@@ -170,7 +170,7 @@ func TestInlineFileBackedContent_KeepsImagesAndFilesItDidNotInline(t *testing.T)
 // text must not touch them.
 func TestInlineFileBackedContent_KeepsTranslations(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "inline-translations", Title: "T", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed"}
+	scenario := models.Scenario{Name: "inline-translations", Title: "T", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed"}
 	require.NoError(t, db.Create(&scenario).Error)
 	text := createContentFile(t, db, "markdown", "english text", nil)
 	step := models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", StepType: "terminal", TextFileID: &text}
@@ -190,7 +190,7 @@ func TestInlineFileBackedContent_KeepsTranslations(t *testing.T) {
 // The migration says what it changed, and nothing once there is nothing left.
 func TestInlineFileBackedContent_LogsOnlyWhatItChanged(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "inline-log", Title: "Log", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed"}
+	scenario := models.Scenario{Name: "inline-log", Title: "Log", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed"}
 	require.NoError(t, db.Create(&scenario).Error)
 	shared := createContentFile(t, db, "markdown", "shared text", nil)
 	require.NoError(t, db.Create(&models.ScenarioStep{

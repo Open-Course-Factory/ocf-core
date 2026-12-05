@@ -183,7 +183,7 @@ var machineryPrefixes = []string{"/etc", "/opt", "/usr", "/var", "/tmp", "/root"
 // wrong — there is nothing yet to say what its world is called.
 func findScriptLiterals(db *gorm.DB, scenarioID uuid.UUID) ([]string, error) {
 	var scenario models.Scenario
-	if err := db.Preload("MachineTemplate").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := db.Preload("Machines.MachineTemplate").First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return nil, err
 	}
 	machine, err := scenario.Template()

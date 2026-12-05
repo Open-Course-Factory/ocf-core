@@ -49,8 +49,8 @@ func TestImportScenario_SetsHostnameFromIndex(t *testing.T) {
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
-	assert.Equal(t, "b3car-u1", reloaded.MachineTemplate.Hostname)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
+	assert.Equal(t, "b3car-u1", reloaded.MainTemplate().Hostname)
 }
 
 func TestImportScenario_RejectsInvalidHostname(t *testing.T) {
@@ -85,8 +85,8 @@ func TestImportScenario_ReimportReplacesDeclaredHostname(t *testing.T) {
 	require.Equal(t, first.ID, second.ID, "the second import must upsert the same scenario")
 
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", second.ID).Error)
-	assert.Equal(t, "new-name", reloaded.MachineTemplate.Hostname)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", second.ID).Error)
+	assert.Equal(t, "new-name", reloaded.MainTemplate().Hostname)
 }
 
 // An older index.json without the field must not wipe a hostname set through
@@ -97,14 +97,14 @@ func TestImportScenario_ReimportWithoutHostnameKeepsCurrentOne(t *testing.T) {
 
 	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "hostname-user", nil, "")
 	require.NoError(t, err)
-	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", first.MachineTemplateID).Update("hostname", "set-by-patch").Error)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", first.MainMachine().MachineTemplateID).Update("hostname", "set-by-patch").Error)
 
 	second, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "hostname-user", nil, "")
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", second.ID).Error)
-	assert.Equal(t, "set-by-patch", reloaded.MachineTemplate.Hostname)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", second.ID).Error)
+	assert.Equal(t, "set-by-patch", reloaded.MainTemplate().Hostname)
 }
 
 // An exported archive must re-import with the same terminal name.
@@ -114,7 +114,7 @@ func TestExportArchive_CarriesHostname(t *testing.T) {
 	scenario := models.Scenario{
 		Name:            "hostname-export",
 		Title:           "Hostname Export",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "s", Hostname: "b3car-u7"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", Hostname: "b3car-u7"}),
 		SourceType:      "seed",
 		CreatedByID:     "user-1",
 		Steps: []models.ScenarioStep{

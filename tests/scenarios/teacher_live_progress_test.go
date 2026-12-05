@@ -34,7 +34,7 @@ import (
 func seedScenarioWithSteps(t *testing.T, db *gorm.DB, name string, titles ...string) models.Scenario {
 	t.Helper()
 	scenario := models.Scenario{
-		Name: name, Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "teacher-lp",
+		Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "teacher-lp",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i, title := range titles {

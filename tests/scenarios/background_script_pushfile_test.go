@@ -77,7 +77,7 @@ func TestExecuteBackgroundScript_SmallScript_UsesInline(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "bg-small-inline",
 		Title:        "Small Script Inline",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: false,
 		CreatedByID:  "creator-1",
 	}
@@ -121,7 +121,7 @@ func TestExecuteBackgroundScript_LargeScript_UsesPushFile(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "bg-large-pushfile",
 		Title:        "Large Script PushFile",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: false,
 		CreatedByID:  "creator-1",
 	}
@@ -178,7 +178,7 @@ func TestExecuteBackgroundScript_EmptyScript_NoOp(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "bg-empty-noop",
 		Title:        "Empty Script NoOp",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: false,
 		CreatedByID:  "creator-1",
 	}
@@ -215,7 +215,7 @@ func TestExecuteBackgroundScript_PushFileFails_LogsAndReturns(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "bg-pushfile-fail",
 		Title:        "PushFile Failure",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: false,
 		CreatedByID:  "creator-1",
 	}

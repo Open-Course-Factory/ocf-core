@@ -50,7 +50,7 @@ func TestScenarioAssignmentAuth_BeforeUpdate_GroupManagerCanUpdate(t *testing.T)
 	// Create scenario and assignment
 	scenario := &models.Scenario{
 		Name: "update-auth-test", Title: "Update Auth Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: ownerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: ownerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -108,7 +108,7 @@ func TestScenarioAssignmentAuth_BeforeUpdate_NonManagerBlocked(t *testing.T) {
 	// Create scenario and assignment
 	scenario := &models.Scenario{
 		Name: "update-block-test", Title: "Update Block Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: ownerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: ownerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -157,7 +157,7 @@ func TestScenarioAssignmentAuth_BeforeUpdate_AdminCanUpdate(t *testing.T) {
 	// Create scenario and assignment
 	scenario := &models.Scenario{
 		Name: "admin-update-test", Title: "Admin Update Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: ownerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: ownerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -214,7 +214,7 @@ func TestScenarioAssignmentAuth_BeforeCreate_OrgManagerCanCreate(t *testing.T) {
 	// Create scenario
 	scenario := &models.Scenario{
 		Name: "org-create-test", Title: "Org Create Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: orgOwnerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: orgOwnerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -270,7 +270,7 @@ func TestScenarioAssignmentAuth_BeforeCreate_NonOrgManagerBlocked(t *testing.T) 
 	// Create scenario
 	scenario := &models.Scenario{
 		Name: "org-create-block-test", Title: "Org Create Block Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: orgOwnerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: orgOwnerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -324,7 +324,7 @@ func TestScenarioAssignmentAuth_BeforeDelete_OrgManagerCanDelete(t *testing.T) {
 	// Create scenario and assignment
 	scenario := &models.Scenario{
 		Name: "org-delete-test", Title: "Org Delete Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: orgOwnerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: orgOwnerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -383,7 +383,7 @@ func TestScenarioAssignmentAuth_BeforeDelete_NonOrgManagerBlocked(t *testing.T) 
 	// Create scenario and assignment
 	scenario := &models.Scenario{
 		Name: "org-delete-block-test", Title: "Org Delete Block Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: orgOwnerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: orgOwnerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -440,7 +440,7 @@ func TestScenarioAssignmentAuth_BeforeUpdate_OrgManagerCanUpdate(t *testing.T) {
 	// Create scenario and assignment
 	scenario := &models.Scenario{
 		Name: "org-update-test", Title: "Org Update Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "org-owner-update-001",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "org-owner-update-001",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -499,7 +499,7 @@ func TestScenarioAssignmentAuth_BeforeUpdate_NonOrgManagerBlocked(t *testing.T) 
 	// Create scenario and assignment
 	scenario := &models.Scenario{
 		Name: "org-update-block-test", Title: "Org Update Block Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: orgOwnerID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: orgOwnerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -541,7 +541,7 @@ func TestScenarioAssignmentAuth_BeforeCreate_AdminBypassesOrgCheck(t *testing.T)
 
 	scenario := &models.Scenario{
 		Name: "admin-org-create-test", Title: "Admin Org Create Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "some-creator",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "some-creator",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -574,7 +574,7 @@ func TestScenarioAssignmentAuth_BeforeDelete_AdminBypassesOrgCheck(t *testing.T)
 
 	scenario := &models.Scenario{
 		Name: "admin-org-delete-test", Title: "Admin Org Delete Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "some-creator",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "some-creator",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -610,7 +610,7 @@ func TestScenarioAssignmentAuth_BeforeDelete_CreatorOfClassOfDeletedOrgBlocked(t
 
 	orgID := createTestOrg(t, db, "org-owner-deleted")
 	group := createClassGroup(t, db, "deleted-org-class", creator, &orgID)
-	scenario := &models.Scenario{Name: "deleted-org-assign", Title: "Deleted Org Assign", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: creator}
+	scenario := &models.Scenario{Name: "deleted-org-assign", Title: "Deleted Org Assign", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: creator}
 	require.NoError(t, db.Create(scenario).Error)
 	assignment := &models.ScenarioAssignment{
 		BaseModel: entityManagementModels.BaseModel{ID: uuid.New()}, ScenarioID: scenario.ID,

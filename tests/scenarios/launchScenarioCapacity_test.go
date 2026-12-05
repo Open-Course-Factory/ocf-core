@@ -258,7 +258,7 @@ func TestLaunchScenario_503sWhenHostCannotFitResolvedSize(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:            "launch-503-test",
 		Title:           "Launch 503 Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "XL", OsType: "deb"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "XL", OsType: "deb"}),
 		IsPublic:        true,
 		CreatedByID:     userID,
 	}

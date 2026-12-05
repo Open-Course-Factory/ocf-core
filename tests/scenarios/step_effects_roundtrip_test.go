@@ -54,7 +54,7 @@ func TestExportAsJSON_CarriesStepBannerFieldsAndRebindsAsSeedInput(t *testing.T)
 	scenario := models.Scenario{
 		Name:         "export-banners",
 		Title:        "Export banners",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{{
 			Order:       0,
@@ -127,7 +127,7 @@ func TestDuplicateScenario_CopiesStepBannerFields(t *testing.T) {
 	source := models.Scenario{
 		Name:         "duplicate-banners",
 		Title:        "Duplicate banners",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{{
 			Order:       0,

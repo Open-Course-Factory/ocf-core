@@ -23,7 +23,7 @@ import (
 // whose setup needs the mirror, so the plan decides at launch, as it does for
 // a container (StartLocalSession).
 func TestLocalProvisioning_LabWithInternet_AsksForTheNetwork(t *testing.T) {
-	provisioning := services.LocalProvisioning(models.Scenario{MachineTemplate: &models.MachineTemplate{InstanceType: "s"}, MachineNetwork: true})
+	provisioning := services.LocalProvisioning(models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), MachineNetwork: true})
 	assert.Equal(t, map[string]bool{"network": true}, provisioning.Features)
 }
 
@@ -41,7 +41,7 @@ func TestGetSessionByTerminal_LocalRun_CarriesTheRelaysOnlyWhenTheLabGivesTheInt
 		relay := terminalModels.LocalMachineRelay{PoolID: pool.ID, URL: "wss://relay-a.example.org/", Enabled: true}
 		terminalModels.NewLocalMachineRelayKey(&relay)
 		require.NoError(t, db.Create(&relay).Error)
-		scenario := models.Scenario{Name: "relay-" + uuid.NewString(), Title: "Relay", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}, CreatedByID: "creator-1",
+		scenario := models.Scenario{Name: "relay-" + uuid.NewString(), Title: "Relay", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), CreatedByID: "creator-1",
 			Machine: models.ScenarioMachineLocal, MachineNetwork: labGivesInternet}
 		require.NoError(t, db.Create(&scenario).Error)
 		terminalID := terminalModels.LocalSessionIDPrefix + uuid.NewString()
@@ -86,7 +86,7 @@ func TestGetSessionInfo_AdminReadingALearnersRun_GetsNoRelay(t *testing.T) {
 	relay := terminalModels.LocalMachineRelay{PoolID: pool.ID, URL: "wss://relay-a.example.org/", Enabled: true}
 	terminalModels.NewLocalMachineRelayKey(&relay)
 	require.NoError(t, db.Create(&relay).Error)
-	scenario := models.Scenario{Name: "relay-" + uuid.NewString(), Title: "Relay", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}, CreatedByID: "creator-1",
+	scenario := models.Scenario{Name: "relay-" + uuid.NewString(), Title: "Relay", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), CreatedByID: "creator-1",
 		Machine: models.ScenarioMachineLocal, MachineNetwork: true}
 	require.NoError(t, db.Create(&scenario).Error)
 	terminalID := terminalModels.LocalSessionIDPrefix + uuid.NewString()

@@ -47,7 +47,7 @@ func buildStepLibraryFixture(t *testing.T, db *gorm.DB) stepLibraryFixture {
 	addOrgMember(t, db, f.org, libColleague, orgModels.OrganizationMemberRole(access.RoleTeacher))
 	addOrgMember(t, db, f.org, libLearner, orgModels.OrgRoleMember)
 
-	f.public = &models.Scenario{Name: "lib-public", Title: "Public lab", MachineTemplate: &models.MachineTemplate{InstanceType: "debian", SetupScript: "SECRET-SETUP"}, CreatedByID: "platform-admin", IsPublic: true,
+	f.public = &models.Scenario{Name: "lib-public", Title: "Public lab", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", SetupScript: "SECRET-SETUP"}), CreatedByID: "platform-admin", IsPublic: true,
 		FlagsEnabled: true, FlagSecret: "FLAG-SECRET-NEVER-SENT"}
 	require.NoError(t, db.Create(f.public).Error)
 	f.publicStep = []models.ScenarioStep{
@@ -75,7 +75,7 @@ func buildStepLibraryFixture(t *testing.T, db *gorm.DB) stepLibraryFixture {
 	otherOrg := createTestOrg(t, db, "lib-other-owner")
 	f.foreign = createTestScenarioForOrg(t, db, otherOrg, "lib-foreign")
 
-	f.target = &models.Scenario{Name: "lib-target", Title: "My lab", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: libTeacher, OrganizationID: &f.org}
+	f.target = &models.Scenario{Name: "lib-target", Title: "My lab", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: libTeacher, OrganizationID: &f.org}
 	require.NoError(t, db.Create(f.target).Error)
 	for i, title := range []string{"Mine first", "Mine second"} {
 		require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: f.target.ID, Order: i, Title: title, TextContent: title}).Error)

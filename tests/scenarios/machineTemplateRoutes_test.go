@@ -276,7 +276,7 @@ func TestMachineTemplateDelete_TemplateALabRunsOn_Conflict(t *testing.T) {
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+lab.MachineTemplateID.String(), nil).Code)
+	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String(), nil).Code)
 }
 
 func TestMachineTemplateCreate_AdministratorPlatformTemplate_AuthoredByThem(t *testing.T) {
@@ -302,13 +302,13 @@ func TestMachineTemplateCreate_AdministratorPlatformTemplate_AuthoredByThem(t *t
 	assert.Equal(t, models.InstanceKindContainer, out.InstanceKind)
 }
 
-// pointLabAt makes lab run on the template, as a lab sharing it does. Not
-// through Model(lab): GORM would save lab's loaded template and put its id
-// back.
+// pointLabAt makes lab's main machine run on the template, as a lab sharing
+// it does.
 func pointLabAt(t *testing.T, db *gorm.DB, lab *models.Scenario, templateID uuid.UUID) {
 	t.Helper()
-	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", lab.ID).Update("machine_template_id", templateID).Error)
-	lab.MachineTemplateID = &templateID
+	require.NoError(t, db.Model(&models.ScenarioMachine{}).Where("id = ?", lab.MainMachine().ID).Update("machine_template_id", templateID).Error)
+	lab.MainMachine().MachineTemplateID = templateID
+	lab.MainMachine().MachineTemplate = nil
 }
 
 type templateInUse struct {
@@ -422,8 +422,8 @@ func TestMachineTemplateEdit_InUseModeFreeze_LabsKeepTheOldVersion(t *testing.T)
 	assert.Equal(t, "echo v2", reloadTemplate(t, db, f.template.ID).SetupScript)
 	for _, lab := range []*models.Scenario{f.ownLab, f.foreignLab} {
 		var reloaded models.Scenario
-		require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", lab.ID).Error)
-		frozen := reloaded.MachineTemplate
+		require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", lab.ID).Error)
+		frozen := reloaded.MainTemplate()
 		require.NotNil(t, frozen)
 		assert.NotEqual(t, f.template.ID, frozen.ID, "%s runs on the frozen copy", lab.Name)
 		assert.Equal(t, "echo router", frozen.SetupScript)
@@ -701,7 +701,7 @@ func TestMachineTemplateRead_LabOwnedReadBack(t *testing.T) {
 	standalone := makeTemplate(t, db, "org-router", &orgID, false)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	for id, want := range map[uuid.UUID]bool{*lab.MachineTemplateID: true, standalone.ID: false} {
+	for id, want := range map[uuid.UUID]bool{lab.MainMachine().MachineTemplateID: true, standalone.ID: false} {
 		var out struct {
 			LabOwned bool `json:"lab_owned"`
 		}
@@ -838,11 +838,11 @@ func TestMachineTemplateEdit_LabOwnedTemplateModeAll_ByItsTeacher_Edited(t *test
 	lab := makeScenario(t, db, "lab", teacher, &orgID, false)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+lab.MachineTemplateID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
-	assert.Equal(t, "echo v2", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).SetupScript)
 
-	w = callTemplates(t, r, http.MethodGet, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
+	w = callTemplates(t, r, http.MethodGet, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String(), nil)
 	var out struct {
 		CanApplyToAll bool `json:"can_apply_to_all"`
 	}
@@ -860,7 +860,7 @@ func TestMachineTemplateEdit_ColleaguesLabOwnedTemplate_Forbidden(t *testing.T) 
 	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
 	lab := makeScenario(t, db, "lab", author, &orgID, false)
 	r := machineTemplateRouter(t, db, colleague, []string{"member"})
-	path := "/machine-templates/" + lab.MachineTemplateID.String()
+	path := "/machine-templates/" + lab.MainMachine().MachineTemplateID.String()
 
 	for _, edit := range []map[string]any{{"setup_script": "echo theirs"}, {"setup_script": "echo theirs", "mode": "all"}, {"setup_script": "echo theirs", "mode": "freeze"}} {
 		w := callTemplates(t, r, http.MethodPatch, path, edit)
@@ -870,7 +870,7 @@ func TestMachineTemplateEdit_ColleaguesLabOwnedTemplate_Forbidden(t *testing.T) 
 	w := callTemplates(t, r, http.MethodDelete, path, nil)
 	assert.Equal(t, http.StatusForbidden, w.Code)
 	assert.Contains(t, w.Body.String(), "another lab's own machine")
-	assert.NotEqual(t, "echo theirs", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+	assert.NotEqual(t, "echo theirs", reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).SetupScript)
 }
 
 func TestMachineTemplateEdit_LabOwnedTemplate_ByAnOrganizationManager_Edited(t *testing.T) {
@@ -881,9 +881,9 @@ func TestMachineTemplateEdit_LabOwnedTemplate_ByAnOrganizationManager_Edited(t *
 	lab := makeScenario(t, db, "lab", author, &orgID, false)
 	r := machineTemplateRouter(t, db, manager, []string{"member"})
 
-	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+lab.MachineTemplateID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
-	assert.Equal(t, "echo v2", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).SetupScript)
 }
 
 // The list says it per template: two lab-owned templates of one
@@ -910,8 +910,8 @@ func TestMachineTemplateList_LabOwnedTemplates_CanManageFollowsEachLab(t *testin
 	for _, template := range page.Data {
 		rights[template.ID] = [2]bool{template.CanManage, template.CanApplyToAll}
 	}
-	assert.Equal(t, [2]bool{true, true}, rights[*mine.MachineTemplateID])
-	assert.Equal(t, [2]bool{false, false}, rights[*theirs.MachineTemplateID])
+	assert.Equal(t, [2]bool{true, true}, rights[mine.MainMachine().MachineTemplateID])
+	assert.Equal(t, [2]bool{false, false}, rights[theirs.MainMachine().MachineTemplateID])
 }
 
 // A lab's own template outlives its lab, unused: it then follows the rule
@@ -925,7 +925,7 @@ func TestMachineTemplate_UnusedLabOwnedTemplate_ItsAuthorOrAManagerOnly(t *testi
 	manager := seedTemplateAuthorIn(t, db, orgID, "manager", true)
 	lab := makeScenario(t, db, "lab", author, &orgID, false)
 	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
-	path := "/machine-templates/" + lab.MachineTemplateID.String()
+	path := "/machine-templates/" + lab.MainMachine().MachineTemplateID.String()
 
 	w := callTemplates(t, machineTemplateRouter(t, db, colleague, []string{"member"}), http.MethodPatch, path, map[string]any{"setup_script": "echo theirs"})
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
@@ -967,7 +967,7 @@ func TestMachineTemplateList_Unused_OnlyTemplatesNoLiveLabRunsOn(t *testing.T) {
 	unpicked := makeTemplate(t, db, "unpicked", &orgID, false)
 	r := machineTemplateRouter(t, db, manager, []string{"member"})
 
-	assert.ElementsMatch(t, []uuid.UUID{*deletedLab.MachineTemplateID, unpicked.ID}, listTemplateIDs(t, r, "/machine-templates?unused=true"))
+	assert.ElementsMatch(t, []uuid.UUID{deletedLab.MainMachine().MachineTemplateID, unpicked.ID}, listTemplateIDs(t, r, "/machine-templates?unused=true"))
 	assert.Len(t, listTemplateIDs(t, r, "/machine-templates"), 4, "without the filter, every template")
 }
 
@@ -1036,7 +1036,7 @@ func TestMachineTemplateRead_UsedByLabsAndLastUsedAt(t *testing.T) {
 	require.NotNil(t, used.LastUsedAt)
 	assert.WithinDuration(t, lastRun, *used.LastUsedAt, time.Second)
 
-	orphan := readTemplateUse(t, r, *gone.MachineTemplateID)
+	orphan := readTemplateUse(t, r, gone.MainMachine().MachineTemplateID)
 	assert.Zero(t, orphan.UsedByLabs)
 	require.NotNil(t, orphan.LastUsedAt, "its deleted lab's runs count")
 
@@ -1065,12 +1065,12 @@ func TestMachineTemplatePromote_ByItsLabsAuthor_JoinsTheLibrary(t *testing.T) {
 	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
 	lab := makeScenario(t, db, "lab", author, &orgID, false)
 
-	w := callTemplates(t, promoteRouter(t, db, author), http.MethodPost, "/machine-templates/"+lab.MachineTemplateID.String()+"/promote", nil)
+	w := callTemplates(t, promoteRouter(t, db, author), http.MethodPost, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String()+"/promote", nil)
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 
-	assert.False(t, reloadTemplate(t, db, *lab.MachineTemplateID).LabOwned)
-	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID), "the lab keeps its machine")
-	w = callTemplates(t, machineTemplateRouter(t, db, colleague, []string{"member"}), http.MethodGet, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
+	assert.False(t, reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).LabOwned)
+	assert.Equal(t, lab.MainMachine().MachineTemplateID, labTemplateID(t, db, lab.ID), "the lab keeps its machine")
+	w = callTemplates(t, machineTemplateRouter(t, db, colleague, []string{"member"}), http.MethodGet, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String(), nil)
 	var out struct {
 		CanManage bool `json:"can_manage"`
 	}
@@ -1085,9 +1085,9 @@ func TestMachineTemplatePromote_AColleaguesLabTemplate_Forbidden(t *testing.T) {
 	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
 	lab := makeScenario(t, db, "lab", author, &orgID, false)
 
-	w := callTemplates(t, promoteRouter(t, db, colleague), http.MethodPost, "/machine-templates/"+lab.MachineTemplateID.String()+"/promote", nil)
+	w := callTemplates(t, promoteRouter(t, db, colleague), http.MethodPost, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String()+"/promote", nil)
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-	assert.True(t, reloadTemplate(t, db, *lab.MachineTemplateID).LabOwned)
+	assert.True(t, reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).LabOwned)
 }
 
 // A frozen copy is kept for the labs that ran on it: it is neither edited
@@ -1127,16 +1127,17 @@ func TestMachineTemplateDelete_SoftDelete_PastRunsStillFindTheirTemplate(t *test
 	require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: lab.ID, UserID: "learner", Status: "completed", StartedAt: time.Now()}).Error)
 	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
 
-	w := callTemplates(t, machineTemplateRouter(t, db, manager, []string{"member"}), http.MethodDelete, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
+	w := callTemplates(t, machineTemplateRouter(t, db, manager, []string{"member"}), http.MethodDelete, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String(), nil)
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 
-	assert.False(t, templateLive(t, db, *lab.MachineTemplateID))
+	assert.False(t, templateLive(t, db, lab.MainMachine().MachineTemplateID))
 	var run models.ScenarioSession
 	require.NoError(t, db.First(&run, "scenario_id = ?", lab.ID).Error)
-	var ranOn models.Scenario
-	require.NoError(t, db.Unscoped().Preload("MachineTemplate", func(tx *gorm.DB) *gorm.DB { return tx.Unscoped() }).First(&ranOn, "id = ?", run.ScenarioID).Error)
-	require.NotNil(t, ranOn.MachineTemplate, "the run's lab still names its template, found unscoped")
-	assert.Equal(t, *lab.MachineTemplateID, ranOn.MachineTemplate.ID)
+	var ranOn models.ScenarioMachine
+	require.NoError(t, db.Unscoped().First(&ranOn, "scenario_id = ?", run.ScenarioID).Error)
+	var template models.MachineTemplate
+	require.NoError(t, db.Unscoped().First(&template, "id = ?", ranOn.MachineTemplateID).Error, "the run's lab machine still names its template, found unscoped")
+	assert.Equal(t, lab.MainMachine().MachineTemplateID, template.ID)
 }
 
 // Deleting an unused lab template is a manager's call: its author may still
@@ -1148,11 +1149,11 @@ func TestMachineTemplateDelete_UnusedLabOwnedTemplate_ManagersOnly(t *testing.T)
 	manager := seedTemplateAuthorIn(t, db, orgID, "manager", true)
 	lab := makeScenario(t, db, "lab", author, &orgID, false)
 	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
-	path := "/machine-templates/" + lab.MachineTemplateID.String()
+	path := "/machine-templates/" + lab.MainMachine().MachineTemplateID.String()
 
 	w := callTemplates(t, machineTemplateRouter(t, db, author, []string{"member"}), http.MethodDelete, path, nil)
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-	assert.True(t, templateLive(t, db, *lab.MachineTemplateID))
+	assert.True(t, templateLive(t, db, lab.MainMachine().MachineTemplateID))
 
 	w = callTemplates(t, machineTemplateRouter(t, db, manager, []string{"member"}), http.MethodDelete, path, nil)
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
@@ -1176,7 +1177,7 @@ func TestMachineTemplateList_ForLab_WhatTheLabMayRunOn(t *testing.T) {
 	makeTemplate(t, db, "elsewhere", &otherOrg, false)
 
 	ids := listTemplateIDs(t, machineTemplateRouter(t, db, teacher, []string{"member"}), "/machine-templates?for_lab="+lab.ID.String())
-	assert.ElementsMatch(t, []uuid.UUID{*lab.MachineTemplateID, library.ID, public.ID}, ids)
+	assert.ElementsMatch(t, []uuid.UUID{lab.MainMachine().MachineTemplateID, library.ID, public.ID}, ids)
 }
 
 func TestMachineTemplateList_ForAnUnknownLab_EmptyPage(t *testing.T) {

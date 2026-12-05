@@ -189,8 +189,7 @@ var scenarioFieldsNotCopiedVerbatim = map[string]string{
 	"IntroFileID":       "deprecated file pointer into the source's files; content is inline",
 	"FinishFileID":      "deprecated file pointer into the source's files; content is inline",
 	"Steps":             "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
-	"MachineTemplateID": "the copy's own template",
-	"MachineTemplate":   "its own row — compared field by field below",
+	"Machines":          "separate rows; the main machine's template is compared field by field below",
 }
 
 var machineTemplateFieldsNotCopiedVerbatim = map[string]string{
@@ -210,7 +209,7 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 	db := freshTestDB(t)
 	source := createFullSourceScenario(t, db, nil)
 	sessionUser := 1000
-	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", source.MachineTemplateID).Updates(map[string]any{
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", source.MainMachine().MachineTemplateID).Updates(map[string]any{
 		"required_features": `["docker"]`,
 		"build_features":    `["network"]`,
 		"session_user":      sessionUser,
@@ -236,14 +235,14 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 		"source_path":           "labs/one",
 	}).Error)
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate").First(&reloaded, "id = ?", source.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&reloaded, "id = ?", source.ID).Error)
 
 	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
 	require.NoError(t, err)
 	assertFieldsCopied(t, reloaded, *copied, scenarioFieldsNotCopiedVerbatim)
-	assertFieldsCopied(t, *reloaded.MachineTemplate, *copied.MachineTemplate, machineTemplateFieldsNotCopiedVerbatim)
-	require.NotNil(t, copied.MachineTemplateID)
-	assert.NotEqual(t, *reloaded.MachineTemplateID, *copied.MachineTemplateID, "the copy runs on a template of its own")
+	assertFieldsCopied(t, *reloaded.MainTemplate(), *copied.MainTemplate(), machineTemplateFieldsNotCopiedVerbatim)
+	require.NotNil(t, copied.MainMachine())
+	assert.NotEqual(t, reloaded.MainMachine().MachineTemplateID, copied.MainMachine().MachineTemplateID, "the copy runs on a template of its own")
 }
 
 // assertFieldsCopied compares every non-embedded field of src and dst, except

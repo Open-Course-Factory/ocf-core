@@ -55,7 +55,7 @@ func TestReseed_LabOnAPublicTemplate_GetsItsOwnTemplate(t *testing.T) {
 func TestReseed_AfterAFreeze_FrozenVersionUntouched(t *testing.T) {
 	db := freshTestDB(t)
 	seeder, input, lab, teacher := seedProbeLab(t, db)
-	original := *lab.MachineTemplateID
+	original := lab.MainMachine().MachineTemplateID
 	other := makeScenario(t, db, "other-lab", teacher, lab.OrganizationID, false)
 	pointLabAt(t, db, other, original)
 	var template models.MachineTemplate
@@ -85,9 +85,9 @@ func TestReseed_LabOnItsOwnTemplate_UpdatedInPlace(t *testing.T) {
 	_, _, err := seeder.SeedScenario(input, teacher, lab.OrganizationID)
 	require.NoError(t, err)
 
-	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
-	assert.Equal(t, "echo v2", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
-	assert.Equal(t, []string{"ubuntu-24"}, templateImages(t, db, *lab.MachineTemplateID))
+	assert.Equal(t, lab.MainMachine().MachineTemplateID, labTemplateID(t, db, lab.ID))
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).SetupScript)
+	assert.Equal(t, []string{"ubuntu-24"}, templateImages(t, db, lab.MainMachine().MachineTemplateID))
 }
 
 func TestReimport_LabOnAPublicTemplate_GetsItsOwnTemplate(t *testing.T) {
@@ -117,19 +117,19 @@ func TestReimport_LabOnAPublicTemplate_GetsItsOwnTemplate(t *testing.T) {
 func TestCopiedImages_NameTheirOwnLabOrNone(t *testing.T) {
 	db := freshTestDB(t)
 	lab := makeScenario(t, db, "lab", "author", nil, false)
-	require.NoError(t, db.Create(&models.ScenarioInstanceType{ScenarioID: lab.ID, MachineTemplateID: lab.MachineTemplateID, InstanceType: "debian-12"}).Error)
+	require.NoError(t, db.Create(&models.ScenarioInstanceType{ScenarioID: lab.ID, MachineTemplateID: &lab.MainMachine().MachineTemplateID, InstanceType: "debian-12"}).Error)
 
 	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(lab.ID, "duplicator", nil)
 	require.NoError(t, err)
 	var duplicateImages []models.ScenarioInstanceType
-	require.NoError(t, db.Where("machine_template_id = ?", copied.MachineTemplateID).Find(&duplicateImages).Error)
+	require.NoError(t, db.Where("machine_template_id = ?", copied.MainMachine().MachineTemplateID).Find(&duplicateImages).Error)
 	require.Len(t, duplicateImages, 1)
 	assert.Equal(t, copied.ID, duplicateImages[0].ScenarioID)
 
 	other := makeScenario(t, db, "other", "author", nil, false)
-	pointLabAt(t, db, other, *lab.MachineTemplateID)
+	pointLabAt(t, db, other, lab.MainMachine().MachineTemplateID)
 	var template models.MachineTemplate
-	require.NoError(t, db.First(&template, "id = ?", lab.MachineTemplateID).Error)
+	require.NoError(t, db.First(&template, "id = ?", lab.MainMachine().MachineTemplateID).Error)
 	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
 	var frozenImages []models.ScenarioInstanceType
 	require.NoError(t, db.Where("machine_template_id = ?", labTemplateID(t, db, lab.ID)).Find(&frozenImages).Error)

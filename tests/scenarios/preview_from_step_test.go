@@ -230,7 +230,7 @@ func seedPreviewableScenario(t *testing.T, name string) (*gorm.DB, string, *mode
 	scenario := &models.Scenario{
 		Name:            name + "-" + uuid.New().String(),
 		Title:           "Preview From Step",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb", SetupScript: "echo scenario-setup"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb", SetupScript: "echo scenario-setup"}),
 		CreatedByID:     authorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)

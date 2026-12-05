@@ -256,37 +256,50 @@ func TakeMachineTemplateUpdates(updates map[string]any) map[string]any {
 	return machine
 }
 
-// UpdateScenarioTemplate writes machine column updates to the scenario's
-// template. An update with machine columns for a scenario without a template
-// fails: dropping it would leave the lab running the old machine.
+// UpdateScenarioTemplate writes machine column updates to the template of the
+// scenario's main machine. An update with machine columns for a scenario
+// without one fails: dropping it would leave the lab running the old machine.
 func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]any) error {
 	if len(machine) == 0 {
 		return nil
 	}
-	if scenario.MachineTemplateID == nil {
-		return fmt.Errorf("scenario %s: %w", scenario.ID, ErrMachineTemplateNotLoaded)
+	templateID, err := MainMachineTemplateID(tx, scenario.ID)
+	if err != nil {
+		return err
 	}
-	return tx.Model(&MachineTemplate{}).Where("id = ?", *scenario.MachineTemplateID).Updates(machine).Error
+	return tx.Model(&MachineTemplate{}).Where("id = ?", templateID).Updates(machine).Error
 }
 
-// LabsRunningOn are the live labs running on the template. A deleted lab
-// runs on nothing: labs are never restored. The one query behind every "who
-// runs on it": deleting it, editing it, freezing it, retiring it.
+// MachinesRunningOn are the live machines of live labs, of any order, that
+// run on the template. A deleted lab runs on nothing: labs are never
+// restored. The one query behind every "who runs on it": deleting it, editing
+// it, freezing it, retiring it.
+func MachinesRunningOn(db *gorm.DB, templateID uuid.UUID) *gorm.DB {
+	liveLabs := db.Session(&gorm.Session{NewDB: true}).Model(&Scenario{}).Select("id")
+	return db.Model(&ScenarioMachine{}).
+		Where("scenario_machines.machine_template_id = ? AND scenario_machines.scenario_id IN (?)", templateID, liveLabs)
+}
+
+// LabsRunningOn are the live labs with a machine running on the template
+// (MachinesRunningOn).
 func LabsRunningOn(db *gorm.DB, templateID uuid.UUID) *gorm.DB {
-	return db.Model(&Scenario{}).Where("scenarios.machine_template_id = ?", templateID)
+	machines := MachinesRunningOn(db.Session(&gorm.Session{NewDB: true}), templateID).Select("scenario_machines.scenario_id")
+	return db.Model(&Scenario{}).Where("scenarios.id IN (?)", machines)
 }
 
 // TemplatesInUse are the ids of the templates live labs run on: the set form
 // of LabsRunningOn, kept beside it so the two say the same. An archived lab
 // still uses its template; a deleted one uses none.
 func TemplatesInUse(db *gorm.DB) *gorm.DB {
-	return db.Model(&Scenario{}).Select("scenarios.machine_template_id").Where("scenarios.machine_template_id IS NOT NULL")
+	liveLabs := db.Session(&gorm.Session{NewDB: true}).Model(&Scenario{}).Select("id")
+	return db.Model(&ScenarioMachine{}).Select("scenario_machines.machine_template_id").
+		Where("scenario_machines.scenario_id IN (?)", liveLabs)
 }
 
-// TemplatesOfLab are the ids of the templates lab runs on.
+// TemplatesOfLab are the ids of the templates lab's live machines run on.
 func TemplatesOfLab(db *gorm.DB, labID uuid.UUID) *gorm.DB {
-	return db.Model(&Scenario{}).Select("scenarios.machine_template_id").
-		Where("scenarios.id = ? AND scenarios.machine_template_id IS NOT NULL", labID)
+	return db.Model(&ScenarioMachine{}).Select("scenario_machines.machine_template_id").
+		Where("scenario_machines.scenario_id = ?", labID)
 }
 
 // TemplatesALabMayRunOn are the templates lab may run on, the one rule the
@@ -305,15 +318,15 @@ func TemplatesALabMayRunOn(db *gorm.DB, lab *Scenario) *gorm.DB {
 		TemplatesOfLab(db.Session(&gorm.Session{NewDB: true}), lab.ID))
 }
 
-// LastRunOn is when the latest run of a lab on the template started, the
-// runs of deleted labs included; nil when none ran.
+// LastRunOn is when the latest run of a lab with a machine on the template
+// started, the runs of deleted labs included; nil when none ran.
 // ponytail: a run records no template, so its lab's current one stands for
 // it: a lab moved to another template, or onto a frozen copy, credits that one
 // with its past runs. Exact once each run machine records its template.
 func LastRunOn(db *gorm.DB, templateID uuid.UUID) (*time.Time, error) {
 	var started []time.Time
-	err := db.Model(&ScenarioSession{}).Joins("JOIN scenarios ON scenarios.id = scenario_sessions.scenario_id").
-		Where("scenarios.machine_template_id = ?", templateID).
+	err := db.Model(&ScenarioSession{}).Joins("JOIN scenario_machines ON scenario_machines.scenario_id = scenario_sessions.scenario_id").
+		Where("scenario_machines.machine_template_id = ?", templateID).
 		Order("scenario_sessions.started_at DESC").Limit(1).Pluck("scenario_sessions.started_at", &started).Error
 	if err != nil || len(started) == 0 {
 		return nil, err
@@ -342,42 +355,42 @@ func TemplateSharedBeyond(db *gorm.DB, templateID, labID uuid.UUID) (bool, error
 // (TemplateSharedBeyond), on a new template of the lab's own, the shared one
 // untouched.
 func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, images []ScenarioInstanceType) error {
-	if lab.MachineTemplateID == nil {
-		return fmt.Errorf("scenario %s: %w", lab.ID, ErrMachineTemplateNotLoaded)
+	templateID, err := MainMachineTemplateID(tx, lab.ID)
+	if err != nil {
+		return err
 	}
-	shared, err := TemplateSharedBeyond(tx, *lab.MachineTemplateID, lab.ID)
+	shared, err := TemplateSharedBeyond(tx, templateID, lab.ID)
 	if err != nil {
 		return err
 	}
 	if shared {
-		if err := GiveLabItsOwnTemplate(tx, lab); err != nil {
+		if templateID, err = GiveLabItsOwnTemplate(tx, lab, templateID); err != nil {
 			return err
 		}
 	}
 	if err := UpdateScenarioTemplate(tx, lab, machine); err != nil {
 		return err
 	}
-	return ReplaceTemplateImages(tx, *lab.MachineTemplateID, lab.ID, images)
+	return ReplaceTemplateImages(tx, templateID, lab.ID, images)
 }
 
-// GiveLabItsOwnTemplate repoints lab at a new template of its own, a copy of
-// the machine it runs on now, in lab's organization.
-func GiveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario) error {
+// GiveLabItsOwnTemplate moves lab's main machine to a new template of the
+// lab's own, in lab's organization, a copy of the one it runs on now
+// (currentID), and returns the copy's id.
+func GiveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario, currentID uuid.UUID) (uuid.UUID, error) {
 	var current MachineTemplate
-	if err := tx.First(&current, "id = ?", *lab.MachineTemplateID).Error; err != nil {
-		return err
+	if err := tx.First(&current, "id = ?", currentID).Error; err != nil {
+		return uuid.Nil, err
 	}
 	own := current.MachineCopy()
 	own.LabOwned = true
 	own.takeLabIdentity(lab)
 	if err := tx.Create(own).Error; err != nil {
-		return err
+		return uuid.Nil, err
 	}
-	if err := tx.Model(&Scenario{}).Where("id = ?", lab.ID).Update("machine_template_id", own.ID).Error; err != nil {
-		return err
-	}
-	lab.MachineTemplateID = &own.ID
-	return nil
+	err := tx.Model(&ScenarioMachine{}).Where(map[string]any{"scenario_id": lab.ID, "order": MainMachineOrder}).
+		Update("machine_template_id", own.ID).Error
+	return own.ID, err
 }
 
 // GetRequiredFeatures parses the RequiredFeatures JSON array field

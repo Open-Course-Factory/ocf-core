@@ -120,7 +120,7 @@ func setupDeleteMyAccountDB(t *testing.T) *gorm.DB {
 		&terminalModels.SessionBlock{},
 		&terminalModels.ParticipantNetworkCut{},
 		&scenarioModels.MachineTemplate{},
-		&scenarioModels.Scenario{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{},
 		&scenarioModels.ScenarioSession{},
 		&scenarioModels.ScenarioStepProgress{},
 		&scenarioModels.ScenarioFlag{},
@@ -913,7 +913,7 @@ func TestDeleteMyAccount_CascadeFailsAfterCasdoor_RollsBack(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(
 		&terminalModels.UserTerminalKey{},
 		&terminalModels.Terminal{},
-		&scenarioModels.Scenario{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{},
 		&scenarioModels.ScenarioSession{},
 		&scenarioModels.ScenarioStepProgress{},
 		&scenarioModels.ScenarioFlag{},

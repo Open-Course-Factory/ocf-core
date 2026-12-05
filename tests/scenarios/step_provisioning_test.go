@@ -32,7 +32,7 @@ func twoStepSession(t *testing.T, db *gorm.DB, name string, nextStep models.Scen
 	scenario := models.Scenario{
 		Name:         name,
 		Title:        name,
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -176,7 +176,7 @@ func TestBackgroundScript_Step0_PerStepTimeoutOverridesInitialSetupBudget(t *tes
 	scenario := models.Scenario{
 		Name:         "timeout-step0-override",
 		Title:        "Step 0 timeout override",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -565,7 +565,7 @@ func TestSubmitQuiz_NextStepProvisioning_ReportsTheNextStepsScript(t *testing.T)
 	scenario := models.Scenario{
 		Name:         "quiz-provisioning",
 		Title:        "Quiz provisioning",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

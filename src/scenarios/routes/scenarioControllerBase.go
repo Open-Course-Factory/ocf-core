@@ -254,7 +254,7 @@ func (b *scenarioControllerBase) importUploadedArchive(ctx *gin.Context, orgID *
 	}
 
 	var loaded models.Scenario
-	if err := b.db.Preload("MachineTemplate.CompatibleInstanceTypes").Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := b.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).First(&loaded, "id = ?", scenario.ID).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to reload scenario")

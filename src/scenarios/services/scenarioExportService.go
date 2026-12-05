@@ -36,7 +36,7 @@ func withExportAssociations(db *gorm.DB) *gorm.DB {
 	return db.
 		Preload("Steps", byOrder).
 		Preload("Steps.Questions", byOrder).
-		Preload("MachineTemplate.CompatibleInstanceTypes")
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes")
 }
 
 // ExportAsJSON loads a scenario with steps and returns the export DTO
@@ -211,8 +211,8 @@ func nonEmpty(value string) *string {
 // declaredImageNames lists the scenario's compatible distributions in the
 // author's order of preference.
 func declaredImageNames(scenario *models.Scenario) []string {
-	names := make([]string, 0, len(scenario.MachineTemplate.CompatibleInstanceTypes))
-	for _, cit := range SortInstanceTypesByPriority(scenario.MachineTemplate.CompatibleInstanceTypes) {
+	names := make([]string, 0, len(scenario.MainTemplate().CompatibleInstanceTypes))
+	for _, cit := range SortInstanceTypesByPriority(scenario.MainTemplate().CompatibleInstanceTypes) {
 		names = append(names, cit.InstanceType)
 	}
 	return names
@@ -400,7 +400,7 @@ func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte,
 // buildKillerCodaIndex constructs the KillerCoda index.json structure from a scenario.
 // The scenario's template must be loaded (buildArchive checks).
 func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) *KillerCodaIndex {
-	machine := scenario.MachineTemplate
+	machine := scenario.MainTemplate()
 	details := KillerCodaDetails{
 		Steps: make([]KillerCodaStep, 0, len(scenario.Steps)),
 	}

@@ -47,7 +47,7 @@ func SaveLocalMachineBootDefaults(db *gorm.DB, boot models.LocalMachineBoot) err
 // which only the platform sets — even should a row carry one past the hooks.
 func LocalMachineBootFor(db *gorm.DB, scenario models.Scenario) models.LocalMachineBoot {
 	defaults := LocalMachineBootDefaults(db)
-	overrides := models.DecodeScenarioMachineBoot(scenario.MachineTemplate.MachineBoot)
+	overrides := models.DecodeScenarioMachineBoot(scenario.MainTemplate().MachineBoot)
 	if overrides == nil {
 		return defaults
 	}

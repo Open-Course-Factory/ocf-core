@@ -46,7 +46,7 @@ func TestBulkStartScenario_402sWhenTrainerPastDueBeyondGrace(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:            "bulk-dunning-test",
 		Title:           "Bulk Dunning Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
 		IsPublic:        true,
 		CreatedByID:     trainerID,
 	}

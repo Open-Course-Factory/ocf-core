@@ -40,7 +40,7 @@ func seedSessionUserScenario(t *testing.T, db *gorm.DB, userID string, sessionUs
 	scenario := &models.Scenario{
 		Name:            "session-user-test-" + uuid.New().String(),
 		Title:           "Session User Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb", SessionUser: sessionUser},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb", SessionUser: sessionUser}),
 		IsPublic:        true,
 		CreatedByID:     userID,
 	}

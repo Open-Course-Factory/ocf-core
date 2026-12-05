@@ -90,13 +90,13 @@ const localMachineDefaultSize = "s"
 // LocalMachineRelayFor) — no host to place it on, no build features: the
 // machine has the mirror while its world is built.
 func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
-	size := strings.ToLower(scenario.MachineTemplate.InstanceType)
+	size := strings.ToLower(scenario.MainTemplate().InstanceType)
 	if _, known := catalog.LookupSize(size); !known {
 		size = localMachineDefaultSize
 	}
 	provisioning := ScenarioProvisioning{Backend: terminalModels.LocalBackend, Distribution: localDistribution, Size: size}
 	// An unreadable declaration does not ask for the mirror.
-	features, err := scenario.MachineTemplate.GetFeaturesMap()
+	features, err := scenario.MainTemplate().GetFeaturesMap()
 	needsMirror := err == nil && features[networkFeatureKey]
 	if needsMirror || scenario.MachineNetwork {
 		provisioning.Features = map[string]bool{networkFeatureKey: true}

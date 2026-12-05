@@ -47,7 +47,7 @@ func NewScenarioProvisioningService(db *gorm.DB, terminalService ttServices.Term
 // question with 503. So they load, decide, then resolve.
 func (s *ScenarioProvisioningService) ScenarioForProvisioning(scenarioID uuid.UUID) (models.Scenario, error) {
 	var scenario models.Scenario
-	err := s.db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", scenarioID).Error
+	err := s.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", scenarioID).Error
 	return scenario, err
 }
 
@@ -353,7 +353,7 @@ func applySizeFallback(scenario models.Scenario, requested string, dist terminal
 // happened to land on: it worked where somebody had baked a renderer in, and
 // printed plain text with no explanation anywhere else.
 func scenarioFeatures(scenario models.Scenario) (map[string]bool, error) {
-	features, err := scenario.MachineTemplate.GetFeaturesMap()
+	features, err := scenario.MainTemplate().GetFeaturesMap()
 	if err != nil {
 		return nil, fmt.Errorf("invalid scenario configuration: %w", err)
 	}
@@ -382,7 +382,7 @@ func scenarioFeatures(scenario models.Scenario) (map[string]bool, error) {
 // fails visibly during provisioning, where the trainer can see it, rather than
 // as an opaque refusal here.
 func scenarioBuildFeatures(scenario models.Scenario) map[string]bool {
-	features, err := scenario.MachineTemplate.GetBuildFeaturesMap()
+	features, err := scenario.MainTemplate().GetBuildFeaturesMap()
 	if err != nil {
 		slog.Error("scenario has an unreadable build_features declaration; provisioning without it",
 			"scenario", scenario.Name, "err", err)

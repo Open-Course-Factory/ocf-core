@@ -19,7 +19,7 @@ func TestRevealHint_Success(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-success", Title: "Hint Success", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-success", Title: "Hint Success", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -66,7 +66,7 @@ func TestRevealHint_SequentialEnforcement(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-seq", Title: "Hint Sequential", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-seq", Title: "Hint Sequential", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -104,7 +104,7 @@ func TestRevealHint_IdempotentReRead(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-idem", Title: "Hint Idempotent", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-idem", Title: "Hint Idempotent", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -150,7 +150,7 @@ func TestRevealHint_LockedStep(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-locked", Title: "Hint Locked", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-locked", Title: "Hint Locked", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -185,7 +185,7 @@ func TestRevealHint_NoHints(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-none", Title: "No Hints", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-none", Title: "No Hints", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -215,7 +215,7 @@ func TestRevealHint_OutOfBounds(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-oob", Title: "Hint Out of Bounds", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-oob", Title: "Hint Out of Bounds", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -261,7 +261,7 @@ func TestGetCurrentStep_WithHintMetadata(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-meta", Title: "Hint Metadata", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-meta", Title: "Hint Metadata", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -302,7 +302,7 @@ func TestGetCurrentStep_WithHints_AfterReveal(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "hint-after", Title: "Hint After Reveal", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-after", Title: "Hint After Reveal", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -384,7 +384,7 @@ func TestSessionStepDetail_IncludesHintsRevealed(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "hint-detail", Title: "Hint Detail", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-detail", Title: "Hint Detail", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -422,7 +422,7 @@ func TestSessionStepDetail_IncludesHintsRevealed(t *testing.T) {
 func TestHints_RevealedBeyondEditedCount_Clamped(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := models.Scenario{
-		Name: "hint-shrunk", Title: "Hint Shrunk", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "hint-shrunk", Title: "Hint Shrunk", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	step := models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step 1", TextContent: "Do something"}

@@ -153,7 +153,7 @@ func launchWithFirstStepForeground(t *testing.T, name string) (*models.ScenarioS
 	t.Helper()
 	db := freshTestDB(t)
 
-	scenario := models.Scenario{Name: name, Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "creator-1"}
+	scenario := models.Scenario{Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{
 		ScenarioID: scenario.ID, Order: 0, Title: "Step 1",

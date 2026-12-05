@@ -250,7 +250,7 @@ func (s *ScenarioSessionService) warnIfEffectsUnsupported(terminalSessionID stri
 		slog.Warn("scenario configures step effects but the container has no tte — no banner will render",
 			"session_id", sessionID,
 			"scenario", scenario.Name,
-			"instance_type", scenario.MachineTemplate.InstanceType,
+			"instance_type", scenario.MainTemplate().InstanceType,
 			"hint", "run this scenario on a challenge image that ships tte; installing it at setup needs the network feature, which is disabled by default")
 	}
 }

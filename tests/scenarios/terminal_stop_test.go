@@ -60,7 +60,7 @@ func TestRunLaunchBuild_StopsTerminalOnFailure(t *testing.T) {
 	scenario := models.Scenario{
 		Name:            "stop-terminal-test",
 		Title:           "Stop Terminal Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"}),
 		CreatedByID:     "creator-stop-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -128,7 +128,7 @@ func TestAbandonSession_DestroysTerminal(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "abandon-destroy-test",
 		Title:        "Abandon Destroy Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-abandon-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -218,7 +218,7 @@ func TestRunLaunchBuild_RecoversFromPanic_TransitionsToSetupFailed(t *testing.T)
 	scenario := models.Scenario{
 		Name:            "panic-recovery-test",
 		Title:           "Panic Recovery Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"}),
 		CreatedByID:     "creator-panic-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

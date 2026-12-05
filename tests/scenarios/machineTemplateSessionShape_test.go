@@ -21,7 +21,7 @@ func launchMachine(t *testing.T, machine models.MachineTemplate) map[string]any 
 	userID := "launch-shape-" + uuid.NewString()
 	seedPersistencePlan(t, db, userID, false)
 	seedPersistenceUserKey(t, db, userID)
-	scenario := &models.Scenario{Name: "shape-" + uuid.NewString(), Title: "Shape", MachineTemplate: &machine, IsPublic: true, CreatedByID: userID}
+	scenario := &models.Scenario{Name: "shape-" + uuid.NewString(), Title: "Shape", Machines: models.MainMachineOn(&machine), IsPublic: true, CreatedByID: userID}
 	require.NoError(t, db.Create(scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step 1", StepType: "terminal"}).Error)
 	ttSrv, rec := newPersistenceTTBackend(t)

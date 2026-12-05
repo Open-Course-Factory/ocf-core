@@ -20,7 +20,7 @@ func coverageScenario(t *testing.T, locales string) (*gorm.DB, models.Scenario, 
 	scenario := models.Scenario{
 		Name:            "coverage",
 		Title:           "Coverage",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
 		CreatedByID:     "creator-1",
 		DefaultLocale:   "en",
 		Locales:         locales,

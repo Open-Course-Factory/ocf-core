@@ -636,7 +636,7 @@ func TestArchiveScenario_NoOpByOutsider_AnswersAsGet(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	scenario := createTestScenarioForOrg(t, db, orgID, "archive-noop")
-	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MachineTemplateID).
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).
 		Update("setup_script", "echo secret-setup").Error)
 	require.NoError(t, db.Model(scenario).Update("archived_at", time.Now()).Error)
 
@@ -659,7 +659,7 @@ func TestUnarchiveScenario_NoOpOnActiveLab_AnswersAsGet(t *testing.T) {
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-member", orgModels.OrgRoleMember)
 	scenario := createTestScenarioForOrg(t, db, orgID, "active-graded-lab")
-	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MachineTemplateID).
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).
 		Update("setup_script", "echo secret-setup").Error)
 	require.NoError(t, db.Create(&models.ScenarioStepQuestion{
 		StepID: scenario.Steps[0].ID, Order: 1, QuestionText: "Which port?", QuestionType: "free_text",

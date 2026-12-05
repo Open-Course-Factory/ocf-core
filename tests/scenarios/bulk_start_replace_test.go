@@ -202,7 +202,7 @@ func TestBulkStartScenario_ReplacesExistingActiveSessions(t *testing.T) {
 
 	// Create scenario with steps
 	scenario := models.Scenario{
-		Name: "replace-active", Title: "Replace Active", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "replace-active", Title: "Replace Active", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i := range 2 {
@@ -285,7 +285,7 @@ func TestBulkStartScenario_ReplacesInProgressSessions(t *testing.T) {
 
 	// Create scenario with steps
 	scenario := models.Scenario{
-		Name: "replace-progress", Title: "Replace InProgress", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "replace-progress", Title: "Replace InProgress", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i := range 2 {

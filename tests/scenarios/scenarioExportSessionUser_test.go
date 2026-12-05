@@ -24,7 +24,7 @@ func TestExportService_CarriesTheSessionUser(t *testing.T) {
 	scenario := models.Scenario{
 		Name:            "export-session-user",
 		Title:           "Export Session User",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "debian", OsType: "deb", SessionUser: &learner},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", OsType: "deb", SessionUser: &learner}),
 		SourceType:      "seed",
 		CreatedByID:     "user-1",
 		Steps: []models.ScenarioStep{
@@ -47,7 +47,7 @@ func TestExportService_OmitsAnAbsentSessionUser(t *testing.T) {
 	scenario := models.Scenario{
 		Name:            "export-no-session-user",
 		Title:           "Export No Session User",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "debian", OsType: "deb"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", OsType: "deb"}),
 		SourceType:      "seed",
 		CreatedByID:     "user-1",
 		Steps: []models.ScenarioStep{
