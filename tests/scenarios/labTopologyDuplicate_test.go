@@ -116,3 +116,29 @@ func TestDuplicateScenario_NetworkLab_WithoutTheTemplateAuthoringRight_Refused(t
 
 	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
 }
+
+// A copy made in another organization does not run on the source
+// organization's private templates: its machines on them get copies of their
+// own in the copy's organization.
+func TestDuplicateScenario_IntoAnotherOrganization_PrivateTemplatesCopied(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	switchMultiMachineLabs(t, db, true)
+	orgA, orgB := createTestOrg(t, db, "owner-a"), createTestOrg(t, db, "owner-b")
+	private := makeTemplate(t, db, "org-a-router", &orgA, false)
+	public := makeTemplate(t, db, "public-client", nil, true)
+	source := makeScenario(t, db, "source", "creator-1", &orgA, false)
+	require.NoError(t, db.Create(&models.ScenarioMachine{ScenarioID: source.ID, Name: "router", Order: 1, MachineTemplateID: private.ID}).Error)
+	require.NoError(t, db.Create(&models.ScenarioMachine{ScenarioID: source.ID, Name: "client", Order: 2, MachineTemplateID: public.ID}).Error)
+
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "admin-1", administrator, &orgB)
+	require.NoError(t, err)
+
+	var router, client models.ScenarioMachine
+	require.NoError(t, db.Preload("MachineTemplate").First(&router, "scenario_id = ? AND name = ?", copied.ID, "router").Error)
+	require.NoError(t, db.First(&client, "scenario_id = ? AND name = ?", copied.ID, "client").Error)
+	assert.NotEqual(t, private.ID, router.MachineTemplateID)
+	require.NotNil(t, router.MachineTemplate.OrganizationID)
+	assert.Equal(t, orgB, *router.MachineTemplate.OrganizationID)
+	assert.Equal(t, public.ID, client.MachineTemplateID, "a public template is usable anywhere")
+}

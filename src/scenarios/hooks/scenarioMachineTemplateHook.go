@@ -59,7 +59,6 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 		return fmt.Errorf("scenario machine update: expected the scenario before the update, got %T", ctx.OldEntity)
 	}
 	// Every check below is about the lab as it will be after the edit.
-	// Every check below is about the lab as it will be after the edit.
 	lab := *old
 	if movesOrg {
 		lab.OrganizationID = &newOrg
@@ -69,7 +68,9 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 			return entityErrors.NewValidationError(mainMachineTemplateKey,
 				"Pick another machine template or change this one's machine, not both at once")
 		}
-		return h.repointMainMachine(ctx, &lab, templateID)
+		if err := h.repointMainMachine(ctx, &lab, templateID); err != nil {
+			return err
+		}
 	}
 	if movesOrg {
 		if err := h.keepMachinesInOrganization(&lab); err != nil {
@@ -110,7 +111,7 @@ func (h *ScenarioMachineTemplateHook) keepMachineInOrganization(lab *models.Scen
 	if template == nil {
 		return fmt.Errorf("machine %s: %w", machine.Name, models.ErrMachineTemplateNotLoaded)
 	}
-	if template.IsPublic || sameOrganization(template.OrganizationID, lab.OrganizationID) {
+	if template.UsableIn(lab.OrganizationID) {
 		return nil
 	}
 	shared, err := models.TemplateSharedBeyond(h.db, template.ID, lab.ID)
@@ -174,7 +175,7 @@ func RequireTemplateTheLabMayRunOn(db *gorm.DB, ctx *hooks.HookContext, lab *mod
 			return err
 		}
 	}
-	labMayRunOnIt := readable && (template.IsPublic || sameOrganization(template.OrganizationID, lab.OrganizationID))
+	labMayRunOnIt := readable && template.UsableIn(lab.OrganizationID)
 	if !labMayRunOnIt {
 		return entityErrors.NewForbiddenError("This lab may only run on a machine template of its organization, or a public one")
 	}
@@ -198,15 +199,6 @@ func refuseAnotherLabsOwnTemplate(db *gorm.DB, lab *models.Scenario, templateID 
 		return entityErrors.NewForbiddenError("This machine template is another lab's own machine: copy it into a template of your own to run your lab on it")
 	}
 	return nil
-}
-
-// sameOrganization says a and b name the same organization, or both none
-// (a platform lab on a platform template).
-func sameOrganization(a, b *uuid.UUID) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 // refuseSharedTemplate refuses a machine edit through the lab when the lab's
