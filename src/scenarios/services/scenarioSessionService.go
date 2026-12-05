@@ -710,7 +710,7 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
-	if job.scenario.MachineTemplate.SetupScript != "" {
+	if s.machineSetupScript(job) != "" {
 		return true
 	}
 	for i := range job.scenario.Steps {
@@ -720,6 +720,20 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 		}
 	}
 	return false
+}
+
+// machineSetupScript is the machine's setup script to run in the run's
+// container: none when tt-backend copied the container from a template
+// build, where it has run already (Terminal.TemplateBuild). A terminal row
+// that cannot be read counts as a plain container: running the script again
+// beats running a lab without it.
+func (s *ScenarioSessionService) machineSetupScript(job buildJob) string {
+	var builds []string
+	s.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", job.terminalID).Pluck("template_build", &builds)
+	if len(builds) > 0 && builds[0] != "" {
+		return ""
+	}
+	return job.scenario.MachineTemplate.SetupScript
 }
 
 // scenarioSetupOrder stands for the scenario-level setup script where a step
@@ -737,7 +751,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
-	setupScript := install + job.scenario.MachineTemplate.SetupScript
+	setupScript := install + s.machineSetupScript(job)
 	if setupScript == "" {
 		return nil
 	}
