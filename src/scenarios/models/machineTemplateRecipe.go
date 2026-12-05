@@ -57,13 +57,21 @@ func (t MachineTemplate) ComputeRecipeHash() string {
 	for _, image := range PreferenceOrderedImages(t.CompatibleInstanceTypes) {
 		recipe.Images = append(recipe.Images, recipeImage{InstanceType: image.InstanceType, OsType: image.OsType})
 	}
-	recipe.BuildFeatures, _ = t.GetBuildFeatures()
-	recipe.RequiredFeatures, _ = t.GetRequiredFeatures()
-	slices.Sort(recipe.BuildFeatures)
-	slices.Sort(recipe.RequiredFeatures)
+	buildFeatures, _ := t.GetBuildFeatures()
+	requiredFeatures, _ := t.GetRequiredFeatures()
+	recipe.BuildFeatures = sortedFeatures(buildFeatures)
+	recipe.RequiredFeatures = sortedFeatures(requiredFeatures)
 	encoded, _ := json.Marshal(recipe) // a struct of strings always encodes
 	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:8])
+}
+
+// sortedFeatures is a feature list as the recipe holds it: sorted, and
+// never nil, so that "" and "[]" are one recipe.
+func sortedFeatures(features []string) []string {
+	sorted := append([]string{}, features...)
+	slices.Sort(sorted)
+	return sorted
 }
 
 // AfterCreate stores the new template's recipe hash, once its images are
