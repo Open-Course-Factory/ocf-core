@@ -24,6 +24,8 @@ func NewLabTopologyHooks(db *gorm.DB) []hooks.Hook {
 		&labMachineHook{guard, labPartBaseHook("lab_machine_write", "ScenarioMachine")},
 		&labSwitchHook{guard, labPartBaseHook("lab_switch_write", "ScenarioSwitch")},
 		&labCableHook{guard, labPartBaseHook("lab_cable_write", "ScenarioCable")},
+		&labMachinePolicyHook{guard, hooks.BaseHook{Name: "lab_machine_policy", EntityName: "Scenario", Enabled: true,
+			Priority: 20, HookTypes: []hooks.HookType{hooks.BeforeUpdate}}},
 	}
 }
 
@@ -62,6 +64,41 @@ func (g labPartGuard) authorize(ctx *hooks.HookContext, labID uuid.UUID) (*model
 		return nil, entityErrors.NewForbiddenError("Only the lab's authors change its network")
 	}
 	return lab, nil
+}
+
+// refuseLocalLabRun refuses a lab that runs in the browser (machine policy)
+// with the network it would have.
+func refuseLocalLabRun(machine string, network models.LabNetwork) error {
+	if problem := models.LocalLabRunProblem(machine, len(network.Machines), len(network.Switches)); problem != "" {
+		return entityErrors.NewValidationError("machine", problem)
+	}
+	return nil
+}
+
+// labMachinePolicyHook refuses setting a lab run to run in the browser.
+type labMachinePolicyHook struct {
+	labPartGuard
+	hooks.BaseHook
+}
+
+func (h *labMachinePolicyHook) Execute(ctx *hooks.HookContext) error {
+	updates, ok := ctx.NewEntity.(map[string]any)
+	if !ok {
+		return nil
+	}
+	machine, _ := updates["machine"].(string)
+	if machine != models.ScenarioMachineLocal {
+		return nil
+	}
+	lab, ok := ctx.OldEntity.(*models.Scenario)
+	if !ok {
+		return fmt.Errorf("lab machine policy: expected the lab before the update, got %T", ctx.OldEntity)
+	}
+	network, err := models.LoadLabNetwork(h.db, lab.ID)
+	if err != nil {
+		return err
+	}
+	return refuseLocalLabRun(machine, network)
 }
 
 // edited is the part the write is about (as sent on a create, as stored
@@ -182,6 +219,9 @@ func (h *labMachineHook) validateNewMachine(ctx *hooks.HookContext, lab *models.
 	if err != nil {
 		return err
 	}
+	if err := refuseLocalLabRun(lab.Machine, network.WithMachine(*machine)); err != nil {
+		return err
+	}
 	if err := h.requireRoomForMachines(ctx, lab, len(network.Machines)+1); err != nil {
 		return err
 	}
@@ -271,7 +311,8 @@ func (h *labSwitchHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	if _, err := h.authorize(ctx, subject.ScenarioID); err != nil {
+	lab, err := h.authorize(ctx, subject.ScenarioID)
+	if err != nil {
 		return err
 	}
 	if ctx.HookType == hooks.BeforeDelete {
@@ -279,6 +320,9 @@ func (h *labSwitchHook) Execute(ctx *hooks.HookContext) error {
 	}
 	network, err := models.LoadLabNetwork(h.db, sw.ScenarioID)
 	if err != nil {
+		return err
+	}
+	if err := refuseLocalLabRun(lab.Machine, network.WithSwitch(*sw)); err != nil {
 		return err
 	}
 	return requireSoundNetwork(network.WithSwitch(*sw), sw.ID)
