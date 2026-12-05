@@ -12,12 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// templateBuildNoWrite stands for the create and edit inputs of template
-// builds: only the server writes them.
-type templateBuildNoWrite struct{}
-
-// TemplateBuildOutput is a template build as an administrator reads it.
-type TemplateBuildOutput struct {
+// TemplateBuildAdminOutput is a template build as an administrator reads it.
+type TemplateBuildAdminOutput struct {
 	ID        uuid.UUID `json:"id"`
 	Hash      string    `json:"hash"`
 	Backend   string    `json:"backend"`
@@ -30,13 +26,13 @@ type TemplateBuildOutput struct {
 // build. Template readers see a template's own builds in the template
 // (MachineTemplateOutput.Builds); only the server writes them.
 func RegisterTemplateBuild(service *ems.EntityRegistrationService) {
-	ems.RegisterTypedEntity[models.TemplateBuild, templateBuildNoWrite, templateBuildNoWrite, TemplateBuildOutput](
+	ems.RegisterTypedEntity[models.TemplateBuild, struct{}, struct{}, TemplateBuildAdminOutput](
 		service,
 		"TemplateBuild",
-		entityManagementInterfaces.TypedEntityRegistration[models.TemplateBuild, templateBuildNoWrite, templateBuildNoWrite, TemplateBuildOutput]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[models.TemplateBuild, templateBuildNoWrite, templateBuildNoWrite, TemplateBuildOutput]{
-				ModelToDto: func(model *models.TemplateBuild) (TemplateBuildOutput, error) {
-					return TemplateBuildOutput{ID: model.ID, Hash: model.Hash, Backend: model.Backend, Status: model.Status,
+		entityManagementInterfaces.TypedEntityRegistration[models.TemplateBuild, struct{}, struct{}, TemplateBuildAdminOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.TemplateBuild, struct{}, struct{}, TemplateBuildAdminOutput]{
+				ModelToDto: func(model *models.TemplateBuild) (TemplateBuildAdminOutput, error) {
+					return TemplateBuildAdminOutput{ID: model.ID, Hash: model.Hash, Backend: model.Backend, Status: model.Status,
 						Message: model.Message, UpdatedAt: model.UpdatedAt}, nil
 				},
 			},
