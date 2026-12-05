@@ -158,23 +158,44 @@ func TestLabMachines_SomeoneWhoDoesNotManageTheLab_Refused(t *testing.T) {
 }
 
 func TestLabMachines_ShapeChecked(t *testing.T) {
+	base := ems.ResourceBasePath("ScenarioMachine")
+	cases := map[string]func(t *testing.T, f labTopologyFixture, r *gin.Engine) (int, int){
+		"a machine name is a hostname": func(t *testing.T, f labTopologyFixture, r *gin.Engine) (int, int) {
+			code, _ := f.addMachine(t, r, "Not_A_Hostname", 1)
+			return code, http.StatusBadRequest
+		},
+		"names are unique in a lab": func(t *testing.T, f labTopologyFixture, r *gin.Engine) (int, int) {
+			code, _ := f.addMachine(t, r, f.lab.MainMachine().Name, 1)
+			return code, http.StatusConflict
+		},
+		"a lab has one main machine": func(t *testing.T, f labTopologyFixture, r *gin.Engine) (int, int) {
+			code, _ := f.addMachine(t, r, "client", models.MainMachineOrder)
+			return code, http.StatusConflict
+		},
+		"the main machine goes only with its lab": func(t *testing.T, f labTopologyFixture, r *gin.Engine) (int, int) {
+			return callTemplates(t, r, http.MethodDelete, base+"/"+f.lab.MainMachine().ID.String(), nil).Code, http.StatusConflict
+		},
+		"the main machine stays first": func(t *testing.T, f labTopologyFixture, r *gin.Engine) (int, int) {
+			return callTemplates(t, r, http.MethodPatch, base+"/"+f.lab.MainMachine().ID.String(), map[string]any{"order": 3}).Code, http.StatusBadRequest
+		},
+	}
+	for name, attempt := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newLabTopologyFixture(t, true, 8)
+			code, want := attempt(t, f, f.as(t, f.author))
+			assert.Equal(t, want, code)
+			assert.Equal(t, int64(1), f.countMachines(t), "the lab keeps its main machine alone")
+		})
+	}
+}
+
+func TestLabMachines_MainMachine_RenamedAndPlaced(t *testing.T) {
 	f := newLabTopologyFixture(t, true, 8)
-	r := f.as(t, f.author)
 	main := f.lab.MainMachine()
 
-	code, _ := f.addMachine(t, r, "Not_A_Hostname", 1)
-	assert.Equal(t, http.StatusBadRequest, code, "a machine name is a hostname")
-	code, _ = f.addMachine(t, r, main.Name, 1)
-	assert.Equal(t, http.StatusConflict, code, "names are unique in a lab")
-	code, _ = f.addMachine(t, r, "client", models.MainMachineOrder)
-	assert.Equal(t, http.StatusConflict, code, "a lab has one main machine")
+	w := callTemplates(t, f.as(t, f.author), http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+main.ID.String(),
+		map[string]any{"name": "gateway", "x": 120.5})
 
-	base := ems.ResourceBasePath("ScenarioMachine")
-	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, base+"/"+main.ID.String(), nil).Code,
-		"the main machine goes only with its lab")
-	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPatch, base+"/"+main.ID.String(),
-		map[string]any{"order": 3}).Code, "the main machine stays first")
-	w := callTemplates(t, r, http.MethodPatch, base+"/"+main.ID.String(), map[string]any{"name": "gateway", "x": 120.5})
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	var renamed models.ScenarioMachine
 	require.NoError(t, f.db.First(&renamed, "id = ?", main.ID).Error)
@@ -204,24 +225,45 @@ func (f labTopologyFixture) addSwitch(t *testing.T, r *gin.Engine, name, kind st
 	return w.Code, body
 }
 
-func TestLabSwitches_ShapeAndSwitchChecked(t *testing.T) {
-	off := newLabTopologyFixture(t, false, 8)
-	code, _ := off.addSwitch(t, off.as(t, "admin-1", "administrator"), "lan", models.SwitchKindLab)
-	assert.Equal(t, http.StatusForbidden, code, "the switch applies to administrators too")
+func TestLabSwitches_SwitchOff_RefusedToAdministratorsToo(t *testing.T) {
+	f := newLabTopologyFixture(t, false, 8)
 
+	code, _ := f.addSwitch(t, f.as(t, "admin-1", "administrator"), "lan", models.SwitchKindLab)
+
+	assert.Equal(t, http.StatusForbidden, code)
+}
+
+func TestLabSwitches_KindDefaultsToLab(t *testing.T) {
 	f := newLabTopologyFixture(t, true, 8)
-	r := f.as(t, f.author)
-	code, body := f.addSwitch(t, r, "lan", "")
+
+	code, body := f.addSwitch(t, f.as(t, f.author), "lan", "")
+
 	require.Equal(t, http.StatusCreated, code, body)
-	assert.Equal(t, models.SwitchKindLab, body["kind"], "a switch is a lab switch unless said otherwise")
-	code, _ = f.addSwitch(t, r, "lan", models.SwitchKindLab)
-	assert.Equal(t, http.StatusConflict, code, "names are unique in a lab")
-	code, _ = f.addSwitch(t, r, "dmz", "router")
-	assert.Equal(t, http.StatusBadRequest, code)
-	code, _ = f.addSwitch(t, r, "wan", models.SwitchKindInternet)
-	require.Equal(t, http.StatusCreated, code)
-	code, _ = f.addSwitch(t, r, "wan2", models.SwitchKindInternet)
-	assert.Equal(t, http.StatusConflict, code, "one internet switch per lab")
+	assert.Equal(t, models.SwitchKindLab, body["kind"])
+}
+
+func TestLabSwitches_ShapeChecked(t *testing.T) {
+	cases := map[string]struct {
+		existing, name, kind string
+		want                 int
+	}{
+		"names are unique in a lab": {"lan", "lan", models.SwitchKindLab, http.StatusConflict},
+		"a kind is lab or internet": {"", "dmz", "router", http.StatusBadRequest},
+		"a switch name is a name":   {"", "1lan", models.SwitchKindLab, http.StatusBadRequest},
+		"one internet switch a lab": {"wan", "wan2", models.SwitchKindInternet, http.StatusConflict},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newLabTopologyFixture(t, true, 8)
+			r := f.as(t, f.author)
+			if c.existing != "" {
+				code, body := f.addSwitch(t, r, c.existing, c.kind)
+				require.Equal(t, http.StatusCreated, code, body)
+			}
+			code, _ := f.addSwitch(t, r, c.name, c.kind)
+			assert.Equal(t, c.want, code)
+		})
+	}
 }
 
 // cableFixture is a lab with a router (ports wan and lan) and two switches.
@@ -252,29 +294,84 @@ func (f cableFixture) plug(t *testing.T, body map[string]any) *httptest.Response
 }
 
 func TestLabCables_ShapeChecked(t *testing.T) {
-	f := newCableFixture(t)
-
-	cases := []struct {
-		name string
-		body map[string]any
+	cases := map[string]struct {
+		body func(t *testing.T, f cableFixture) map[string]any
 		want int
 	}{
-		{"a port the template lacks", map[string]any{"machine_id": f.routerID, "port": "eth0", "switch_id": f.lanID}, http.StatusBadRequest},
-		{"access and trunk at once", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "vlan": 10, "tagged_vlans": []int{20}}, http.StatusBadRequest},
-		{"a VLAN out of range", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "tagged_vlans": []int{10, 4095}}, http.StatusBadRequest},
-		{"a switch of another lab", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": uuid.New()}, http.StatusBadRequest},
-		{"a trunk", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "tagged_vlans": []int{10, 20}}, http.StatusCreated},
-		{"the same port again", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.otherID}, http.StatusConflict},
-		{"an access port", map[string]any{"machine_id": f.routerID, "port": "wan", "switch_id": f.otherID, "vlan": 30}, http.StatusCreated},
+		"a port the template lacks": {func(t *testing.T, f cableFixture) map[string]any {
+			return map[string]any{"machine_id": f.routerID, "port": "eth0", "switch_id": f.lanID}
+		}, http.StatusBadRequest},
+		"access and trunk at once": {func(t *testing.T, f cableFixture) map[string]any {
+			return map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "vlan": 10, "tagged_vlans": []int{20}}
+		}, http.StatusBadRequest},
+		"a VLAN out of range": {func(t *testing.T, f cableFixture) map[string]any {
+			return map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "tagged_vlans": []int{10, 4095}}
+		}, http.StatusBadRequest},
+		"a switch of another lab": {func(t *testing.T, f cableFixture) map[string]any {
+			return map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.otherLabSwitch(t)}
+		}, http.StatusBadRequest},
+		"the same port again": {func(t *testing.T, f cableFixture) map[string]any {
+			require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID}).Code)
+			return map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.otherID}
+		}, http.StatusConflict},
+		"a trunk": {func(t *testing.T, f cableFixture) map[string]any {
+			return map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "tagged_vlans": []int{10, 20}}
+		}, http.StatusCreated},
+		"an access port": {func(t *testing.T, f cableFixture) map[string]any {
+			return map[string]any{"machine_id": f.routerID, "port": "wan", "switch_id": f.otherID, "vlan": 30}
+		}, http.StatusCreated},
 	}
-	for _, c := range cases {
-		w := f.plug(t, c.body)
-		assert.Equal(t, c.want, w.Code, "%s: %s", c.name, w.Body.String())
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newCableFixture(t)
+			w := f.plug(t, c.body(t, f))
+			assert.Equal(t, c.want, w.Code, w.Body.String())
+		})
 	}
+}
+
+func TestLabCables_Trunk_StoresItsTaggedVlans(t *testing.T) {
+	f := newCableFixture(t)
+	require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "tagged_vlans": []int{10, 20}}).Code)
 
 	var trunk models.ScenarioCable
 	require.NoError(t, f.db.First(&trunk, "port = ?", "lan").Error)
 	assert.Equal(t, []int{10, 20}, trunk.TaggedVlans)
+}
+
+// otherLabSwitch is a real switch of another lab of the same author.
+func (f cableFixture) otherLabSwitch(t *testing.T) uuid.UUID {
+	t.Helper()
+	other := makeScenario(t, f.db, "other-lab", f.author, f.lab.OrganizationID, false)
+	sw := models.ScenarioSwitch{ScenarioID: other.ID, Name: "lan", Kind: models.SwitchKindLab}
+	require.NoError(t, f.db.Create(&sw).Error)
+	return sw.ID
+}
+
+// A PATCH may not move a cable onto another lab's switch either.
+func TestLabCables_PatchOntoAnotherLabsSwitch_Refused(t *testing.T) {
+	f := newCableFixture(t)
+	w := f.plug(t, map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+
+	w = callTemplates(t, f.r, http.MethodPatch, ems.ResourceBasePath("ScenarioCable")+"/"+created["id"].(string), map[string]any{"switch_id": f.otherLabSwitch(t)})
+
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+}
+
+// Someone who does not manage the lab can neither rename nor remove its machines.
+func TestLabMachines_PatchAndDeleteByANonManager_Refused(t *testing.T) {
+	f := newCableFixture(t)
+	url := ems.ResourceBasePath("ScenarioMachine") + "/" + f.routerID.String()
+	stranger := f.as(t, "stranger-"+uuid.NewString()[:6])
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, stranger, http.MethodPatch, url, map[string]any{"name": "pwned"}).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, stranger, http.MethodDelete, url, nil).Code)
+	var router models.ScenarioMachine
+	require.NoError(t, f.db.First(&router, "id = ?", f.routerID).Error)
+	assert.Equal(t, "router", router.Name)
 }
 
 func TestLabCables_PatchedEndToEnd(t *testing.T) {
