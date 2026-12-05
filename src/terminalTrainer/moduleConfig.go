@@ -53,6 +53,14 @@ func (t *TerminalTrainerModuleConfig) GetFeatures() []models.FeatureDefinition {
 			Module:      "terminals",
 		},
 		{
+			Key:         services.MultiMachineLabsFeatureKey,
+			Name:        "Multi-machine labs",
+			Description: "Let authors whose plan allows it give a lab more than one machine, with switches and cables between them. Needs Machine templates on too. Off: labs keep their one machine and nobody adds machines, switches or cables.",
+			Enabled:     false,
+			Category:    "modules",
+			Module:      "terminals",
+		},
+		{
 			Key:         services.LocalMachineDesktopFeatureKey,
 			Name:        "Local machines: desktop",
 			Description: "Let scenarios show a desktop, not only a terminal, on a machine inside the learner's browser tab. Needs Local machines on too. Off: desktop scenarios are hidden from learners and cannot be launched; authors still edit them, and runs in progress finish.",
