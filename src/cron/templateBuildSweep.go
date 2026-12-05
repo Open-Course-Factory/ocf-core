@@ -1,6 +1,7 @@
 package cron
 
 import (
+	"log"
 	"time"
 
 	"soli/formations/src/scenarios/services"
@@ -8,11 +9,21 @@ import (
 	"gorm.io/gorm"
 )
 
-// StartTemplateBuildSweepJob deletes, every hour, the template builds no
-// live template asks for any more (TemplateBuildService.SweepBuilds).
+const templateBuildSweep = "Template build sweep"
+
+// StartTemplateBuildSweepJob keeps the template builds in line with the
+// templates, every hour (TemplateBuildService.SweepBuilds). Its first round
+// runs in the background too: it calls the terminal server, and startup does
+// not wait on it. It holds no transaction while it does
+// (onOnePodOutsideATransaction).
 func StartTemplateBuildSweepJob(db *gorm.DB) {
 	builds := services.NewTemplateBuildService(db)
-	startPodJob("Template build sweep", time.Hour, func() {
-		onOnePod(db, "Template build sweep", builds.SweepBuilds)
-	})
+	log.Printf("✅ %s job started (runs every %s)", templateBuildSweep, time.Hour)
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		for {
+			onOnePodOutsideATransaction(db, templateBuildSweep, builds.SweepBuilds)
+			<-ticker.C
+		}
+	}()
 }
