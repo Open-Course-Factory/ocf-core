@@ -3,6 +3,8 @@ package models
 import (
 	"time"
 
+	"github.com/google/uuid"
+
 	"gorm.io/gorm"
 )
 
@@ -50,4 +52,22 @@ func CopiesOfImages(images []ScenarioInstanceType) []ScenarioInstanceType {
 		})
 	}
 	return copies
+}
+
+// ReplaceTemplateImages makes images the template's images, in one
+// transaction. They name no lab: the template's author chose them.
+func ReplaceTemplateImages(db *gorm.DB, templateID uuid.UUID, images []ScenarioInstanceType) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("machine_template_id = ?", templateID).Delete(&ScenarioInstanceType{}).Error; err != nil {
+			return err
+		}
+		rows := CopiesOfImages(images)
+		if len(rows) == 0 {
+			return nil
+		}
+		for i := range rows {
+			rows[i].MachineTemplateID = &templateID
+		}
+		return tx.Create(&rows).Error
+	})
 }
