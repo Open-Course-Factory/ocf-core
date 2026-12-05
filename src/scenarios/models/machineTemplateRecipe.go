@@ -16,7 +16,7 @@ import (
 // distribution it starts from (the images, in preference order, and the OS
 // type that picks one when none is named), container or VM, the features
 // attached while it is built, the setup script and the console user it is
-// told about, and its size. Everything else a run applies itself on the
+// told about, its size, and its organization. Everything else a run applies itself on the
 // copied machine: its hostname, prompt, the learner's browser settings,
 // interfaces, and the extra disks, which every run gets empty.
 type machineRecipe struct {
@@ -31,6 +31,10 @@ type machineRecipe struct {
 	// Size is the build's: tt-backend rebuilds when a session asks for a
 	// recipe built at another size.
 	Size string `json:"size"`
+	// OrganizationID keeps each organization's builds its own: a build holds
+	// what its script fetched, which may be the organization's own material,
+	// so another organization's identical recipe never copies it.
+	OrganizationID *uuid.UUID `json:"organization_id"`
 }
 
 type recipeImage struct {
@@ -43,11 +47,12 @@ type recipeImage struct {
 // feature list counts as none, as the run itself reads it.
 func (t MachineTemplate) ComputeRecipeHash() string {
 	recipe := machineRecipe{
-		OsType:       t.OsType,
-		InstanceKind: t.InstanceKind,
-		SetupScript:  t.SetupScript,
-		SessionUser:  t.SessionUser,
-		Size:         catalog.NormalizeSizeKey(t.InstanceType),
+		OsType:         t.OsType,
+		InstanceKind:   t.InstanceKind,
+		SetupScript:    t.SetupScript,
+		SessionUser:    t.SessionUser,
+		Size:           catalog.NormalizeSizeKey(t.InstanceType),
+		OrganizationID: t.OrganizationID,
 	}
 	for _, image := range PreferenceOrderedImages(t.CompatibleInstanceTypes) {
 		recipe.Images = append(recipe.Images, recipeImage{InstanceType: image.InstanceType, OsType: image.OsType})
