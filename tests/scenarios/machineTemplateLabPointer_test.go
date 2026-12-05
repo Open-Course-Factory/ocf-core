@@ -256,3 +256,27 @@ func TestScenarioPatch_OrganizationMove_OtherMachinesFollowToo(t *testing.T) {
 	assert.Equal(t, orgB, *own.OrganizationID)
 	assert.Equal(t, lab.Name+"-router", own.Name)
 }
+
+// Moving a lab and repointing its main machine in one PATCH still keeps its
+// other machines off the old organization's private templates.
+func TestScenarioPatch_MoveAndRepointAtOnce_OtherMachinesFollowToo(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	_, orgA := seedTemplateAuthor(t, db, "teacher", true)
+	_, orgB := seedTemplateAuthor(t, db, "teacher", true)
+	shared := makeTemplate(t, db, "org-a-router", &orgA, false)
+	public := makeTemplate(t, db, "public-debian", nil, true)
+	lab := makeScenario(t, db, "lab", "author", &orgA, false)
+	router := models.ScenarioMachine{ScenarioID: lab.ID, Name: "router", Order: 1, MachineTemplateID: shared.ID}
+	require.NoError(t, db.Create(&router).Error)
+	r := setupScenarioPatchRouter(t, db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"organization_id": orgB, "machine_template_id": public.ID})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	assert.Equal(t, public.ID, labTemplateID(t, db, lab.ID))
+	require.NoError(t, db.First(&router, "id = ?", router.ID).Error)
+	own := reloadTemplate(t, db, router.MachineTemplateID)
+	require.NotNil(t, own.OrganizationID)
+	assert.Equal(t, orgB, *own.OrganizationID, "the router gets a copy in the lab's new organization")
+}
