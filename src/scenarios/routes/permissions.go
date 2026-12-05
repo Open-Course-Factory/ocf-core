@@ -396,6 +396,22 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		},
 	)
 
+	// Machine templates. The handlers ask CanAuthorMachineTemplates (switch,
+	// role, plan) through the template hooks, and the template reads through
+	// CanReadMachineTemplate.
+	access.RegisterEnforced(enforcer, "Machine Templates",
+		access.RoutePermission{
+			Path: "/api/v1/organizations/:id/machine-templates", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: access.RoleMinimumForClassrooms},
+			Description: "Create a machine template in an organization, or a copy of one (teacher+ whose plan allows templates)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/usage", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "List the labs running on a machine template (the handler checks the caller may read it)",
+		},
+	)
+
 	log.Println("=== Scenario permissions setup completed ===")
 
 	// A platform operator carries `administrator` and not `member` — that is what
@@ -418,6 +434,8 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		{"/api/v1/scenarios/:id/health", "GET"},
 		{"/api/v1/scenarios/:id/steps/read-only", "GET"},
 		{"/api/v1/scenarios/:id/steps/copy", "POST"},
+		{"/api/v1/organizations/:id/machine-templates", "POST"},
+		{"/api/v1/machine-templates/:id/usage", "GET"},
 	} {
 		access.ReconcilePolicy(enforcer, access.RoleAdministrator, route.path, route.method)
 	}
