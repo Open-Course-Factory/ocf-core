@@ -247,7 +247,7 @@ func (t MachineTemplate) comparableMachine() *MachineTemplate {
 var MachineTemplateColumns = []string{
 	"instance_type", "os_type", "hostname", "shell_prompt", "session_user",
 	"required_features", "build_features", "setup_script",
-	"machine_apps", "machine_display", "machine_boot",
+	"machine_apps", "machine_display", "machine_boot", "ports",
 }
 
 // TakeMachineTemplateUpdates moves the machine template's columns out of a
@@ -274,7 +274,13 @@ func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]
 	if err != nil {
 		return err
 	}
-	return tx.Model(&MachineTemplate{}).Where("id = ?", templateID).Updates(machine).Error
+	// Through the struct, so serialized columns (ports) are encoded as on
+	// any other save; Select writes exactly the named columns, zero values too.
+	edited, err := ApplyEdit(MachineTemplate{}, machine)
+	if err != nil {
+		return err
+	}
+	return tx.Model(&MachineTemplate{}).Where("id = ?", templateID).Select(slices.Collect(maps.Keys(machine))).Updates(&edited).Error
 }
 
 // MachinesRunningOn are the live machines of live labs, of any order, that

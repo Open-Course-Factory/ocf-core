@@ -160,6 +160,9 @@ type KillerCodaOCF struct {
 	// MachineNetwork gives that machine the internet through the relays
 	// (models.Scenario.MachineNetwork). Absent keeps on re-import.
 	MachineNetwork *bool `json:"machine_network,omitempty"`
+	// Ports are the main machine's network interfaces, as in the JSON file
+	// (dto.SeedScenarioInput.Ports). Absent keeps on re-import.
+	Ports []models.MachinePort `json:"ports,omitempty"`
 	// Topology is the lab's network, as in the JSON file
 	// (dto.SeedScenarioInput.Topology). Absent keeps on re-import.
 	Topology *dto.SeedTopologyInput `json:"topology,omitempty"`
@@ -279,6 +282,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				if ocf.OCF.MachineNetwork != nil {
 					updates["machine_network"] = scenario.MachineNetwork
 				}
+				if ocf.OCF.Ports != nil {
+					updates["ports"] = machine.Ports
+				}
 			}
 			// The declared images go with the machine: the scenario-level
 			// Updates below cannot carry them (they are rows, not columns).
@@ -386,10 +392,12 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	buildFeatures := ""
 	machineApps := ""
 	machineBoot := ""
+	var ports []models.MachinePort
 	hostname := ""
 	shellPrompt := ""
 	if index.Extensions != nil && index.Extensions.OCF != nil {
 		shellPrompt = orDefault(index.Extensions.OCF.ShellPrompt, "")
+		ports = index.Extensions.OCF.Ports
 		if index.Extensions.OCF.Hostname != nil {
 			hostname = *index.Extensions.OCF.Hostname
 			if err := models.ValidateScenarioHostname(hostname); err != nil {
@@ -474,6 +482,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 			MachineApps:             machineApps,
 			MachineDisplay:          machineDisplay,
 			MachineBoot:             machineBoot,
+			Ports:                   ports,
 			SessionUser:             sessionUser,
 			Hostname:                hostname,
 			ShellPrompt:             shellPrompt,

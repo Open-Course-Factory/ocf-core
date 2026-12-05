@@ -20,7 +20,10 @@ import (
 	"gorm.io/gorm"
 
 	configModels "soli/formations/src/configuration/models"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/dto"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalServices "soli/formations/src/terminalTrainer/services"
@@ -324,4 +327,79 @@ func TestLabTopology_Import_InlineMachineOfALongLab_NameTrimmed(t *testing.T) {
 	assert.LessOrEqual(t, utf8.RuneCountInString(client.MachineTemplate.Name), 255)
 	assert.LessOrEqual(t, utf8.RuneCountInString(client.MachineTemplate.Title), 500)
 	assert.True(t, strings.HasSuffix(client.MachineTemplate.Name, "-client"))
+}
+
+// The main machine's ports travel with the scenario's own machine fields: a
+// lab cabled on one of them exports a file that imports the same network.
+func TestLabTopology_MainMachinePorts_ExportThenImport(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	require.NoError(t, scenarioHooks.NewScenarioMachineTemplateHook(f.db).Execute(&hooks.HookContext{
+		EntityName: "Scenario", HookType: hooks.BeforeUpdate, OldEntity: f.lab,
+		NewEntity: map[string]any{"machine_template_id": f.template.ID}, // ports wan, lan
+		UserID:    f.author, UserRoles: []string{"member"},
+	}))
+	r := f.as(t, f.author)
+	code, sw := f.addSwitch(t, r, "lan", models.SwitchKindLab)
+	require.Equal(t, http.StatusCreated, code, sw)
+	w := callTemplates(t, r, http.MethodPost, ems.ResourceBasePath("ScenarioCable"), map[string]any{
+		"scenario_id": f.lab.ID, "machine_id": f.lab.MainMachine().ID, "port": "lan", "switch_id": sw["id"],
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	require.NoError(t, f.db.Create(&models.ScenarioStep{ScenarioID: f.lab.ID, Title: "Look"}).Error)
+
+	exported, err := services.NewScenarioExportService(f.db).ExportAsJSON(f.lab.ID)
+	require.NoError(t, err)
+	assert.Equal(t, f.template.Ports, exported.Ports)
+	raw, err := json.Marshal(exported)
+	require.NoError(t, err)
+	var reimport dto.SeedScenarioInput
+	require.NoError(t, json.Unmarshal(raw, &reimport))
+	reimport.Title = "Network lab again"
+	copied, _, err := services.NewScenarioSeedService(f.db).SeedScenario(reimport, f.author, []string{"member"}, f.lab.OrganizationID)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"wan", "lan"}, reloadTemplate(t, f.db, labTemplateID(t, f.db, copied.ID)).PortNames())
+	assert.ElementsMatch(t, labNetwork(t, f.db, f.lab.ID).Cables, labNetwork(t, f.db, copied.ID).Cables)
+}
+
+// A re-import that names the main machine's ports writes them; one that does
+// not keeps them.
+func TestLabTopology_Reimport_MainMachinePorts_WrittenWhenNamed(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	seeder := services.NewScenarioSeedService(db)
+	input := networkLabInput()
+	input.Topology.Cables = input.Topology.Cables[:3] // nothing on the main machine
+	lab, _, err := seeder.SeedScenario(input, "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	input.Ports = []models.MachinePort{{Name: "eth0"}, {Name: "mgmt0", Role: "mgmt"}}
+	_, _, err = seeder.SeedScenario(input, "admin-1", administrator, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"eth0", "mgmt0"}, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).PortNames())
+
+	input.Ports = nil
+	_, _, err = seeder.SeedScenario(input, "admin-1", administrator, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"eth0", "mgmt0"}, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).PortNames(), "absent keeps")
+}
+
+// A re-import without the block keeps the network, so it may not drop a port
+// a kept cable plugs into.
+func TestLabTopology_ReimportWithoutTheBlock_DroppingACabledPort_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	seeder := services.NewScenarioSeedService(db)
+	lab, _, err := seeder.SeedScenario(networkLabInput(), "admin-1", administrator, nil) // admin:eth0 is cabled
+	require.NoError(t, err)
+
+	plain := networkLabInput()
+	plain.Topology = nil
+	plain.Steps[1].Machine = "" // steps are checked against the kept network elsewhere
+	plain.Ports = []models.MachinePort{{Name: "ens3"}}
+	_, _, err = seeder.SeedScenario(plain, "admin-1", administrator, nil)
+
+	var contentErr *services.ScenarioContentError
+	require.ErrorAs(t, err, &contentErr)
+	assert.Equal(t, []string{models.DefaultPortName}, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).PortNames())
 }
