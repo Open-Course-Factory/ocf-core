@@ -9,11 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"soli/formations/src/scenarios/models"
+	scenarioController "soli/formations/src/scenarios/routes"
+	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
 // prebuildableTemplate is a Debian template of a teacher's organization,
@@ -89,4 +92,57 @@ func TestTemplateBuild_PrebuildOff_NothingAsked(t *testing.T) {
 
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "Web server"}).Code)
 	assert.Never(t, func() bool { return len(fake.requested()) > 0 }, 200*time.Millisecond, 20*time.Millisecond)
+}
+
+func templateBuildsRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Set("userRoles", roles)
+		c.Next()
+	})
+	r.GET("/api/v1/machine-templates/:id/builds", scenarioController.NewMachineTemplateController(db).Builds)
+	return r
+}
+
+type buildsAnswer struct {
+	Builds []struct {
+		Backend string `json:"backend"`
+		Status  string `json:"status"`
+		Message string `json:"message"`
+		Output  string `json:"output"`
+	} `json:"builds"`
+}
+
+// The editor refreshes the builds still running, and shows the author what
+// the setup script printed.
+func TestTemplateBuild_Refresh_AsksTheBackendAndShowsTheOutput(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildBuilding, "Starting"))
+	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "ready", Message: "Template is ready", Output: "nginx installed"}
+
+	w := callTemplates(t, templateBuildsRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String()+"/builds", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var answer buildsAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+	require.Len(t, answer.Builds, 1)
+	assert.Equal(t, "ready", answer.Builds[0].Status)
+	assert.Equal(t, "nginx installed", answer.Builds[0].Output)
+	assert.Equal(t, models.TemplateBuildReady, storedBuilds(db, template.RecipeHash)[0].Status, "the refresh is kept")
+}
+
+// The output may print what the setup script holds: authors only.
+func TestTemplateBuild_RefreshByAReaderWhoCannotManage_Forbidden(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("is_public", true).Error)
+	reader, _ := seedTemplateAuthor(t, db, "teacher", true)
+
+	w := callTemplates(t, templateBuildsRouter(t, db, reader, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String()+"/builds", nil)
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 }

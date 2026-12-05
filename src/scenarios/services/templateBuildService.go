@@ -115,3 +115,46 @@ func buildStateOf(answer ttServices.TemplateBuildStatus, err error) (status, mes
 		return answer.Status, answer.Message
 	}
 }
+
+// BuildReport is a backend's build of a recipe and, when tt-backend still
+// has it, what the setup script printed.
+type BuildReport struct {
+	models.TemplateBuild
+	Output string
+}
+
+// RefreshBuilds asks each backend that builds hash where its build stands,
+// records the answer and returns it with the setup script's output. A
+// backend without template builds is not asked again; one that cannot be
+// reached keeps its last state.
+func (s *TemplateBuildService) RefreshBuilds(hash string) ([]BuildReport, error) {
+	builds, err := models.TemplateBuildsOf(s.db, hash)
+	if err != nil {
+		return nil, err
+	}
+	reports := make([]BuildReport, 0, len(builds))
+	for _, build := range builds {
+		reports = append(reports, s.refreshBuild(build))
+	}
+	return reports, nil
+}
+
+func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildReport {
+	if build.Status == models.TemplateBuildUnsupported {
+		return BuildReport{TemplateBuild: build}
+	}
+	answer, err := s.builds.Status(build.Backend, build.Hash)
+	switch {
+	case errors.Is(err, ttServices.ErrTemplateBuildNotFound):
+		build.Status, build.Message = models.TemplateBuildError, "The terminal server no longer holds this build: save the template to build it again"
+	case err != nil:
+		slog.Warn("template builds: cannot read a build", "hash", build.Hash, "backend", build.Backend, "err", err)
+		return BuildReport{TemplateBuild: build}
+	default:
+		build.Status, build.Message = buildStateOf(answer, nil)
+	}
+	if err := models.RecordTemplateBuild(s.db, build.Hash, build.Backend, build.Status, build.Message); err != nil {
+		slog.Error("template builds: cannot record a build", "hash", build.Hash, "backend", build.Backend, "err", err)
+	}
+	return BuildReport{TemplateBuild: build, Output: answer.Output}
+}

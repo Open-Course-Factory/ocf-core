@@ -10,6 +10,7 @@ import (
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -211,4 +212,32 @@ func (c *machineTemplateController) loadManageableTemplate(ctx *gin.Context) (*m
 		return nil, false
 	}
 	return &template, true
+}
+
+// Builds godoc
+// @Summary Refresh a machine template's builds
+// @Description Asks each backend where its build of the template stands, keeps the answer, and returns the builds with what the setup script printed (output). Only for those who may manage the template: the output can print what the script holds.
+// @Tags machine-templates
+// @Produce json
+// @Param id path string true "Machine template ID"
+// @Success 200 {object} dto.MachineTemplateBuildsOutput
+// @Failure 403 {object} errors.APIError
+// @Failure 404 {object} errors.APIError
+// @Security Bearer
+// @Router /machine-templates/{id}/builds [get]
+func (c *machineTemplateController) Builds(ctx *gin.Context) {
+	template, ok := c.loadManageableTemplate(ctx)
+	if !ok {
+		return
+	}
+	reports, err := scenarioServices.NewTemplateBuildService(c.db).RefreshBuilds(template.RecipeHash)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the template's builds")
+		return
+	}
+	out := dto.MachineTemplateBuildsOutput{Builds: make([]dto.TemplateBuildOutput, 0, len(reports))}
+	for _, report := range reports {
+		out.Builds = append(out.Builds, dto.TemplateBuildOutput{Backend: report.Backend, Status: report.Status, Message: report.Message, Output: report.Output})
+	}
+	ctx.JSON(http.StatusOK, out)
 }
