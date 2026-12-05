@@ -236,3 +236,25 @@ func TestRunMachine_AsksTheBudgetOnlyWhenItDecides(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, asked, "not asked when the plan's table decides")
 }
+
+// A lab of several machines runs in containers: set to Local it is refused,
+// set to By account it goes to Incus.
+func TestRunMachine_LabOfSeveralMachines_NeverLocal(t *testing.T) {
+	db := freshTestDB(t)
+	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
+	lab := models.Scenario{Name: "network-local", Title: "Network", CreatedByID: "author", Machine: models.ScenarioMachineLocal,
+		Machines: []models.ScenarioMachine{
+			{MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}},
+			{Name: "client", Order: 1, MachineTemplate: &models.MachineTemplate{InstanceType: "debian", Name: "client"}},
+		}}
+	require.NoError(t, db.Create(&lab).Error)
+	plan := &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesByAccountDefault}
+
+	_, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
+	require.ErrorIs(t, err, services.ErrLabRunNeedsContainers)
+
+	lab.Machine = models.ScenarioMachineByAccount
+	got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
+	require.NoError(t, err)
+	assert.Equal(t, incus, got.Machine)
+}
