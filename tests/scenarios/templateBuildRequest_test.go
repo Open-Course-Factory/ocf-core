@@ -353,3 +353,19 @@ func TestTemplateBuild_PublicTemplate_NoAuthorPlanChecked(t *testing.T) {
 
 	assert.Len(t, fake.requested(), 1)
 }
+
+// A build goes only where the template's runs may go: the backends the
+// organization's policy allows.
+func TestTemplateBuild_BackendOutsideTheOrganizationsPolicy_NotAsked(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("prebuild", true).Error)
+	require.NoError(t, db.Exec(`UPDATE organizations SET allowed_backends = ?, default_backend = ? WHERE id = ?`, `["b2"]`, "b2", *template.OrganizationID).Error)
+
+	services.NewTemplateBuildService(db).RequestBuilds(template)
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Empty(t, fake.requested(), "b1 is connected but outside the policy; b2 is allowed but not connected")
+	assert.Empty(t, storedBuilds(db, template.RecipeHash), "no row for a backend the template never runs on")
+}
