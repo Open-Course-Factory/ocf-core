@@ -248,6 +248,17 @@ func (s *TemplateBuildService) RefreshBuilds(hash string) ([]BuildReport, error)
 	return reports, nil
 }
 
+// PrintedOutput is what the setup script printed when backend built hash
+// (the end of it, as tt-backend keeps it); "" when tt-backend cannot say.
+func (s *TemplateBuildService) PrintedOutput(hash, backend string) string {
+	answer, err := s.tt.GetTemplateBuild(backend, hash)
+	if err != nil {
+		slog.Warn("template builds: cannot read a build's output", "hash", hash, "backend", backend, "err", err)
+		return ""
+	}
+	return answer.Output
+}
+
 func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildReport {
 	if build.Status == models.TemplateBuildUnsupported {
 		return BuildReport{TemplateBuild: build}

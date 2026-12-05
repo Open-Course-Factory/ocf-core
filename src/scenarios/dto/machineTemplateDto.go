@@ -145,8 +145,13 @@ type MachineTemplateTestBootOutput struct {
 	// SetupOutput is what the setup script printed, stdout then stderr.
 	SetupOutput string `json:"setup_output"`
 	// SetupExitCode is the setup script's exit status: null when the
-	// template has no setup script, -1 when it could not be run.
+	// template has no setup script or the machine was copied from its build,
+	// -1 when it could not be run.
 	SetupExitCode *int `json:"setup_exit_code"`
+	// SetupFromBuild says the machine was copied from the template's ready
+	// build, its setup script already run: SetupOutput is then what the
+	// script printed when the build ran it.
+	SetupFromBuild bool `json:"setup_from_build"`
 }
 
 // TemplateBuildOutput is one backend's build of a template: building, ready,

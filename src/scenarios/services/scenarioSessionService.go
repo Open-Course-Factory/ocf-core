@@ -732,12 +732,21 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 // that cannot be read counts as a plain container: running the script again
 // beats running a lab without it.
 func (s *ScenarioSessionService) machineSetupScript(terminalID string, scenario *models.Scenario) string {
-	var builds []string
-	s.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", terminalID).Pluck("template_build", &builds)
-	if len(builds) > 0 && builds[0] != "" {
+	if s.templateBuildCopiedInto(terminalID) != "" {
 		return ""
 	}
 	return scenario.MachineTemplate.SetupScript
+}
+
+// templateBuildCopiedInto is the template build tt-backend copied terminalID's
+// container from (Terminal.TemplateBuild), "" for one it built.
+func (s *ScenarioSessionService) templateBuildCopiedInto(terminalID string) string {
+	var builds []string
+	s.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", terminalID).Pluck("template_build", &builds)
+	if len(builds) == 0 {
+		return ""
+	}
+	return builds[0]
 }
 
 // scenarioSetupOrder stands for the scenario-level setup script where a step
@@ -2965,15 +2974,24 @@ func (s *ScenarioSessionService) runBuildScript(terminalSessionID, script string
 type MachineSetupResult struct {
 	Output   string
 	ExitCode int
+	// FromBuild is the template build the machine was copied from, its
+	// script already run; then nothing ran here.
+	FromBuild string
 }
 
 // RunMachineSetup runs the setup script of run's machine on terminalSessionID
-// as a lab run's setup runs it (runBuildScript, the run's environment and its
-// initial-setup timeout), then closes the build window whatever the script
-// did. For a test boot: a run of no lab, so no lexicon and no flags.
+// as a lab run's setup runs it (machineSetupScript, runBuildScript, the run's
+// environment and its initial-setup timeout), then closes the build window
+// whatever the script did. A machine copied from a template build ran it
+// already: nothing runs. For a test boot: a run of no lab, so no lexicon and
+// no flags.
 func (s *ScenarioSessionService) RunMachineSetup(terminalSessionID string, run *models.Scenario) (MachineSetupResult, error) {
 	defer s.finishBuild(uuid.Nil, terminalSessionID)
-	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, run.MachineTemplate.SetupScript, scenarioSetupOrder,
+	script := s.machineSetupScript(terminalSessionID, run)
+	if script == "" {
+		return MachineSetupResult{FromBuild: s.templateBuildCopiedInto(terminalSessionID)}, nil
+	}
+	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, script, scenarioSetupOrder,
 		provisioningEnv(run, ""), bgScriptTimeoutInitial)
 	return MachineSetupResult{Output: combinedOutput(stdout, stderr), ExitCode: exitCode}, err
 }

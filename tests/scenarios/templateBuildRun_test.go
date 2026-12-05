@@ -4,6 +4,7 @@ package scenarios_test
 // made: the script never runs twice. Its steps still run, per run.
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
 func startLabOnTerminal(t *testing.T, db *gorm.DB, terminalSessionID, templateBuild string) *bgTrackingVerificationService {
@@ -152,4 +154,31 @@ func TestLaunch_TerminalServerIgnoresTheBuild_SetupScriptRuns(t *testing.T) {
 	var terminal terminalModels.Terminal
 	require.NoError(t, db.Where("user_id LIKE ?", "learner-%").First(&terminal).Error)
 	assert.Empty(t, terminal.TemplateBuild, "only tt-backend's answer says the container was copied")
+}
+
+// A ready build is the saved recipe's own machine: a test boot copies it, runs
+// no script, and shows what the script printed when the build ran it.
+func TestTestBoot_ReadyBuild_CopiedAndItsOutputShown(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("prebuild", true).Error)
+	seedPersistenceUserKey(t, db, teacher)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildReady, ""))
+	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "ready", Output: "nginx installed"}
+
+	w := testBoot(t, db, teacher, template.ID.String())
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var out struct {
+		SetupOutput    string `json:"setup_output"`
+		SetupExitCode  *int   `json:"setup_exit_code"`
+		SetupFromBuild bool   `json:"setup_from_build"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.True(t, out.SetupFromBuild)
+	assert.Nil(t, out.SetupExitCode, "no script ran")
+	assert.Equal(t, "nginx installed", out.SetupOutput)
+	assert.Equal(t, template.RecipeHash, fake.sessionBodies()[0]["template_build"])
+	assert.Empty(t, fake.launch.execs)
+	assert.Len(t, fake.launch.buildCompleted, 1, "the build window closes as after a script")
 }
