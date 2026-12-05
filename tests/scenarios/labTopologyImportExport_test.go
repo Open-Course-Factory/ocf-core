@@ -514,3 +514,22 @@ func TestLabTopology_Import_WithoutTheTemplateAuthoringRight_Refused(t *testing.
 		author, []string{"member"}, &orgID)
 	assert.NoError(t, err, "a single-machine lab needs no template right")
 }
+
+// The archive carries the main machine's ports too (extensions.ocf.ports).
+func TestLabTopology_MainMachinePorts_ArchiveExportThenImport(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	input := networkLabInput()
+	input.Ports = []models.MachinePort{{Name: "eth0"}, {Name: "mgmt0", Role: "mgmt"}}
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(lab.ID)
+	require.NoError(t, err)
+	org := uuid.New()
+	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin-1", administrator, &org, "upload")
+	require.NoError(t, err)
+
+	assert.Equal(t, input.Ports, reloadTemplate(t, db, labTemplateID(t, db, imported.ID)).Ports)
+	assert.ElementsMatch(t, labNetwork(t, db, lab.ID).Cables, labNetwork(t, db, imported.ID).Cables)
+}
