@@ -48,7 +48,10 @@ func MigrateScenarioMachineTemplates(db *gorm.DB) error {
 	err := db.Transaction(func(tx *gorm.DB) error {
 		var rows []legacyScenarioMachine
 		if err := tx.Table("scenarios").Select(legacyScenarioMachineColumns(tx)).
-			Where("machine_template_id IS NULL").Scan(&rows).Error; err != nil {
+			// A lab created after the move has no legacy template, but has
+			// its main machine already.
+			Where("machine_template_id IS NULL AND NOT EXISTS (SELECT 1 FROM scenario_machines WHERE scenario_machines.scenario_id = scenarios.id)").
+			Scan(&rows).Error; err != nil {
 			return err
 		}
 		for _, row := range rows {
