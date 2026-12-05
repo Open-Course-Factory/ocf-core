@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/utils"
 )
@@ -86,6 +87,9 @@ type KillerCodaStep struct {
 	BackgroundAsync          bool `json:"background_async,omitempty"`
 	// OCF extension: leave this step out of the grade, whatever its type.
 	Ungraded bool `json:"ungraded,omitempty"`
+	// OCF extension: the lab machine the step's scripts run on (a topology
+	// machine's name); absent is the main machine.
+	Machine string `json:"machine,omitempty"`
 }
 
 // KillerCodaBackend describes the backend image to use
@@ -149,6 +153,17 @@ type KillerCodaOCF struct {
 	// MachineBoot is the boot keys that machine sets over the platform's
 	// defaults, never append. Absent keeps on re-import.
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
+	// Topology is the lab's network, as in the JSON file
+	// (dto.SeedScenarioInput.Topology). Absent keeps on re-import.
+	Topology *dto.SeedTopologyInput `json:"topology,omitempty"`
+}
+
+// topology is the index's topology block, nil when it has none.
+func (index KillerCodaIndex) topology() *dto.SeedTopologyInput {
+	if index.Extensions == nil || index.Extensions.OCF == nil {
+		return nil
+	}
+	return index.Extensions.OCF.Topology
 }
 
 
@@ -178,7 +193,7 @@ func NewScenarioImporterService(db *gorm.DB) *ScenarioImporterService {
 // It reads index.json and all referenced files, creating a Scenario with Steps in the database.
 // sourceType indicates the origin of the scenario (e.g. "builtin", "upload", "seed").
 // If empty, it defaults to "builtin".
-func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByID string, orgID *uuid.UUID, sourceType string) (*models.Scenario, error) {
+func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByID string, roles []string, orgID *uuid.UUID, sourceType string) (*models.Scenario, error) {
 	if sourceType == "" {
 		sourceType = "builtin"
 	}
@@ -196,6 +211,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 	scenario, err := s.BuildScenarioFromIndex(index, dirPath, createdByID, orgID, sourceType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build scenario: %w", err)
+	}
+	if err := requireTopologyAllowed(s.db, createdByID, roles, orgID, index.topology()); err != nil {
+		return nil, err
 	}
 
 	// Upsert: an import replaces the namesake it owns, and only that one.
@@ -292,7 +310,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				return err
 			}
 
-			return nil
+			return applyFileTopology(tx, &existing, index.topology())
 		})
 		if err != nil {
 			return nil, err
@@ -320,7 +338,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 			return err
 		}
 
-		return nil
+		return applyFileTopology(tx, scenario, index.topology())
 	})
 	if err != nil {
 		return nil, err
@@ -456,22 +474,23 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		}
 
 		step := models.ScenarioStep{
-			Order:            i,
-			Title:            kcStep.Title,
-			TextContent:      readFileContent(dirPath, kcStep.Text),
-			HintContent:      readFileContent(dirPath, kcStep.Hint),
-			VerifyScript:     readFileContent(dirPath, kcStep.Verify),
-			BackgroundScript: readFileContent(dirPath, kcStep.Background),
-			ForegroundScript: readFileContent(dirPath, kcStep.Foreground),
-			IntroEffect:      kcStep.IntroEffect,
-			IntroText:        kcStep.IntroText,
-			OutroEffect:      kcStep.OutroEffect,
-			OutroText:        kcStep.OutroText,
+			Order:                    i,
+			Title:                    kcStep.Title,
+			TextContent:              readFileContent(dirPath, kcStep.Text),
+			HintContent:              readFileContent(dirPath, kcStep.Hint),
+			VerifyScript:             readFileContent(dirPath, kcStep.Verify),
+			BackgroundScript:         readFileContent(dirPath, kcStep.Background),
+			ForegroundScript:         readFileContent(dirPath, kcStep.Foreground),
+			IntroEffect:              kcStep.IntroEffect,
+			IntroText:                kcStep.IntroText,
+			OutroEffect:              kcStep.OutroEffect,
+			OutroText:                kcStep.OutroText,
 			BackgroundTimeoutSeconds: kcStep.BackgroundTimeoutSeconds,
-			BackgroundAsync:  kcStep.BackgroundAsync,
-			Ungraded:         kcStep.Ungraded,
-			HasFlag:          stepHasFlag,
-			FlagPath:         kcStep.FlagPath,
+			BackgroundAsync:          kcStep.BackgroundAsync,
+			Ungraded:                 kcStep.Ungraded,
+			HasFlag:                  stepHasFlag,
+			FlagPath:                 kcStep.FlagPath,
+			Machine:                  kcStep.Machine,
 		}
 
 		step.Hints = BuildStepHints(step.HintContent)
@@ -518,8 +537,10 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	})
 
 	scenario.Steps = steps
+	placeBuiltMainMachine(scenario, index.topology())
 
-	if err := contentErrorOrNil(ScenarioContentProblems(scenario)); err != nil {
+	problems := append(ScenarioContentProblems(scenario), topologyContentProblems(index.topology(), hostname, steps)...)
+	if err := contentErrorOrNil(problems); err != nil {
 		return nil, err
 	}
 	return scenario, nil
