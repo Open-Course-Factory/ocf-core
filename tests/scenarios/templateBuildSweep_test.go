@@ -77,3 +77,25 @@ func TestFreeze_FrozenCopyKeepsTheRecipeAndPrebuild(t *testing.T) {
 	assert.Equal(t, original.RecipeHash, frozen.RecipeHash)
 	assert.True(t, frozen.Prebuild)
 }
+
+// One record per recipe and backend, the latest answer kept: the upsert must
+// hold on Postgres as on SQLite.
+func runRecordTemplateBuildContract(t *testing.T, db *gorm.DB) {
+	require.NoError(t, db.AutoMigrate(&models.TemplateBuild{}))
+	require.NoError(t, models.RecordTemplateBuild(db, "0123456789abcdef", "b1", models.TemplateBuildBuilding, "Starting"))
+	require.NoError(t, models.RecordTemplateBuild(db, "0123456789abcdef", "b1", models.TemplateBuildReady, "Template is ready"))
+
+	builds, err := models.TemplateBuildsOf(db, "0123456789abcdef")
+	require.NoError(t, err)
+	require.Len(t, builds, 1)
+	assert.Equal(t, models.TemplateBuildReady, builds[0].Status)
+	assert.Equal(t, "Template is ready", builds[0].Message)
+}
+
+func TestRecordTemplateBuild_SQLite(t *testing.T) {
+	runRecordTemplateBuildContract(t, memorySQLite(t))
+}
+
+func TestRecordTemplateBuild_Postgres(t *testing.T) {
+	runRecordTemplateBuildContract(t, postgresSchema(t))
+}
