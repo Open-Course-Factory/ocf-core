@@ -2311,11 +2311,12 @@ func (s *ScenarioSessionService) AbandonOwnRun(session *models.ScenarioSession) 
 }
 
 // CleanUpDeletedScenario abandons every open run of a scenario and deletes its
-// assignments, so no learner keeps a run or a class card on a deleted lab. The
-// lab's machine template stays: deleting a lab never deletes a template, its
-// own one becomes unused for its managers to keep, promote or delete. It takes
-// the db so callers can run it inside their delete transaction, before or
-// after the scenario row is deleted, and returns the abandoned runs for
+// assignments, so no learner keeps a run or a class card on a deleted lab,
+// and deletes its machines, switches and cables. The lab's machine templates
+// stay: deleting a lab never deletes a template, its own one becomes unused
+// for its managers to keep, promote or delete. It takes the db so callers can
+// run it inside their delete transaction, before or after the scenario row is
+// deleted, and returns the abandoned runs for
 // ReleaseTerminals after the commit.
 func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.ScenarioSession, error) {
 	runs, err := AbandonOpenRuns(db, "scenario_id = ?", scenarioID)
@@ -2325,7 +2326,21 @@ func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.Scenari
 	if err := db.Where("scenario_id = ?", scenarioID).Delete(&models.ScenarioAssignment{}).Error; err != nil {
 		return nil, fmt.Errorf("delete assignments: %w", err)
 	}
+	if err := deleteLabNetwork(db, scenarioID); err != nil {
+		return nil, err
+	}
 	return runs, nil
+}
+
+// deleteLabNetwork soft-deletes the deleted lab's cables, switches and
+// machines: they go with it, as nothing runs them any more.
+func deleteLabNetwork(db *gorm.DB, scenarioID uuid.UUID) error {
+	for _, part := range []any{&models.ScenarioCable{}, &models.ScenarioSwitch{}, &models.ScenarioMachine{}} {
+		if err := db.Where("scenario_id = ?", scenarioID).Delete(part).Error; err != nil {
+			return fmt.Errorf("delete the lab's %T rows: %w", part, err)
+		}
+	}
+	return nil
 }
 
 // AbandonOpenRuns abandons the open runs matching query/args and returns them
