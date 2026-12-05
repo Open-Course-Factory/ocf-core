@@ -223,11 +223,16 @@ func (c *machineTemplateController) loadManageableTemplate(ctx *gin.Context) (*m
 // @Success 200 {object} dto.MachineTemplateBuildsOutput
 // @Failure 403 {object} errors.APIError
 // @Failure 404 {object} errors.APIError
+// @Failure 409 {object} errors.APIError "prebuild is off"
 // @Security Bearer
 // @Router /machine-templates/{id}/builds [get]
 func (c *machineTemplateController) Builds(ctx *gin.Context) {
 	template, ok := c.loadManageableTemplate(ctx)
 	if !ok {
+		return
+	}
+	if !template.Prebuild {
+		errors.Respond(ctx, http.StatusConflict, "prebuild is off: this template has no builds to show")
 		return
 	}
 	reports, err := scenarioServices.NewTemplateBuildService(c.db).RefreshBuilds(template.RecipeHash)
