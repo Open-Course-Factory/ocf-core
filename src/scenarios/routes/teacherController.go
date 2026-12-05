@@ -692,7 +692,8 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 
 	result, err := tc.dashboardService.BulkStartScenario(groupID, scenarioID, provisioning, req.SessionDurationMinutes, trainerID)
 	if err != nil {
-		if errors.Is(err, scenarioModels.ErrScenarioArchived) || errors.Is(err, groupModels.ErrClassArchived) {
+		if errors.Is(err, scenarioModels.ErrScenarioArchived) || errors.Is(err, groupModels.ErrClassArchived) ||
+			errors.Is(err, services.ErrBulkStartLabRun) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}

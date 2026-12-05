@@ -2509,8 +2509,10 @@ func (s *ScenarioSessionService) AbandonSession(sessionID uuid.UUID) error {
 // must never disagree about which run a reused terminal belongs to.
 func (s *ScenarioSessionService) FindSessionByTerminal(terminalSessionID string) (*models.ScenarioSession, error) {
 	var session models.ScenarioSession
+	// A lab run's machine leads to the run, which names its main machine.
+	terminals := s.runTerminalsOrItself(terminalSessionID)
 	// A run whose user is not the terminal's owner never shadows the owner's run.
-	err := s.db.Where("terminal_session_id = ?", terminalSessionID).
+	err := s.db.Where("terminal_session_id IN ?", terminals).
 		Where("NOT EXISTS (SELECT 1 FROM terminals t WHERE t.session_id = ? AND t.user_id <> scenario_sessions.user_id)", terminalSessionID).
 		Order("created_at DESC").
 		First(&session).Error

@@ -413,6 +413,10 @@ func (s *TeacherDashboardService) CalculateGrade(sessionID uuid.UUID) float64 {
 //
 // sessionDurationMinutes controls terminal session lifetime (default: 240 = 4 hours).
 // trainerID identifies the trainer who initiated the bulk start (for Qualiopi traceability).
+// ErrBulkStartLabRun refuses a class start of a lab of several machines: each
+// learner launches it, as one lab run.
+var ErrBulkStartLabRun = errors.New("a lab of several machines is launched by each learner, not started for the class")
+
 func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioID uuid.UUID, provisioning ScenarioProvisioning, sessionDurationMinutes int, trainerID string) (*BulkStartResult, error) {
 	// An archived class has no future to start: the same rule the hooks apply
 	// to new members and assignments (groupHooks.GroupArchivedHook).
@@ -441,11 +445,14 @@ func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioI
 
 	// Verify scenario exists and has steps
 	var scenario models.Scenario
-	if err := s.db.Preload("Machines.MachineTemplate").Preload("Steps").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := s.db.Preload("Machines.MachineTemplate").Preload("Switches").Preload("Steps").First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
 	}
 	if _, err := scenario.Template(); err != nil {
 		return nil, err
+	}
+	if IsLabRun(&scenario) {
+		return nil, ErrBulkStartLabRun
 	}
 
 	// A retired scenario cannot be started for a whole class either. Sessions

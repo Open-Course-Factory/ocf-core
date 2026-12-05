@@ -23,6 +23,7 @@ import (
 	"gorm.io/gorm"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	groupModels "soli/formations/src/groups/models"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
@@ -500,4 +501,35 @@ func TestRunMachinesOf_ListsEachLabRunsMachines(t *testing.T) {
 		{Name: "router", TerminalSessionID: terminals["router"].SessionID},
 	}, got[main])
 	assert.NotContains(t, got, "lone-terminal", "a run that is no lab run lists none")
+}
+
+// Any machine's terminal leads to its run: the console of the router finds
+// the run as the main machine's does.
+func TestLabRun_FindSessionByAnyMachinesTerminal(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	found, err := services.NewScenarioSessionService(f.db, services.NewFlagService(), services.NewVerificationService()).
+		FindSessionByTerminal(f.labTerminals(t)["router"].SessionID)
+
+	require.NoError(t, err)
+	assert.Equal(t, run.ID, found.ID)
+}
+
+// A class start creates one machine per learner: a lab of several machines is
+// launched by each learner instead, never half-started.
+func TestBulkStart_LabOfSeveralMachines_Refused(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	tt := newCapturingTTService()
+	dashSvc := services.NewTeacherDashboardService(f.db, tt,
+		services.NewScenarioSessionService(f.db, &mockFlagService{}, &mockVerificationService{}))
+
+	group := groupModels.ClassGroup{Name: "lab-class", DisplayName: "Lab class", OwnerUserID: "trainer"}
+	require.NoError(t, f.db.Omit("Metadata").Create(&group).Error)
+
+	_, err := dashSvc.BulkStartScenario(group.ID, f.lab.ID, services.ScenarioProvisioning{Distribution: "debian", Size: "s"}, 0, "trainer")
+
+	require.ErrorIs(t, err, services.ErrBulkStartLabRun)
 }
