@@ -111,6 +111,9 @@ func (p *terminalProxyClient) createSession(backend string, body map[string]any,
 	if refusal := keyBudgetRefusalIn(resp); refusal != nil {
 		return nil, refusal
 	}
+	if templateBuildMissingIn(resp) {
+		return nil, ErrTemplateBuildMissing
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +124,15 @@ func (p *terminalProxyClient) createSession(backend string, body map[string]any,
 		return nil, utils.ExternalAPIError("Terminal Trainer", "decode response", err)
 	}
 	return &created, nil
+}
+
+// ErrTemplateBuildMissing is tt-backend holding no ready build of the
+// requested template, or one of another distribution or kind: the caller
+// starts the session again without it.
+var ErrTemplateBuildMissing = errors.New("template build missing on the backend")
+
+func templateBuildMissingIn(resp *utils.HTTPResponse) bool {
+	return resp != nil && resp.StatusCode == http.StatusConflict && strings.HasPrefix(string(resp.Body), "template_build_missing")
 }
 
 // keyBudgetRefusalIn reads tt-backend's budget refusal, nil for any other answer.
