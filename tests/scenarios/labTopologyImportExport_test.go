@@ -221,6 +221,10 @@ func TestLabTopology_Reimport_WithoutTheBlockKeeps_WithItReplaces(t *testing.T) 
 	require.True(t, isUpdate)
 	assert.Len(t, labNetwork(t, db, lab.ID).Machines, 3, "a file without the block keeps the lab's network")
 
+	var client models.ScenarioMachine
+	require.NoError(t, db.Preload("MachineTemplate").First(&client, "scenario_id = ? AND name = ?", lab.ID, "client").Error)
+	assert.True(t, client.MachineTemplate.LabOwned, "an inline machine's template is the lab's own")
+
 	smaller := networkLabInput()
 	smaller.Topology.Machines = smaller.Topology.Machines[:2]
 	smaller.Topology.Cables = smaller.Topology.Cables[:2]
@@ -229,6 +233,10 @@ func TestLabTopology_Reimport_WithoutTheBlockKeeps_WithItReplaces(t *testing.T) 
 	got := labNetwork(t, db, lab.ID)
 	assert.Len(t, got.Machines, 2, "the block replaces the network")
 	assert.Len(t, got.Cables, 2)
+	assert.True(t, templateLive(t, db, client.MachineTemplateID), "the removed machine's own template stays, unused")
+	var router models.ScenarioMachine
+	require.NoError(t, db.First(&router, "scenario_id = ? AND name = ?", lab.ID, "router").Error)
+	assert.True(t, templateLive(t, db, router.MachineTemplateID), "a public template stays")
 }
 
 // The archive (index.json, extensions.ocf) carries the same block: the

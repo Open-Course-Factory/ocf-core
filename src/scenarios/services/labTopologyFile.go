@@ -225,7 +225,8 @@ func applyLabTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopol
 }
 
 // removeLabNetwork deletes the lab's machines but the main one, its switches
-// and its cables.
+// and its cables. The templates of its own those machines ran on stay,
+// unused: a template is never deleted with a lab's machine.
 func removeLabNetwork(tx *gorm.DB, labID uuid.UUID) error {
 	if err := tx.Where("scenario_id = ?", labID).Delete(&models.ScenarioCable{}).Error; err != nil {
 		return fmt.Errorf("remove the lab's cables: %w", err)
@@ -294,6 +295,7 @@ func inlineLabTemplate(lab *models.Scenario, entry dto.SeedLabMachineInput) (*mo
 	if err != nil {
 		return nil, err
 	}
+	template.LabOwned = true
 	template.Name = lab.Name + "-" + entry.Name
 	template.Title = lab.Title + " (" + entry.Name + ")"
 	template.OrganizationID = lab.OrganizationID
