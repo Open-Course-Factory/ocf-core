@@ -7,6 +7,7 @@ package scenarios_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -187,4 +188,17 @@ func TestMachineTemplateUsage_AdministratorAndAMissingTemplate_NotFound(t *testi
 	r := machineTemplateOrgRouter(t, db, "admin-1", []string{"administrator"})
 
 	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodGet, "/machine-templates/"+uuid.NewString()+"/usage", nil).Code)
+}
+
+func TestMachineTemplateOrgCreate_ImageTooLong_BadRequest(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	r := machineTemplateOrgRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPost, "/organizations/"+orgID.String()+"/machine-templates", map[string]any{
+		"name": "box", "instance_type": "s",
+		"compatible_instance_types": []map[string]any{{"instance_type": strings.Repeat("i", 256)}},
+	})
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }

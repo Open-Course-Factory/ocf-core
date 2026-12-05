@@ -3,6 +3,7 @@ package models
 import (
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -43,8 +44,8 @@ func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) err
 func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, now time.Time) *MachineTemplate {
 	day := now.Format(time.DateOnly)
 	frozen := template.MachineCopy()
-	frozen.Name = template.Name + "-" + day
-	frozen.Title = template.Title + " (" + day + ")"
+	frozen.Name = withSuffix(template.Name, "-"+day, 255)
+	frozen.Title = withSuffix(template.Title, " ("+day+")", 500)
 	frozen.Description = template.Description
 	frozen.OrganizationID = template.OrganizationID
 	frozen.CreatedByID = template.CreatedByID
@@ -75,4 +76,14 @@ func ReplaceTemplateImages(db *gorm.DB, templateID, addedBy uuid.UUID, images []
 		}
 		return tx.Create(&rows).Error
 	})
+}
+
+// withSuffix is value with suffix, value cut first so that the whole fits in
+// max characters, its column's size.
+func withSuffix(value, suffix string, max int) string {
+	room := max - utf8.RuneCountInString(suffix)
+	if runes := []rune(value); len(runes) > room {
+		value = string(runes[:room])
+	}
+	return value + suffix
 }
