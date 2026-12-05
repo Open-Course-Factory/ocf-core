@@ -62,8 +62,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 	if err != nil {
 		return nil, err
 	}
-	hasNetwork := len(source.Switches) > 0 || len(source.Cables) > 0
-	if err := requireNetworkAllowed(s.db, userID, roles, orgID, len(source.Machines), hasNetwork); err != nil {
+	if err := requireNetworkAllowed(s.db, userID, roles, orgID, len(source.Machines), len(source.Switches), len(source.Cables)); err != nil {
 		return nil, err
 	}
 

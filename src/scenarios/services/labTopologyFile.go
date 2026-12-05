@@ -37,9 +37,6 @@ func mainMachineEntry(topology *dto.SeedTopologyInput) *dto.SeedLabMachineInput 
 
 // labMachineCount is how many machines the file's lab has, the main one included.
 func labMachineCount(topology *dto.SeedTopologyInput) int {
-	if topology == nil {
-		return 1
-	}
 	count := 1
 	for _, machine := range topology.Machines {
 		if machine.Order != models.MainMachineOrder {
@@ -51,18 +48,20 @@ func labMachineCount(topology *dto.SeedTopologyInput) int {
 
 // requireTopologyAllowed asks requireNetworkAllowed about the file's network.
 func requireTopologyAllowed(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, topology *dto.SeedTopologyInput) error {
-	hasNetwork := topology != nil && (len(topology.Switches) > 0 || len(topology.Cables) > 0)
-	return requireNetworkAllowed(db, userID, roles, orgID, labMachineCount(topology), hasNetwork)
+	if topology == nil {
+		return requireNetworkAllowed(db, userID, roles, orgID, 1, 0, 0)
+	}
+	return requireNetworkAllowed(db, userID, roles, orgID, labMachineCount(topology), len(topology.Switches), len(topology.Cables))
 }
 
 // requireNetworkAllowed asks the owners of the multi_machine_labs switch, of
 // the machine template authoring right (CanAuthorMachineTemplates: every
 // machine but the main one is a picked template) and of the plan cap
-// (MayHaveLabMachines) about a lab of machines machines, with switches or
-// cables when hasNetwork, for the user in the organization the lab goes to:
-// an import or a copy. A single-machine lab only meets the cap.
-func requireNetworkAllowed(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, machines int, hasNetwork bool) error {
-	isNetwork := machines > 1 || hasNetwork
+// (MayHaveLabMachines) about a lab of that many machines, switches and
+// cables, for the user in the organization the lab goes to: an import or a
+// copy. A single machine on no switch only meets the cap.
+func requireNetworkAllowed(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, machines, switches, cables int) error {
+	isNetwork := machines > 1 || switches > 0 || cables > 0
 	if isNetwork && !terminalServices.MultiMachineLabsEnabled(db) {
 		return fmt.Errorf("%w: labs with several machines, switches or cables are not available on this platform", ErrLabTopologyRefused)
 	}
