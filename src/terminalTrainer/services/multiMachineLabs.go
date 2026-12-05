@@ -24,12 +24,9 @@ func MultiMachineLabsEnabled(db *gorm.DB) bool {
 	return err == nil && feature.Enabled
 }
 
-// LabMachinesCeiling and LabSwitchesCeiling are the most machines and
-// switches tt-backend runs in one lab.
-const (
-	LabMachinesCeiling = 16
-	LabSwitchesCeiling = 8
-)
+// LabMachinesCeiling is the most machines tt-backend runs in one lab (its
+// switches: models.LabSwitchesCeiling, a network rule).
+const LabMachinesCeiling = 16
 
 // MayHaveLabMachines says whether this user's lab in this organization may
 // have count machines. Adding a machine asks it with the count after the

@@ -32,15 +32,16 @@ func (s ScenarioSwitch) GetBaseModel() entityManagementModels.BaseModel { return
 func (s ScenarioSwitch) GetReferenceObject() string                     { return "ScenarioSwitch" }
 func (ScenarioSwitch) TableName() string                                { return "scenario_switches" }
 
-// ShapeProblem says what is wrong with the switch on its own, "" when nothing is.
-func (s ScenarioSwitch) ShapeProblem() string {
-	if problem := LabMachineNameProblem(s.Name); problem != "" {
-		return "name: " + problem
+// ShapeProblem says what is wrong with the switch on its own, and in which
+// field; "" when nothing is.
+func (s ScenarioSwitch) ShapeProblem() (field, problem string) {
+	if problem := labPartNameProblem("switch", s.Name); problem != "" {
+		return "name", problem
 	}
 	if s.Kind != SwitchKindLab && s.Kind != SwitchKindInternet {
-		return fmt.Sprintf("kind: %q is not one of %s, %s", s.Kind, SwitchKindLab, SwitchKindInternet)
+		return "kind", fmt.Sprintf("switch kind %q is not one of %s, %s", s.Kind, SwitchKindLab, SwitchKindInternet)
 	}
-	return ""
+	return "", ""
 }
 
 // ScenarioCable plugs a port of a lab machine into a lab switch. Vlan makes

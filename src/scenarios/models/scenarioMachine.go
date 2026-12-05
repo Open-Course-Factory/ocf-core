@@ -53,10 +53,16 @@ var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 // LabMachineNameProblem says what is wrong with a machine name, "" when
 // nothing is: it is a hostname, so a lowercase DNS label.
 func LabMachineNameProblem(name string) string {
+	return labPartNameProblem("machine", name)
+}
+
+// labPartNameProblem holds a lab machine's or switch's name to a lowercase
+// DNS label: both are names on the lab's network.
+func labPartNameProblem(part, name string) string {
 	if dnsLabel.MatchString(name) {
 		return ""
 	}
-	return fmt.Sprintf("%q is not a machine name: 1 to 63 lowercase letters, digits or hyphens, not starting or ending with a hyphen", name)
+	return fmt.Sprintf("%q is not a %s name: 1 to 63 lowercase letters, digits or hyphens, not starting or ending with a hyphen", name, part)
 }
 
 // MainMachineName is the name a main machine takes from its template's
