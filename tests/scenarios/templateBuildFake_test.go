@@ -49,6 +49,8 @@ type fakeTemplateBuildTT struct {
 	// applied_config carries template_build only when the container was
 	// really copied, and is absent otherwise.
 	ignoresTemplateBuild bool
+	// launch is the fake this one stands on: execs, build-complete calls.
+	launch *persistenceRecorder
 }
 
 func (f *fakeTemplateBuildTT) requested() []recordedBuildRequest {
@@ -68,6 +70,7 @@ func newFakeTemplateBuildTT(t *testing.T) *fakeTemplateBuildTT {
 	fake := &fakeTemplateBuildTT{status: map[string]ttServices.TemplateBuildStatus{}, running: map[string]bool{}}
 	srv, rec := newPersistenceTTBackend(t)
 	rec.intercept = fake.serve
+	fake.launch = rec
 	configureTTServerForPersistence(t, srv.URL)
 	return fake
 }
