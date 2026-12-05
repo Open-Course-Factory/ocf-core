@@ -108,6 +108,10 @@ func (l *terminalLifecycleService) StopSession(sessionID string) error {
 	if err != nil {
 		return fmt.Errorf("session not found: %w", err)
 	}
+	// A lab run is ephemeral and lives or ends as a whole.
+	if terminal.LabRunID != "" {
+		return l.deleteLabRun(terminal)
+	}
 
 	utils.Debug("Session %s current state: %s (persistence_mode=%s)",
 		sessionID, terminal.State, terminal.PersistenceMode)
@@ -345,6 +349,9 @@ func (l *terminalLifecycleService) DeleteSession(sessionID string) error {
 	if err != nil {
 		return fmt.Errorf("session not found: %w", err)
 	}
+	if terminal.LabRunID != "" {
+		return l.deleteLabRun(terminal)
+	}
 
 	if err := l.host.deleteSession(sessionID, terminal.UserTerminalKey.APIKey); err != nil {
 		// Log mais on continue : la session locale doit être marquée StateDeleted
@@ -365,6 +372,46 @@ func (l *terminalLifecycleService) DeleteSession(sessionID string) error {
 
 	return nil
 }
+
+// deleteLabRun deletes the lab run terminal is a machine of, every machine
+// and switch (DELETE /1.0/labs/{id}), and marks each machine's row deleted.
+// As for a lone session, the rows are marked even when tt-backend cannot be
+// reached: a machine left counting would hold its budget.
+func (l *terminalLifecycleService) deleteLabRun(terminal *models.Terminal) error {
+	if err := l.proxy.deleteLab(terminal.LabRunID, terminal.UserTerminalKey.APIKey); err != nil {
+		utils.Warn("failed to delete lab run %s in Terminal Trainer API: %v", terminal.LabRunID, err)
+	}
+	var sessionIDs []string
+	if err := l.db.Model(&models.Terminal{}).Where("lab_run_id = ?", terminal.LabRunID).Pluck("session_id", &sessionIDs).Error; err != nil {
+		return fmt.Errorf("load the lab run's machines: %w", err)
+	}
+	if err := l.db.Model(&models.Terminal{}).Where("lab_run_id = ?", terminal.LabRunID).
+		Update("state", models.StateDeleted).Error; err != nil {
+		return fmt.Errorf("mark the lab run's machines deleted: %w", err)
+	}
+	for _, sessionID := range sessionIDs {
+		if err := l.repository.DeleteExposedPortsBySessionID(sessionID); err != nil {
+			utils.Warn("failed to clear exposed ports for deleted session %s: %v", sessionID, err)
+		}
+	}
+	return nil
+}
+
+// SetLabPort plugs or unplugs a port of a machine of the lab run terminal is
+// a machine of.
+func (l *terminalLifecycleService) SetLabPort(sessionID, machine, port string, connected bool) error {
+	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
+	if err != nil {
+		return fmt.Errorf("session not found: %w", err)
+	}
+	if terminal.LabRunID == "" {
+		return ErrNotALabRun
+	}
+	return l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey)
+}
+
+// ErrNotALabRun is a lab operation on a session that is no lab run's machine.
+var ErrNotALabRun = errors.New("this session is not a machine of a lab run")
 
 // HasTerminalAccess checks if a user has access to a terminal.
 // Only terminal owners and group owners of the owner's group have access.

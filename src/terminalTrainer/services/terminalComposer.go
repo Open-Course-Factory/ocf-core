@@ -371,22 +371,34 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	if !ok {
 		return nil, fmt.Errorf("invalid subscription plan type")
 	}
+	input, orgID, err := c.prepareComposedSession(userID, input, plan)
+	if err != nil {
+		return nil, err
+	}
+	return c.startComposedSession(userID, orgID, plan, input)
+}
 
+// prepareComposedSession is everything a session goes through before its
+// budget is reserved: the participant's blocks and network cut, the
+// persistence the plan allows, the host, the size and features the plan
+// allows there, and the plan's limits. It returns the input as it will be
+// sent, and the organization it runs in.
+func (c *terminalComposer) prepareComposedSession(userID string, input dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) (dto.CreateComposedSessionInput, *uuid.UUID, error) {
 	// A participant blocked in this context gets nothing: checked before any
 	// budget is reserved or host is asked.
 	orgID, err := parseOrgID(input.OrganizationID)
 	if err != nil {
-		return nil, err
+		return input, nil, err
 	}
 	if err := models.SessionStartRefusal(c.db, userID, orgID); err != nil {
-		return nil, err
+		return input, nil, err
 	}
 	// A participant whose internet a trainer cut in this organization starts
 	// without it, whatever the request composes.
 	if !input.NetworkDisabled {
 		cut, err := models.IsNetworkCutIn(c.db, userID, orgID)
 		if err != nil {
-			return nil, fmt.Errorf("failed to check network cuts: %w", err)
+			return input, nil, fmt.Errorf("failed to check network cuts: %w", err)
 		}
 		input.NetworkDisabled = cut
 	}
@@ -395,7 +407,7 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	// Done up-front so we never hit tt-backend with a request the plan forbids.
 	effectiveMode, persistErr := resolvePersistenceMode(input.PersistenceMode, plan)
 	if persistErr != nil {
-		return nil, persistErr
+		return input, nil, persistErr
 	}
 	input.PersistenceMode = effectiveMode
 
@@ -404,20 +416,20 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	// this size is skipped for the next.
 	policy, err := loadBackendPolicy(c.db, c.proxy, orgID, plan)
 	if err != nil {
-		return nil, err
+		return input, nil, err
 	}
 	candidates, err := policy.Candidates(input.Backend)
 	if err != nil {
-		return nil, err
+		return input, nil, err
 	}
 	if input.Backend, err = c.proxy.pickHost(c.proxy.offering(candidates, input.Distribution), plan, input.Size); err != nil {
-		return nil, err
+		return input, nil, err
 	}
 
 	// Compute session options to validate the request
 	options, err := c.catalog.GetSessionOptions(plan, input.Distribution, input.Backend)
 	if err != nil {
-		return nil, err
+		return input, nil, err
 	}
 
 	// Store the distribution prefix for console URL and InstanceType
@@ -429,14 +441,14 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	for _, s := range options.AllowedSizes {
 		if NormalizeSizeKey(s.Key) == requestedSizeNorm {
 			if !s.Allowed {
-				return nil, fmt.Errorf("size '%s' is not allowed: %s", input.Size, s.Reason)
+				return input, nil, fmt.Errorf("size '%s' is not allowed: %s", input.Size, s.Reason)
 			}
 			sizeAllowed = true
 			break
 		}
 	}
 	if !sizeAllowed {
-		return nil, fmt.Errorf("size '%s' not found in catalog", input.Size)
+		return input, nil, fmt.Errorf("size '%s' not found in catalog", input.Size)
 	}
 
 	// Validate requested features
@@ -451,10 +463,10 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 			}
 			opt, exists := featureAllowedMap[featureKey]
 			if !exists {
-				return nil, fmt.Errorf("feature '%s' not found in catalog", featureKey)
+				return input, nil, fmt.Errorf("feature '%s' not found in catalog", featureKey)
 			}
 			if !opt.Allowed {
-				return nil, fmt.Errorf("feature '%s' is not allowed: %s", featureKey, opt.Reason)
+				return input, nil, fmt.Errorf("feature '%s' is not allowed: %s", featureKey, opt.Reason)
 			}
 		}
 	}
@@ -465,7 +477,7 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	// network feature. Reject before touching tt-backend so no container boots
 	// with a package install that would silently fail.
 	if len(input.Packages) > 0 && !(plan.NetworkAccessEnabled && input.Features["network"]) {
-		return nil, fmt.Errorf("custom packages require network access, which is not enabled for this session")
+		return input, nil, fmt.Errorf("custom packages require network access, which is not enabled for this session")
 	}
 
 	// Budget enforcement happens reserve-first inside startComposedSession:
@@ -481,7 +493,7 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	// "let tt-backend fall back to its global default".
 	input.IdleWindowSeconds = c.resolveIdleWindowSeconds(orgID, input.PersistenceMode)
 
-	return c.startComposedSession(userID, orgID, plan, input)
+	return input, orgID, nil
 }
 
 // applyPlanLimits stamps on a session about to start what its plan decides:
@@ -638,28 +650,38 @@ func composedFeaturesJSON(features map[string]bool) string {
 // It returns exactly one of: a committed reservation (rejection nil), a
 // *BudgetRejection (reservation nil) when the budget is exhausted, or an
 // error for an infrastructure failure.
+//
+// The sessions of one lab run are reserved together: their summed size passes
+// one budget check, and every row is inserted, or none.
 func (c *terminalComposer) reserveBudget(
 	userID string,
 	orgID *uuid.UUID,
 	plan *paymentModels.SubscriptionPlan,
 	userKey *models.UserTerminalKey,
-	input dto.CreateComposedSessionInput,
-) (*models.Terminal, *BudgetRejection, error) {
-	// Unique placeholder id: Terminal.SessionID is uniquely indexed, so a
+	inputs ...dto.CreateComposedSessionInput,
+) ([]*models.Terminal, *BudgetRejection, error) {
+	// Unique placeholder ids: Terminal.SessionID is uniquely indexed, so a
 	// shared or empty placeholder would collide between concurrent
 	// reservations and fail on the index instead of the budget gate. The
-	// real tt-backend id replaces this on finalize.
-	reservation := newTerminalRow(userID, orgID, userKey, input)
-	reservation.SessionID = models.TerminalReservationSessionIDPrefix + uuid.NewString()
-	reservation.State = models.StateStarting
-	reservation.ExpiresAt = time.Now().Add(reservationTTL)
+	// real tt-backend id replaces each on finalize.
+	reservations := make([]*models.Terminal, 0, len(inputs))
+	cpu, memoryMB := 0, 0
+	for _, input := range inputs {
+		reservation := newTerminalRow(userID, orgID, userKey, input)
+		reservation.SessionID = models.TerminalReservationSessionIDPrefix + uuid.NewString()
+		reservation.State = models.StateStarting
+		reservation.ExpiresAt = time.Now().Add(reservationTTL)
+		reservations = append(reservations, reservation)
+		cpu += input.SizeCPU
+		memoryMB += input.SizeMemoryMB
+	}
 
 	// The budget is the user's own, whatever plan resolved for them. The
 	// reservation row keeps orgID: that records where the session was launched,
 	// which is a different question from which budget it consumes.
 	var rejection *BudgetRejection
 	err := c.db.Transaction(func(tx *gorm.DB) error {
-		enforcement, enforceErr := c.quotaService.EnforceBudgetTx(tx, userID, nil, plan, input.SizeCPU, input.SizeMemoryMB)
+		enforcement, enforceErr := c.quotaService.EnforceBudgetTx(tx, userID, nil, plan, cpu, memoryMB)
 		if enforceErr != nil {
 			return fmt.Errorf("budget check failed: %w", enforceErr)
 		}
@@ -667,7 +689,12 @@ func (c *terminalComposer) reserveBudget(
 			rejection = rejectionFromBudgetCheck(enforcement.BudgetCheck)
 			return nil
 		}
-		return c.repository.CreateReservation(tx, reservation)
+		for _, reservation := range reservations {
+			if err := c.repository.CreateReservation(tx, reservation); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, nil, err
@@ -675,7 +702,7 @@ func (c *terminalComposer) reserveBudget(
 	if rejection != nil {
 		return nil, rejection, nil
 	}
-	return reservation, nil, nil
+	return reservations, nil, nil
 }
 
 // newTerminalRow is the row of a session input composes for userID, less
@@ -699,6 +726,82 @@ func newTerminalRow(userID string, orgID *uuid.UUID, userKey *models.UserTermina
 		// cut; tt-backend ignores the flag on the others.
 		NetworkDisabled: input.NetworkDisabled && input.Features["network"],
 	}
+}
+
+// composedSessionBody is the request tt-backend's POST /1.0/sessions takes for
+// input, and each machine of a lab run carries.
+func composedSessionBody(input dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) map[string]any {
+	// Compute terms hash
+	hash := sha256.New()
+	_, _ = io.WriteString(hash, input.Terms) // a hash never fails a write
+	termsHash := fmt.Sprintf("%x", hash.Sum(nil))
+
+	// Clamp recording_enabled
+	if input.RecordingEnabled > 1 {
+		input.RecordingEnabled = 1
+	}
+	if input.RecordingEnabled < 0 {
+		input.RecordingEnabled = 0
+	}
+
+	// Build POST body for tt-backend
+	body := map[string]any{
+		"distribution":           input.Distribution,
+		"size":                   strings.ToLower(input.Size),
+		"features":               input.Features,
+		"terms":                  termsHash,
+		"expiry":                 input.Expiry,
+		"hostname":               input.Hostname,
+		"packages":               input.Packages,
+		"history_retention_days": input.HistoryRetentionDays,
+		"recording_enabled":      input.RecordingEnabled,
+		"external_ref":           input.ExternalRef,
+	}
+	if input.Name != "" {
+		body["name"] = input.Name
+	}
+	if input.PersistenceMode != "" {
+		body["persistence_mode"] = input.PersistenceMode
+	}
+	// Sent only when asked for. Build features are not plan-gated — the plan
+	// governs what the learner may reach, and this window belongs to the
+	// scenario's own setup scripts, which the platform authored. Omitting the
+	// key entirely keeps the request identical for every session that does not
+	// use them.
+	if len(input.BuildFeatures) > 0 {
+		body["build_features"] = input.BuildFeatures
+	}
+	if input.IdleWindowSeconds != nil {
+		body["idle_window_seconds"] = *input.IdleWindowSeconds
+	}
+	// A scenario whose subject is file permissions cannot be played as root:
+	// root reads a mode-000 file and enters a mode-000 directory, so the
+	// missions teach nothing. Sent only when the scenario asked, so every other
+	// session's request is byte-for-byte what it was.
+	if input.SessionUser != nil {
+		body["session_user"] = *input.SessionUser
+	}
+	// Sent only for a cut participant, so every other request is unchanged.
+	if input.NetworkDisabled {
+		body["network_disabled"] = true
+	}
+	// Sent only for a machine that is not a plain container, for the same
+	// reason. A tt-backend older than template builds ignores both keys.
+	if input.InstanceKind != "" {
+		body["instance_kind"] = input.InstanceKind
+	}
+	if len(input.Disks) > 0 {
+		body["disks"] = input.Disks
+	}
+	// Forward the plan's storage quota so tt-backend sizes the persistent
+	// volume. Only meaningful for a persistent session; a zero/absent quota
+	// keeps tt-backend's unsized default, so the key is omitted then (same
+	// "add only when meaningful" convention as idle_window_seconds above).
+	if input.PersistenceMode == PersistenceModePersistent && plan != nil && plan.DataPersistenceGB > 0 {
+		body["persistence_size_gb"] = plan.DataPersistenceGB
+	}
+
+	return body
 }
 
 // releaseReservation hard-deletes a reservation row, returning its budget
@@ -772,83 +875,16 @@ func (c *terminalComposer) startComposedSession(
 	// in StateStarting inside a locked transaction so the budget sum and
 	// the insert serialise against concurrent starts for the same scope;
 	// the lock is released at commit, well before the tt-backend HTTP call.
-	reservation, rejection, err := c.reserveBudget(userID, orgID, plan, userKey, input)
+	reservations, rejection, err := c.reserveBudget(userID, orgID, plan, userKey, input)
 	if err != nil {
 		return nil, err
 	}
 	if rejection != nil {
 		return nil, rejection
 	}
+	reservation := reservations[0]
 
-	// Compute terms hash
-	hash := sha256.New()
-	io.WriteString(hash, input.Terms)
-	termsHash := fmt.Sprintf("%x", hash.Sum(nil))
-
-	// Clamp recording_enabled
-	if input.RecordingEnabled > 1 {
-		input.RecordingEnabled = 1
-	}
-	if input.RecordingEnabled < 0 {
-		input.RecordingEnabled = 0
-	}
-
-	// Build POST body for tt-backend
-	ttReqBody := map[string]any{
-		"distribution":           input.Distribution,
-		"size":                   strings.ToLower(input.Size),
-		"features":               input.Features,
-		"terms":                  termsHash,
-		"expiry":                 input.Expiry,
-		"hostname":               input.Hostname,
-		"packages":               input.Packages,
-		"history_retention_days": input.HistoryRetentionDays,
-		"recording_enabled":      input.RecordingEnabled,
-		"external_ref":           input.ExternalRef,
-	}
-	if input.Name != "" {
-		ttReqBody["name"] = input.Name
-	}
-	if input.PersistenceMode != "" {
-		ttReqBody["persistence_mode"] = input.PersistenceMode
-	}
-	// Sent only when asked for. Build features are not plan-gated — the plan
-	// governs what the learner may reach, and this window belongs to the
-	// scenario's own setup scripts, which the platform authored. Omitting the
-	// key entirely keeps the request identical for every session that does not
-	// use them.
-	if len(input.BuildFeatures) > 0 {
-		ttReqBody["build_features"] = input.BuildFeatures
-	}
-	if input.IdleWindowSeconds != nil {
-		ttReqBody["idle_window_seconds"] = *input.IdleWindowSeconds
-	}
-	// A scenario whose subject is file permissions cannot be played as root:
-	// root reads a mode-000 file and enters a mode-000 directory, so the
-	// missions teach nothing. Sent only when the scenario asked, so every other
-	// session's request is byte-for-byte what it was.
-	if input.SessionUser != nil {
-		ttReqBody["session_user"] = *input.SessionUser
-	}
-	// Sent only for a cut participant, so every other request is unchanged.
-	if input.NetworkDisabled {
-		ttReqBody["network_disabled"] = true
-	}
-	// Sent only for a machine that is not a plain container, for the same
-	// reason. A tt-backend older than template builds ignores both keys.
-	if input.InstanceKind != "" {
-		ttReqBody["instance_kind"] = input.InstanceKind
-	}
-	if len(input.Disks) > 0 {
-		ttReqBody["disks"] = input.Disks
-	}
-	// Forward the plan's storage quota so tt-backend sizes the persistent
-	// volume. Only meaningful for a persistent session; a zero/absent quota
-	// keeps tt-backend's unsized default, so the key is omitted then (same
-	// "add only when meaningful" convention as idle_window_seconds above).
-	if input.PersistenceMode == PersistenceModePersistent && plan != nil && plan.DataPersistenceGB > 0 {
-		ttReqBody["persistence_size_gb"] = plan.DataPersistenceGB
-	}
+	ttReqBody := composedSessionBody(input, plan)
 
 	// Any failure from here on releases the reservation so its budget is
 	// returned to the scope (the placeholder row never backed a container).

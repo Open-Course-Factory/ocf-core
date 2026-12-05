@@ -140,6 +140,12 @@ type TerminalTrainerService interface {
 	// StartLocalSession starts a session whose machine runs in the learner's
 	// browser tab: the row and its budget, nothing on tt-backend.
 	StartLocalSession(userID string, input dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error)
+	// StartLabRun starts every machine of a lab run, all or nothing, under
+	// one budget check: each machine a terminal row of the run.
+	StartLabRun(userID string, run dto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*dto.LabRunResponse, error)
+	// SetLabPort plugs (connected) or unplugs a port of a machine of the lab
+	// run sessionID is a machine of.
+	SetLabPort(sessionID, machine, port string, connected bool) error
 	// BuildComplete removes the features a session held only while it was
 	// being provisioned. Called once the scenario's setup has run.
 	BuildComplete(sessionID string) error

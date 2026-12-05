@@ -32,6 +32,12 @@ type mockTerminalTrainerService struct {
 	mock.Mock
 }
 
+func (m *mockTerminalTrainerService) StartLabRun(string, dto.LabRunInput, *paymentModels.SubscriptionPlan) (*dto.LabRunResponse, error) {
+	return nil, nil
+}
+
+func (m *mockTerminalTrainerService) SetLabPort(string, string, string, bool) error { return nil }
+
 func (m *mockTerminalTrainerService) StartLocalSession(string, dto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	return nil, nil
 }
