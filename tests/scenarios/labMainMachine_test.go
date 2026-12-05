@@ -11,7 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	emsServices "soli/formations/src/entityManagement/services"
 	"soli/formations/src/initialization"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 )
@@ -98,4 +101,23 @@ func TestWithMainMachine_LoadsTheMainMachineAlone(t *testing.T) {
 	require.Len(t, loaded.Machines, 1)
 	assert.Equal(t, models.MainMachineOrder, loaded.Machines[0].Order)
 	assert.NotNil(t, loaded.MainTemplate())
+}
+
+// ?include=* preloads every association and still the registration's nested
+// defaults: a lab read that way has its machine's template.
+func TestScenarioRead_IncludeEverything_KeepsTheMachineTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	original := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService = original })
+	scenarioRegistration.RegisterScenario(ems.GlobalEntityRegistrationService)
+	lab := makeScenario(t, db, "include-all", "creator-1", nil, false)
+
+	service := emsServices.NewGenericService(db, nil)
+	entity, err := service.GetEntity(lab.ID, service.GetEntityModelInterface("Scenario"), "Scenario", []string{"*"})
+	require.NoError(t, err)
+
+	loaded := entity.(*models.Scenario)
+	require.NotNil(t, loaded.MainMachine())
+	assert.NotNil(t, loaded.MainTemplate(), "the main machine's template is loaded")
 }

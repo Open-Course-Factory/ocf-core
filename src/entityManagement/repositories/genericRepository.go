@@ -543,9 +543,17 @@ func applyIncludes(query *gorm.DB, includes []string) *gorm.DB {
 		return query
 	}
 
-	// Check for wildcard - load all associations
+	// Wildcard: every direct association, plus the nested relations named
+	// alongside it (the registration's defaults among them), which
+	// clause.Associations does not reach.
 	if slices.Contains(includes, "*") {
-		return query.Preload(clause.Associations)
+		query = query.Preload(clause.Associations)
+		for _, include := range includes {
+			if strings.Contains(include, ".") {
+				query = query.Preload(strings.TrimSpace(include))
+			}
+		}
+		return query
 	}
 
 	// Apply selective preloading for each specified relation
