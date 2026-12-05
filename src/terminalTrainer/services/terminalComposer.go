@@ -481,7 +481,7 @@ func CheckCompositionAllowed(options *dto.SessionOptionsResponse, size string, f
 
 func checkSizeAllowed(sizes []dto.SessionOptionSize, size string) error {
 	for _, s := range sizes {
-		if NormalizeSizeKey(s.Key) != NormalizeSizeKey(size) {
+		if catalog.NormalizeSizeKey(s.Key) != catalog.NormalizeSizeKey(size) {
 			continue
 		}
 		if !s.Allowed {

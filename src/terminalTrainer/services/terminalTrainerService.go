@@ -958,7 +958,7 @@ func (tts *terminalTrainerService) EnrichSessionOptionsBudget(
 	// Always seed memory_mb per size so the frontend can stop re-parsing
 	// the human-readable Memory string. This is independent of budget mode.
 	for i := range opts.AllowedSizes {
-		key := NormalizeSizeKey(opts.AllowedSizes[i].Key)
+		key := catalog.NormalizeSizeKey(opts.AllowedSizes[i].Key)
 		if cataSize, found := catalog.LookupSize(key); found {
 			opts.AllowedSizes[i].MemoryMB = cataSize.MemoryMB
 		}
