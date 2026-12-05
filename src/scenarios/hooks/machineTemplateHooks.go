@@ -3,6 +3,7 @@ package scenarioHooks
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
@@ -24,6 +25,10 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 		&machineTemplateShapeHook{BaseHook: hooks.BaseHook{
 			Name: "machine_template_shape", EntityName: "MachineTemplate", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
+		}},
+		&machineTemplateInUseHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_in_use", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // runs last: it writes
+			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
 	}
 }
@@ -182,4 +187,52 @@ func decodeJSONUpdate(updates map[string]any, column string, into any) error {
 		return entityErrors.NewValidationError(column, err.Error())
 	}
 	return nil
+}
+
+// machineTemplateInUseHook decides what an edit does to the labs running on
+// the template, by the edit's mode: an edit of a template no lab runs on
+// saves; otherwise the editor says "freeze" or "all", or gets a 409 naming the
+// labs, which is what the front's warning shows.
+//
+// A freeze commits before the edit is saved: an edit that then fails leaves
+// the labs on a copy identical to the template, which changes nothing for
+// them.
+type machineTemplateInUseHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *machineTemplateInUseHook) Execute(ctx *hooks.HookContext) error {
+	updates, isMap := ctx.NewEntity.(map[string]any)
+	old, ok := ctx.OldEntity.(*models.MachineTemplate)
+	if !isMap || !ok {
+		return fmt.Errorf("machine template edit: unexpected %T, %T", ctx.OldEntity, ctx.NewEntity)
+	}
+	mode, _ := updates[models.MachineTemplateEditModeKey].(string)
+	delete(updates, models.MachineTemplateEditModeKey)
+
+	usage, err := MachineTemplateUsageFor(h.db, old.ID, ctx.UserID, ctx.UserRoles)
+	if err != nil || !usage.InUse() {
+		return err
+	}
+	switch mode {
+	case models.MachineTemplateEditModeAll:
+		return nil
+	case models.MachineTemplateEditModeFreeze:
+		return models.FreezeForItsLabs(h.db, old, time.Now())
+	case "":
+		return machineTemplateInUseConflict(usage)
+	default:
+		return entityErrors.NewValidationError(models.MachineTemplateEditModeKey,
+			fmt.Sprintf("%q is not freeze or all", mode))
+	}
+}
+
+// machineTemplateInUseConflict is the 409 of an edit without a mode; its
+// details are the usage, the same shape GET /machine-templates/:id/usage
+// answers.
+func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
+	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all) or only to the labs to come (mode freeze)")
+	err.Details = map[string]any{"labs": usage.Labs, "other_labs": usage.OtherLabs}
+	return err
 }
