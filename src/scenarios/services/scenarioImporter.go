@@ -144,6 +144,9 @@ type KillerCodaOCF struct {
 	// Kind is course or challenge (models.ScenarioKind*). Absent keeps on
 	// re-import, and means course on a new scenario.
 	Kind *string `json:"kind,omitempty"`
+	// AllowRewiring lets the learner of a lab run cut and restore its cables.
+	// Absent keeps on re-import, as for PortExposureAllowed.
+	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
 	// Machine is where runs of the scenario run. Absent keeps on re-import,
 	// and means Incus on a new scenario.
 	Machine *string `json:"machine,omitempty"`
@@ -267,6 +270,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				if ocf.OCF.Kind != nil {
 					updates["kind"] = scenario.Kind
 				}
+				if ocf.OCF.AllowRewiring != nil {
+					updates["allow_rewiring"] = scenario.AllowRewiring
+				}
 				if ocf.OCF.Machine != nil {
 					updates["machine"] = scenario.Machine
 				}
@@ -384,6 +390,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	portExposureAllowed := false
 	machineNetwork := false
 	kind := models.ScenarioKindCourse
+	allowRewiring := false
 	machine := models.ScenarioMachineIncus
 	machineDisplay := models.ScenarioMachineDisplayTerminal
 	var sessionUser *int
@@ -409,6 +416,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		portExposureAllowed = index.Extensions.OCF.PortExposureAllowed != nil && *index.Extensions.OCF.PortExposureAllowed
 		machineNetwork = index.Extensions.OCF.MachineNetwork != nil && *index.Extensions.OCF.MachineNetwork
 		kind = orDefault(index.Extensions.OCF.Kind, kind)
+		allowRewiring = index.Extensions.OCF.AllowRewiring != nil && *index.Extensions.OCF.AllowRewiring
 		if index.Extensions.OCF.Machine != nil {
 			machine = *index.Extensions.OCF.Machine
 		}
@@ -468,6 +476,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		FlagsEnabled:         flagsEnabled,
 		CrashTraps:           crashTraps,
 		PortExposureAllowed:  portExposureAllowed,
+		AllowRewiring:        allowRewiring,
 		Machine:              machine,
 		Kind:                 kind,
 		MachineNetwork:       machineNetwork,
