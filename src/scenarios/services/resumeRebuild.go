@@ -76,6 +76,7 @@ func (s *ScenarioSessionService) ReattachRunToNewTerminal(sessionID uuid.UUID, o
 		locale:       session.Locale,
 		throughOrder: session.CurrentStep,
 		phase:        provisioningPhaseReplay,
+		setupScript:  s.machineSetupScript(newTerminalID, scenario),
 	})
 	return &session, nil
 }
