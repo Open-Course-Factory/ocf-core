@@ -24,8 +24,11 @@ func NewScenarioDuplicateService(db *gorm.DB) *ScenarioDuplicateService {
 }
 
 // DuplicateScenario creates a deep copy of the source scenario including Steps,
-// Hints, quiz Questions, CompatibleInstanceTypes, and the ProjectFiles linked
-// to it (its images).
+// Hints, quiz Questions, CompatibleInstanceTypes, the ProjectFiles linked to it
+// (its images), and its network: machines, switches and cables. The network
+// is held to the import's rules for the duplicating user in the target
+// organization (requireNetworkAllowed): roles let an administrator past the
+// plan's cap, never past the platform switch.
 //
 // Translations (scenario and step, with their source hashes) and the lexicon
 // are copied too: a duplicate of a bilingual scenario stays bilingual.
@@ -37,7 +40,7 @@ func NewScenarioDuplicateService(db *gorm.DB) *ScenarioDuplicateService {
 // adding it to copyStepInto too; TestDuplicateScenario_StepsAreFieldCompleteAgainstSource
 // compares every field by reflection so a forgotten one fails a test instead of
 // shipping.
-func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID string, orgID *uuid.UUID) (*models.Scenario, error) {
+func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID string, roles []string, orgID *uuid.UUID) (*models.Scenario, error) {
 	// Load source scenario with all relations
 	var source models.Scenario
 	if err := s.db.
@@ -57,6 +60,10 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 	}
 	sourceMachine, err := source.Template()
 	if err != nil {
+		return nil, err
+	}
+	hasNetwork := len(source.Switches) > 0 || len(source.Cables) > 0
+	if err := requireNetworkAllowed(s.db, userID, roles, orgID, len(source.Machines), hasNetwork); err != nil {
 		return nil, err
 	}
 
@@ -101,8 +108,8 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			CreatedByID:         userID,
 			OrganizationID:      orgID,
 			IsPublic:            source.IsPublic,
-			Machines:            copyLabMachines(source.Machines, sourceMachine),
 		}
+		newScenario.Machines = copyLabMachines(newScenario, source.Machines, sourceMachine)
 
 		if err := tx.Create(newScenario).Error; err != nil {
 			return fmt.Errorf("failed to create duplicate scenario: %w", err)
@@ -173,16 +180,22 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 
 // copyLabMachines are the source lab's machines for its copy. The main one
 // runs on a copy of the source's template, images included
-// (duplicateMachine), so editing one lab's machine leaves
-// the other's alone; the others run on the templates they were picked from.
-func copyLabMachines(machines []models.ScenarioMachine, mainTemplate *models.MachineTemplate) []models.ScenarioMachine {
+// (duplicateMachine), and so does every machine on a template of the source
+// lab's own (LabOwned), named after the copy: editing one lab's machine leaves
+// the other's alone. The others run on the templates they were picked from.
+func copyLabMachines(copied *models.Scenario, machines []models.ScenarioMachine, mainTemplate *models.MachineTemplate) []models.ScenarioMachine {
 	copies := make([]models.ScenarioMachine, 0, len(machines))
 	for _, machine := range machines {
 		machineCopy := models.ScenarioMachine{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y,
 			MachineTemplateID: machine.MachineTemplateID}
-		if machine.Order == models.MainMachineOrder {
+		switch {
+		case machine.Order == models.MainMachineOrder:
 			machineCopy.MachineTemplateID = uuid.Nil
 			machineCopy.MachineTemplate = duplicateMachine(mainTemplate)
+		case machine.Order != models.MainMachineOrder && machine.MachineTemplate != nil && machine.MachineTemplate.LabOwned:
+			machineCopy.MachineTemplateID = uuid.Nil
+			machineCopy.MachineTemplate = duplicateMachine(machine.MachineTemplate)
+			machineCopy.MachineTemplate.TakeLabMachineIdentity(copied, machine.Name)
 		}
 		copies = append(copies, machineCopy)
 	}

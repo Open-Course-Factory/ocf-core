@@ -56,17 +56,22 @@ func labMachineCount(topology *dto.SeedTopologyInput) int {
 	return count
 }
 
-// requireTopologyAllowed asks the owners of the multi_machine_labs switch and
-// of the plan cap (MayHaveLabMachines) about the file's network, for the
-// importer in the organization the lab goes to.
+// requireTopologyAllowed asks requireNetworkAllowed about the file's network.
 func requireTopologyAllowed(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, topology *dto.SeedTopologyInput) error {
-	count := labMachineCount(topology)
 	hasNetwork := topology != nil && (len(topology.Switches) > 0 || len(topology.Cables) > 0)
-	if (count > 1 || hasNetwork) && !terminalServices.MultiMachineLabsEnabled(db) {
+	return requireNetworkAllowed(db, userID, roles, orgID, labMachineCount(topology), hasNetwork)
+}
+
+// requireNetworkAllowed asks the owners of the multi_machine_labs switch and
+// of the plan cap (MayHaveLabMachines) about a lab of machines machines, with
+// switches or cables when hasNetwork, for the user in the organization the
+// lab goes to: an import or a copy.
+func requireNetworkAllowed(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, machines int, hasNetwork bool) error {
+	if (machines > 1 || hasNetwork) && !terminalServices.MultiMachineLabsEnabled(db) {
 		return fmt.Errorf("%w: labs with several machines, switches or cables are not available on this platform", ErrLabTopologyRefused)
 	}
-	if !terminalServices.MayHaveLabMachines(db, userID, roles, orgID, count) {
-		return fmt.Errorf("%w: a lab may not have %d machines on your plan", ErrLabTopologyRefused, count)
+	if !terminalServices.MayHaveLabMachines(db, userID, roles, orgID, machines) {
+		return fmt.Errorf("%w: a lab may not have %d machines on your plan", ErrLabTopologyRefused, machines)
 	}
 	return nil
 }
