@@ -92,6 +92,22 @@ func runRecordTemplateBuildContract(t *testing.T, db *gorm.DB) {
 	require.Len(t, builds, 1)
 	assert.Equal(t, models.TemplateBuildReady, builds[0].Status)
 	assert.Equal(t, "Template is ready", builds[0].Message)
+
+	// A rebuild starts the build's age over: buildMaxAge counts from it.
+	require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", "0123456789abcdef").
+		UpdateColumn("created_at", time.Now().AddDate(0, 0, -40)).Error)
+	require.NoError(t, models.RecordTemplateBuild(db, "0123456789abcdef", "b1", models.TemplateBuildBuilding, "Starting"))
+	builds, err = models.TemplateBuildsOf(db, "0123456789abcdef")
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), builds[0].CreatedAt, time.Minute)
+
+	// Any other state keeps it.
+	require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", "0123456789abcdef").
+		UpdateColumn("created_at", time.Now().AddDate(0, 0, -40)).Error)
+	require.NoError(t, models.RecordTemplateBuild(db, "0123456789abcdef", "b1", models.TemplateBuildReady, "Template is ready"))
+	builds, err = models.TemplateBuildsOf(db, "0123456789abcdef")
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now().AddDate(0, 0, -40), builds[0].CreatedAt, time.Minute)
 }
 
 func TestRecordTemplateBuild_SQLite(t *testing.T) {

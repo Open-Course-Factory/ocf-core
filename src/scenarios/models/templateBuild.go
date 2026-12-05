@@ -35,12 +35,18 @@ const (
 	TemplateBuildUnsupported = "unsupported"
 )
 
-// RecordTemplateBuild stores the latest state of backend's build of hash.
+// RecordTemplateBuild stores the latest state of backend's build of hash. A
+// build that is building again is a new build: its created_at, the age the
+// sweep rebuilds by, starts over.
 func RecordTemplateBuild(db *gorm.DB, hash, backend, status, message string) error {
 	build := TemplateBuild{Hash: hash, Backend: backend, Status: status, Message: message}
+	updated := []string{"status", "message", "updated_at"}
+	if status == TemplateBuildBuilding {
+		updated = append(updated, "created_at")
+	}
 	return db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "hash"}, {Name: "backend"}},
-		DoUpdates: clause.AssignmentColumns([]string{"status", "message", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns(updated),
 	}).Create(&build).Error
 }
 
