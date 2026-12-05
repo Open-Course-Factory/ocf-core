@@ -20,6 +20,8 @@ type TemplateBuildRequest struct {
 	Size         string          `json:"size"`
 	Features     map[string]bool `json:"features,omitempty"`
 	Script       string          `json:"script,omitempty"`
+	// Env is the environment the script runs with, as a run's setup has it.
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // TemplateBuildStatus is how tt-backend reports a build.

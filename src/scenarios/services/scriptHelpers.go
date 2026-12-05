@@ -25,6 +25,13 @@ func injectSetE(script string) string {
 	return insertAfterShebang(script, "set -e")
 }
 
+// scriptAsRunExecutes is a setup or background script as a run executes it:
+// set -e under its shebang. A template build sends it so, and tt-backend runs
+// it through that shebang, so a build and a run fail on the same lines.
+func scriptAsRunExecutes(script string) string {
+	return injectSetE(script)
+}
+
 // injectForceFlag exports FORCE=1 into a background script's environment.
 // Step scripts guard their work behind idempotency markers so an advance can be
 // replayed safely; FORCE=1 is the agreed opt-out that tells a script to redo

@@ -53,7 +53,7 @@ func TestTemplateBuild_PrebuildSaved_EveryConnectedBackendAsked(t *testing.T) {
 	assert.Equal(t, "debian-12", requests[0].Distribution)
 	assert.Equal(t, "S", requests[0].Size)
 	assert.Equal(t, map[string]bool{"network": true}, requests[0].Features, "the build gets its build features")
-	assert.Equal(t, "apt-get install -y nginx", requests[0].Script)
+	assert.Equal(t, "set -e\napt-get install -y nginx", requests[0].Script, "as a run executes it")
 	assert.Equal(t, models.TemplateBuildBuilding, storedBuilds(db, template.RecipeHash)[0].Status)
 
 	w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+template.ID.String(), nil)

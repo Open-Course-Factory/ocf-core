@@ -13,10 +13,10 @@ import (
 // machineRecipe is what a template build bakes into the machine: the
 // distribution it starts from (the images, in preference order, and the OS
 // type that picks one when none is named), container or VM, the features
-// attached while it is built, and the setup script. Everything else a run
-// applies itself on the copied machine: its size, hostname, prompt, console
-// user, the learner's browser settings, interfaces, and the extra disks,
-// which every run gets empty.
+// attached while it is built, the setup script and the console user it is
+// told about. Everything else a run applies itself on the copied machine: its
+// size, hostname, prompt, the learner's browser settings, interfaces, and the
+// extra disks, which every run gets empty.
 type machineRecipe struct {
 	Images           []recipeImage `json:"images"`
 	OsType           string        `json:"os_type"`
@@ -24,6 +24,8 @@ type machineRecipe struct {
 	BuildFeatures    []string      `json:"build_features"`
 	RequiredFeatures []string      `json:"required_features"`
 	SetupScript      string        `json:"setup_script"`
+	// SessionUser is in the setup script's environment (OCF_SESSION_USER).
+	SessionUser *int `json:"session_user"`
 }
 
 type recipeImage struct {
@@ -39,6 +41,7 @@ func (t MachineTemplate) ComputeRecipeHash() string {
 		OsType:       t.OsType,
 		InstanceKind: t.InstanceKind,
 		SetupScript:  t.SetupScript,
+		SessionUser:  t.SessionUser,
 	}
 	for _, image := range PreferenceOrderedImages(t.CompatibleInstanceTypes) {
 		recipe.Images = append(recipe.Images, recipeImage{InstanceType: image.InstanceType, OsType: image.OsType})

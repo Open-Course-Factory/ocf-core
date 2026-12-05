@@ -62,14 +62,22 @@ func TestRunWithoutATemplateBuild_SetupScriptRuns(t *testing.T) {
 // template asks for builds, with its build on b1 in the given state.
 func launchPrebuiltLab(t *testing.T, fake *fakeTemplateBuildTT, prebuild bool, buildStatus string) (*gorm.DB, models.MachineTemplate, int) {
 	t.Helper()
+	return launchPrebuiltLabWith(t, fake, buildStatus, func(lab *models.Scenario) { lab.MachineTemplate.Prebuild = prebuild })
+}
+
+// launchPrebuiltLabWith is launchPrebuiltLab with a prebuilt template the
+// caller edits before it is saved.
+func launchPrebuiltLabWith(t *testing.T, fake *fakeTemplateBuildTT, buildStatus string, edit func(*models.Scenario)) (*gorm.DB, models.MachineTemplate, int) {
+	t.Helper()
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
 	userID := "learner-" + uuid.NewString()
 	seedPersistencePlan(t, db, userID, false)
 	seedPersistenceUserKey(t, db, userID)
 	lab := &models.Scenario{Name: "prebuilt-" + uuid.NewString(), Title: "Prebuilt", IsPublic: true, CreatedByID: userID,
-		MachineTemplate: &models.MachineTemplate{InstanceType: "S", OsType: "deb", Prebuild: prebuild, SetupScript: "apt-get install -y nginx",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "S", OsType: "deb", Prebuild: true, SetupScript: "apt-get install -y nginx",
 			CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian-12"}}}}
+	edit(lab)
 	require.NoError(t, db.Create(lab).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: lab.ID, Order: 0, Title: "Step 1", StepType: "terminal"}).Error)
 	template := reloadTemplate(t, db, *lab.MachineTemplateID)
