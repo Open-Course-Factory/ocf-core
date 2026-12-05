@@ -102,7 +102,8 @@ func TestRecordTemplateBuild_Postgres(t *testing.T) {
 
 func prebuiltTemplateWithoutBuilds(t *testing.T, db *gorm.DB) models.MachineTemplate {
 	t.Helper()
-	template := models.MachineTemplate{Name: "web", InstanceType: "S", OsType: "deb", SetupScript: "apt-get install -y nginx", Prebuild: true,
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := models.MachineTemplate{Name: "web", OrganizationID: &orgID, CreatedByID: author, InstanceType: "S", OsType: "deb", SetupScript: "apt-get install -y nginx", Prebuild: true,
 		CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian-12"}}}
 	require.NoError(t, db.Create(&template).Error)
 	return reloadTemplate(t, db, template.ID)

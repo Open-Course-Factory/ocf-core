@@ -86,7 +86,7 @@ func (f *fakeTemplateBuildTT) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, []map[string]any{{"key": "xs", "cpu": 1, "memory": "256MiB", "sort_order": 0},
 			{"key": "s", "cpu": 1, "memory": "512MiB", "sort_order": 1}, {"key": "m", "cpu": 1, "memory": "1GiB", "sort_order": 2}})
 	case path == "/1.0/features":
-		writeJSON(w, 200, []map[string]any{})
+		writeJSON(w, 200, []map[string]any{{"key": "network", "name": "Network", "profile_name": "network"}})
 	case path == "/1.0/metrics":
 		writeJSON(w, 200, map[string]any{"ram_available_gb": 8.0, "ram_percent": 25.0})
 	case path == "/1.0/terms":
