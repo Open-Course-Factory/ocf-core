@@ -56,9 +56,15 @@ type MachineTemplate struct {
 	LabOwned bool `gorm:"default:false" json:"lab_owned"`
 	// Prebuild asks every backend to keep a build of the machine, its setup
 	// script already run, that runs copy instead of building it each time.
+	// A build keeps the disk as the script leaves it when it exits, not what
+	// the script left running, and the script runs under the hostname
+	// tpl-<hash>: state derived from $(hostname) belongs in a step. A
+	// template whose runs cannot copy a build refuses it
+	// (WhyRunsCannotCopyABuild).
 	Prebuild bool `gorm:"default:false" json:"prebuild"`
-	// RecipeHash names what a build bakes (ComputeRecipeHash). The server
-	// keeps it current on every write; no client sets it.
+	// RecipeHash names what a build bakes (ComputeRecipeHash): the disk as
+	// the setup script leaves it, nothing it left running. The server keeps
+	// it current on every write; no client sets it.
 	RecipeHash string `gorm:"type:varchar(16);index" json:"-"`
 	// FrozenAt is set on a copy kept for the labs that ran on a template
 	// before its author changed it. A frozen template is never edited, only
