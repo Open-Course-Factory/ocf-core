@@ -289,17 +289,18 @@ func publicTemplateNamed(tx *gorm.DB, name string) (*models.MachineTemplate, err
 }
 
 // inlineLabTemplate is the template of a machine written inline: the lab's
-// own, named after the lab and the machine.
+// own, named after the lab and the machine, held to the template routes'
+// rules (a problem is the file's, so nothing of it is written).
 func inlineLabTemplate(lab *models.Scenario, entry dto.SeedLabMachineInput) (*models.MachineTemplate, error) {
 	template, err := buildSeedMachineTemplate(*entry.Machine)
 	if err != nil {
 		return nil, err
 	}
-	template.LabOwned = true
-	template.Name = lab.Name + "-" + entry.Name
-	template.Title = lab.Title + " (" + entry.Name + ")"
-	template.OrganizationID = lab.OrganizationID
-	template.CreatedByID = lab.CreatedByID
+	template.TakeLabMachineIdentity(lab, entry.Name)
+	template.DefaultKinds()
+	if problems := append(template.ShapeProblems(), template.MachineProblems()...); len(problems) > 0 {
+		return nil, &ScenarioContentError{Problems: []string{fmt.Sprintf("topology machine %q: %s", entry.Name, problems[0].Problem)}}
+	}
 	for i := range template.CompatibleInstanceTypes {
 		template.CompatibleInstanceTypes[i].ScenarioID = lab.ID
 	}
