@@ -267,6 +267,7 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		PortExposureAllowed:  model.PortExposureAllowed,
 		Kind:                 model.Kind,
 		AllowRewiring:        model.AllowRewiring,
+		MachineCount:         model.MachineCount(),
 		Machine:              model.Machine,
 		MachineApps:          machine.MachineApps,
 		MachineDisplay:       machine.MachineDisplay,

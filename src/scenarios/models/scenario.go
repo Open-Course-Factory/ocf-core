@@ -289,6 +289,12 @@ func ScenarioMachineProblem(machine string) string {
 	return fmt.Sprintf("machine %q is not one of %s, %s, %s", machine, ScenarioMachineIncus, ScenarioMachineLocal, ScenarioMachineByAccount)
 }
 
+// MachineCount is how many machines the lab has, its main one included. Its
+// machines must be loaded.
+func (s Scenario) MachineCount() int {
+	return len(s.Machines)
+}
+
 // MachineSetting is the scenario's Machine value, empty read as Incus (the
 // column default).
 func (s Scenario) MachineSetting() string {
