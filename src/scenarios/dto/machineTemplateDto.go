@@ -95,7 +95,10 @@ type MachineTemplateOutput struct {
 	// CanManage is scenarioHooks.CanManageMachineTemplate for the caller:
 	// whether an edit or a delete would pass (a public template is
 	// administrators' only). A frozen template still refuses edits.
-	CanManage               bool                         `json:"can_manage"`
+	CanManage bool `json:"can_manage"`
+	// Builds are the backends' builds of the template's recipe, when it asks
+	// for them (Prebuild).
+	Builds                  []TemplateBuildOutput        `json:"builds"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`
@@ -127,4 +130,15 @@ type MachineTemplateTestBootOutput struct {
 	TerminalSessionID string    `json:"terminal_session_id"`
 	ExpiresAt         time.Time `json:"expires_at"`
 	Backend           string    `json:"backend,omitempty"`
+}
+
+// TemplateBuildOutput is one backend's build of a template: building, ready,
+// error, or unsupported (a terminal server that does not build templates).
+type TemplateBuildOutput struct {
+	Backend string `json:"backend"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+	// Output is the end of what the setup script printed, only from GET
+	// /machine-templates/:id/builds, for those who may manage the template.
+	Output string `json:"output,omitempty"`
 }

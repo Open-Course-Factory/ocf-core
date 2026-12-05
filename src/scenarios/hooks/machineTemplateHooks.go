@@ -9,6 +9,7 @@ import (
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 	ttServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
@@ -31,7 +32,37 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 			Name: "machine_template_save", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // it writes, so after every check
 			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
+		&machineTemplateBuildHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_build", EntityName: "MachineTemplate", Enabled: true, Priority: 10,
+			HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterUpdate},
+		}},
 	}
+}
+
+// machineTemplateBuildHook asks the backends to build a template saved with
+// Prebuild on, when its saver may manage it (CanManageMachineTemplate, which
+// also needs the platform switch). The requests go on in the background: a
+// slow or absent terminal server never holds a save back. Asking again for a
+// recipe already built is free: tt-backend answers it is ready.
+type machineTemplateBuildHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *machineTemplateBuildHook) Execute(ctx *hooks.HookContext) error {
+	saved, ok := ctx.NewEntity.(*models.MachineTemplate)
+	if !ok {
+		return fmt.Errorf("machine template build: unexpected %T", ctx.NewEntity)
+	}
+	var template models.MachineTemplate
+	if err := h.db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", saved.ID).Error; err != nil {
+		return err
+	}
+	if !template.Prebuild || !CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, &template) {
+		return nil
+	}
+	go scenarioServices.NewTemplateBuildService(h.db).RequestBuilds(template)
+	return nil
 }
 
 var errMayNotAuthorTemplate = entityErrors.NewForbiddenError(

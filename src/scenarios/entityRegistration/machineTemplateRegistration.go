@@ -13,6 +13,7 @@ import (
 	"soli/formations/src/scenarios/models"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -52,14 +53,15 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope)
-	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
+	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateReadFields)
 }
 
-// settleMachineTemplateCanManage sets can_manage on each template read
-// (scenarioHooks.CanManageMachineTemplate). The answer depends on the
-// organization and the publication only, so a list asks once for each pair
-// (memo kept on the request).
-func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
+// settleMachineTemplateReadFields sets what depends on the caller and the
+// database on each template read: can_manage (scenarioHooks.
+// CanManageMachineTemplate, which depends on the organization and the
+// publication only, so a list asks once for each pair, memo kept on the
+// request) and its builds.
+func settleMachineTemplateReadFields(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 	wrapper, ok := dtoPtr.(*any)
 	if !ok {
 		return nil
@@ -69,8 +71,28 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 		return nil
 	}
 	output.CanManage = canManageTemplatesLike(c, db, models.MachineTemplate{OrganizationID: output.OrganizationID, IsPublic: output.IsPublic})
+	builds, err := templateBuildsOutput(db, output.ID)
+	if err != nil {
+		return err
+	}
+	output.Builds = builds
 	*wrapper = output
 	return nil
+}
+
+// templateBuildsOutput are the builds of the template's recipe, by backend.
+// ponytail: one query per template read; a join in the list if lists grow.
+func templateBuildsOutput(db *gorm.DB, templateID uuid.UUID) ([]dto.TemplateBuildOutput, error) {
+	var hash string
+	if err := db.Model(&models.MachineTemplate{}).Where("id = ?", templateID).Pluck("recipe_hash", &hash).Error; err != nil {
+		return nil, err
+	}
+	builds, err := models.TemplateBuildsOf(db, hash)
+	out := make([]dto.TemplateBuildOutput, 0, len(builds))
+	for _, build := range builds {
+		out = append(out, dto.TemplateBuildOutput{Backend: build.Backend, Status: build.Status, Message: build.Message})
+	}
+	return out, err
 }
 
 const canManageMemoKey = "machine_template_can_manage"
@@ -133,6 +155,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		MachineDisplay:          model.MachineDisplay,
 		MachineBoot:             model.MachineBoot,
 		CompatibleInstanceTypes: InstanceTypesToOutput(model.CompatibleInstanceTypes),
+		Builds:                  []dto.TemplateBuildOutput{}, // settled on reads (settleMachineTemplateReadFields)
 		CreatedAt:               model.CreatedAt,
 		UpdatedAt:               model.UpdatedAt,
 	}
