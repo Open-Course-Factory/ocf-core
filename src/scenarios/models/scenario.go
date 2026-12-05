@@ -126,6 +126,9 @@ func (s *Scenario) BeforeCreate(tx *gorm.DB) error {
 		s.MachineTemplate = &MachineTemplate{}
 	}
 	s.MachineTemplate.markImagesAddedBy(s.ID)
+	if s.MachineTemplate.ID == uuid.Nil {
+		s.MachineTemplate.LabOwned = true // made here, for this lab
+	}
 	s.MachineTemplate.takeLabIdentity(s)
 	return nil
 }
