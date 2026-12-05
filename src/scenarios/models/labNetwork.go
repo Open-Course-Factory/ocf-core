@@ -186,15 +186,16 @@ func switchNetworkProblems(switches []ScenarioSwitch) []NetworkProblem {
 }
 
 // cableNetworkProblems: valid VLANs, both ends in the lab, a port the
-// machine's template has, one cable per port.
+// machine's template has, one cable per port, and the internet switch's rules
+// (internetCableProblems).
 func cableNetworkProblems(cables []ScenarioCable, machines []ScenarioMachine, switches []ScenarioSwitch) []NetworkProblem {
 	machineByID := map[uuid.UUID]ScenarioMachine{}
 	for _, m := range machines {
 		machineByID[m.ID] = m
 	}
-	switchIDs := map[uuid.UUID]bool{}
+	switchKinds := map[uuid.UUID]string{}
 	for _, sw := range switches {
-		switchIDs[sw.ID] = true
+		switchKinds[sw.ID] = sw.Kind
 	}
 	var problems []NetworkProblem
 	plugged := map[string]bool{}
@@ -202,7 +203,7 @@ func cableNetworkProblems(cables []ScenarioCable, machines []ScenarioMachine, sw
 		if problem := c.VlanProblem(); problem != "" {
 			problems = append(problems, NetworkProblem{c.ID, "vlan", NetworkInvalid, problem})
 		}
-		if !switchIDs[c.SwitchID] {
+		if _, inLab := switchKinds[c.SwitchID]; !inLab {
 			problems = append(problems, NetworkProblem{c.ID, "switch_id", NetworkInvalid, fmt.Sprintf("The cable on port %s goes to no switch of this lab", c.Port)})
 		}
 		machine, inLab := machineByID[c.MachineID]
@@ -218,6 +219,43 @@ func cableNetworkProblems(cables []ScenarioCable, machines []ScenarioMachine, sw
 			problems = append(problems, NetworkProblem{c.ID, "port", NetworkTaken, fmt.Sprintf("Port %s of machine %s already has a cable", c.Port, machine.Name)})
 		}
 		plugged[key] = true
+	}
+	return append(problems, internetCableProblems(cables, machineByID, switchKinds)...)
+}
+
+// internetPortName is the name the port on the internet switch takes inside
+// its machine, whatever the port is called: images configure DHCP on eth0
+// only (tt-backend backend/lab_runs.go labMachineNICs).
+const internetPortName = "eth0"
+
+// internetCableProblems holds the cables on the internet switch to
+// tt-backend's lab runs (backend/lab_runs.go validateLabNIC, line 205, and
+// validateLabInternetPort, lines 174-191): no VLAN, one port of a machine at
+// most, and no other cabled port of that machine named eth0, which the
+// internet port is inside.
+func internetCableProblems(cables []ScenarioCable, machineByID map[uuid.UUID]ScenarioMachine, switchKinds map[uuid.UUID]string) []NetworkProblem {
+	var problems []NetworkProblem
+	internetPort := map[uuid.UUID]string{}
+	for _, c := range cables {
+		if switchKinds[c.SwitchID] != SwitchKindInternet {
+			continue
+		}
+		if c.Vlan != 0 || len(c.TaggedVlans) > 0 {
+			problems = append(problems, NetworkProblem{c.ID, "vlan", NetworkInvalid, "The internet switch carries no VLAN"})
+		}
+		if _, taken := internetPort[c.MachineID]; taken {
+			problems = append(problems, NetworkProblem{c.ID, "port", NetworkTaken,
+				fmt.Sprintf("Machine %s already has a port on the internet switch", machineByID[c.MachineID].Name)})
+			continue
+		}
+		internetPort[c.MachineID] = c.Port
+	}
+	for _, c := range cables {
+		port, online := internetPort[c.MachineID]
+		if online && port != internetPortName && c.Port == internetPortName {
+			problems = append(problems, NetworkProblem{c.ID, "port", NetworkTaken,
+				fmt.Sprintf("Port %s of machine %s is eth0 inside it, on the internet switch: no other port may be eth0", port, machineByID[c.MachineID].Name)})
+		}
 	}
 	return problems
 }
