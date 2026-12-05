@@ -2332,10 +2332,9 @@ func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.Scenari
 }
 
 // retireLabTemplate soft-deletes the deleted lab's template when it was made
-// for a lab (LabOwned), is not public, and no other lab runs on it. Deleted
-// labs count as running on it: a restored lab must find its machine. The lab
-// itself is left out by id, so the scenario row may be deleted before or
-// after.
+// for a lab (LabOwned), is not public, and no other live lab runs on it
+// (LabsRunningOn). The lab itself is left out by id, so the scenario row may
+// be deleted before or after.
 func retireLabTemplate(db *gorm.DB, scenarioID uuid.UUID) error {
 	var lab models.Scenario
 	if err := db.Unscoped().Select("machine_template_id").First(&lab, "id = ?", scenarioID).Error; err != nil || lab.MachineTemplateID == nil {
