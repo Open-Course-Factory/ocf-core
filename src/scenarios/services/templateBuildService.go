@@ -209,3 +209,39 @@ func forgetLostBuild(db *gorm.DB, template models.MachineTemplate, backend strin
 		go NewTemplateBuildService(db).RequestBuild(template, backend)
 	}
 }
+
+// neededRecipes is the one answer to "is this build still needed": the
+// recipe of a live template that asks for builds. Labs run only on live
+// templates, and a frozen copy keeps its original's recipe and Prebuild, so
+// its labs keep the build too.
+func neededRecipes(db *gorm.DB) *gorm.DB {
+	return db.Model(&models.MachineTemplate{}).Select("recipe_hash").Where("prebuild = ? AND recipe_hash <> ''", true)
+}
+
+// SweepUnneededBuilds deletes the builds of recipes no live template asks
+// for: on the terminal server first, then their record. A build still
+// running waits for the next sweep; a backend that cannot be reached keeps
+// its build until it can.
+func (s *TemplateBuildService) SweepUnneededBuilds() {
+	var unneeded []models.TemplateBuild
+	if err := s.db.Where("hash NOT IN (?)", neededRecipes(s.db)).Find(&unneeded).Error; err != nil {
+		slog.Error("template builds: cannot list the unneeded builds", "err", err)
+		return
+	}
+	for _, build := range unneeded {
+		s.deleteBuild(build)
+	}
+}
+
+func (s *TemplateBuildService) deleteBuild(build models.TemplateBuild) {
+	if build.Status != models.TemplateBuildUnsupported {
+		err := s.builds.Delete(build.Backend, build.Hash)
+		if err != nil && !errors.Is(err, ttServices.ErrTemplateBuildsUnsupported) {
+			slog.Info("template builds: an unneeded build stays for now", "hash", build.Hash, "backend", build.Backend, "err", err)
+			return
+		}
+	}
+	if err := s.db.Unscoped().Delete(&build).Error; err != nil {
+		slog.Error("template builds: cannot delete a build record", "hash", build.Hash, "backend", build.Backend, "err", err)
+	}
+}
