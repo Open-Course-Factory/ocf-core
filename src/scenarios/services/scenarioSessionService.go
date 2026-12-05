@@ -932,7 +932,7 @@ func (s *ScenarioSessionService) provisionNextStep(session *models.ScenarioSessi
 const ocfFlagCurrentEnv = "OCF_FLAG_CURRENT"
 
 // ocfLocaleEnv names the language a session's world is built in.
-const ocfLocaleEnv = "OCF_LANG"
+const ocfLocaleEnv = models.RunLocaleEnv
 
 // ocfSessionUserEnv names the uid the learner's console will run as, for the
 // benefit of the scripts that build the world before it does.

@@ -44,6 +44,7 @@ func (t MachineTemplate) ShapeProblems() []SettingProblem {
 		{"ports", portsProblem(t.Ports)},
 		{"disks", disksProblem(t.Disks, t.InstanceKind)},
 		{"compatible_instance_types", ImagesProblem(t.CompatibleInstanceTypes)},
+		{"prebuild", prebuildProblem(t)},
 	})
 }
 

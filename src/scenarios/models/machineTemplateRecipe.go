@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"slices"
+	"strings"
 
 	"soli/formations/src/payment/catalog"
 
@@ -72,6 +74,58 @@ func (t MachineTemplate) ComputeRecipeHash() string {
 // in step.
 func (t MachineTemplate) WantsBuilds() bool {
 	return t.Prebuild && t.SetupScript != "" && t.RecipeHash != ""
+}
+
+// RunLocaleEnv names the language a run's world is built in, in its
+// scripts' environment.
+const RunLocaleEnv = "OCF_LANG"
+
+// A build keeps the disk as the setup script leaves it when it exits, not
+// what the script left running, and it runs under the hostname tpl-<hash>.
+// These spot a script whose run would differ from a copy of its build; a
+// heuristic, so it errs towards building the machine each time.
+var (
+	// startsBackgroundWork: systemd-run, nohup, setsid, or a command ended
+	// with a single & (not &&).
+	startsBackgroundWork = regexp.MustCompile(`\b(systemd-run|nohup|setsid)\b|(^|[^&])&[ \t]*($|;|\n)`)
+	// usesDataMount: /data itself, which persistent runs mount fresh.
+	usesDataMount = regexp.MustCompile(`(^|[\s"'=:])/data(/|\b)`)
+	// readsHostname: $(hostname…) or `hostname…`.
+	readsHostname = regexp.MustCompile("\\$\\(hostname|`hostname")
+)
+
+// WhyRunsCannotCopyABuild says why no run of the template can copy a build
+// of it, "" when runs can. A run's lab may add reasons of its own
+// (RunNeedsUncachedSetup).
+func (t MachineTemplate) WhyRunsCannotCopyABuild() string {
+	script := t.SetupScript
+	if len(t.Disks) > 0 {
+		return "its extra disks are empty in every run, and its setup script may fill them"
+	}
+	if strings.Contains(script, RunLocaleEnv) {
+		return "its setup script reads the run's language (" + RunLocaleEnv + ")"
+	}
+	if startsBackgroundWork.MatchString(script) {
+		return "its setup script starts background work, and a build keeps only the disk"
+	}
+	if usesDataMount.MatchString(script) {
+		return "its setup script uses /data, which persistent runs mount fresh"
+	}
+	if readsHostname.MatchString(script) {
+		return "its setup script reads the hostname, which a build has as tpl-<hash>"
+	}
+	return ""
+}
+
+// prebuildProblem refuses prebuild on a template no run can copy a build of.
+func prebuildProblem(t MachineTemplate) string {
+	if !t.Prebuild {
+		return ""
+	}
+	if why := t.WhyRunsCannotCopyABuild(); why != "" {
+		return "prebuild: no run of this machine can copy a build: " + why
+	}
+	return ""
 }
 
 // sortedFeatures is a feature list as the recipe holds it: sorted, and
