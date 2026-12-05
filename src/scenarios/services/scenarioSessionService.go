@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -747,10 +748,17 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
-	if err := s.runMachineSetup(job.terminalID, job.scenario, install+job.scenario.MainTemplate().SetupScript, job); err != nil {
-		return fmt.Errorf("scenario setup script: %w", err)
-	}
-	return s.runLabMachineSetups(job, install)
+	// Every machine is set up at once: the machines of a lab run are
+	// independent until its steps run, which come after.
+	var setups setupGroup
+	setups.Go(func() error {
+		if err := s.runMachineSetup(job.terminalID, job.scenario, install+job.scenario.MainTemplate().SetupScript, job); err != nil {
+			return fmt.Errorf("scenario setup script: %w", err)
+		}
+		return nil
+	})
+	setups.Go(func() error { return s.runLabMachineSetups(job, install) })
+	return setups.Wait()
 }
 
 // stepTerminal is the terminal every action of step acts on in the run whose
@@ -799,7 +807,7 @@ func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install strin
 		return err
 	}
 	// The machines are independent: their setups run side by side.
-	var setups errgroup.Group
+	var setups setupGroup
 	setups.SetLimit(labSetupConcurrency)
 	machines := slices.SortedFunc(slices.Values(job.scenario.Machines), func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
 	for _, machine := range machines {
@@ -813,6 +821,35 @@ func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install strin
 		setups.Go(func() error { return s.setUpLabMachine(job, machine, terminal, install) })
 	}
 	return setups.Wait()
+}
+
+// setupGroup runs machine setups side by side. A setup that panics is raised
+// again in the goroutine that waits, where the build recovers it as it
+// recovers its own: a panic in a setup's goroutine would end the process.
+type setupGroup struct {
+	errgroup.Group
+	once     sync.Once
+	panicked any
+}
+
+func (g *setupGroup) Go(setup func() error) {
+	g.Group.Go(func() error {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("machine setup panicked", "panic", r, "stack", string(debug.Stack()))
+				g.once.Do(func() { g.panicked = r })
+			}
+		}()
+		return setup()
+	})
+}
+
+func (g *setupGroup) Wait() error {
+	err := g.Group.Wait()
+	if g.panicked != nil {
+		panic(g.panicked)
+	}
+	return err
 }
 
 // labSetupConcurrency is how many machines of a lab run are set up at once.
