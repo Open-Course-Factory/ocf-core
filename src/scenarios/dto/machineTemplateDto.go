@@ -91,3 +91,10 @@ type MachineTemplateOutput struct {
 	CreatedAt               time.Time                    `json:"created_at"`
 	UpdatedAt               time.Time                    `json:"updated_at"`
 }
+
+// CreateOrgMachineTemplateInput is a new template of the organization the
+// path names. CopyOf, when set, is a template whose images the new one takes.
+type CreateOrgMachineTemplateInput struct {
+	CreateMachineTemplateInput
+	CopyOf *uuid.UUID `json:"copy_of"`
+}

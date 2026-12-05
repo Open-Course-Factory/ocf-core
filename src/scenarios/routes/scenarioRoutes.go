@@ -131,6 +131,11 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	orgScenarioRoutes.DELETE("/:scenarioId", middleware.AuthManagement(), managementController.OrgDeleteScenario)
 	orgScenarioRoutes.POST("/:scenarioId/duplicate", middleware.AuthManagement(), managementController.OrgDuplicateScenario)
 
+	// Machine templates: what the generic entity routes cannot say
+	templateCtrl := NewMachineTemplateController(db)
+	router.POST("/organizations/:id/machine-templates", middleware.AuthManagement(), templateCtrl.OrgCreate)
+	router.GET("/machine-templates/:id/usage", middleware.AuthManagement(), templateCtrl.Usage)
+
 	// ProjectFile custom routes
 	projectFileCtrl := NewProjectFileController(db)
 	projectFileRoutes := router.Group("/project-files")

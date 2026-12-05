@@ -36,10 +36,18 @@ func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, n
 	frozen.OrganizationID = template.OrganizationID
 	frozen.CreatedByID = template.CreatedByID
 	frozen.FrozenAt = &now
+	frozen.CompatibleInstanceTypes = CopiesOfImages(images)
+	return frozen
+}
+
+// CopiesOfImages are new rows for images, for another template: each still
+// names the lab that added it.
+func CopiesOfImages(images []ScenarioInstanceType) []ScenarioInstanceType {
+	copies := make([]ScenarioInstanceType, 0, len(images))
 	for _, image := range images {
-		frozen.CompatibleInstanceTypes = append(frozen.CompatibleInstanceTypes, ScenarioInstanceType{
+		copies = append(copies, ScenarioInstanceType{
 			ScenarioID: image.ScenarioID, InstanceType: image.InstanceType, OsType: image.OsType, Priority: image.Priority,
 		})
 	}
-	return frozen
+	return copies
 }
