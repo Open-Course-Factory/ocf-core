@@ -3,6 +3,8 @@ package models
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -10,6 +12,7 @@ import (
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
 	"github.com/google/uuid"
+	"github.com/mitchellh/mapstructure"
 	"gorm.io/gorm"
 )
 
@@ -176,6 +179,55 @@ func (t MachineTemplate) MachineCopy() *MachineTemplate {
 		BrowserReady:     t.BrowserReady,
 		Disks:            slices.Clone(t.Disks),
 	}
+}
+
+// WithEdit is t with an edit's column updates applied: what the edit would
+// save. Ports and disks may arrive JSON-encoded (the generic PATCH encodes
+// serializer:json fields before the hooks run). The images and the mode are
+// not columns and are left out.
+func (t MachineTemplate) WithEdit(updates map[string]any) (MachineTemplate, error) {
+	columns := maps.Clone(updates)
+	delete(columns, MachineTemplateImagesKey)
+	delete(columns, MachineTemplateEditModeKey)
+	edited := t
+	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		TagName: "json", Result: &edited, DecodeHook: jsonStringToSlice,
+	})
+	if err != nil {
+		return t, err
+	}
+	return edited, decoder.Decode(columns)
+}
+
+// jsonStringToSlice decodes a JSON-encoded list into a slice field.
+func jsonStringToSlice(from, to reflect.Type, data any) (any, error) {
+	raw, isString := data.(string)
+	if !isString || to.Kind() != reflect.Slice {
+		return data, nil
+	}
+	decoded := reflect.New(to)
+	if err := json.Unmarshal([]byte(raw), decoded.Interface()); err != nil {
+		return nil, err
+	}
+	return decoded.Elem().Interface(), nil
+}
+
+// SameAs says other saves nothing new over t: same identity, publication and
+// machine. No interfaces and no disks are the same, however written.
+func (t MachineTemplate) SameAs(other MachineTemplate) bool {
+	return t.Name == other.Name && t.Title == other.Title && t.Description == other.Description &&
+		t.IsPublic == other.IsPublic && reflect.DeepEqual(t.comparableMachine(), other.comparableMachine())
+}
+
+func (t MachineTemplate) comparableMachine() *MachineTemplate {
+	machine := t.MachineCopy()
+	if len(machine.Ports) == 0 {
+		machine.Ports = nil
+	}
+	if len(machine.Disks) == 0 {
+		machine.Disks = nil
+	}
+	return machine
 }
 
 // MachineTemplateColumns are the scenarios columns the machine template took

@@ -25,12 +25,8 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 			Name: "machine_template_shape", EntityName: "MachineTemplate", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
-		&machineTemplateInUseHook{db: db, BaseHook: hooks.BaseHook{
-			Name: "machine_template_in_use", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // it writes, so after every check
-			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
-		}},
-		&machineTemplateImagesHook{db: db, BaseHook: hooks.BaseHook{
-			Name: "machine_template_images", EntityName: "MachineTemplate", Enabled: true, Priority: 1001, // after a freeze kept the old images
+		&machineTemplateSaveHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_save", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // it writes, so after every check
 			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
 	}
@@ -130,9 +126,9 @@ func (h *machineTemplateShapeHook) Execute(ctx *hooks.HookContext) error {
 		if !ok {
 			return fmt.Errorf("machine template edit: unexpected %T", ctx.OldEntity)
 		}
-		edited, err := withShapeUpdates(*old, entity)
+		edited, err := old.WithEdit(entity)
 		if err != nil {
-			return err
+			return entityErrors.NewValidationError("body", err.Error())
 		}
 		template = edited
 	default:
@@ -143,24 +139,6 @@ func (h *machineTemplateShapeHook) Execute(ctx *hooks.HookContext) error {
 		return entityErrors.NewValidationError(problems[0].Field, problems[0].Problem)
 	}
 	return nil
-}
-
-// withShapeUpdates applies the checked columns of an edit to template. Ports
-// and disks arrive JSON-encoded: the generic PATCH encodes serializer:json
-// fields before the hooks run.
-func withShapeUpdates(template models.MachineTemplate, updates map[string]any) (models.MachineTemplate, error) {
-	for column, field := range map[string]*string{
-		"kind": &template.Kind, "instance_kind": &template.InstanceKind,
-		"machine_apps": &template.MachineApps, "machine_display": &template.MachineDisplay, "machine_boot": &template.MachineBoot,
-	} {
-		if value, ok := updates[column].(string); ok {
-			*field = value
-		}
-	}
-	if err := decodeJSONUpdate(updates, "ports", &template.Ports); err != nil {
-		return template, err
-	}
-	return template, decodeJSONUpdate(updates, "disks", &template.Disks)
 }
 
 func decodeJSONUpdate(updates map[string]any, column string, into any) error {
@@ -182,21 +160,24 @@ func decodeJSONUpdate(updates map[string]any, column string, into any) error {
 	return nil
 }
 
-// machineTemplateInUseHook decides what an edit does to the labs running on
-// the template, by the edit's mode: an edit of a template no lab runs on
-// saves; otherwise the editor says "freeze" or "all", or gets a 409 naming the
-// labs, which is what the front's warning shows. "copy" never reaches here:
-// machineTemplateController.Edit saves it as a new template.
+// machineTemplateSaveHook writes what an edit changes besides the template's
+// columns, in one transaction. An edit that changes nothing saves nothing:
+// it never freezes and never asks. Otherwise, on a template labs run on, the
+// mode decides: "all" edits it under them, "freeze" first keeps the current
+// version, with its images, for them (FreezeForItsLabs), and no mode gets a
+// 409 naming the labs, which is what the front's warning shows. "copy" never
+// reaches here: machineTemplateController.Edit saves it as a new template.
+// New images replace the template's last, after a freeze kept the old ones.
 //
-// A freeze commits before the edit is saved: an edit that then fails leaves
-// the labs on a copy identical to the template, which changes nothing for
-// them.
-type machineTemplateInUseHook struct {
+// The transaction commits before the template's own UPDATE: an UPDATE that
+// then fails leaves the labs on a copy identical to the template, which
+// changes nothing for them.
+type machineTemplateSaveHook struct {
 	db *gorm.DB
 	hooks.BaseHook
 }
 
-func (h *machineTemplateInUseHook) Execute(ctx *hooks.HookContext) error {
+func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 	updates, isMap := ctx.NewEntity.(map[string]any)
 	old, ok := ctx.OldEntity.(*models.MachineTemplate)
 	if !isMap || !ok {
@@ -204,21 +185,82 @@ func (h *machineTemplateInUseHook) Execute(ctx *hooks.HookContext) error {
 	}
 	mode, _ := updates[models.MachineTemplateEditModeKey].(string)
 	delete(updates, models.MachineTemplateEditModeKey)
+	newImages, err := takeImages(updates)
+	if err != nil {
+		return err
+	}
+	changes, err := h.editChanges(old, updates, newImages)
+	if err != nil {
+		return err
+	}
+	if !changes {
+		clear(updates)
+		return nil
+	}
+	freeze, err := h.freezeFirst(ctx, old, mode)
+	if err != nil {
+		return err
+	}
+	return h.db.Transaction(func(tx *gorm.DB) error {
+		if freeze {
+			if err := models.FreezeForItsLabs(tx, old, time.Now()); err != nil {
+				return err
+			}
+		}
+		if newImages == nil {
+			return nil
+		}
+		return models.ReplaceTemplateImages(tx, old.ID, *newImages)
+	})
+}
 
+// takeImages takes the new images out of the edit: nil when it names none,
+// an empty list when it removes them all.
+func takeImages(updates map[string]any) (*[]models.ScenarioInstanceType, error) {
+	if _, named := updates[models.MachineTemplateImagesKey]; !named {
+		return nil, nil
+	}
+	images := []models.ScenarioInstanceType{}
+	err := decodeJSONUpdate(updates, models.MachineTemplateImagesKey, &images)
+	delete(updates, models.MachineTemplateImagesKey)
+	return &images, err
+}
+
+// editChanges says the edit would save something the template does not
+// already hold.
+func (h *machineTemplateSaveHook) editChanges(old *models.MachineTemplate, updates map[string]any, newImages *[]models.ScenarioInstanceType) (bool, error) {
+	edited, err := old.WithEdit(updates)
+	if err != nil || !old.SameAs(edited) {
+		return true, err
+	}
+	if newImages == nil {
+		return false, nil
+	}
+	var stored []models.ScenarioInstanceType
+	if err := h.db.Where("machine_template_id = ?", old.ID).Find(&stored).Error; err != nil {
+		return false, err
+	}
+	return !models.SameImages(stored, *newImages), nil
+}
+
+// freezeFirst says, from the edit's mode, whether the labs running on the
+// template keep its current version; it refuses an edit of a template in use
+// without a mode.
+func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *models.MachineTemplate, mode string) (bool, error) {
 	usage, err := MachineTemplateUsageFor(h.db, old.ID, ctx.UserID, ctx.UserRoles)
 	if err != nil || !usage.InUse() {
-		return err
+		return false, err
 	}
 	switch mode {
 	case models.MachineTemplateEditModeAll:
-		return nil
+		return false, nil
 	case models.MachineTemplateEditModeFreeze:
-		return models.FreezeForItsLabs(h.db, old, time.Now())
+		return true, nil
 	case "":
-		return machineTemplateInUseConflict(usage)
+		return false, machineTemplateInUseConflict(usage)
 	default:
-		return entityErrors.NewValidationError(models.MachineTemplateEditModeKey,
-			fmt.Sprintf("%q is not freeze or all", mode))
+		return false, entityErrors.NewValidationError(models.MachineTemplateEditModeKey,
+			fmt.Sprintf("%q is not freeze, copy or all", mode))
 	}
 }
 
@@ -229,29 +271,4 @@ func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
 	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all), only to the labs to come (mode freeze), or goes to a new template (mode copy)")
 	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
-}
-
-// machineTemplateImagesHook replaces the template's images when an edit
-// names them. It runs after machineTemplateInUseHook, so a freeze has copied
-// the images the labs ran on before they change.
-type machineTemplateImagesHook struct {
-	db *gorm.DB
-	hooks.BaseHook
-}
-
-func (h *machineTemplateImagesHook) Execute(ctx *hooks.HookContext) error {
-	updates, isMap := ctx.NewEntity.(map[string]any)
-	old, ok := ctx.OldEntity.(*models.MachineTemplate)
-	if !isMap || !ok {
-		return fmt.Errorf("machine template edit: unexpected %T, %T", ctx.OldEntity, ctx.NewEntity)
-	}
-	if _, named := updates[models.MachineTemplateImagesKey]; !named {
-		return nil
-	}
-	var images []models.ScenarioInstanceType
-	if err := decodeJSONUpdate(updates, models.MachineTemplateImagesKey, &images); err != nil {
-		return err
-	}
-	delete(updates, models.MachineTemplateImagesKey)
-	return models.ReplaceTemplateImages(h.db, old.ID, images)
 }
