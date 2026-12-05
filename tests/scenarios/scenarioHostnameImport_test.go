@@ -112,11 +112,11 @@ func TestExportArchive_CarriesHostname(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:            "hostname-export",
-		Title:           "Hostname Export",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", Hostname: "b3car-u7"}),
-		SourceType:      "seed",
-		CreatedByID:     "user-1",
+		Name:        "hostname-export",
+		Title:       "Hostname Export",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", Hostname: "b3car-u7"}),
+		SourceType:  "seed",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Only Step", TextContent: "Content"},
 		},
