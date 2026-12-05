@@ -77,7 +77,9 @@ func memorySQLite(t *testing.T) *gorm.DB {
 }
 
 // postgresSchema opens PostgreSQL on a schema of its own, and skips when no
-// server answers.
+// server answers. The schema is this test process's: two worktrees running
+// these tests on one database at once would otherwise drop each other's
+// tables.
 func postgresSchema(t *testing.T) *gorm.DB {
 	t.Helper()
 	env := func(key, def string) string {
@@ -86,7 +88,7 @@ func postgresSchema(t *testing.T) *gorm.DB {
 		}
 		return def
 	}
-	schema := "machine_template_migration_test"
+	schema := fmt.Sprintf("machine_template_migration_test_%d", os.Getpid())
 	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable connect_timeout=5 search_path=%s",
 		env("POSTGRES_HOST", "localhost"), env("POSTGRES_PORT", "5432"), env("POSTGRES_USER", "postgres"),
 		env("POSTGRES_PASSWORD", "postgres"), env("POSTGRES_DB", "ocf_test"), schema)
