@@ -233,3 +233,26 @@ func TestScenarioPatch_PointAtAnUnusedLabsOwnTemplate_Refused(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	assert.Equal(t, mine.MainMachine().MachineTemplateID, labTemplateID(t, db, mine.ID))
 }
+
+// Every machine of a moved lab, not only its main one, is kept off a template
+// private to the organization it left.
+func TestScenarioPatch_OrganizationMove_OtherMachinesFollowToo(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	_, orgA := seedTemplateAuthor(t, db, "teacher", true)
+	_, orgB := seedTemplateAuthor(t, db, "teacher", true)
+	shared := makeTemplate(t, db, "org-a-router", &orgA, false)
+	lab := makeScenario(t, db, "lab", "author", &orgA, false)
+	router := models.ScenarioMachine{ScenarioID: lab.ID, Name: "router", Order: 1, MachineTemplateID: shared.ID}
+	require.NoError(t, db.Create(&router).Error)
+	r := setupScenarioPatchRouter(t, db, "admin-1", []string{"administrator"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"organization_id": orgB}).Code)
+
+	require.NoError(t, db.First(&router, "id = ?", router.ID).Error)
+	own := reloadTemplate(t, db, router.MachineTemplateID)
+	assert.NotEqual(t, shared.ID, own.ID, "the router gets a copy in the lab's new organization")
+	require.NotNil(t, own.OrganizationID)
+	assert.Equal(t, orgB, *own.OrganizationID)
+	assert.Equal(t, lab.Name+"-router", own.Name)
+}
