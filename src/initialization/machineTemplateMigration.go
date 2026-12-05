@@ -14,11 +14,6 @@ import (
 // templates wrote it: the machine columns the struct no longer carries.
 type legacyScenarioMachine struct {
 	ID               uuid.UUID
-	Name             string
-	Title            string
-	Description      string
-	CreatedByID      string
-	OrganizationID   *uuid.UUID
 	InstanceType     string
 	OsType           string
 	Hostname         string
@@ -75,8 +70,7 @@ func MigrateScenarioMachineTemplates(db *gorm.DB) {
 // connection's user instead of the column. A machine column the database never
 // had (it skipped the release that added it) is left out and reads as empty.
 func legacyScenarioMachineColumns(tx *gorm.DB) string {
-	columns := []string{"scenarios.id", "scenarios.name", "scenarios.title", "scenarios.description",
-		"scenarios.created_by_id", "scenarios.organization_id"}
+	columns := []string{"scenarios.id"}
 	for _, column := range scenarioModels.MachineTemplateColumns {
 		if tx.Migrator().HasColumn("scenarios", column) {
 			columns = append(columns, "scenarios."+column)
@@ -87,11 +81,6 @@ func legacyScenarioMachineColumns(tx *gorm.DB) string {
 
 func giveScenarioItsTemplate(tx *gorm.DB, row legacyScenarioMachine) error {
 	template := scenarioModels.MachineTemplate{
-		Name:             row.Name,
-		Title:            row.Title,
-		Description:      row.Description,
-		CreatedByID:      row.CreatedByID,
-		OrganizationID:   row.OrganizationID,
 		InstanceType:     row.InstanceType,
 		OsType:           row.OsType,
 		Hostname:         row.Hostname,
