@@ -4,6 +4,7 @@ package scenarios_test
 // lab context a build cannot have never copies one.
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -108,7 +109,22 @@ func TestMachineTemplate_PrebuildOnAMachineRunsCannotCopy_Refused(t *testing.T) 
 
 	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true})
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
-	assert.Contains(t, w.Body.String(), "prebuild")
+	// The front shows the refusal next to the switch by the field, and
+	// words it by the one keyword in the reason.
+	var answer struct {
+		Error struct {
+			Code    string `json:"code"`
+			Details struct {
+				Field  string `json:"field"`
+				Reason string `json:"reason"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer), w.Body.String())
+	assert.Equal(t, "ENT004", answer.Error.Code)
+	assert.Equal(t, "prebuild", answer.Error.Details.Field)
+	assert.Contains(t, answer.Error.Details.Reason, "background")
+	assert.NotContains(t, answer.Error.Details.Reason, "disk", "one keyword per reason")
 	assert.False(t, reloadTemplate(t, db, template.ID).Prebuild)
 }
 
