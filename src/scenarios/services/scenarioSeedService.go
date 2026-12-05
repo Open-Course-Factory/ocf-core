@@ -175,7 +175,7 @@ func buildSeedQuestions(inputs []dto.SeedQuestionInput) []models.ScenarioStepQue
 // validateSeedContent adds what only the JSON shape carries — translations and
 // the lexicon — to the checks every import path shares.
 func validateSeedContent(built *models.Scenario, input dto.SeedScenarioInput) error {
-	problems := append(ScenarioContentProblems(built), topologyContentProblems(input.Topology, input.Hostname, built.Steps)...)
+	problems := append(ScenarioContentProblems(built), topologyContentProblems(input.Topology)...)
 
 	scenarioLocales := make([]string, len(input.Translations))
 	for i, t := range input.Translations {
