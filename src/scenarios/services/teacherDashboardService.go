@@ -1049,11 +1049,13 @@ func (s *TeacherDashboardService) GetSessionDetails(groupID uuid.UUID, sessionID
 	userMap := fetchUserMap(userIDs)
 
 	details := assembleBulkSessionDetails(sessionIDs, sessions, graph, tracking, userMap)
-	return details, s.attachRunMachines(details)
+	s.attachRunMachines(details)
+	return details, nil
 }
 
-// attachRunMachines lists each lab run's machines on its detail.
-func (s *TeacherDashboardService) attachRunMachines(details []*SessionDetailResponse) error {
+// attachRunMachines lists each lab run's machines on its detail. They are
+// extra: a failure to read them is logged, and the details go without.
+func (s *TeacherDashboardService) attachRunMachines(details []*SessionDetailResponse) {
 	terminals := make([]string, 0, len(details))
 	for _, detail := range details {
 		if detail.TerminalSessionID != nil {
@@ -1062,14 +1064,14 @@ func (s *TeacherDashboardService) attachRunMachines(details []*SessionDetailResp
 	}
 	machines, err := RunMachinesOf(s.db, terminals)
 	if err != nil {
-		return err
+		slog.Warn("could not read the machines of the runs; details served without them", "err", err)
+		return
 	}
 	for _, detail := range details {
 		if detail.TerminalSessionID != nil {
 			detail.Machines = machines[*detail.TerminalSessionID]
 		}
 	}
-	return nil
 }
 
 // distinctIDsFromSessions extracts the unique user_ids and scenario_ids from
