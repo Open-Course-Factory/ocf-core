@@ -422,3 +422,42 @@ func TestMachineTemplateEdit_DroppingACabledPort_Conflict(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	assert.Equal(t, []string{models.DefaultPortName}, reloadTemplate(t, f.db, templateID).PortNames())
 }
+
+// The internet switch follows tt-backend's lab runs (backend/lab_runs.go
+// validateLabInternetPort and validateLabNIC): no VLAN, one port per machine,
+// and that port is eth0 inside, so no other cabled port is named eth0.
+func TestLabCables_InternetSwitch_TtBackendRules(t *testing.T) {
+	f := newCableFixture(t)
+	code, wan := f.addSwitch(t, f.r, "wan", models.SwitchKindInternet)
+	require.Equal(t, http.StatusCreated, code, wan)
+	internetID := uuid.MustParse(wan["id"].(string))
+
+	w := f.plug(t, map[string]any{"machine_id": f.routerID, "port": "wan", "switch_id": internetID, "vlan": 10})
+	assert.Equal(t, http.StatusBadRequest, w.Code, "the internet switch carries no VLAN: %s", w.Body.String())
+	require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": f.routerID, "port": "wan", "switch_id": internetID}).Code)
+	w = f.plug(t, map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": internetID})
+	assert.Equal(t, http.StatusConflict, w.Code, "one port per machine on the internet switch: %s", w.Body.String())
+
+	main := f.lab.MainMachine() // one port, eth0
+	gateway := makeTemplate(t, f.db, "gateway", f.lab.OrganizationID, false)
+	gateway.Ports = []models.MachinePort{{Name: "eth0"}, {Name: "uplink"}}
+	require.NoError(t, f.db.Save(&gateway).Error)
+	code, body := f.addMachineOn(t, "gw", 2, gateway.ID)
+	require.Equal(t, http.StatusCreated, code, body)
+	gw := uuid.MustParse(body["id"].(string))
+	require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": gw, "port": "uplink", "switch_id": internetID}).Code)
+	w = f.plug(t, map[string]any{"machine_id": gw, "port": "eth0", "switch_id": f.lanID})
+	assert.Equal(t, http.StatusConflict, w.Code, "uplink is eth0 inside: %s", w.Body.String())
+	require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": main.ID, "port": "eth0", "switch_id": internetID}).Code,
+		"eth0 on the internet switch is fine")
+}
+
+func (f cableFixture) addMachineOn(t *testing.T, name string, order int, templateID uuid.UUID) (int, map[string]any) {
+	t.Helper()
+	w := callTemplates(t, f.r, http.MethodPost, ems.ResourceBasePath("ScenarioMachine"), map[string]any{
+		"scenario_id": f.lab.ID, "name": name, "machine_template_id": templateID, "order": order,
+	})
+	var body map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	return w.Code, body
+}
