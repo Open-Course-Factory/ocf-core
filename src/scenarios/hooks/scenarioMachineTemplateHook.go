@@ -89,7 +89,8 @@ func (h *ScenarioMachineTemplateHook) requireTemplateTheLabMayRunOn(ctx *hooks.H
 			return err
 		}
 	}
-	if !readable || !(template.IsPublic || sameOrganization(template.OrganizationID, lab.OrganizationID)) {
+	labMayRunOnIt := readable && (template.IsPublic || sameOrganization(template.OrganizationID, lab.OrganizationID))
+	if !labMayRunOnIt {
 		return entityErrors.NewForbiddenError("This lab may only run on a machine template of its organization, or a public one")
 	}
 	if template.FrozenAt != nil {
