@@ -280,3 +280,27 @@ func TestBackfillMachineTemplateIdentity_Postgres(t *testing.T) {
 	upgradeFrom(t, db, &legacyScenario{})
 	runMachineTemplateIdentityBackfillContract(t, db)
 }
+
+// Before machine templates an image belonged to a lab, with a foreign key to
+// it. A template's own image names no lab, and an image a shared template
+// keeps must not go when the lab that added it is deleted.
+func TestDropLabImageForeignKey_Postgres(t *testing.T) {
+	db := postgresSchema(t)
+	upgradeFrom(t, db, &legacyScenario{})
+	require.NoError(t, db.Exec(`ALTER TABLE scenario_instance_types ADD CONSTRAINT fk_scenarios_compatible_instance_types
+		FOREIGN KEY (scenario_id) REFERENCES scenarios(id) ON UPDATE CASCADE ON DELETE CASCADE`).Error)
+	template := models.MachineTemplate{InstanceType: "s"}
+	require.NoError(t, db.Create(&template).Error)
+
+	require.NoError(t, initialization.DropLabImageForeignKey(db))
+	require.NoError(t, initialization.DropLabImageForeignKey(db), "a second run is harmless")
+
+	image := models.ScenarioInstanceType{MachineTemplateID: &template.ID, InstanceType: "alpine-3"}
+	assert.NoError(t, db.Create(&image).Error, "a template's own image names no lab")
+}
+
+func TestDropLabImageForeignKey_FreshDatabaseIsANoOp(t *testing.T) {
+	db := memorySQLite(t)
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
+	assert.NoError(t, initialization.DropLabImageForeignKey(db))
+}

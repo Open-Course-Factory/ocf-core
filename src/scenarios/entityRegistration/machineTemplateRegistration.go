@@ -141,27 +141,28 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 // not a guess from the rest.
 func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *models.MachineTemplate {
 	template := &models.MachineTemplate{
-		Name:             input.Name,
-		Title:            input.Title,
-		Description:      input.Description,
-		OrganizationID:   input.OrganizationID,
-		IsPublic:         input.IsPublic,
-		Kind:             input.Kind,
-		Ports:            input.Ports,
-		InstanceKind:     input.InstanceKind,
-		BrowserReady:     input.BrowserReady,
-		Disks:            input.Disks,
-		InstanceType:     input.InstanceType,
-		OsType:           input.OsType,
-		Hostname:         input.Hostname,
-		ShellPrompt:      input.ShellPrompt,
-		SessionUser:      input.SessionUser,
-		RequiredFeatures: input.RequiredFeatures,
-		BuildFeatures:    input.BuildFeatures,
-		SetupScript:      input.SetupScript,
-		MachineApps:      input.MachineApps,
-		MachineDisplay:   input.MachineDisplay,
-		MachineBoot:      input.MachineBoot,
+		Name:                    input.Name,
+		Title:                   input.Title,
+		Description:             input.Description,
+		OrganizationID:          input.OrganizationID,
+		IsPublic:                input.IsPublic,
+		Kind:                    input.Kind,
+		Ports:                   input.Ports,
+		InstanceKind:            input.InstanceKind,
+		BrowserReady:            input.BrowserReady,
+		Disks:                   input.Disks,
+		InstanceType:            input.InstanceType,
+		OsType:                  input.OsType,
+		Hostname:                input.Hostname,
+		ShellPrompt:             input.ShellPrompt,
+		SessionUser:             input.SessionUser,
+		RequiredFeatures:        input.RequiredFeatures,
+		BuildFeatures:           input.BuildFeatures,
+		SetupScript:             input.SetupScript,
+		MachineApps:             input.MachineApps,
+		MachineDisplay:          input.MachineDisplay,
+		MachineBoot:             input.MachineBoot,
+		CompatibleInstanceTypes: TemplateImagesFromInput(input.CompatibleInstanceTypes),
 	}
 	if template.Kind == "" {
 		template.Kind = models.MachineKindServer
@@ -170,6 +171,16 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 		template.InstanceKind = models.InstanceKindContainer
 	}
 	return template
+}
+
+// TemplateImagesFromInput are the template's own distributions. No lab
+// added them, so they name none (ScenarioInstanceType.ScenarioID).
+func TemplateImagesFromInput(images []dto.MachineImageInput) []models.ScenarioInstanceType {
+	out := make([]models.ScenarioInstanceType, 0, len(images))
+	for _, image := range images {
+		out = append(out, models.ScenarioInstanceType{InstanceType: image.InstanceType, OsType: image.OsType, Priority: image.Priority})
+	}
+	return out
 }
 
 // MachineTemplateUpdates is the column update of an edit: only the fields it
