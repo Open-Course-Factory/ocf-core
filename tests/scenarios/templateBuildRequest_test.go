@@ -270,6 +270,7 @@ func TestTemplateBuild_FeatureTheAuthorsPlanRefuses_NotRequested(t *testing.T) {
 	fake := newFakeTemplateBuildTT(t)
 	teacher, template := prebuildableTemplate(t, db)
 	grantAuthorNetwork(t, db, teacher, false)
+	template.RequiredFeatures = `["network"]`
 
 	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
 
@@ -324,4 +325,18 @@ func TestTemplateBuild_BackendWithoutTheImage_SaysSo(t *testing.T) {
 	build := storedBuilds(db, template.RecipeHash)[0]
 	assert.Equal(t, models.TemplateBuildError, build.Status)
 	assert.Equal(t, "This terminal server does not offer the template's images (rocky-9)", build.Message)
+}
+
+// Build features are the build's, closed before any learner gets the
+// machine: like a session's, they are not gated by the plan.
+func TestTemplateBuild_BuildFeaturesTheAuthorsPlanLacks_StillRequested(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	grantAuthorNetwork(t, db, teacher, false)
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	require.Len(t, fake.requested(), 1)
+	assert.Equal(t, map[string]bool{"network": true}, fake.requested()[0].Features)
 }
