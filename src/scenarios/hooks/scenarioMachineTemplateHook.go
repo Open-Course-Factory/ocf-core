@@ -13,11 +13,13 @@ import (
 )
 
 // ScenarioMachineTemplateHook handles the machine side of a scenario PATCH.
-// It points the lab at another template only when its author can read that
-// one. It writes the machine fields to the lab's template, where they live,
-// and takes them out of the scenario's own update: the API still edits a
-// lab's own machine through the lab. A template other labs share is edited
-// on the template, never through one lab.
+// It points the lab at another template only when the lab may run on it
+// (requireTemplateTheLabMayRunOn). It keeps a lab moved to another
+// organization off the template private to the one it left
+// (keepMachineInOrganization). It writes the machine fields to the lab's
+// template, where they live, and takes them out of the scenario's own
+// update: the API still edits a lab's own machine through the lab. A
+// template other labs share is edited on the template, never through one lab.
 //
 // The template write and the scenario UPDATE that follows are not one
 // transaction: the hook context carries no transaction to share. A failed
@@ -47,24 +49,63 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 	}
 	machine := models.TakeMachineTemplateUpdates(updates)
 	templateID, repointed := updates["machine_template_id"]
-	if !repointed && len(machine) == 0 {
+	newOrg, movesOrg := updates["organization_id"].(uuid.UUID)
+	if !repointed && !movesOrg && len(machine) == 0 {
 		return nil
 	}
-	scenario, ok := ctx.OldEntity.(*models.Scenario)
+	old, ok := ctx.OldEntity.(*models.Scenario)
 	if !ok {
 		return fmt.Errorf("scenario machine update: expected the scenario before the update, got %T", ctx.OldEntity)
+	}
+	// Every check below is about the lab as it will be after the edit.
+	lab := *old
+	if movesOrg {
+		lab.OrganizationID = &newOrg
 	}
 	if repointed {
 		if len(machine) > 0 {
 			return entityErrors.NewValidationError("machine_template_id",
 				"Pick another machine template or change this one's machine, not both at once")
 		}
-		return h.requireTemplateTheLabMayRunOn(ctx, scenario, templateID)
+		return h.requireTemplateTheLabMayRunOn(ctx, &lab, templateID)
 	}
-	if err := h.refuseSharedTemplate(scenario); err != nil {
+	if movesOrg {
+		if err := h.keepMachineInOrganization(&lab); err != nil {
+			return err
+		}
+	}
+	if len(machine) == 0 {
+		return nil
+	}
+	if err := h.refuseSharedTemplate(&lab); err != nil {
 		return err
 	}
-	return models.UpdateScenarioTemplate(h.db, scenario, machine)
+	return models.UpdateScenarioTemplate(h.db, &lab, machine)
+}
+
+// keepMachineInOrganization keeps a lab moved to another organization off a
+// template private to the one it left: its own template, which no other lab
+// runs on, moves with it; a template it shares gets left to the others, and
+// the lab gets a copy of its own in its new organization.
+func (h *ScenarioMachineTemplateHook) keepMachineInOrganization(lab *models.Scenario) error {
+	if lab.MachineTemplateID == nil {
+		return nil
+	}
+	var template models.MachineTemplate
+	if err := h.db.Select("id", "organization_id", "is_public", "lab_owned").First(&template, "id = ?", *lab.MachineTemplateID).Error; err != nil {
+		return err
+	}
+	if template.IsPublic || sameOrganization(template.OrganizationID, lab.OrganizationID) {
+		return nil
+	}
+	shared, err := models.TemplateSharedBeyond(h.db, template.ID, lab.ID)
+	if err != nil {
+		return err
+	}
+	if template.LabOwned && !shared {
+		return h.db.Model(&template).Update("organization_id", lab.OrganizationID).Error
+	}
+	return models.GiveLabItsOwnTemplate(h.db, lab)
 }
 
 // requireTemplateTheLabMayRunOn lets a lab move to another template only
