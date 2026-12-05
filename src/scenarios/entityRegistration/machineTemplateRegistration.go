@@ -184,7 +184,7 @@ func TemplateImagesFromInput(images []dto.MachineImageInput) []models.ScenarioIn
 }
 
 // MachineTemplateUpdates is the column update of an edit: only the fields it
-// names, plus its mode, which the template hooks take out.
+// names, plus its mode and new images, which the template hooks take out.
 func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	updates := map[string]any{}
 	setUpdate(updates, "name", input.Name)
@@ -207,6 +207,7 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, "machine_apps", input.MachineApps)
 	setUpdate(updates, "machine_display", input.MachineDisplay)
 	setUpdate(updates, "machine_boot", input.MachineBoot)
+	setUpdate(updates, models.MachineTemplateImagesKey, input.CompatibleInstanceTypes)
 	setUpdate(updates, models.MachineTemplateEditModeKey, input.Mode)
 	return updates
 }

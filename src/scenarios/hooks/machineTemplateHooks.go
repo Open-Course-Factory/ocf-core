@@ -26,7 +26,11 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
 		&machineTemplateInUseHook{db: db, BaseHook: hooks.BaseHook{
-			Name: "machine_template_in_use", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // runs last: it writes
+			Name: "machine_template_in_use", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // it writes, so after every check
+			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
+		}},
+		&machineTemplateImagesHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_images", EntityName: "MachineTemplate", Enabled: true, Priority: 1001, // after a freeze kept the old images
 			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
 	}
@@ -224,4 +228,29 @@ func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
 	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all) or only to the labs to come (mode freeze)")
 	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
+}
+
+// machineTemplateImagesHook replaces the template's images when an edit
+// names them. It runs after machineTemplateInUseHook, so a freeze has copied
+// the images the labs ran on before they change.
+type machineTemplateImagesHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *machineTemplateImagesHook) Execute(ctx *hooks.HookContext) error {
+	updates, isMap := ctx.NewEntity.(map[string]any)
+	old, ok := ctx.OldEntity.(*models.MachineTemplate)
+	if !isMap || !ok {
+		return fmt.Errorf("machine template edit: unexpected %T, %T", ctx.OldEntity, ctx.NewEntity)
+	}
+	if _, named := updates[models.MachineTemplateImagesKey]; !named {
+		return nil
+	}
+	var images []models.ScenarioInstanceType
+	if err := decodeJSONUpdate(updates, models.MachineTemplateImagesKey, &images); err != nil {
+		return err
+	}
+	delete(updates, models.MachineTemplateImagesKey)
+	return models.ReplaceTemplateImages(h.db, old.ID, images)
 }
