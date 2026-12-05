@@ -81,22 +81,17 @@ func (h *ScenarioMachineTemplateHook) requireReadableTemplate(ctx *hooks.HookCon
 }
 
 // refuseSharedTemplate refuses a machine edit through the lab when the lab's
-// template is public, frozen or run by another lab: their authors would get
+// template is shared (models.TemplateSharedBeyond): their authors would get
 // the change without the warning the template editor shows.
 func (h *ScenarioMachineTemplateHook) refuseSharedTemplate(scenario *models.Scenario) error {
 	if scenario.MachineTemplateID == nil {
 		return nil // UpdateScenarioTemplate reports it
 	}
-	var template models.MachineTemplate
-	if err := h.db.Select("id", "is_public", "frozen_at").First(&template, "id = ?", *scenario.MachineTemplateID).Error; err != nil {
+	shared, err := models.TemplateSharedBeyond(h.db, *scenario.MachineTemplateID, scenario.ID)
+	if err != nil {
 		return err
 	}
-	var otherLabs int64
-	if err := h.db.Model(&models.Scenario{}).
-		Where("machine_template_id = ? AND id <> ?", template.ID, scenario.ID).Count(&otherLabs).Error; err != nil {
-		return err
-	}
-	if template.IsPublic || template.FrozenAt != nil || otherLabs > 0 {
+	if shared {
 		return entityErrors.NewConflictError("This lab runs on a shared machine template: change the machine on the template, or copy it")
 	}
 	return nil

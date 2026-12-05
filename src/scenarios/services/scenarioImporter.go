@@ -274,7 +274,10 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 					updates["machine_network"] = scenario.MachineNetwork
 				}
 			}
-			if err := models.UpdateScenarioTemplate(tx, &existing, models.TakeMachineTemplateUpdates(updates)); err != nil {
+			// The declared images go with the machine: the scenario-level
+			// Updates below cannot carry them (they are rows, not columns).
+			if err := models.RewriteLabMachine(tx, &existing, models.TakeMachineTemplateUpdates(updates),
+				scenario.MachineTemplate.CompatibleInstanceTypes); err != nil {
 				return fmt.Errorf("failed to update scenario machine: %w", err)
 			}
 			if err := tx.Model(&existing).Updates(updates).Error; err != nil {
@@ -298,22 +301,6 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 			}
 			if err := deleteScenarioImages(tx, existing.ID); err != nil {
 				return err
-			}
-
-			// Replace the declared images. The scenario-level Updates above
-			// cannot carry them (they are rows, not columns), so a re-import
-			// used to leave the previous list in place — or, for a scenario
-			// first imported before the field existed, no list at all. The
-			// resolver then fell back to matching on os_type and picked
-			// whichever image the backend happened to offer first.
-			if err := tx.Where("scenario_id = ?", existing.ID).Delete(&models.ScenarioInstanceType{}).Error; err != nil {
-				return fmt.Errorf("failed to delete old compatible instance types: %w", err)
-			}
-			for i := range scenario.MachineTemplate.CompatibleInstanceTypes {
-				scenario.MachineTemplate.CompatibleInstanceTypes[i].ScenarioID = existing.ID
-				if err := tx.Create(&scenario.MachineTemplate.CompatibleInstanceTypes[i]).Error; err != nil {
-					return fmt.Errorf("failed to create compatible instance type: %w", err)
-				}
 			}
 
 			// Create new steps

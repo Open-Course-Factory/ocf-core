@@ -44,8 +44,9 @@ func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, n
 }
 
 // ReplaceTemplateImages makes images the template's images, cleaned like a
-// lab's (PreferenceOrderedImages), in one transaction.
-func ReplaceTemplateImages(db *gorm.DB, templateID uuid.UUID, images []ScenarioInstanceType) error {
+// lab's (PreferenceOrderedImages), in one transaction. addedBy is the lab
+// that brought them, uuid.Nil when none did.
+func ReplaceTemplateImages(db *gorm.DB, templateID, addedBy uuid.UUID, images []ScenarioInstanceType) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("machine_template_id = ?", templateID).Delete(&ScenarioInstanceType{}).Error; err != nil {
 			return err
@@ -56,6 +57,7 @@ func ReplaceTemplateImages(db *gorm.DB, templateID uuid.UUID, images []ScenarioI
 		}
 		for i := range rows {
 			rows[i].MachineTemplateID = &templateID
+			rows[i].ScenarioID = addedBy
 		}
 		return tx.Create(&rows).Error
 	})
