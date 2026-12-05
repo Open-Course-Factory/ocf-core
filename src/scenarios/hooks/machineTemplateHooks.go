@@ -37,6 +37,9 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 var errMayNotAuthorTemplate = entityErrors.NewForbiddenError(
 	"You may not author machine templates in this organization: it takes a teacher role and a plan that includes machine templates")
 
+var errPublicTemplateIsAdmins = entityErrors.NewForbiddenError(
+	"Only a platform administrator changes a public machine template: copy it into your organization to change it")
+
 var errOnlyAdminsPublish = entityErrors.NewForbiddenError("Only a platform administrator publishes or withdraws a machine template")
 
 type machineTemplateAuthorizationHook struct {
@@ -83,11 +86,11 @@ func (h *machineTemplateAuthorizationHook) authorizeCreate(ctx *hooks.HookContex
 }
 
 func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext, old *models.MachineTemplate, updates map[string]any) error {
+	if err := h.requireManageable(ctx, old); err != nil {
+		return err
+	}
 	if old.FrozenAt != nil {
 		return entityErrors.NewConflictError("This machine template is frozen: labs that ran on an older version keep it. Copy it to change it.")
-	}
-	if !CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, old) {
-		return errMayNotAuthorTemplate
 	}
 	if public, sent := updates["is_public"].(bool); sent && public != old.IsPublic && !ctx.IsAdmin() {
 		return errOnlyAdminsPublish
@@ -95,11 +98,30 @@ func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext,
 	return nil
 }
 
+// requireManageable answers a template the caller cannot read as a missing
+// one, and one they may not manage (CanManageMachineTemplate) with a 403.
+func (h *machineTemplateAuthorizationHook) requireManageable(ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	readable, err := CanReadMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template.ID)
+	if err != nil {
+		return err
+	}
+	if !readable {
+		return entityErrors.NewEntityNotFound("MachineTemplate", template.ID)
+	}
+	if CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template) {
+		return nil
+	}
+	if template.IsPublic {
+		return errPublicTemplateIsAdmins
+	}
+	return errMayNotAuthorTemplate
+}
+
 // authorizeDelete refuses while a lab runs on the template, administrators
 // included: the lab would lose its machine.
 func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContext, template *models.MachineTemplate) error {
-	if !CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template) {
-		return errMayNotAuthorTemplate
+	if err := h.requireManageable(ctx, template); err != nil {
+		return err
 	}
 	var labs int64
 	// Deleted labs too: a restored lab must find its machine.
@@ -251,7 +273,7 @@ func (h *machineTemplateSaveHook) editChanges(old *models.MachineTemplate, updat
 		return false, nil
 	}
 	var stored []models.ScenarioInstanceType
-	if err := h.db.Where("machine_template_id = ?", old.ID).Find(&stored).Error; err != nil {
+	if err := h.db.Where("machine_template_id = ?", old.ID).Order("priority").Find(&stored).Error; err != nil {
 		return false, err
 	}
 	return !models.SameImages(stored, *newImages), nil
@@ -283,6 +305,7 @@ func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *model
 // answers.
 func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
 	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all) or only to the labs to come (mode freeze)")
+	err.Code = "template_in_use" // the front's warning dialog answers this one, not the other 409s
 	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
 }
