@@ -73,6 +73,10 @@ type persistenceRecorder struct {
 	execs          []map[string]any
 	execAnswer     map[string]any
 	buildCompleted []string
+	// intercept, when set, answers the requests it reports it handled before
+	// the routes below see them: a test's own fake on top of this one. Set
+	// it before the first request.
+	intercept func(w http.ResponseWriter, r *http.Request) bool
 }
 
 // newPersistenceTTBackend stands up a fake tt-backend wired for the full
@@ -83,6 +87,9 @@ func newPersistenceTTBackend(t *testing.T) (*httptest.Server, *persistenceRecord
 	t.Helper()
 	rec := &persistenceRecorder{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rec.intercept != nil && rec.intercept(w, r) {
+			return
+		}
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/metrics":
 			w.Header().Set("Content-Type", "application/json")
