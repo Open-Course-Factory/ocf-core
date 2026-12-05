@@ -268,3 +268,30 @@ func TestTemplateBuildSweep_UnsupportedBuild_RetriedAfterAnHour(t *testing.T) {
 
 	assert.Len(t, fake.requested(), 1)
 }
+
+// A setup script that fails three builds in a row fails the next ones too:
+// the sweep then asks once a day, not every hour.
+func TestTemplateBuildSweep_ScriptFailedThreeTimes_RetriedDaily(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, true)
+	template := prebuiltTemplateWithoutBuilds(t, db)
+	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "error", Message: "Setup script failed", ErrorDetail: "exit status 100"}
+	sweep := services.NewTemplateBuildService(db)
+	for range 3 {
+		require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildBuilding, ""))
+		sweep.SweepBuilds() // reads the failure
+	}
+	ageBy := func(d time.Duration) {
+		require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", template.RecipeHash).
+			UpdateColumn("updated_at", time.Now().Add(-d)).Error)
+	}
+
+	ageBy(2 * time.Hour)
+	sweep.SweepBuilds()
+	assert.Empty(t, fake.requested(), "an hour is not enough after three script failures")
+
+	ageBy(25 * time.Hour)
+	sweep.SweepBuilds()
+	assert.Len(t, fake.requested(), 1)
+}
