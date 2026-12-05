@@ -14,7 +14,7 @@ import (
 var ErrNoLabToFreezeFor = errors.New("no lab runs on this machine template any more")
 
 // FreezeForItsLabs keeps template's current version for the labs running on
-// it, in every organization, deleted labs included: a frozen copy, with the
+// it, in every organization: a frozen copy, with the
 // template's images, that each of those labs now runs on. They keep their machine whoever edits the
 // template next. One transaction: no lab is left between the two.
 func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) error {

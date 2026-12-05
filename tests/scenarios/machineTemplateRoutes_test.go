@@ -622,9 +622,9 @@ func TestMachineTemplateEdit_FreezeOfAPublicTemplate_FrozenCopyStaysPublic(t *te
 	assert.True(t, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).IsPublic)
 }
 
-// A deleted lab may be restored: it still runs on its template, keeps the
-// version it ran on, and holds the template back from deletion.
-func TestMachineTemplate_DeletedLabStillCountsAsRunningOnIt(t *testing.T) {
+// No lab is ever restored: a deleted lab runs on nothing, so it neither asks
+// for a mode nor holds the template back from deletion.
+func TestMachineTemplate_DeletedLabDoesNotCountAsRunningOnIt(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
@@ -634,13 +634,11 @@ func TestMachineTemplate_DeletedLabStillCountsAsRunningOnIt(t *testing.T) {
 	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil).Code)
-	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2"}).Code)
-	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "freeze"}).Code)
-	var restored models.Scenario
-	require.NoError(t, db.Unscoped().First(&restored, "id = ?", lab.ID).Error)
-	require.NotNil(t, restored.MachineTemplateID)
-	assert.NotEqual(t, template.ID, *restored.MachineTemplateID, "the deleted lab keeps the version it ran on")
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2"}).Code)
+	var frozen int64
+	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
+	assert.Zero(t, frozen)
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil).Code)
 }
 
 // Two freezes of one template at once: the second finds no lab left to move

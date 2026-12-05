@@ -1,8 +1,7 @@
 package scenarios_test
 
 // Deleting a lab retires the template it runs on only when that template was
-// the lab's own (LabOwned), is not public, and no other lab, deleted ones
-// included, runs on it.
+// the lab's own (LabOwned), is not public, and no other live lab runs on it.
 
 import (
 	"testing"
@@ -65,15 +64,16 @@ func TestLabDelete_OrganizationTemplate_Kept(t *testing.T) {
 	assert.True(t, templateLive(t, db, shared.ID), "a template made on its own outlives the labs using it")
 }
 
-// A lab deleted earlier still counts: restoring it must find its machine.
-func TestLabDelete_OwnTemplateAnotherLabRunsOn_KeptEvenIfThatLabIsDeleted(t *testing.T) {
+// The template goes with the last live lab on it: a lab deleted earlier
+// runs on nothing (labs are never restored).
+func TestLabDelete_OwnTemplateAnotherLabRunsOn_RetiredWithTheLastLiveLab(t *testing.T) {
 	db := freshTestDB(t)
 	labA := makeScenario(t, db, "lab-a", "a", nil, false)
 	labB := makeScenario(t, db, "lab-b", "b", nil, false)
 	pointLabAt(t, db, labB, *labA.MachineTemplateID)
 
 	deleteLab(t, db, labA)
-	assert.True(t, templateLive(t, db, *labA.MachineTemplateID))
+	assert.True(t, templateLive(t, db, *labA.MachineTemplateID), "lab B still runs on it")
 	deleteLab(t, db, labB)
-	assert.True(t, templateLive(t, db, *labA.MachineTemplateID), "lab A, deleted, may still be restored")
+	assert.False(t, templateLive(t, db, *labA.MachineTemplateID))
 }

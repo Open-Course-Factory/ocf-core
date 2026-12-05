@@ -147,8 +147,7 @@ type labIdentity struct {
 // BackfillMachineTemplateIdentity names each template step 1 made
 // (unnamedStepOneTemplate) after the lab running on it, with the lab's
 // organization and author: the templates the move above made, and those labs
-// got while a template held only the machine. Soft-deleted ones too, so that
-// a restore finds them named.
+// got while a template held only the machine, soft-deleted ones included.
 // It leaves IsPublic off whatever the lab says: publishing a machine is an
 // administrator's call. Idempotent: a named template is never touched again.
 func BackfillMachineTemplateIdentity(db *gorm.DB) error {
