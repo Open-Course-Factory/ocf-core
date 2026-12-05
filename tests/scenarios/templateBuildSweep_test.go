@@ -167,3 +167,23 @@ func TestTemplateBuildSweep_BackendRemoved_ItsBuildRecordsDropped(t *testing.T) 
 	assert.Equal(t, []string{"b2"}, backends, "a disconnected backend is still a backend")
 	assert.Empty(t, fake.deleted, "there is no server left to ask")
 }
+
+// R5: a build older than 30 days is rebuilt, so security updates reach the
+// runs that copy it.
+func TestTemplateBuildSweep_BuildOlderThanAMonth_Rebuilt(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, true)
+	template := prebuiltTemplateWithoutBuilds(t, db)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildReady, ""))
+	require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", template.RecipeHash).
+		UpdateColumn("created_at", time.Now().AddDate(0, 0, -31)).Error)
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Equal(t, []string{"b1/" + template.RecipeHash}, fake.deleted)
+	require.Len(t, fake.requested(), 1)
+	builds := storedBuilds(db, template.RecipeHash)
+	require.Len(t, builds, 1)
+	assert.Equal(t, models.TemplateBuildBuilding, builds[0].Status)
+}
