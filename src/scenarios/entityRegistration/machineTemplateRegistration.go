@@ -79,11 +79,13 @@ func settleMachineTemplateReadFields(c *gin.Context, dtoPtr any, db *gorm.DB) er
 	if err := settleTemplateUse(db, &output); err != nil {
 		return err
 	}
-	builds, err := templateBuildsOutput(db, output.ID)
-	if err != nil {
-		return err
+	if output.Prebuild {
+		builds, err := templateBuildsOutput(db, output.ID)
+		if err != nil {
+			return err
+		}
+		output.Builds = builds
 	}
-	output.Builds = builds
 	*wrapper = output
 	return nil
 }

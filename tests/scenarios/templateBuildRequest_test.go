@@ -262,3 +262,18 @@ func TestTemplateBuild_PrebuildWithoutASetupScript_NothingAsked(t *testing.T) {
 
 	assert.Never(t, func() bool { return len(fake.requested()) > 0 }, 200*time.Millisecond, 20*time.Millisecond)
 }
+
+// Another template of the same recipe may have builds: a template with
+// prebuild off shows none.
+func TestTemplateBuild_TemplateWithPrebuildOff_ShowsNoBuilds(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildReady, ""))
+
+	w := callTemplates(t, machineTemplateRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var answer buildsAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+	assert.Empty(t, answer.Builds)
+}
