@@ -25,22 +25,18 @@ func RunMachineTerminal(db *gorm.DB, runTerminalID, machine string) (string, err
 	if machine == "" {
 		return runTerminalID, nil
 	}
-	var main terminalModels.Terminal
-	if err := db.Select("lab_run_id", "lab_machine").Where("session_id = ?", runTerminalID).First(&main).Error; err != nil {
-		return "", fmt.Errorf("load the run's terminal: %w", err)
+	terminals, err := RunMachineTerminals(db, runTerminalID)
+	if err != nil {
+		return "", err
 	}
-	if main.LabRunID == "" || main.LabMachine == machine {
+	if _, lone := terminals[""]; lone {
 		return runTerminalID, nil
 	}
-	var sessionIDs []string
-	if err := db.Model(&terminalModels.Terminal{}).Where("lab_run_id = ? AND lab_machine = ?", main.LabRunID, machine).
-		Pluck("session_id", &sessionIDs).Error; err != nil {
-		return "", fmt.Errorf("load machine %s of the run: %w", machine, err)
-	}
-	if len(sessionIDs) == 0 {
+	terminal, ok := terminals[machine]
+	if !ok {
 		return "", fmt.Errorf("%w: %s", ErrRunMachineMissing, machine)
 	}
-	return sessionIDs[0], nil
+	return terminal, nil
 }
 
 // RunMachineTerminals are the terminals of every machine of the run, by
