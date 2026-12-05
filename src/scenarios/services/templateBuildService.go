@@ -202,7 +202,7 @@ func buildStateOf(answer ttServices.TemplateBuildStatus, err error) (status, mes
 		return models.TemplateBuildUnsupported, "This terminal server does not build templates yet: runs build the machine each time"
 	}
 	if errors.Is(err, ttServices.ErrTemplateBuildNotFound) {
-		return models.TemplateBuildError, "The terminal server no longer holds this build: save the template to build it again"
+		return models.TemplateBuildError, "The terminal server no longer holds this build: it will be built again"
 	}
 	if errors.Is(err, ttServices.ErrTerminalServerUnreachable) {
 		return models.TemplateBuildError, "The terminal server could not be reached"
