@@ -461,3 +461,23 @@ func (f cableFixture) addMachineOn(t *testing.T, name string, order int, templat
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
 	return w.Code, body
 }
+
+// A list filtered on one lab answers its parts to whoever sees that lab, and
+// nothing to anyone else.
+func TestLabTopology_ListFilteredOnALab_OnlyToThoseWhoSeeIt(t *testing.T) {
+	f := newCableFixture(t)
+	other := makeScenario(t, f.db, "other-lab", f.author, f.lab.OrganizationID, false)
+
+	for who, want := range map[string]int{f.author: 2, "stranger-1": 0} {
+		w := callTemplates(t, f.as(t, who), http.MethodGet, ems.ResourceBasePath("ScenarioMachine")+"?scenario_id="+f.lab.ID.String(), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var page struct {
+			Data []map[string]any `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+		assert.Len(t, page.Data, want, who)
+		for _, machine := range page.Data {
+			assert.Equal(t, f.lab.ID.String(), machine["scenario_id"], "never another lab's: %s", other.ID)
+		}
+	}
+}
