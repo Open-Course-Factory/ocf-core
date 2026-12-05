@@ -10,15 +10,17 @@ import (
 	"soli/formations/src/scenarios/models"
 )
 
-// RegisterMachineTemplate exposes machine templates to platform
-// administrators only: no Member route, so no Layer 2 hook is needed until
-// teachers get access.
+// RegisterMachineTemplate lets platform administrators read machine
+// templates, and nobody write them: a lab's machine is still edited through
+// the lab, where the machine hooks validate it, and a template a live lab
+// runs on must not be deleted. Writes, with their checks, come with teacher
+// access. No write route, so no create or edit converter.
 func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
-	ems.RegisterTypedEntity[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput](
+	ems.RegisterTypedEntity[models.MachineTemplate, dto.MachineTemplateNoWrite, dto.MachineTemplateNoWrite, dto.MachineTemplateOutput](
 		service,
 		"MachineTemplate",
-		entityManagementInterfaces.TypedEntityRegistration[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput]{
+		entityManagementInterfaces.TypedEntityRegistration[models.MachineTemplate, dto.MachineTemplateNoWrite, dto.MachineTemplateNoWrite, dto.MachineTemplateOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.MachineTemplate, dto.MachineTemplateNoWrite, dto.MachineTemplateNoWrite, dto.MachineTemplateOutput]{
 				ModelToDto: func(model *models.MachineTemplate) (dto.MachineTemplateOutput, error) {
 					return dto.MachineTemplateOutput{
 						ID:                      model.ID,
@@ -33,32 +35,16 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 						MachineApps:             model.MachineApps,
 						MachineDisplay:          model.MachineDisplay,
 						MachineBoot:             model.MachineBoot,
-						CompatibleInstanceTypes: instanceTypesToOutput(model.CompatibleInstanceTypes),
+						CompatibleInstanceTypes: InstanceTypesToOutput(model.CompatibleInstanceTypes),
 						CreatedAt:               model.CreatedAt,
 						UpdatedAt:               model.UpdatedAt,
 					}, nil
 				},
-				DtoToModel: func(input dto.CreateMachineTemplateInput) *models.MachineTemplate {
-					return &models.MachineTemplate{
-						InstanceType:     input.InstanceType,
-						OsType:           input.OsType,
-						Hostname:         input.Hostname,
-						ShellPrompt:      input.ShellPrompt,
-						SessionUser:      input.SessionUser,
-						RequiredFeatures: input.RequiredFeatures,
-						BuildFeatures:    input.BuildFeatures,
-						SetupScript:      input.SetupScript,
-						MachineApps:      input.MachineApps,
-						MachineDisplay:   input.MachineDisplay,
-						MachineBoot:      input.MachineBoot,
-					}
-				},
-				DtoToMap: machineTemplateUpdates,
 			},
 			DefaultIncludes: []string{"CompatibleInstanceTypes"},
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
-					string(authModels.Admin): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+					string(authModels.Admin): "(" + http.MethodGet + ")",
 				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
@@ -66,32 +52,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				EntityName: "MachineTemplate",
 				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "Retrieve every machine template (administrators only)", Tags: []string{"machine-templates"}, Security: true},
 				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "Retrieve one machine template by ID (administrators only)", Tags: []string{"machine-templates"}, Security: true},
-				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Create a machine template (administrators only)", Tags: []string{"machine-templates"}, Security: true},
-				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Update a machine template", Description: "Update a machine template (administrators only)", Tags: []string{"machine-templates"}, Security: true},
-				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template", Description: "Delete a machine template (administrators only)", Tags: []string{"machine-templates"}, Security: true},
 			},
 		},
 	)
-}
-
-func machineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
-	updates := make(map[string]any)
-	setIfPresent(updates, "instance_type", input.InstanceType)
-	setIfPresent(updates, "os_type", input.OsType)
-	setIfPresent(updates, "hostname", input.Hostname)
-	setIfPresent(updates, "shell_prompt", input.ShellPrompt)
-	setIfPresent(updates, "session_user", input.SessionUser)
-	setIfPresent(updates, "required_features", input.RequiredFeatures)
-	setIfPresent(updates, "build_features", input.BuildFeatures)
-	setIfPresent(updates, "setup_script", input.SetupScript)
-	setIfPresent(updates, "machine_apps", input.MachineApps)
-	setIfPresent(updates, "machine_display", input.MachineDisplay)
-	setIfPresent(updates, "machine_boot", input.MachineBoot)
-	return updates
-}
-
-func setIfPresent[T any](updates map[string]any, column string, value *T) {
-	if value != nil {
-		updates[column] = *value
-	}
 }

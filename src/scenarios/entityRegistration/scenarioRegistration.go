@@ -324,12 +324,14 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		output.Steps = steps
 	}
 
-	output.CompatibleInstanceTypes = instanceTypesToOutput(machine.CompatibleInstanceTypes)
+	output.CompatibleInstanceTypes = InstanceTypesToOutput(machine.CompatibleInstanceTypes)
 
 	return output, nil
 }
 
-func instanceTypesToOutput(types []models.ScenarioInstanceType) []dto.ScenarioInstanceTypeOutput {
+// InstanceTypesToOutput is the one ScenarioInstanceType -> output mapper,
+// shared by the scenario, the machine template and the launch catalogue.
+func InstanceTypesToOutput(types []models.ScenarioInstanceType) []dto.ScenarioInstanceTypeOutput {
 	if len(types) == 0 {
 		return nil
 	}
