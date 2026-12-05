@@ -262,12 +262,7 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 		MachineBoot:             input.MachineBoot,
 		CompatibleInstanceTypes: TemplateImagesFromInput(input.CompatibleInstanceTypes),
 	}
-	if template.Kind == "" {
-		template.Kind = models.MachineKindServer
-	}
-	if template.InstanceKind == "" {
-		template.InstanceKind = models.InstanceKindContainer
-	}
+	template.DefaultKinds()
 	return template
 }
 
