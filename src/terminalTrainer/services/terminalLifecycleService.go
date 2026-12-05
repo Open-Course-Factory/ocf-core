@@ -407,7 +407,19 @@ func (l *terminalLifecycleService) SetLabPort(sessionID, machine, port string, c
 	if terminal.LabRunID == "" {
 		return ErrNotALabRun
 	}
-	return l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey)
+	if err := l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey); err != nil {
+		return err
+	}
+	return l.recordLabPort(terminal.LabRunID, machine, port, connected)
+}
+
+// recordLabPort records the state a port of a lab machine was left in.
+func (l *terminalLifecycleService) recordLabPort(labRunID, machine, port string, connected bool) error {
+	var row models.Terminal
+	if err := l.db.Where("lab_run_id = ? AND lab_machine = ?", labRunID, machine).First(&row).Error; err != nil {
+		return fmt.Errorf("record the port's state: %w", err)
+	}
+	return l.db.Model(&row).Update("unplugged_ports", row.WithPort(port, connected)).Error
 }
 
 // ErrNotALabRun is a lab operation on a session that is no lab run's machine.

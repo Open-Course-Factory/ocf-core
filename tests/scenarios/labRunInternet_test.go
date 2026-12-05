@@ -159,3 +159,20 @@ func TestLabRunInternet_TrainerCutOnOneMachine_ReachesEveryMachine(t *testing.T)
 	assert.True(t, router.NetworkDisabled, "the router's cut is recorded")
 	assert.Len(t, results, 2, "one result per machine")
 }
+
+// The internet cable is drawn as the trainer left it: unplugged while cut.
+func TestLabRunInternet_Info_DrawsTheCutInternetCableUnplugged(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.AutoMigrate(&auditModels.AuditLog{}), "a trainer's cut is audited")
+	f.cableRouterToInternet(t)
+	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	require.True(t, f.labCables(t, run.ID)["router/wan"])
+
+	_, err := terminalServices.NewParticipantControlsService(f.db).SetNetwork(
+		terminalServices.ControlActor{UserID: "trainer", IsAdmin: true}, f.learner, terminalServices.GlobalControlScope(), false, nil)
+	require.NoError(t, err)
+
+	assert.False(t, f.labCables(t, run.ID)["router/wan"])
+}
