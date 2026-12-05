@@ -19,7 +19,8 @@ var ErrRunMachineMissing = errors.New("the run has no such machine")
 // RunMachineTerminal is the terminal a run's script for machine runs on: the
 // run's own terminal (the main machine's) for "" or the main machine's name,
 // and in a lab run the terminal of the machine of that name. A run that is no
-// lab run has only its main machine.
+// lab run has only its main machine. machine is a name in the lab's CURRENT
+// design, as RunLabOf reads it.
 func RunMachineTerminal(db *gorm.DB, runTerminalID, machine string) (string, error) {
 	if machine == "" {
 		return runTerminalID, nil
@@ -86,6 +87,12 @@ func LabPortCable(db *gorm.DB, labID uuid.UUID, machine, port string) (rewiring 
 
 // RunLabOf is the network of the lab run whose terminal is runTerminalID, as
 // the learner page draws it; nil for a run that is no lab run.
+//
+// The run's machines are those it was started with, but the network drawn is
+// the lab's CURRENT design: an author's edit since the launch shows at once,
+// and a machine or step it renamed no longer finds its run's machine
+// (RunMachineTerminal answers ErrRunMachineMissing). A rebuild starts the
+// run on the current design.
 func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, error) {
 	terminals, err := RunMachineTerminals(db, runTerminalID)
 	if err != nil || terminals[""] != "" {
