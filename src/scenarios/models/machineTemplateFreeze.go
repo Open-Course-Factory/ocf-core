@@ -28,7 +28,7 @@ func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) err
 }
 
 // frozenVersionOf is template as it stands, named after the day it was
-// frozen, never offered to new labs.
+// frozen; no lab is moved to it after (the lab PATCH refuses frozen ones).
 func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, now time.Time) *MachineTemplate {
 	day := now.Format(time.DateOnly)
 	frozen := template.MachineCopy()
@@ -38,6 +38,9 @@ func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, n
 	frozen.OrganizationID = template.OrganizationID
 	frozen.CreatedByID = template.CreatedByID
 	frozen.FrozenAt = &now
+	// A public template's labs are in other organizations too: they keep
+	// reading the version they ran on.
+	frozen.IsPublic = template.IsPublic
 	frozen.LabOwned = true // kept for its labs: it goes with the last of them
 	frozen.CompatibleInstanceTypes = PreferenceOrderedImages(images)
 	return frozen
