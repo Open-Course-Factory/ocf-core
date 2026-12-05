@@ -754,7 +754,7 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 
 	// Budget enforcement is performed by StartComposedSession via
 	// QuotaService.CheckBudget.
-	terminalResp, termErr := sc.terminalService.StartComposedSession(userID, composedInput, plan)
+	terminalResp, termErr := services.StartMachineSession(sc.db, sc.terminalService, userID, scenario.MachineTemplate, composedInput, plan)
 	if termErr != nil {
 		respondTerminalStartFailure(ctx, userID, scenario.Name, termErr)
 		return nil, false

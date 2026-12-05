@@ -767,7 +767,7 @@ func (s *TeacherDashboardService) createRunContainer(run bulkStartRun, userID st
 	composedInput.Backend = s.memberBackend(run, planResult.Plan)
 	composedInput.Expiry = run.sessionExpirySecs
 
-	terminalResp, termErr := s.terminalService.StartComposedSession(userID, composedInput, planResult.Plan)
+	terminalResp, termErr := StartMachineSession(s.db, s.terminalService, userID, run.scenario.MachineTemplate, composedInput, planResult.Plan)
 	if termErr != nil {
 		utils.Warn("BulkStartScenario - Failed to create terminal for user %s: %v", userID, termErr)
 		return "", "failed to create terminal session"
