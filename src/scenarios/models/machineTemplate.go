@@ -27,6 +27,9 @@ type MachineTemplate struct {
 	Name        string `gorm:"type:varchar(255)" json:"name"`
 	Title       string `gorm:"type:varchar(500)" json:"title"`
 	Description string `gorm:"type:text" json:"description,omitempty"`
+	// Category files the template in the library (at most 40 characters).
+	// Labs never see it: changing it asks no edit mode.
+	Category string `gorm:"type:varchar(40)" json:"category,omitempty"`
 	// OrganizationID is the organization whose teachers edit the template; nil
 	// is a platform template only administrators edit.
 	OrganizationID *uuid.UUID `gorm:"type:uuid;index" json:"organization_id,omitempty"`
@@ -232,7 +235,7 @@ func jsonStringToSlice(from, to reflect.Type, data any) (any, error) {
 // SameAs says other saves nothing new over t: same identity, publication and
 // machine. No interfaces and no disks are the same, however written.
 func (t MachineTemplate) SameAs(other MachineTemplate) bool {
-	return t.Name == other.Name && t.Title == other.Title && t.Description == other.Description &&
+	return t.Name == other.Name && t.Title == other.Title && t.Description == other.Description && t.Category == other.Category &&
 		t.IsPublic == other.IsPublic && reflect.DeepEqual(t.comparableMachine(), other.comparableMachine())
 }
 

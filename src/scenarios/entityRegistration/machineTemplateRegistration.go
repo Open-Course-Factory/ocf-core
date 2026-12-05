@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
@@ -216,6 +217,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		Name:                    model.Name,
 		Title:                   model.Title,
 		Description:             model.Description,
+		Category:                model.Category,
 		OrganizationID:          model.OrganizationID,
 		CreatedByID:             model.CreatedByID,
 		IsPublic:                model.IsPublic,
@@ -264,6 +266,7 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 		Name:                    input.Name,
 		Title:                   input.Title,
 		Description:             input.Description,
+		Category:                strings.TrimSpace(input.Category),
 		OrganizationID:          input.OrganizationID,
 		IsPublic:                input.IsPublic,
 		Kind:                    input.Kind,
@@ -311,6 +314,9 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, "name", input.Name)
 	setUpdate(updates, "title", input.Title)
 	setUpdate(updates, "description", input.Description)
+	if input.Category != nil {
+		updates["category"] = strings.TrimSpace(*input.Category)
+	}
 	setUpdate(updates, "is_public", input.IsPublic)
 	setUpdate(updates, "kind", input.Kind)
 	setUpdate(updates, "ports", input.Ports)
