@@ -330,11 +330,15 @@ func resolveSizeOrFallback(requested string, dist terminalDto.TTDistribution, si
 func applySizeFallback(scenario models.Scenario, requested string, dist terminalDto.TTDistribution, sizes []terminalDto.TTSize) string {
 	final, fellBack := resolveSizeOrFallback(requested, dist, sizes)
 	if fellBack {
-		slog.Warn("scenario size fallback",
-			"scenario_id", scenario.ID,
-			"requested", requested,
-			"resolved", final,
-		)
+		attrs := []any{"requested", requested, "resolved", final}
+		// A template build resolves through a scenario of no lab: no ID.
+		if scenario.ID != uuid.Nil {
+			attrs = append(attrs, "scenario_id", scenario.ID)
+		}
+		if scenario.MachineTemplate != nil {
+			attrs = append(attrs, "machine_template_id", scenario.MachineTemplate.ID)
+		}
+		slog.Warn("scenario size fallback", attrs...)
 	}
 	return final
 }
