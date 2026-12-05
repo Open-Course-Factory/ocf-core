@@ -6,9 +6,9 @@ package scenarios_test
 
 import (
 	"bytes"
-	stderrors "errors"
 	"encoding/base64"
 	"encoding/json"
+	stderrors "errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -601,4 +601,37 @@ func TestLabRun_PortExposure_RefusedOnEveryMachineOfALabThatForbidsIt(t *testing
 		var disallows *terminalServices.ScenarioDisallowsError
 		assert.True(t, stderrors.As(err, &disallows), "%s: %v", name, err)
 	}
+}
+
+type consoleRecorder struct {
+	mockVerificationService
+	mu     sync.Mutex
+	writes []string
+}
+
+func (c *consoleRecorder) WriteToConsole(sessionID, text string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.writes = append(c.writes, sessionID+": "+text)
+	return nil
+}
+
+// A step's pending foreground script waits for its own machine's console: the
+// main machine's attaching first leaves it pending.
+func TestLabRun_PendingForeground_TypedOnlyIntoItsMachinesConsole(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).
+		Update("foreground_script", "echo router-fg").Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+	rec := &consoleRecorder{}
+	svc := services.NewScenarioSessionService(f.db, services.NewFlagService(), rec)
+	terminals := f.labTerminals(t)
+	main, router := terminals[f.lab.MainMachine().Name].SessionID, terminals["router"].SessionID
+
+	svc.DeliverPendingForeground(main)
+	assert.Empty(t, rec.writes, "not into the main machine")
+
+	svc.DeliverPendingForeground(router)
+	assert.Equal(t, []string{router + ": echo router-fg"}, rec.writes)
 }

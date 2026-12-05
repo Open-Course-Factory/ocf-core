@@ -1199,6 +1199,20 @@ func (s *ScenarioSessionService) DeliverPendingForeground(terminalSessionID stri
 	}
 	order := *session.PendingForegroundOrder
 
+	var step models.ScenarioStep
+	if err := s.db.Where("scenario_id = ? AND \"order\" = ?", session.ScenarioID, order).First(&step).Error; err != nil {
+		slog.Error("could not load the step of a pending foreground script", "session_id", session.ID, "step_order", order, "err", err)
+		return
+	}
+	// The script waits for its own machine's console, in a lab run.
+	if session.TerminalSessionID == nil {
+		return
+	}
+	stepTerminal, err := RunMachineTerminal(s.db, *session.TerminalSessionID, step.Machine)
+	if err != nil || stepTerminal != terminalSessionID {
+		return
+	}
+
 	claim := s.db.Model(&models.ScenarioSession{}).
 		Where("id = ? AND pending_foreground_order = ? AND current_step = ? AND status IN ?",
 			session.ID, order, order, []string{statusActive, statusInProgress, statusProvisioning}).
@@ -1211,11 +1225,6 @@ func (s *ScenarioSessionService) DeliverPendingForeground(terminalSessionID stri
 		return // another attach typed it, or the run has moved on
 	}
 
-	var step models.ScenarioStep
-	if err := s.db.Where("scenario_id = ? AND \"order\" = ?", session.ScenarioID, order).First(&step).Error; err != nil {
-		slog.Error("could not load the step of a pending foreground script", "session_id", session.ID, "step_order", order, "err", err)
-		return
-	}
 	script := step.ForegroundScript
 	if err := s.verificationService.WriteToConsole(terminalSessionID, script); err != nil {
 		// Put it back, guarded the same way, so the learner's next attach
