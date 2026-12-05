@@ -711,7 +711,7 @@ func (s *ScenarioSessionService) buildWorldOnMachine(job buildJob) error {
 // A vocabulary that cannot be generated counts as work, so the build that
 // meets the same error reports it the way any failed setup is reported.
 func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
-	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
+	if install, err := lexiconInstall(s.db, job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
 	if job.setupScript != "" {
@@ -751,7 +751,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	// Generated here, per session, because the locale is a property of the
 	// session: a scenario seeded with one language's lexicon baked in could
 	// only ever build that language's world.
-	install, err := s.lexiconInstall(job.scenario.ID, job.locale)
+	install, err := lexiconInstall(s.db, job.scenario.ID, job.locale)
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
@@ -968,10 +968,10 @@ func stepProvisioningEnv(scenario *models.Scenario, flags []models.ScenarioFlag,
 // The heredoc delimiter is quoted: the lexicon is data at this point, and
 // letting the provisioning shell expand it would resolve every path against the
 // host rather than writing it out.
-func (s *ScenarioSessionService) lexiconInstall(scenarioID uuid.UUID, locale string) (string, error) {
+func lexiconInstall(db *gorm.DB, scenarioID uuid.UUID, locale string) (string, error) {
 	if locale == "" {
 		var scenario models.Scenario
-		if err := s.db.Select("default_locale").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+		if err := db.Select("default_locale").First(&scenario, "id = ?", scenarioID).Error; err != nil {
 			return "", err
 		}
 		locale = scenario.DefaultLocale
@@ -982,7 +982,7 @@ func (s *ScenarioSessionService) lexiconInstall(scenarioID uuid.UUID, locale str
 		return "", nil
 	}
 
-	body, err := GenerateLexicon(s.db, scenarioID, locale)
+	body, err := GenerateLexicon(db, scenarioID, locale)
 	if err != nil || body == "" {
 		return "", err
 	}
