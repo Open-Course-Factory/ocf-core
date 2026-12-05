@@ -122,3 +122,25 @@ func TestResumeRebuild_LocalRunOfALabWithoutItsTemplate_Answers500(t *testing.T)
 	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 	assert.Equal(t, 0, tt.createCalls())
 }
+
+// A lab owns its template one to one: deleting the lab retires the template
+// with it, where the lab's own delete is undone too (soft delete).
+func TestCleanUpDeletedScenario_SoftDeletesItsTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	deleted := models.Scenario{Name: "deleted-lab", Title: "Deleted", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}
+	kept := models.Scenario{Name: "kept-lab", Title: "Kept", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}
+	require.NoError(t, db.Create(&deleted).Error)
+	require.NoError(t, db.Create(&kept).Error)
+	require.NoError(t, db.Delete(&deleted).Error)
+
+	_, err := services.CleanUpDeletedScenario(db, deleted.ID)
+	require.NoError(t, err)
+
+	var live []models.MachineTemplate
+	require.NoError(t, db.Find(&live).Error)
+	require.Len(t, live, 1, "the deleted lab's template is gone, the other stays")
+	assert.Equal(t, *kept.MachineTemplateID, live[0].ID)
+	var softDeleted int64
+	require.NoError(t, db.Unscoped().Model(&models.MachineTemplate{}).Where("id = ?", *deleted.MachineTemplateID).Count(&softDeleted).Error)
+	assert.Equal(t, int64(1), softDeleted, "soft-deleted, not erased")
+}
