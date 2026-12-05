@@ -2968,7 +2968,7 @@ func (s *ScenarioSessionService) deploySingleFlagToContainer(terminalSessionID s
 	return nil
 }
 
-// deployChallengeConfig pushes /etc/challenge/config.json to the container.
+// deployChallengeConfig pushes /etc/challenge/config.json to the run's containers.
 // This is required for crash_traps scenarios where setup.sh reads flags from this file.
 // The config contains the student ID, all flags (keyed by step order), and the initial password.
 func (s *ScenarioSessionService) deployChallengeConfig(terminalSessionID string, scenario *models.Scenario, session *models.ScenarioSession, userID string) error {
@@ -2994,9 +2994,12 @@ func (s *ScenarioSessionService) deployChallengeConfig(terminalSessionID string,
 		return fmt.Errorf("failed to marshal challenge config: %w", err)
 	}
 
-	// Push to /tmp/ (tt-backend restricts paths), setup.sh will move it
-	if err := s.verificationService.PushFile(terminalSessionID, "/tmp/challenge_config.json", string(configJSON), "0600"); err != nil {
-		return fmt.Errorf("failed to push challenge config: %w", err)
+	// Push to /tmp/ (tt-backend restricts paths), setup.sh will move it. Every
+	// machine of a lab run gets it: any of them may run the setup that reads it.
+	for _, terminalID := range s.runTerminals(terminalSessionID) {
+		if err := s.verificationService.PushFile(terminalID, "/tmp/challenge_config.json", string(configJSON), "0600"); err != nil {
+			return fmt.Errorf("failed to push challenge config: %w", err)
+		}
 	}
 
 	slog.Info("deployed challenge config", "session_id", session.ID, "flags_count", len(flagsMap))
