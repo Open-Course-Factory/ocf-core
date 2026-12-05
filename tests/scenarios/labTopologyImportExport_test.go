@@ -435,3 +435,19 @@ func TestLabTopology_SingleMachine_RenamedMain_ExportThenImport(t *testing.T) {
 	require.NoError(t, db.First(&main, "scenario_id = ? AND \"order\" = 0", copied.ID).Error)
 	assert.Equal(t, "gateway", main.Name)
 }
+
+// A file names a public template; when two answer to that name, the import
+// refuses rather than pick one.
+func TestLabTopology_Import_TwoPublicTemplatesOneName_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db) // "public-router"
+	require.NoError(t, db.Create(&models.MachineTemplate{Name: "public-router", Title: "Router v2", IsPublic: true, InstanceType: "m",
+		Ports: []models.MachinePort{{Name: "wan"}, {Name: "lan"}}}).Error)
+
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+
+	var contentErr *services.ScenarioContentError
+	require.ErrorAs(t, err, &contentErr)
+	assert.Contains(t, contentErr.Error(), `"public-router"`)
+	assert.Zero(t, countLabRows(t, db, &models.Scenario{}))
+}
