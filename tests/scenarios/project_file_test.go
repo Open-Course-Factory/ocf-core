@@ -126,7 +126,7 @@ func TestImport_Reimport_ReplacesContentAndImages(t *testing.T) {
 func TestProjectFileController_GetByScenario_ListsLinkedFiles(t *testing.T) {
 	db := freshTestDB(t)
 
-	scenario := models.Scenario{Name: "by-scenario-test", Title: "By Scenario Test", InstanceType: "ubuntu:22.04", CreatedByID: "user-1"}
+	scenario := models.Scenario{Name: "by-scenario-test", Title: "By Scenario Test", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "user-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	image := models.ProjectFile{Name: "diagram.png", RelPath: "images/diagram.png", ContentType: "image", Content: "aW1n", StorageType: "database", SizeBytes: 3, ScenarioID: &scenario.ID}
 	unlinked := models.ProjectFile{Name: "other.png", ContentType: "image", Content: "aW1n", StorageType: "database"}
@@ -168,7 +168,7 @@ func TestProjectFileController_GetByScenario_Empty(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "no-files-test",
 		Title:        "No Files",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step 1"},

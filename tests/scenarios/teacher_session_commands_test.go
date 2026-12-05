@@ -78,7 +78,7 @@ func TestGetSessionCommands_AsGroupManager_Allowed(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-success", Title: "Commands Success", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-success", Title: "Commands Success", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -128,7 +128,7 @@ func TestGetSessionCommands_SessionWithoutTerminal_404(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-no-term", Title: "No Term", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-no-term", Title: "No Term", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -161,7 +161,7 @@ func TestGetSessionCommands_SessionNotInGroup_404(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-other-grp", Title: "Other Group", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-other-grp", Title: "Other Group", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

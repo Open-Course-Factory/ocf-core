@@ -180,15 +180,26 @@ func TestDuplicateScenario_PreservesExamMode(t *testing.T) {
 }
 
 var scenarioFieldsNotCopiedVerbatim = map[string]string{
-	"Name":                    "a fresh unique slug",
-	"Title":                   "marked as the copy",
-	"FlagSecret":              "the copy must not share the source's flags; minted at its first run",
+	"Name":              "a fresh unique slug",
+	"Title":             "marked as the copy",
+	"FlagSecret":        "the copy must not share the source's flags; minted at its first run",
+	"CreatedByID":       "the duplicating user",
+	"OrganizationID":    "the organisation the copy is made for",
+	"SetupScriptID":     "deprecated file pointer into the source's files; content is inline",
+	"IntroFileID":       "deprecated file pointer into the source's files; content is inline",
+	"FinishFileID":      "deprecated file pointer into the source's files; content is inline",
+	"Steps":             "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
+	"MachineTemplateID": "the copy's own template",
+	"MachineTemplate":   "its own row — compared field by field below",
+}
+
+var machineTemplateFieldsNotCopiedVerbatim = map[string]string{
+	"Name":                    "named after the copy",
+	"Title":                   "named after the copy",
+	"Description":             "named after the copy",
 	"CreatedByID":             "the duplicating user",
 	"OrganizationID":          "the organisation the copy is made for",
-	"SetupScriptID":           "deprecated file pointer into the source's files; content is inline",
-	"IntroFileID":             "deprecated file pointer into the source's files; content is inline",
-	"FinishFileID":            "deprecated file pointer into the source's files; content is inline",
-	"Steps":                   "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
+	"IsPublic":                "a lab's own template is never public",
 	"CompatibleInstanceTypes": "separate rows with their own IDs",
 }
 
@@ -198,29 +209,32 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 	db := freshTestDB(t)
 	source := createFullSourceScenario(t, db, nil)
 	sessionUser := 1000
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", source.MachineTemplateID).Updates(map[string]any{
+		"required_features": `["docker"]`,
+		"build_features":    `["network"]`,
+		"session_user":      sessionUser,
+		"machine_apps":      `["nvim"]`,
+		"machine_display":   models.ScenarioMachineDisplayDesktop,
+		"machine_boot":      `{"sound":false}`,
+		"shell_prompt":      `\u@\h:\w\$ `,
+	}).Error)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Updates(map[string]any{
-		"required_features":     `["docker"]`,
-		"build_features":        `["network"]`,
-		"session_user":          sessionUser,
 		"default_locale":        "en",
 		"locales":               `["en","fr"]`,
 		"allowed_flag_paths":    "/srv",
 		"port_exposure_allowed": true,
 		"machine":               models.ScenarioMachineByAccount,
-		"machine_apps":          `["nvim"]`,
-		"machine_display":       models.ScenarioMachineDisplayDesktop,
-		"machine_boot":          `{"sound":false}`,
 		"machine_network":       true,
-		"shell_prompt":          `\u@\h:\w\$ `,
 		"git_repository":        "https://example.org/lab.git",
 		"git_branch":            "main",
 		"source_path":           "labs/one",
 	}).Error)
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", source.ID).Error)
+	require.NoError(t, db.Preload("MachineTemplate").First(&reloaded, "id = ?", source.ID).Error)
 
 	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
 	require.NoError(t, err)
+	assertFieldsCopied(t, *reloaded.MachineTemplate, *copied.MachineTemplate, machineTemplateFieldsNotCopiedVerbatim)
 
 	scenarioType := reflect.TypeFor[models.Scenario]()
 	src, dst := reflect.ValueOf(reloaded), reflect.ValueOf(*copied)
@@ -235,6 +249,23 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 		assert.Equal(t, src.Field(f).Interface(), dst.Field(f).Interface(),
 			"scenario field %s was not carried over by duplication. Copy it in DuplicateScenario, or list it in scenarioFieldsNotCopiedVerbatim with the reason it differs.",
 			field.Name)
+	}
+}
+
+// assertFieldsCopied compares every non-embedded field of src and dst, except
+// the excluded ones.
+func assertFieldsCopied[T any](t *testing.T, src, dst T, excluded map[string]string) {
+	t.Helper()
+	typ := reflect.TypeFor[T]()
+	srcValue, dstValue := reflect.ValueOf(src), reflect.ValueOf(dst)
+	for f := 0; f < typ.NumField(); f++ {
+		field := typ.Field(f)
+		if _, skip := excluded[field.Name]; skip || field.Anonymous {
+			continue
+		}
+		assert.Equal(t, srcValue.Field(f).Interface(), dstValue.Field(f).Interface(),
+			"%s field %s was not carried over by duplication. Copy it in DuplicateScenario, or list it as excluded with the reason it differs.",
+			typ.Name(), field.Name)
 	}
 }
 

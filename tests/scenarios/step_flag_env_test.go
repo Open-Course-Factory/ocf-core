@@ -30,7 +30,7 @@ func flaggedTwoStepSession(t *testing.T, db *gorm.DB, name string, nextStep mode
 	scenario := models.Scenario{
 		Name:         name,
 		Title:        name,
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -139,7 +139,7 @@ func TestBackgroundScript_FlagsEnabledButStepHasNoFlag_SendsNoEnv(t *testing.T) 
 	scenario := models.Scenario{
 		Name:         "flag-env-stepless",
 		Title:        "Flag env, flagless step",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",

@@ -108,13 +108,13 @@ func addOrgMember(t *testing.T, db *gorm.DB, orgID uuid.UUID, userID string, rol
 func createTestScenarioForOrg(t *testing.T, db *gorm.DB, orgID uuid.UUID, name string) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name:           name,
-		Title:          "Test: " + name,
-		Description:    "Test scenario for org management",
-		InstanceType:   "ubuntu:22.04",
-		SourceType:     "seed",
-		CreatedByID:    "test-creator",
-		OrganizationID: &orgID,
+		Name:            name,
+		Title:           "Test: " + name,
+		Description:     "Test scenario for org management",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		SourceType:      "seed",
+		CreatedByID:     "test-creator",
+		OrganizationID:  &orgID,
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step 1", TextContent: "Do step 1"},
 		},
@@ -128,7 +128,7 @@ func createTestScenarioNoOrg(t *testing.T, db *gorm.DB, name string) *models.Sce
 	scenario := &models.Scenario{
 		Name:         name,
 		Title:        "Test: " + name,
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		SourceType:   "seed",
 		CreatedByID:  "test-creator",
 		Steps: []models.ScenarioStep{

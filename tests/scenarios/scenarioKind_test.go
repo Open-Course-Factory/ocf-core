@@ -22,17 +22,19 @@ import (
 
 func TestCreateScenario_KindDefaultsToCourse(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := &models.Scenario{Name: "kind-default", Title: "Kind default", InstanceType: "S", SourceType: "builtin", CreatedByID: "creator"}
+	scenario := &models.Scenario{Name: "kind-default", Title: "Kind default", MachineTemplate: &models.MachineTemplate{InstanceType: "S"}, SourceType: "builtin", CreatedByID: "creator"}
 	require.NoError(t, db.Create(scenario).Error)
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("MachineTemplate").First(&stored, "id = ?", scenario.ID).Error)
 	assert.Equal(t, models.ScenarioKindCourse, stored.Kind)
-	assert.Equal(t, models.ScenarioKindCourse, scenarioRegistration.ScenarioToOutput(&stored).Kind)
+	output, err := scenarioRegistration.ScenarioToOutput(&stored)
+	require.NoError(t, err)
+	assert.Equal(t, models.ScenarioKindCourse, output.Kind)
 }
 
 func TestPATCHScenario_Kind_ChallengeStored_UnknownRefused(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := &models.Scenario{Name: "kind", Title: "Kind", InstanceType: "S", SourceType: "builtin", CreatedByID: "creator"}
+	scenario := &models.Scenario{Name: "kind", Title: "Kind", MachineTemplate: &models.MachineTemplate{InstanceType: "S"}, SourceType: "builtin", CreatedByID: "creator"}
 	require.NoError(t, db.Create(scenario).Error)
 	r := setupScenarioPatchRouter(t, db, "creator", []string{"administrator"})
 	withScenarioHooks(t, db)
@@ -87,7 +89,7 @@ func kindOf(t *testing.T, db *gorm.DB, id uuid.UUID) string {
 func TestExportImport_KeepsTheKind(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := models.Scenario{
-		Name: "kind-export", Title: "Kind Export", InstanceType: "s", SourceType: "seed", CreatedByID: "user-1",
+		Name: "kind-export", Title: "Kind Export", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}, SourceType: "seed", CreatedByID: "user-1",
 		Kind: models.ScenarioKindChallenge, Steps: []models.ScenarioStep{{Order: 0, Title: "Only Step", TextContent: "Content"}},
 	}
 	require.NoError(t, db.Create(&scenario).Error)

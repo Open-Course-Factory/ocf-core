@@ -280,13 +280,16 @@ func (s *ScenarioSessionService) StartScenario(userID string, scenarioID uuid.UU
 // with no step to start on.
 func (s *ScenarioSessionService) loadScenarioWithSteps(scenarioID uuid.UUID) (*models.Scenario, error) {
 	var scenario models.Scenario
-	if err := s.db.Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
 	}
 	if len(scenario.Steps) == 0 {
 		return nil, fmt.Errorf("scenario has no steps")
+	}
+	if _, err := scenario.Template(); err != nil {
+		return nil, err
 	}
 	return &scenario, nil
 }
@@ -707,7 +710,7 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
-	if job.scenario.SetupScript != "" {
+	if job.scenario.MachineTemplate.SetupScript != "" {
 		return true
 	}
 	for i := range job.scenario.Steps {
@@ -734,7 +737,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
-	setupScript := install + job.scenario.SetupScript
+	setupScript := install + job.scenario.MachineTemplate.SetupScript
 	if setupScript == "" {
 		return nil
 	}
@@ -991,8 +994,8 @@ func provisioningEnv(scenario *models.Scenario, locale string) map[string]string
 	// rather than written a second time in a setup script: two copies of one
 	// uid disagree eventually, and the day they do the learner owns nothing in
 	// their own world and every mission fails on a permission error.
-	if scenario != nil && scenario.SessionUser != nil {
-		env[ocfSessionUserEnv] = strconv.Itoa(*scenario.SessionUser)
+	if scenario != nil && scenario.MachineTemplate != nil && scenario.MachineTemplate.SessionUser != nil {
+		env[ocfSessionUserEnv] = strconv.Itoa(*scenario.MachineTemplate.SessionUser)
 	}
 	if len(env) == 0 {
 		return nil
@@ -1072,6 +1075,11 @@ func (s *ScenarioSessionService) adoptScriptChosenAnswer(stdout string, flags []
 //
 // The foreground script runs last, after the environment it acts on exists.
 func (s *ScenarioSessionService) runStepProvisioning(sessionID uuid.UUID, terminalSessionID string, scenario *models.Scenario, flags []models.ScenarioFlag, step *models.ScenarioStep, locale string) error {
+	// The step's script runs as the template's session user: a run loaded
+	// without its template would run it as root, so it does not run at all.
+	if _, err := scenario.Template(); err != nil {
+		return err
+	}
 	s.writeQuizAnswers(sessionID, terminalSessionID)
 	stdout, scriptErr := s.executeBackgroundScript(terminalSessionID, scenario, step, stepProvisioningEnv(scenario, flags, step.Order, locale))
 	s.adoptScriptChosenAnswer(stdout, flags, step)
@@ -1364,7 +1372,7 @@ func (s *ScenarioSessionService) setSessionRunState(sessionID uuid.UUID, status 
 // a goroutine on the job; a completed or abandoned one has no run to repair.
 func (s *ScenarioSessionService) loadReprovisionableSession(sessionID uuid.UUID) (*models.ScenarioSession, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1431,7 +1439,7 @@ func (s *ScenarioSessionService) CurrentStepProvisioningTimeout(session *models.
 // report the session's real step order rather than a hardcoded 0.
 func (s *ScenarioSessionService) GetCurrentStep(sessionID uuid.UUID) (*dto.CurrentStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1548,7 +1556,7 @@ func loadSanitizedQuestions(db *gorm.DB, stepID uuid.UUID) []dto.CurrentStepQues
 // Only completed or active steps can be viewed — locked steps are forbidden.
 func (s *ScenarioSessionService) GetStepByOrder(sessionID uuid.UUID, stepOrder int) (*dto.CurrentStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1677,7 +1685,7 @@ func (s *ScenarioSessionService) buildStepResponse(session *models.ScenarioSessi
 // VerifyCurrentStep runs the verify script for the current step.
 func (s *ScenarioSessionService) VerifyCurrentStep(sessionID uuid.UUID) (*dto.VerifyStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1790,7 +1798,7 @@ var ErrSkipRaced = errors.New("the session moved to another step meanwhile, relo
 // in — the same contract pause/resume already relies on.
 func (s *ScenarioSessionService) SkipToStep(sessionID uuid.UUID, targetOrder int) (*dto.SkipToStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1922,7 +1930,7 @@ func (s *ScenarioSessionService) passCurrentStep(session *models.ScenarioSession
 // answers with no score, and the response never carries a correction.
 func (s *ScenarioSessionService) SubmitQuiz(sessionID uuid.UUID, input dto.SubmitQuizInput) (*dto.SubmitQuizResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -2126,7 +2134,7 @@ func quizQuestionResults(questions []models.ScenarioStepQuestion, graded QuizGra
 // SubmitFlag validates a flag submission for the current step.
 func (s *ScenarioSessionService) SubmitFlag(sessionID uuid.UUID, submittedFlag string) (*dto.SubmitFlagResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)

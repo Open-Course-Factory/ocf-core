@@ -37,7 +37,7 @@ func seedBulkSessionDetailsScenario(t *testing.T, prefix string, n int) (uuid.UU
 
 	groupID := uuid.New()
 	scenario := models.Scenario{
-		Name: prefix + "-bulk-detail", Title: "Bulk Detail", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: prefix + "-bulk-detail", Title: "Bulk Detail", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

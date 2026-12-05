@@ -441,8 +441,11 @@ func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioI
 
 	// Verify scenario exists and has steps
 	var scenario models.Scenario
-	if err := s.db.Preload("Steps").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := s.db.Preload("MachineTemplate").Preload("Steps").First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
+	}
+	if _, err := scenario.Template(); err != nil {
+		return nil, err
 	}
 
 	// A retired scenario cannot be started for a whole class either. Sessions
@@ -632,7 +635,7 @@ func (s *TeacherDashboardService) memberMachine(run bulkStartRun, userID string)
 	// class start of one behaves exactly as before local machines existed.
 	// A desktop scenario goes on to RunMachine, which refuses it while the
 	// desktop is off.
-	if !run.scenario.NeedsDesktop() && !models.MachineMayRunLocally(run.scenario.Machine) {
+	if !run.scenario.MachineTemplate.NeedsDesktop() && !models.MachineMayRunLocally(run.scenario.Machine) {
 		return models.ScenarioMachineIncus, nil
 	}
 	planResult, err := paymentServices.NewEffectivePlanService(s.db).GetUserEffectivePlan(userID, run.orgID)

@@ -62,7 +62,7 @@ func TestGetSessionCommands_ScenarioAssignedToGroup_Allowed(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-assigned", Title: "Commands Assigned", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-assigned", Title: "Commands Assigned", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -106,7 +106,7 @@ func TestGetSessionCommands_ScenarioNotAssignedToGroup_404(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-unassigned", Title: "Commands Unassigned", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-unassigned", Title: "Commands Unassigned", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	// NOTE: no ScenarioAssignment created.
@@ -149,7 +149,7 @@ func TestGetSessionCommands_ScenarioAssignedToOtherGroup_404(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "cmd-assigned-elsewhere", Title: "Commands Assigned Elsewhere",
-		InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

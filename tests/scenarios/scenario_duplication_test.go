@@ -32,9 +32,7 @@ func createFullSourceScenario(t *testing.T, db *gorm.DB, orgID *uuid.UUID) model
 		Description:          "A test scenario for duplication",
 		Difficulty:           "intermediate",
 		EstimatedTimeMinutes: 30,
-		InstanceType:         "ubuntu:22.04",
-		Hostname:             "lab-host",
-		OsType:               "deb",
+		MachineTemplate:      &models.MachineTemplate{InstanceType: "ubuntu:22.04", Hostname: "lab-host", OsType: "deb", SetupScript: "#!/bin/bash\necho setup"},
 		SourceType:           "upload",
 		FlagsEnabled:         true,
 		FlagSecret:           "original-secret-that-should-not-be-copied",
@@ -43,7 +41,6 @@ func createFullSourceScenario(t *testing.T, db *gorm.DB, orgID *uuid.UUID) model
 		Prerequisites:        "None",
 		IntroText:            "Welcome to the test",
 		FinishText:           "Congratulations!",
-		SetupScript:          "#!/bin/bash\necho setup",
 		CreatedByID:          "original-user",
 		OrganizationID:       orgID,
 		IsPublic:             true,
@@ -119,7 +116,7 @@ func createFullSourceScenario(t *testing.T, db *gorm.DB, orgID *uuid.UUID) model
 	require.NoError(t, db.
 		Preload("Steps", func(db *gorm.DB) *gorm.DB { return db.Order("\"order\" ASC") }).
 		Preload("Steps.Hints").
-		Preload("CompatibleInstanceTypes").
+		Preload("MachineTemplate.CompatibleInstanceTypes").
 		First(&loaded, "id = ?", scenario.ID).Error)
 
 	return loaded
@@ -161,7 +158,7 @@ func TestDuplicateScenario_Success(t *testing.T) {
 	assert.Len(t, result.Steps[1].Hints, 1)
 
 	// Instance types copied
-	assert.Len(t, result.CompatibleInstanceTypes, 2)
+	assert.Len(t, result.MachineTemplate.CompatibleInstanceTypes, 2)
 
 	// CreatedByID is the new user
 	assert.Equal(t, "new-user", result.CreatedByID)
@@ -193,8 +190,8 @@ func TestDuplicateScenario_NewIDs(t *testing.T) {
 	}
 
 	// Instance type IDs are new
-	for i, it := range result.CompatibleInstanceTypes {
-		assert.NotEqual(t, source.CompatibleInstanceTypes[i].ID, it.ID)
+	for i, it := range result.MachineTemplate.CompatibleInstanceTypes {
+		assert.NotEqual(t, source.MachineTemplate.CompatibleInstanceTypes[i].ID, it.ID)
 		assert.Equal(t, result.ID, it.ScenarioID)
 	}
 }

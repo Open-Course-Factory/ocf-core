@@ -99,7 +99,7 @@ func TestExportService_ExportAsJSON_PreservesStepTypeAndQuiz(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "quiz-export",
 		Title:        "Quiz Export",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		SourceType:   "seed",
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
@@ -346,7 +346,7 @@ func TestExportArchive_AddsQuizFileWithoutChangingIndexJson(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "archive-quiz",
 		Title:        "Archive Quiz",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		SourceType:   "seed",
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{

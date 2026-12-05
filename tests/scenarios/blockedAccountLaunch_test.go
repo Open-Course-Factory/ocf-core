@@ -28,7 +28,7 @@ func TestLaunchScenario_BlockedAccountWithoutKey_403UserBlocked(t *testing.T) {
 	require.NoError(t, authModels.SetAccountBlocked(db, userID, true))
 	scenario := &models.Scenario{
 		Name: "launch-blocked-test", Title: "Launch Blocked Test",
-		InstanceType: "M", OsType: "deb", IsPublic: true, CreatedByID: userID,
+		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"}, IsPublic: true, CreatedByID: userID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 

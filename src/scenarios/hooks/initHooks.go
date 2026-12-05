@@ -93,6 +93,13 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario machine hook registered")
 	}
 
+	machineTemplateHook := NewScenarioMachineTemplateHook(db)
+	if err := hooks.GlobalHookRegistry.RegisterHook(machineTemplateHook); err != nil {
+		log.Printf("Failed to register scenario machine template hook: %v", err)
+	} else {
+		log.Println("Scenario machine template hook registered")
+	}
+
 	hintSyncHook := NewScenarioStepHintSyncHook(db)
 	if err := hooks.GlobalHookRegistry.RegisterHook(hintSyncHook); err != nil {
 		log.Printf("Failed to register scenario step hint sync hook: %v", err)

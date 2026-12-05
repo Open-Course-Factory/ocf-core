@@ -23,7 +23,7 @@ func translatableStep(t *testing.T, db *gorm.DB, ownerID string) models.Scenario
 	scenario := &models.Scenario{
 		Name:         "translation-auth-" + ownerID,
 		Title:        "Translation Auth",
-		InstanceType: "debian",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
 		CreatedByID:  ownerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)

@@ -36,7 +36,7 @@ import (
 // a private scenario assigned to that class only.
 func classWithAssignedScenario(t *testing.T, db *gorm.DB, userID, name string) (groupID uuid.UUID, scenario models.Scenario) {
 	t.Helper()
-	scenario = models.Scenario{Name: name, Title: name, InstanceType: "M", OsType: "deb", CreatedByID: "teacher-" + name}
+	scenario = models.Scenario{Name: name, Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"}, CreatedByID: "teacher-" + name}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "content"}).Error)
 
@@ -140,7 +140,7 @@ func TestLaunchScenario_GlobalBlock_403SessionStartBlocked(t *testing.T) {
 	seedPersistenceUserKey(t, db, userID)
 	scenario := &models.Scenario{
 		Name: "blk-launch-global", Title: "Blocked launch",
-		InstanceType: "M", OsType: "deb", IsPublic: true, CreatedByID: userID,
+		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"}, IsPublic: true, CreatedByID: userID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "content"}).Error)
@@ -249,7 +249,7 @@ func assignToNewClass(t *testing.T, db *gorm.DB, userID string, scenarioID uuid.
 // privateScenario creates a scenario outside the public catalogue, with one step.
 func privateScenario(t *testing.T, db *gorm.DB, name string, orgID *uuid.UUID) models.Scenario {
 	t.Helper()
-	scenario := models.Scenario{Name: name + "-" + uuid.NewString()[:8], Title: name, InstanceType: "M", OsType: "deb", CreatedByID: "teacher-blk", OrganizationID: orgID}
+	scenario := models.Scenario{Name: name + "-" + uuid.NewString()[:8], Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"}, CreatedByID: "teacher-blk", OrganizationID: orgID}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "content"}).Error)
 	return scenario

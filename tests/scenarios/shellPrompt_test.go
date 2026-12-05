@@ -23,8 +23,7 @@ func startShellPromptScenario(t *testing.T, verifySvc services.VerificationServi
 	t.Helper()
 	db := freshTestDB(t)
 	scenario := models.Scenario{
-		Name: "shell-prompt", Title: "Shell Prompt", InstanceType: "debian", CreatedByID: "creator-1",
-		ShellPrompt: prompt, SetupScript: "touch /tmp/ready",
+		Name: "shell-prompt", Title: "Shell Prompt", MachineTemplate: &models.MachineTemplate{InstanceType: "debian", ShellPrompt: prompt, SetupScript: "touch /tmp/ready"}, CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "First"}).Error)
@@ -105,8 +104,8 @@ func TestImportScenario_SetsShellPromptFromIndex(t *testing.T) {
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", scenario.ID).Error)
-	assert.Equal(t, `\u@\h:\w\$ `, reloaded.ShellPrompt)
+	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
+	assert.Equal(t, `\u@\h:\w\$ `, reloaded.MachineTemplate.ShellPrompt)
 }
 
 // Absent keeps, as for the hostname: an older index.json must not clear a
@@ -121,6 +120,6 @@ func TestImportScenario_ReimportWithoutShellPrompt_KeepsCurrentOne(t *testing.T)
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", first.ID).Error)
-	assert.Equal(t, "old$ ", reloaded.ShellPrompt)
+	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", first.ID).Error)
+	assert.Equal(t, "old$ ", reloaded.MachineTemplate.ShellPrompt)
 }

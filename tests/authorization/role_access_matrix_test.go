@@ -765,7 +765,7 @@ func seedMatrixWorld(t *testing.T, db *gorm.DB) matrixWorld {
 
 	scenario := func(name, author string, org *uuid.UUID, public bool) *scenarioModels.Scenario {
 		s := &scenarioModels.Scenario{
-			Name: name, Title: "Lab " + name, Description: "matrix fixture", InstanceType: "ubuntu:22.04",
+			Name: name, Title: "Lab " + name, Description: "matrix fixture", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "ubuntu:22.04"},
 			SourceType: "seed", CreatedByID: author, OrganizationID: org, IsPublic: public,
 			Steps: []scenarioModels.ScenarioStep{{Order: 0, Title: "Step 1", TextContent: "Do step 1"}},
 		}

@@ -47,7 +47,7 @@ func NewScenarioProvisioningService(db *gorm.DB, terminalService ttServices.Term
 // question with 503. So they load, decide, then resolve.
 func (s *ScenarioProvisioningService) ScenarioForProvisioning(scenarioID uuid.UUID) (models.Scenario, error) {
 	var scenario models.Scenario
-	err := s.db.Preload("CompatibleInstanceTypes").First(&scenario, "id = ?", scenarioID).Error
+	err := s.db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", scenarioID).Error
 	return scenario, err
 }
 
@@ -166,15 +166,19 @@ var ErrDeclaredImageUnavailable = stderrors.New("declared instance type unavaila
 // through unchanged — tt-backend's `validateComposition()` remains the final
 // authority and will reject truly invalid sizes.
 func resolveDistribution(scenario models.Scenario, distributions []terminalDto.TTDistribution, sizes []terminalDto.TTSize) (distName string, size string, features map[string]bool, err error) {
-	requiredFeatures, featErr := scenario.GetRequiredFeatures()
+	machine, err := scenario.Template()
+	if err != nil {
+		return "", "", nil, err
+	}
+	requiredFeatures, featErr := machine.GetRequiredFeatures()
 	if featErr != nil {
 		return "", "", nil, fmt.Errorf("invalid scenario configuration: %w", featErr)
 	}
-	requiredSize := scenario.InstanceType // This is actually a SIZE like "M"
+	requiredSize := machine.InstanceType // This is actually a SIZE like "M"
 
 	// Priority path: if CompatibleInstanceTypes is populated, try matching by name first
-	if len(scenario.CompatibleInstanceTypes) > 0 {
-		sorted := SortInstanceTypesByPriority(scenario.CompatibleInstanceTypes)
+	if len(machine.CompatibleInstanceTypes) > 0 {
+		sorted := SortInstanceTypesByPriority(machine.CompatibleInstanceTypes)
 
 		for _, cit := range sorted {
 			for _, dist := range distributions {
@@ -210,7 +214,7 @@ func resolveDistribution(scenario models.Scenario, distributions []terminalDto.T
 
 	for _, dist := range distributions {
 		// Match OS type
-		if scenario.OsType != "" && dist.OsType != scenario.OsType {
+		if machine.OsType != "" && dist.OsType != machine.OsType {
 			continue
 		}
 		// Check distribution supports all required features
@@ -237,7 +241,7 @@ func resolveDistribution(scenario models.Scenario, distributions []terminalDto.T
 		}
 		return dist.Name, applySizeFallback(scenario, size, dist, sizes), featuresMap, nil
 	}
-	return "", "", nil, fmt.Errorf("no compatible distribution found for scenario (os_type=%s, size=%s)", scenario.OsType, requiredSize)
+	return "", "", nil, fmt.Errorf("no compatible distribution found for scenario (os_type=%s, size=%s)", machine.OsType, requiredSize)
 }
 
 // distributionSupportsFeatures checks if a distribution supports all required features
@@ -349,7 +353,7 @@ func applySizeFallback(scenario models.Scenario, requested string, dist terminal
 // happened to land on: it worked where somebody had baked a renderer in, and
 // printed plain text with no explanation anywhere else.
 func scenarioFeatures(scenario models.Scenario) (map[string]bool, error) {
-	features, err := scenario.GetFeaturesMap()
+	features, err := scenario.MachineTemplate.GetFeaturesMap()
 	if err != nil {
 		return nil, fmt.Errorf("invalid scenario configuration: %w", err)
 	}
@@ -378,7 +382,7 @@ func scenarioFeatures(scenario models.Scenario) (map[string]bool, error) {
 // fails visibly during provisioning, where the trainer can see it, rather than
 // as an opaque refusal here.
 func scenarioBuildFeatures(scenario models.Scenario) map[string]bool {
-	features, err := scenario.GetBuildFeaturesMap()
+	features, err := scenario.MachineTemplate.GetBuildFeaturesMap()
 	if err != nil {
 		slog.Error("scenario has an unreadable build_features declaration; provisioning without it",
 			"scenario", scenario.Name, "err", err)

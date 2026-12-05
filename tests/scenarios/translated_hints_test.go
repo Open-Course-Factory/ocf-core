@@ -19,7 +19,7 @@ import (
 
 func createStepWithTranslatedHints(t *testing.T, db *gorm.DB) models.ScenarioStep {
 	t.Helper()
-	scenario := models.Scenario{Name: "translated-hints", Title: "Translated Hints", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "translated-hints", Title: "Translated Hints", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	step := models.ScenarioStep{
 		ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "Look around.",
@@ -86,7 +86,7 @@ func TestRevealHint_FollowsTheSessionLocale(t *testing.T) {
 // translation changes the words, not the kind of hint.
 func TestRevealHint_StepWithoutHintRows_TranslationAddsNone(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "single-hint", Title: "Single Hint", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "single-hint", Title: "Single Hint", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	step := models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", HintContent: "Use cd."}
 	require.NoError(t, db.Create(&step).Error)
@@ -107,7 +107,7 @@ func TestRevealHint_StepWithoutHintRows_TranslationAddsNone(t *testing.T) {
 // step does: same prose, same hints.
 func TestGetStepByOrder_PastStepInAFrenchSession_ServesTheTranslation(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "review-fr", Title: "Review FR", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "review-fr", Title: "Review FR", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	past := models.ScenarioStep{
 		ScenarioID: scenario.ID, Order: 0, Title: "Down to the Cellar", TextContent: "Go down.",

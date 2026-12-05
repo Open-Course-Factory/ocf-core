@@ -254,14 +254,26 @@ func (b *scenarioControllerBase) importUploadedArchive(ctx *gin.Context, orgID *
 	}
 
 	var loaded models.Scenario
-	if err := b.db.Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := b.db.Preload("MachineTemplate.CompatibleInstanceTypes").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).First(&loaded, "id = ?", scenario.ID).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to reload scenario")
 		return
 	}
 
-	ctx.JSON(http.StatusOK, scenarioRegistration.ScenarioToOutput(&loaded))
+	respondScenario(ctx, http.StatusOK, &loaded)
+}
+
+// respondScenario writes scenario as the API's ScenarioOutput, or a 500 when
+// it cannot: a scenario rendered without its machine would show it empty.
+func respondScenario(ctx *gin.Context, status int, scenario *models.Scenario) {
+	out, err := scenarioRegistration.ScenarioToOutput(scenario)
+	if err != nil {
+		slog.Error("cannot render scenario", "scenario_id", scenario.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load scenario")
+		return
+	}
+	ctx.JSON(status, out)
 }
 
 // ensureGroupAssignment links a scenario to a group unless it already is. A
@@ -360,7 +372,7 @@ func (b *scenarioControllerBase) importScenarioJSON(ctx *gin.Context, orgID *uui
 	if isUpdate {
 		statusCode = http.StatusOK
 	}
-	ctx.JSON(statusCode, scenarioRegistration.ScenarioToOutput(scenario))
+	respondScenario(ctx, statusCode, scenario)
 }
 
 // mayImportOver refuses an import into an organization that would replace a

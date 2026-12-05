@@ -40,7 +40,7 @@ func (sc *scenarioController) GetReadOnlySteps(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the steps")
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.ReadOnlyStepsOutput{SetupScript: scenario.SetupScript, Steps: steps})
+	ctx.JSON(http.StatusOK, dto.ReadOnlyStepsOutput{SetupScript: scenario.MachineTemplate.SetupScript, Steps: steps})
 }
 
 // CopySteps godoc
@@ -147,7 +147,7 @@ func (sc *scenarioController) loadVisibleScenario(ctx *gin.Context, idParam stri
 		return nil, false
 	}
 	var scenario models.Scenario
-	if err := sc.db.First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := sc.db.Preload("MachineTemplate").First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return nil, false
 	}

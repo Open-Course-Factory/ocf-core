@@ -36,7 +36,7 @@ func shellPromptInstall(prompt string) string {
 // world. Best effort, like the quiz answers: a run must not fail over the look
 // of its prompt.
 func (s *ScenarioSessionService) writeShellPrompt(job buildJob) {
-	install := shellPromptInstall(job.scenario.ShellPrompt)
+	install := shellPromptInstall(job.scenario.MachineTemplate.ShellPrompt)
 	if install == "" || s.verificationService == nil {
 		return
 	}

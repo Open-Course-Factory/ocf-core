@@ -18,7 +18,7 @@ func TestPreviewScenario_CreatorCanPreview(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "preview-test",
 		Title:        "Preview Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -47,7 +47,7 @@ func TestPreviewScenario_IsPreviewFlag(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "preview-flag-test",
 		Title:        "Preview Flag Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CreatedByID:  "creator-1",
@@ -91,7 +91,7 @@ func TestPreviewScenario_ExcludedFromResults(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "preview-results-test",
 		Title:        "Preview Results Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

@@ -47,7 +47,7 @@ func TestScenarioAssignment_StartDate_BeforeStartDate_NotAvailable(t *testing.T)
 	scenario := models.Scenario{
 		Name:         "start-date-future",
 		Title:        "Future Start Date Scenario",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -103,7 +103,7 @@ func TestScenarioAssignment_StartDate_AfterStartDate_Available(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "start-date-past",
 		Title:        "Past Start Date Scenario",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -163,7 +163,7 @@ func TestScenarioAssignment_StartDate_Nil_Available(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "start-date-nil",
 		Title:        "No Start Date Scenario",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

@@ -683,7 +683,7 @@ func TestCreateExposedPort_DisallowingScenarioRun(t *testing.T) {
 			db, sessionID := exposeFixture(t, false)
 			var term models.Terminal
 			require.NoError(t, db.First(&term, "session_id = ?", sessionID).Error)
-			scenario := scenarioModels.Scenario{Name: "noexp-" + uuid.NewString()[:8], Title: "No exposure", InstanceType: "S", OsType: "deb", CreatedByID: "author"}
+			scenario := scenarioModels.Scenario{Name: "noexp-" + uuid.NewString()[:8], Title: "No exposure", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}, CreatedByID: "author"}
 			require.NoError(t, db.Create(&scenario).Error)
 			runUser := "expose-forger"
 			if tc.ownRun {

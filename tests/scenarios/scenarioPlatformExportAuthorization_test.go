@@ -64,13 +64,13 @@ func setupPlatformExportTestRouter(t *testing.T, db *gorm.DB, userID string, rol
 func createPlatformScenario(t *testing.T, db *gorm.DB, name, creatorID string, orgID *uuid.UUID) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name:           name,
-		Title:          "Test: " + name,
-		Description:    "Platform export authorization test",
-		InstanceType:   "ubuntu:22.04",
-		SourceType:     "seed",
-		CreatedByID:    creatorID,
-		OrganizationID: orgID,
+		Name:            name,
+		Title:           "Test: " + name,
+		Description:     "Platform export authorization test",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		SourceType:      "seed",
+		CreatedByID:     creatorID,
+		OrganizationID:  orgID,
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step 1", TextContent: "Do step 1"},
 		},

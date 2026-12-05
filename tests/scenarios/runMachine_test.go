@@ -118,7 +118,7 @@ func TestScenarioMachine_RefusesWhatTheLearnerCouldFake(t *testing.T) {
 func TestRunMachine_FlagScenarioRunsLocally(t *testing.T) {
 	db := freshTestDB(t)
 	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
-	scenario := models.Scenario{Name: "flags-local", Title: "Flags Local", InstanceType: "debian",
+	scenario := models.Scenario{Name: "flags-local", Title: "Flags Local", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
 		CreatedByID: "author", Machine: models.ScenarioMachineLocal, FlagsEnabled: true}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -131,7 +131,7 @@ func TestRunMachine_FlagScenarioRunsLocally(t *testing.T) {
 // and the exam and crash-trap facts come from the scenario itself.
 func TestRunMachine_ReadsTheSwitchPlanAndScenario(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "runs-here", Title: "Runs Here", InstanceType: "debian",
+	scenario := models.Scenario{Name: "runs-here", Title: "Runs Here", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
 		CreatedByID: "author", Machine: models.ScenarioMachineLocal}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 1, Title: "Do", StepType: "terminal"}).Error)
@@ -214,7 +214,7 @@ func TestScenarioMachine_ByAccountOnAnAllowedPlanFollowsTheBudget(t *testing.T) 
 func TestRunMachine_AsksTheBudgetOnlyWhenItDecides(t *testing.T) {
 	db := freshTestDB(t)
 	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
-	scenario := models.Scenario{Name: "weighs", Title: "Weighs", InstanceType: "s", CreatedByID: "author",
+	scenario := models.Scenario{Name: "weighs", Title: "Weighs", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}, CreatedByID: "author",
 		Machine: models.ScenarioMachineByAccount}
 	require.NoError(t, db.Create(&scenario).Error)
 	asked := 0

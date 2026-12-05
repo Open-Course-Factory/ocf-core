@@ -60,7 +60,7 @@ func (sw MachineSwitches) LaunchableDisplays(scenarios []models.Scenario) []mode
 	}
 	kept := scenarios[:0]
 	for _, s := range scenarios {
-		if !s.NeedsDesktop() {
+		if !s.MachineTemplate.NeedsDesktop() {
 			kept = append(kept, s)
 		}
 	}
@@ -172,7 +172,11 @@ type RunRequest struct {
 // RunMachine decides where a new run of scenario goes. A run keeps its
 // machine until it ends: this is for new runs only.
 func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req RunRequest) (MachineDecision, error) {
-	if scenario.NeedsDesktop() && !sw.Desktop {
+	machine, err := scenario.Template()
+	if err != nil {
+		return MachineDecision{}, err
+	}
+	if machine.NeedsDesktop() && !sw.Desktop {
 		return MachineDecision{}, ErrScenarioNeedsDesktop
 	}
 	ctx := MachineContext{

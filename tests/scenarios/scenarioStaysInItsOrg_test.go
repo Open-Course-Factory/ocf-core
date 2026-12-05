@@ -44,7 +44,7 @@ func patchScenarioJSON(t *testing.T, router *gin.Engine, scenarioID uuid.UUID, b
 func storedScenario(t *testing.T, db *gorm.DB, id uuid.UUID) models.Scenario {
 	t.Helper()
 	var s models.Scenario
-	require.NoError(t, db.First(&s, "id = ?", id).Error)
+	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&s, "id = ?", id).Error)
 	return s
 }
 

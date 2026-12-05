@@ -19,7 +19,7 @@ import (
 func createPublicScenarioWithStep(t *testing.T, name, stepType string) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name: name, Title: name, InstanceType: "ubuntu:22.04", CreatedByID: "author-1", IsPublic: true,
+		Name: name, Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "author-1", IsPublic: true,
 	}
 	require.NoError(t, sharedTestDB.Create(scenario).Error)
 	require.False(t, scenario.FlagsEnabled)
