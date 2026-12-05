@@ -256,21 +256,37 @@ var neededRecipe = clause.Expr{SQL: "prebuild = ? AND recipe_hash <> ''", Vars: 
 // SweepBuilds keeps the builds in line with the templates that ask for them:
 // it deletes the builds no live template asks for (on the terminal server
 // first, then their record; a build still running waits for the next sweep),
-// then, while the platform switch is on, asks every connected backend for
+// then forgets the builds of removed backends and, while the platform switch
+// is on, asks every connected backend for
 // each recipe a template asks for and it lacks, or failed more than an hour
 // ago. That catches what no save asked for: a lab-side edit, a re-import, a
 // backend connected later.
 func (s *TemplateBuildService) SweepBuilds() {
 	s.deleteUnneededBuilds()
-	if !ttServices.MachineTemplatesEnabled(s.db) {
-		return
-	}
 	backends, err := s.catalog.GetBackends()
 	if err != nil {
 		slog.Warn("template builds: cannot list the backends", "err", err)
 		return
 	}
-	s.requestMissingBuilds(backends)
+	s.dropBuildsOfRemovedBackends(backends)
+	if ttServices.MachineTemplatesEnabled(s.db) {
+		s.requestMissingBuilds(backends)
+	}
+}
+
+// dropBuildsOfRemovedBackends forgets the builds of backends the terminal
+// server no longer has, connected or not: there is no server left to ask.
+func (s *TemplateBuildService) dropBuildsOfRemovedBackends(backends []ttDto.BackendInfo) {
+	if len(backends) == 0 {
+		return // an empty answer is more likely a misconfigured server than none
+	}
+	known := make([]string, 0, len(backends))
+	for _, backend := range backends {
+		known = append(known, backend.ID)
+	}
+	if err := s.db.Unscoped().Where("backend NOT IN ?", known).Delete(&models.TemplateBuild{}).Error; err != nil {
+		slog.Error("template builds: cannot drop the builds of removed backends", "err", err)
+	}
 }
 
 func (s *TemplateBuildService) deleteUnneededBuilds() {
