@@ -20,6 +20,7 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/dto"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
@@ -306,22 +307,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			}
 		}
 
-		// Convert compatible instance types
-		if len(machine.CompatibleInstanceTypes) > 0 {
-			types := make([]dto.ScenarioInstanceTypeOutput, 0, len(machine.CompatibleInstanceTypes))
-			for _, t := range machine.CompatibleInstanceTypes {
-				types = append(types, dto.ScenarioInstanceTypeOutput{
-					ID:           t.ID,
-					ScenarioID:   t.ScenarioID,
-					InstanceType: t.InstanceType,
-					OsType:       t.OsType,
-					Priority:     t.Priority,
-					CreatedAt:    t.CreatedAt,
-					UpdatedAt:    t.UpdatedAt,
-				})
-			}
-			item.CompatibleInstanceTypes = types
-		}
+		item.CompatibleInstanceTypes = scenarioRegistration.InstanceTypesToOutput(machine.CompatibleInstanceTypes)
 
 		// Populate required features
 		if rf, rfErr := machine.GetRequiredFeatures(); rfErr != nil {
