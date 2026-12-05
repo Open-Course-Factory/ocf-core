@@ -123,8 +123,12 @@ func GetRoleHierarchy() map[string]int {
 }
 
 // RolesAtLeast lists the roles ranking at least minRole, for SQL IN clauses
-// that must agree with IsRoleAtLeast.
+// that must agree with IsRoleAtLeast: an unknown minRole lists none (IN
+// matches nothing), as IsRoleAtLeast refuses it.
 func RolesAtLeast(minRole string) []string {
+	if !IsKnownRole(minRole) {
+		return nil
+	}
 	roles := make([]string, 0, len(roleHierarchy))
 	for role, priority := range roleHierarchy {
 		if priority >= roleHierarchy[minRole] {
