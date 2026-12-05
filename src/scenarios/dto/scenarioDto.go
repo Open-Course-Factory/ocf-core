@@ -117,6 +117,8 @@ type ScenarioOutput struct {
 	Kind string `json:"kind"`
 
 	AllowRewiring       bool          `json:"allow_rewiring"`
+	// MachineCount is how many machines the lab has, its main one included.
+	MachineCount int `json:"machine_count"`
 	// No omitempty: the learner's page opens the console on the machine it names.
 	Machine        string             `json:"machine"`
 	// The apps the learner's machine offers; the page shows only those.

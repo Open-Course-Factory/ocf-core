@@ -16,7 +16,10 @@ import (
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/scenarios/services"
 )
 
 // labCard is the lab's card in the learner's catalogue.
@@ -73,4 +76,18 @@ func TestLabRunCard_WeighsTheWholeRunsBudget(t *testing.T) {
 	card := f.labCard(t)
 	assert.Equal(t, false, card["launchable"], "one machine fits, two do not")
 	assert.Equal(t, "budget_exhausted", card["block_reason"])
+}
+
+// The launcher shows how many machines a lab has, its main one included, on
+// the card and in the scenario list.
+func TestLabMachineCount_OnTheCardAndTheScenarioOutput(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+
+	assert.EqualValues(t, 2, f.labCard(t)["machine_count"])
+
+	var lab models.Scenario
+	require.NoError(t, services.LabTopologyPreload(f.db).First(&lab, "id = ?", f.lab.ID).Error)
+	output, err := scenarioRegistration.ScenarioToOutput(&lab)
+	require.NoError(t, err)
+	assert.Equal(t, 2, output.MachineCount)
 }
