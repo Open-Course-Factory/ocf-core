@@ -658,8 +658,11 @@ func (c *terminalComposer) reserveBudget(
 	orgID *uuid.UUID,
 	plan *paymentModels.SubscriptionPlan,
 	userKey *models.UserTerminalKey,
-	inputs ...dto.CreateComposedSessionInput,
+	inputs []dto.CreateComposedSessionInput,
 ) ([]*models.Terminal, *BudgetRejection, error) {
+	if len(inputs) == 0 {
+		return nil, nil, errors.New("no session to reserve")
+	}
 	// Unique placeholder ids: Terminal.SessionID is uniquely indexed, so a
 	// shared or empty placeholder would collide between concurrent
 	// reservations and fail on the index instead of the budget gate. The
@@ -917,7 +920,7 @@ func (c *terminalComposer) startComposedSession(
 	// in StateStarting inside a locked transaction so the budget sum and
 	// the insert serialise against concurrent starts for the same scope;
 	// the lock is released at commit, well before the tt-backend HTTP call.
-	reservations, rejection, err := c.reserveBudget(userID, orgID, plan, userKey, input)
+	reservations, rejection, err := c.reserveBudget(userID, orgID, plan, userKey, []dto.CreateComposedSessionInput{input})
 	if err != nil {
 		return nil, err
 	}
