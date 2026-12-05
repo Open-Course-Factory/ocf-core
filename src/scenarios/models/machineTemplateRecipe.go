@@ -99,8 +99,8 @@ var (
 // (RunNeedsUncachedSetup).
 //
 // ocf-front's prebuild refusal mapping words these reasons by the one
-// keyword each holds ("disk", "OCF_LANG", "background", "/data"): keep the
-// two in step, one keyword per reason.
+// keyword each holds ("disk", "OCF_LANG", "background", "/data",
+// "hostname"): keep the two in step, one keyword per reason.
 func (t MachineTemplate) WhyRunsCannotCopyABuild() string {
 	script := t.SetupScript
 	if len(t.Disks) > 0 {
