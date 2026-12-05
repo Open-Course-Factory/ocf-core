@@ -550,3 +550,23 @@ func TestLaunchLab_EachMachineGetsItsTemplatesShellPrompt(t *testing.T) {
 	assert.Contains(t, strings.Join(f.tt.scriptsOn(main), "\n"), prompt("main$ "))
 	assert.NotContains(t, strings.Join(f.tt.scriptsOn(main), "\n"), prompt("router# "))
 }
+
+// The learner page opens the current step on the machine it runs on.
+func TestLabRun_CurrentStepNamesItsMachine(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	sessionSvc := services.NewScenarioSessionService(f.db, services.NewFlagService(), services.NewVerificationService())
+	require.Eventually(t, func() bool {
+		var reloaded models.ScenarioSession
+		return f.db.First(&reloaded, "id = ?", run.ID).Error == nil && reloaded.Status != "provisioning"
+	}, 5*time.Second, 20*time.Millisecond)
+
+	current, err := sessionSvc.GetCurrentStep(run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "router", current.Machine)
+	byOrder, err := sessionSvc.GetStepByOrder(run.ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, "router", byOrder.Machine)
+}
