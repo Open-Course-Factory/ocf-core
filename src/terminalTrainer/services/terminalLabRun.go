@@ -2,9 +2,11 @@ package services
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	paymentModels "soli/formations/src/payment/models"
+	scenarioModels "soli/formations/src/scenarios/models"
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/utils"
@@ -23,6 +25,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	if err != nil {
 		return nil, err
 	}
+	unplugCutInternetPorts(&run, inputs)
 	orgID, err := parseOrgID(inputs[0].OrganizationID)
 	if err != nil {
 		return nil, err
@@ -74,6 +77,21 @@ func (c *terminalComposer) prepareLabMachines(userID string, machines []dto.LabR
 		inputs = append(inputs, prepared)
 	}
 	return inputs, nil
+}
+
+// unplugCutInternetPorts leaves the internet switch out of every machine whose
+// learner a trainer cut (the cut prepareComposedSession found): tt-backend
+// refuses an internet port on a machine without the network.
+func unplugCutInternetPorts(run *dto.LabRunInput, inputs []dto.CreateComposedSessionInput) {
+	internet := map[string]bool{}
+	for _, sw := range run.Switches {
+		internet[sw.Name] = sw.Kind == scenarioModels.SwitchKindInternet
+	}
+	for i := range run.Machines {
+		if inputs[i].NetworkDisabled {
+			run.Machines[i].NICs = slices.DeleteFunc(slices.Clone(run.Machines[i].NICs), func(nic dto.LabRunNIC) bool { return internet[nic.Switch] })
+		}
+	}
 }
 
 // labRunBody is tt-backend's LabRequest: each machine its session's request,

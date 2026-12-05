@@ -570,3 +570,14 @@ func TestLabRun_CurrentStepNamesItsMachine(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "router", byOrder.Machine)
 }
+
+// waitForTheBuild waits until the learner's runs leave provisioning, so no
+// background build outlives the test.
+func (f labRunFixture) waitForTheBuild(t *testing.T) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var building int64
+		return f.db.Model(&models.ScenarioSession{}).Where("user_id = ? AND status = ?", f.learner, "provisioning").
+			Count(&building).Error == nil && building == 0
+	}, 5*time.Second, 20*time.Millisecond, "the run's build settles")
+}

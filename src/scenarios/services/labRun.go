@@ -33,8 +33,9 @@ func labMachineView(lab *models.Scenario, machine models.ScenarioMachine) models
 // LabRunInput is the lab run of lab for userID: each machine composed as the
 // main machine's session is (main is its provisioning), on main's host, named
 // after the machine, with its cables as ports. The internet switch is kept
-// only when the plan grants network access and no trainer cut it: the machines
-// plugged into it then hold the network feature, which tt-backend requires.
+// only when the plan grants network access: the machines plugged into it then
+// hold the network feature, which tt-backend requires. A trainer's cut is
+// applied when each machine is prepared (StartLabRun), where it is known.
 // The lab's machines (with their templates), switches and cables must be loaded.
 func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main ScenarioProvisioning, userID, terms string,
 	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.LabRunInput, error) {
@@ -54,7 +55,7 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 		if err != nil {
 			return ttDto.LabRunInput{}, err
 		}
-		nics := labMachineNICs(lab.Cables, machine.ID, switchNames, internetAllowed && !input.NetworkDisabled)
+		nics := labMachineNICs(lab.Cables, machine.ID, switchNames, internetAllowed)
 		if slices.ContainsFunc(nics, func(nic ttDto.LabRunNIC) bool { return isInternetSwitch(lab.Switches, nic.Switch) }) {
 			input.Features = maps.Clone(input.Features)
 			if input.Features == nil {
