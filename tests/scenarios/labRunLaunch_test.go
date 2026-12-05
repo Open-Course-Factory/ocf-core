@@ -860,3 +860,15 @@ func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
 	f.tt.nicStatus = http.StatusNotFound
 	assert.Equal(t, http.StatusNotFound, f.setPort(t, run.ID, f.learner, "router", "eth0", false).Code, "the lab is gone on tt-backend")
 }
+
+// A machine of the lab no image fits fails the launch as a lone session's
+// machine does: no compatible environment.
+func TestLaunchLab_AMachineNoImageFits_RefusedAsALoneSession(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("os_type", "nowhere").Error)
+
+	w := f.launch(t)
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Empty(t, f.tt.labBodies)
+}
