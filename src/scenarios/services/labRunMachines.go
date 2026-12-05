@@ -114,3 +114,52 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 	}
 	return out, nil
 }
+
+// LabRunMachine is one machine of a lab run and its terminal.
+type LabRunMachine struct {
+	Name              string `json:"name"`
+	TerminalSessionID string `json:"terminal_session_id"`
+}
+
+// RunMachinesOf lists, for each run terminal that is a lab run's, the run's
+// machines with their terminals, the main one (the run's terminal) first and
+// the others by name; in one query, for a dashboard of many runs. A terminal
+// that is no lab run's is left out.
+func RunMachinesOf(db *gorm.DB, runTerminalIDs []string) (map[string][]LabRunMachine, error) {
+	if len(runTerminalIDs) == 0 {
+		return map[string][]LabRunMachine{}, nil
+	}
+	labRuns := db.Model(&terminalModels.Terminal{}).Select("lab_run_id").
+		Where("session_id IN ? AND lab_run_id <> ''", runTerminalIDs)
+	var machines []terminalModels.Terminal
+	if err := db.Select("session_id", "lab_run_id", "lab_machine").Where("lab_run_id IN (?)", labRuns).
+		Order("lab_machine").Find(&machines).Error; err != nil {
+		return nil, fmt.Errorf("load the runs' machines: %w", err)
+	}
+	byRun := map[string][]terminalModels.Terminal{}
+	runOf := map[string]string{}
+	for _, machine := range machines {
+		byRun[machine.LabRunID] = append(byRun[machine.LabRunID], machine)
+		runOf[machine.SessionID] = machine.LabRunID
+	}
+	out := map[string][]LabRunMachine{}
+	for _, runTerminal := range runTerminalIDs {
+		if labRun, ok := runOf[runTerminal]; ok {
+			out[runTerminal] = mainMachineFirst(byRun[labRun], runTerminal)
+		}
+	}
+	return out, nil
+}
+
+func mainMachineFirst(machines []terminalModels.Terminal, mainTerminal string) []LabRunMachine {
+	out := make([]LabRunMachine, 0, len(machines))
+	for _, m := range machines {
+		entry := LabRunMachine{Name: m.LabMachine, TerminalSessionID: m.SessionID}
+		if m.SessionID == mainTerminal {
+			out = append([]LabRunMachine{entry}, out...)
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
+}
