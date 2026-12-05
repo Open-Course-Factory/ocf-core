@@ -196,14 +196,14 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 	return BuildReport{TemplateBuild: build, Output: answer.Output}
 }
 
-// TemplateBuildToUse is the build a run of template on backend copies its
+// templateBuildToUse is the build a run of template on backend copies its
 // container from: the template asks for builds and backend's build of its
 // recipe is ready; "" otherwise. Runs use a ready build whatever the platform
 // switch says. A build is the machine with its setup script run as a run
 // runs it, without the run's lab context: a run that carries such context
 // never copies one (RunNeedsUncachedSetup, checked by StartMachineSession).
 // One owner for every run: a lab's machine, or each machine of a lab run.
-func TemplateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
+func templateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
 	if template == nil || !template.WantsBuilds() || backend == "" {
 		return ""
 	}
@@ -248,14 +248,14 @@ type composedSessionStarter interface {
 }
 
 // StartMachineSession starts the container of a run of template: copied from
-// its build on the input's backend when one is ready (TemplateBuildToUse)
+// its build on the input's backend when one is ready (templateBuildToUse)
 // and the run carries nothing a build cannot have (uncachedSetup, from
 // RunNeedsUncachedSetup); built from the distribution otherwise. A build
 // tt-backend no longer holds is forgotten, asked for again, and the run
 // starts without it.
 func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID string, template *models.MachineTemplate, uncachedSetup bool, input ttDto.CreateComposedSessionInput, plan any) (*ttDto.TerminalSessionResponse, error) {
 	if !uncachedSetup {
-		input.TemplateBuild = TemplateBuildToUse(db, template, input.Backend)
+		input.TemplateBuild = templateBuildToUse(db, template, input.Backend)
 	}
 	session, err := starter.StartComposedSession(userID, input, plan)
 	if input.TemplateBuild == "" || !errors.Is(err, ttServices.ErrTemplateBuildMissing) {
