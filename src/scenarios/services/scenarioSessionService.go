@@ -449,6 +449,7 @@ func (s *ScenarioSessionService) startRun(userID string, scenario *models.Scenar
 			locale:       session.Locale,
 			throughOrder: startOrder,
 			phase:        provisioningPhaseStepSetup,
+			setupScript:  s.machineSetupScript(*session.TerminalSessionID, scenario),
 		}
 		runsScripts := s.buildRunsScripts(job)
 		slog.Info("StartScenario build", "session_id", session.ID, "runs_scripts", runsScripts)
@@ -629,6 +630,9 @@ type buildJob struct {
 	throughOrder int
 	// phase is the provisioning_phase reported while the steps' scripts run.
 	phase string
+	// setupScript is the machine's setup script this run runs
+	// (machineSetupScript).
+	setupScript string
 }
 
 // errBuildAbandoned stops a build whose run left "provisioning" under it —
@@ -710,7 +714,7 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
-	if s.machineSetupScript(job) != "" {
+	if job.setupScript != "" {
 		return true
 	}
 	for i := range job.scenario.Steps {
@@ -727,13 +731,13 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 // build, where it has run already (Terminal.TemplateBuild). A terminal row
 // that cannot be read counts as a plain container: running the script again
 // beats running a lab without it.
-func (s *ScenarioSessionService) machineSetupScript(job buildJob) string {
+func (s *ScenarioSessionService) machineSetupScript(terminalID string, scenario *models.Scenario) string {
 	var builds []string
-	s.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", job.terminalID).Pluck("template_build", &builds)
+	s.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", terminalID).Pluck("template_build", &builds)
 	if len(builds) > 0 && builds[0] != "" {
 		return ""
 	}
-	return job.scenario.MachineTemplate.SetupScript
+	return scenario.MachineTemplate.SetupScript
 }
 
 // scenarioSetupOrder stands for the scenario-level setup script where a step
@@ -751,7 +755,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
-	setupScript := install + s.machineSetupScript(job)
+	setupScript := install + job.setupScript
 	if setupScript == "" {
 		return nil
 	}
