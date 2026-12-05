@@ -88,3 +88,25 @@ func TestMayHaveLabMachines_NoPlan_OnlyOneMachine(t *testing.T) {
 	assert.True(t, terminalServices.MayHaveLabMachines(db, "nobody", []string{"member"}, &orgID, 1))
 	assert.False(t, terminalServices.MayHaveLabMachines(db, "nobody", []string{"member"}, &orgID, 2))
 }
+
+// seedLabAuthorWithoutTemplateRight is a teacher whose plan allows maxMachines
+// machines per lab but no machine template authoring.
+func seedLabAuthorWithoutTemplateRight(t *testing.T, db *gorm.DB, maxMachines int) (string, uuid.UUID) {
+	t.Helper()
+	userID, orgID := seedLabAuthorWithMachineCap(t, db, maxMachines)
+	require.NoError(t, db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)",
+		db.Model(&paymentModels.UserSubscription{}).Select("subscription_plan_id").Where("user_id = ?", userID)).
+		Update("machine_templates_enabled", false).Error)
+	return userID, orgID
+}
+
+// The cap is the plan's alone: launching a lab asks it too, and learners
+// author nothing.
+func TestLabMachinesCap_IsThePlansAlone(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	switchMultiMachineLabs(t, db, true)
+	userID, orgID := seedLabAuthorWithoutTemplateRight(t, db, 4)
+
+	assert.Equal(t, 4, terminalServices.LabMachinesCap(db, userID, []string{"member"}, &orgID))
+}

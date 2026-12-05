@@ -102,3 +102,17 @@ func TestDuplicateScenario_NetworkLab_HeldToTheSwitchAndThePlan(t *testing.T) {
 	require.ErrorIs(t, err, services.ErrLabTopologyRefused, "the switch binds administrators too")
 	assert.Equal(t, labs, countLabRows(t, db, &models.Scenario{}), "nothing is written")
 }
+
+// Copying a network lab takes the template authoring right in the target
+// organization, as importing it does.
+func TestDuplicateScenario_NetworkLab_WithoutTheTemplateAuthoringRight_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	source, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+	author, orgID := seedLabAuthorWithoutTemplateRight(t, db, 4)
+
+	_, err = services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, author, []string{"member"}, &orgID)
+
+	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
+}
