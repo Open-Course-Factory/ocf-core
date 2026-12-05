@@ -801,7 +801,8 @@ func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install strin
 	// The machines are independent: their setups run side by side.
 	var setups errgroup.Group
 	setups.SetLimit(labSetupConcurrency)
-	for _, machine := range job.scenario.Machines {
+	machines := slices.SortedFunc(slices.Values(job.scenario.Machines), func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
+	for _, machine := range machines {
 		if machine.Order == models.MainMachineOrder {
 			continue
 		}
