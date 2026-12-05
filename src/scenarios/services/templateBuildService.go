@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"soli/formations/src/payment/catalog"
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
 	ttServices "soli/formations/src/terminalTrainer/services"
@@ -101,7 +102,7 @@ func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, bac
 		Hash:         template.RecipeHash,
 		Distribution: distribution,
 		InstanceKind: sessionInstanceKind(template.InstanceKind),
-		Size:         size,
+		Size:         catalog.NormalizeSizeKey(size),
 		Features:     features,
 		Script:       scriptAsRunExecutes(template.SetupScript),
 		Env:          provisioningEnv(&models.Scenario{MachineTemplate: &template}, ""),
