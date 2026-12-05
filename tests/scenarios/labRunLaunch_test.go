@@ -713,11 +713,13 @@ func TestLaunchLab_HostWithRoomForOneMachineOnly_Refused(t *testing.T) {
 	assert.Empty(t, f.tt.labBodies, "tt-backend is never asked")
 }
 
-// A run abandoned while its main machine is set up builds no other machine.
-func TestLabRun_AbandonedDuringTheMainSetup_NoOtherMachineBuilt(t *testing.T) {
+// A run abandoned before its machines are set up sets none of them up: here,
+// while the main machine's shell prompt is written.
+func TestLabRun_AbandonedBeforeTheSetups_NoOtherMachineBuilt(t *testing.T) {
 	f := newLabRunFixture(t, true, 2)
+	mainPrompt := base64.StdEncoding.EncodeToString([]byte("PS1='main$ '\n"))
 	f.tt.onExec = func(script string) {
-		if strings.Contains(script, "main-setup") {
+		if strings.Contains(script, mainPrompt) {
 			f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Update("status", "abandoned")
 		}
 	}
@@ -931,4 +933,29 @@ func TestLabRun_Rewiring_LoneRunRefused(t *testing.T) {
 
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	assert.Empty(t, f.tt.nics)
+}
+
+// Every machine of a lab run is set up at once, the main one included: the
+// main machine's setup is still running when the router's starts.
+func TestLabRun_MainSetupRunsBesideTheOtherMachines(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	routerStarted := make(chan struct{})
+	var once sync.Once
+	sawRouterDuringMain := false
+	f.tt.onExec = func(script string) {
+		switch {
+		case strings.Contains(script, "router-setup"):
+			once.Do(func() { close(routerStarted) })
+		case strings.Contains(script, "main-setup"):
+			select {
+			case <-routerStarted:
+				sawRouterDuringMain = true
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}
+
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	assert.True(t, sawRouterDuringMain, "the router's setup started while the main machine's ran")
 }
