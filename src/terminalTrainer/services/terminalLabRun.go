@@ -26,6 +26,9 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 		return nil, err
 	}
 	unplugCutInternetPorts(&run, inputs)
+	if err := c.requireRoomForLabRun(plan, inputs); err != nil {
+		return nil, err
+	}
 	orgID, err := parseOrgID(inputs[0].OrganizationID)
 	if err != nil {
 		return nil, err
@@ -80,6 +83,21 @@ func (c *terminalComposer) prepareLabMachines(userID string, machines []dto.LabR
 		inputs = append(inputs, prepared)
 	}
 	return inputs, nil
+}
+
+// requireRoomForLabRun refuses a run whose machines, together, do not fit the
+// host they were all placed on (pickHost weighed each alone).
+func (c *terminalComposer) requireRoomForLabRun(plan *paymentModels.SubscriptionPlan, inputs []dto.CreateComposedSessionInput) error {
+	sizes := make([]string, 0, len(inputs))
+	for _, input := range inputs {
+		sizes = append(sizes, input.Size)
+	}
+	for _, load := range c.proxy.currentHostLoads([]string{inputs[0].Backend}) {
+		if !sizesFit(plan, sizes, load.Metrics) {
+			return fmt.Errorf("%w: the lab's %d machines together", ErrNoBackendCapacity, len(inputs))
+		}
+	}
+	return nil
 }
 
 // unplugCutInternetPorts leaves the internet switch out of every machine whose

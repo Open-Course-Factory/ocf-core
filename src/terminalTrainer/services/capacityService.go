@@ -111,6 +111,23 @@ func sessionsThatFit(plan *paymentModels.SubscriptionPlan, size string, metrics 
 	return int(spare / resolveRequiredRAM(plan, size))
 }
 
+// sizesFit says a host takes sessions of all these sizes at once, keeping the
+// reserve free: the machines of a lab run land on one host together. A host
+// whose metrics are unknown is left to answer the launch itself.
+func sizesFit(plan *paymentModels.SubscriptionPlan, sizes []string, metrics *dto.ServerMetricsResponse) bool {
+	if metrics == nil {
+		return true
+	}
+	if ramFull(metrics) {
+		return false
+	}
+	need := 0.0
+	for _, size := range sizes {
+		need += resolveRequiredRAM(plan, size)
+	}
+	return need <= metrics.RAMAvailableGB-metrics.TotalRAMGB()*minRAMReserveFraction
+}
+
 func ramFull(metrics *dto.ServerMetricsResponse) bool {
 	return metrics.RAMPercent >= 99.0 || metrics.TotalRAMGB() <= 0
 }
