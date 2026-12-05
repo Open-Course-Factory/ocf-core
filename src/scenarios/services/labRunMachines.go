@@ -82,7 +82,8 @@ func LabPortCable(db *gorm.DB, labID uuid.UUID, machine, port string) (rewiring 
 }
 
 // RunLabOf is the network of the lab run whose terminal is runTerminalID, as
-// the learner page draws it; nil for a run that is no lab run.
+// the learner page draws it; nil for a run that is no lab run, or whose
+// terminal row is gone.
 //
 // The run's machines are those it was started with, but the network drawn is
 // the lab's CURRENT design: an author's edit since the launch shows at once,
@@ -91,6 +92,9 @@ func LabPortCable(db *gorm.DB, labID uuid.UUID, machine, port string) (rewiring 
 // run on the current design.
 func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, error) {
 	terminals, err := RunMachineTerminals(db, runTerminalID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
 	if err != nil || terminals[""] != "" {
 		return nil, err
 	}
