@@ -401,3 +401,37 @@ func TestLabTopology_ReimportWithoutTheBlock_DroppingACabledPort_Refused(t *test
 	require.ErrorAs(t, err, &contentErr)
 	assert.Equal(t, []string{models.DefaultPortName}, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).PortNames())
 }
+
+// A single-machine lab whose main machine was renamed or placed exports the
+// block, so its steps find their machine again; one left as created exports
+// none, as before topologies.
+func TestLabTopology_SingleMachine_RenamedMain_ExportThenImport(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	seeder := services.NewScenarioSeedService(db)
+	lab, _, err := seeder.SeedScenario(dto.SeedScenarioInput{Title: "Solo lab", InstanceType: "s", Hostname: "admin",
+		Steps: []dto.SeedStepInput{{Title: "One"}}}, "admin-1", administrator, nil)
+	require.NoError(t, err)
+	untouched, err := services.NewScenarioExportService(db).ExportAsJSON(lab.ID)
+	require.NoError(t, err)
+	assert.Nil(t, untouched.Topology, "a lab as created exports as before")
+
+	r := labTopologyRouter(t, db, "admin-1", administrator)
+	w := callTemplates(t, r, http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+lab.MainMachine().ID.String(), map[string]any{"name": "gateway"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	require.NoError(t, db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", lab.ID).Update("machine", "gateway").Error)
+
+	exported, err := services.NewScenarioExportService(db).ExportAsJSON(lab.ID)
+	require.NoError(t, err)
+	require.NotNil(t, exported.Topology)
+	raw, err := json.Marshal(exported)
+	require.NoError(t, err)
+	var reimport dto.SeedScenarioInput
+	require.NoError(t, json.Unmarshal(raw, &reimport))
+	reimport.Title = "Solo lab again"
+	copied, _, err := seeder.SeedScenario(reimport, "admin-1", administrator, nil)
+	require.NoError(t, err)
+	var main models.ScenarioMachine
+	require.NoError(t, db.First(&main, "scenario_id = ? AND \"order\" = 0", copied.ID).Error)
+	assert.Equal(t, "gateway", main.Name)
+}
