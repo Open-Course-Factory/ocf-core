@@ -108,17 +108,18 @@ func (h *ScenarioMachineTemplateHook) keepMachineInOrganization(lab *models.Scen
 	return models.GiveLabItsOwnTemplate(h.db, lab)
 }
 
-// requireTemplateTheLabMayRunOn lets a lab move to another template only
-// while the platform switch is on, to a template its editor can read, of the
-// lab's organization or public, and not frozen: a frozen version is only
-// reached by freezing.
+// requireTemplateTheLabMayRunOn lets a lab move to another template only for
+// an editor who may author templates in the lab's organization
+// (CanAuthorMachineTemplates, the front picker's gate too), to a template
+// they can read, of the lab's organization or public, and not frozen: a
+// frozen version is only reached by freezing.
 func (h *ScenarioMachineTemplateHook) requireTemplateTheLabMayRunOn(ctx *hooks.HookContext, lab *models.Scenario, value any) error {
 	templateID, ok := value.(uuid.UUID)
 	if !ok {
 		return entityErrors.NewValidationError("machine_template_id", fmt.Sprintf("%v is not a machine template id", value))
 	}
-	if !ttServices.MachineTemplatesEnabled(h.db) {
-		return entityErrors.NewForbiddenError("Machine templates are switched off on this platform")
+	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, lab.OrganizationID) {
+		return entityErrors.NewForbiddenError("Picking a machine template takes the right to author them in the lab's organization: a teacher role and a plan that includes machine templates")
 	}
 	readable, err := CanReadMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, templateID)
 	if err != nil {
