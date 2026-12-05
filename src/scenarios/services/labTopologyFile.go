@@ -127,12 +127,17 @@ func switchOf(entry dto.SeedLabSwitchInput) models.ScenarioSwitch {
 }
 
 // applyFileTopology applies the file's topology block; absent keeps the
-// lab's network (a new lab has its main machine alone).
+// lab's network (a new lab has its main machine alone), which must still hold
+// with the file's main machine (its ports).
 func applyFileTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyInput) error {
-	if topology == nil {
-		return nil
+	if topology != nil {
+		return applyLabTopology(tx, lab, topology)
 	}
-	return applyLabTopology(tx, lab, topology)
+	network, err := models.LoadLabNetwork(tx, lab.ID)
+	if err != nil {
+		return err
+	}
+	return networkContentError(network.Problems())
 }
 
 // applyLabTopology makes the file's network the lab's: it replaces the lab's
@@ -147,14 +152,20 @@ func applyLabTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopol
 	if err != nil {
 		return err
 	}
-	if problems := network.Problems(); len(problems) > 0 {
-		texts := make([]string, len(problems))
-		for i, problem := range problems {
-			texts[i] = "topology: " + problem.Problem
-		}
-		return &ScenarioContentError{Problems: texts}
+	if err := networkContentError(network.Problems()); err != nil {
+		return err
 	}
 	return saveFileNetwork(tx, network)
+}
+
+// networkContentError is the file's network problems as its content error,
+// nil when there are none.
+func networkContentError(problems []models.NetworkProblem) error {
+	texts := make([]string, len(problems))
+	for i, problem := range problems {
+		texts[i] = "topology: " + problem.Problem
+	}
+	return contentErrorOrNil(texts)
 }
 
 // removeLabNetwork deletes the lab's machines but the main one, its switches

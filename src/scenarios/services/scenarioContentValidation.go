@@ -59,6 +59,11 @@ func ScenarioContentProblems(scenario *models.Scenario) []string {
 			problems = append(problems, err.Error())
 		}
 	}
+	if machine := scenario.MainTemplate(); machine != nil {
+		if problem := models.PortsProblem(machine.Ports); problem != "" {
+			problems = append(problems, problem)
+		}
+	}
 	for _, problem := range scenario.SettingProblems() {
 		problems = append(problems, problem.Problem)
 	}
