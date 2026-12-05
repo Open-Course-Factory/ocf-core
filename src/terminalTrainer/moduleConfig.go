@@ -45,6 +45,14 @@ func (t *TerminalTrainerModuleConfig) GetFeatures() []models.FeatureDefinition {
 			Module:      "terminals",
 		},
 		{
+			Key:         services.MachineTemplatesFeatureKey,
+			Name:        "Machine templates",
+			Description: "Let teachers whose plan allows it create machine templates in their organization, test-boot them and share them between labs. Off: nobody creates, edits or test-boots a template; labs keep running on theirs.",
+			Enabled:     false,
+			Category:    "modules",
+			Module:      "terminals",
+		},
+		{
 			Key:         services.LocalMachineDesktopFeatureKey,
 			Name:        "Local machines: desktop",
 			Description: "Let scenarios show a desktop, not only a terminal, on a machine inside the learner's browser tab. Needs Local machines on too. Off: desktop scenarios are hidden from learners and cannot be launched; authors still edit them, and runs in progress finish.",
