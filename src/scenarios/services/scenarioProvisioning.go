@@ -54,6 +54,26 @@ type ScenarioProvisioning struct {
 	BuildFeatures map[string]bool
 }
 
+// sessionInstanceKind is "" for a container, tt-backend's default, so that
+// a container's request stays the one every run sent before.
+func sessionInstanceKind(kind string) string {
+	if kind == models.InstanceKindContainer {
+		return ""
+	}
+	return kind
+}
+
+func sessionDisks(disks []models.MachineDisk) []ttDto.SessionDisk {
+	if len(disks) == 0 {
+		return nil
+	}
+	out := make([]ttDto.SessionDisk, 0, len(disks))
+	for _, disk := range disks {
+		out = append(out, ttDto.SessionDisk{Name: disk.Name, SizeGB: disk.SizeGB, Type: disk.Type, Path: disk.Path})
+	}
+	return out
+}
+
 // localDistribution names what a local machine boots, for the terminal row:
 // the learner's tab picks the image itself.
 const localDistribution = "debian"
@@ -123,6 +143,8 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 		SessionUser:      machine.SessionUser,
 		NetworkDisabled:  networkCut,
 		PersistenceMode:  ttServices.ResolveScenarioPersistenceMode(plan),
+		InstanceKind:     sessionInstanceKind(machine.InstanceKind),
+		Disks:            sessionDisks(machine.Disks),
 	}
 	if orgID != nil {
 		input.OrganizationID = orgID.String()
