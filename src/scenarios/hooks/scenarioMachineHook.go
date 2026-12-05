@@ -39,7 +39,7 @@ func (h *ScenarioMachineHook) Execute(ctx *hooks.HookContext) error {
 		machine.MachineDisplay, _ = v["machine_display"].(string)
 		machine.MachineBoot, _ = v["machine_boot"].(string)
 		machine.ShellPrompt, _ = v["shell_prompt"].(string)
-		scenario.MachineTemplate = machine
+		scenario.Machines = models.MainMachineOn(machine)
 	default:
 		return nil
 	}

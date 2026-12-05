@@ -88,7 +88,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			DefaultIncludes: []string{"Scenario", "Scenario.MachineTemplate"},
+			DefaultIncludes: []string{"Scenario", "Scenario.Machines.MachineTemplate"},
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",

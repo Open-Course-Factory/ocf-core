@@ -21,7 +21,7 @@ func TestScenarioSession_TrainerID_SetOnBulkStart(t *testing.T) {
 
 	// Create scenario with steps
 	scenario := models.Scenario{
-		Name: "trainer-id-bulk", Title: "Trainer ID Bulk", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: trainerUserID,
+		Name: "trainer-id-bulk", Title: "Trainer ID Bulk", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: trainerUserID,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i := range 2 {
@@ -72,7 +72,7 @@ func TestScenarioSession_TrainerID_NilOnSelfStart(t *testing.T) {
 
 	// Create scenario with steps
 	scenario := models.Scenario{
-		Name: "trainer-id-self", Title: "Trainer ID Self", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "admin-1",
+		Name: "trainer-id-self", Title: "Trainer ID Self", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "admin-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i := range 2 {

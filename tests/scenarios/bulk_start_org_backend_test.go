@@ -214,7 +214,7 @@ func TestBulkStartScenario_PassesOrganizationID(t *testing.T) {
 	scenario := models.Scenario{
 		Name:            "org-backend-test",
 		Title:           "Org Backend Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:     "creator1",
 		OrganizationID:  &orgID,
 	}

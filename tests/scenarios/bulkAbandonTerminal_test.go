@@ -234,7 +234,7 @@ func seedLearnerOnTrialPlan(t *testing.T, db *gorm.DB, userID string) {
 // new run's terminal and a finished run's are kept.
 func TestBulkStartScenario_ReplacedRun_DeletesItsTerminal(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "replace-term", Title: "Replace Term", MachineTemplate: &models.MachineTemplate{InstanceType: "xs"}, CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "replace-term", Title: "Replace Term", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "content"}).Error)
 	groupID := createClassGroup(t, db, "replace-term-class", "trainer", nil).ID
@@ -298,7 +298,7 @@ func TestResetGroupScenarioSessions_DeletesTerminalsOfAbandonedRuns(t *testing.T
 // before the release existed, minus a terminal that could no longer be resumed.
 func TestBulkStartScenario_ReplaceThenNewRunFails_LeavesOldRunAbandonedAndReleased(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "replace-fail", Title: "Replace Fail", MachineTemplate: &models.MachineTemplate{InstanceType: "xs"}, CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "replace-fail", Title: "Replace Fail", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "content"}).Error)
 	groupID := createClassGroup(t, db, "replace-fail-class", "trainer", nil).ID
@@ -333,7 +333,7 @@ func TestBulkStartScenario_ReplaceThenNewRunFails_LeavesOldRunAbandonedAndReleas
 func relaunchAfterFailedSetup(t *testing.T, name, oldTerminal string) *mockTTService {
 	t.Helper()
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: name, Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "xs"}, CreatedByID: "c1"}
+	scenario := models.Scenario{Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "content"}).Error)
 	learner := name + "-learner"

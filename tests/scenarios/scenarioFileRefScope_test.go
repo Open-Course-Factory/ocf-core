@@ -40,7 +40,7 @@ func reloadStep(t *testing.T, db *gorm.DB, id uuid.UUID) *models.ScenarioStep {
 func reloadScenario(t *testing.T, db *gorm.DB, id uuid.UUID) *models.Scenario {
 	t.Helper()
 	var s models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&s, "id = ?", id).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&s, "id = ?", id).Error)
 	return &s
 }
 
@@ -49,7 +49,7 @@ func TestFileRefColumns_NotWritableThroughTheAPI(t *testing.T) {
 	db := freshTestDB(t)
 	file := models.ProjectFile{Name: "secret.sh", ContentType: "script", Content: "echo secret", StorageType: "database"}
 	require.NoError(t, db.Create(&file).Error)
-	scenario := models.Scenario{Name: "file-refs", Title: "Refs", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed", CreatedByID: "owner"}
+	scenario := models.Scenario{Name: "file-refs", Title: "Refs", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed", CreatedByID: "owner"}
 	require.NoError(t, db.Create(&scenario).Error)
 	step := models.ScenarioStep{ScenarioID: scenario.ID, Order: 1, Title: "Step", StepType: "terminal"}
 	require.NoError(t, db.Create(&step).Error)

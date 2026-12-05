@@ -60,7 +60,7 @@ func (sw MachineSwitches) LaunchableDisplays(scenarios []models.Scenario) []mode
 	}
 	kept := scenarios[:0]
 	for _, s := range scenarios {
-		if !s.MachineTemplate.NeedsDesktop() {
+		if !s.MainTemplate().NeedsDesktop() {
 			kept = append(kept, s)
 		}
 	}

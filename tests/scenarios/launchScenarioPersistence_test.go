@@ -237,7 +237,7 @@ func seedPersistenceScenario(t *testing.T, db *gorm.DB, userID string, crashTrap
 	scenario := &models.Scenario{
 		Name:            "persistence-test-" + uuid.New().String(),
 		Title:           "Persistence Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
 		IsPublic:        true,
 		CreatedByID:     userID,
 		CrashTraps:      crashTraps,

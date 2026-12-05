@@ -134,7 +134,7 @@ func TestResumeRebuild_LocalRunStaysLocal(t *testing.T) {
 func TestBulkStartScenario_LeavesLocalRunsToTheLearner(t *testing.T) {
 	db := freshTestDB(t)
 	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
-	scenario := models.Scenario{Name: "bulk-local", Title: "Bulk Local", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}, CreatedByID: "c1",
+	scenario := models.Scenario{Name: "bulk-local", Title: "Bulk Local", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), CreatedByID: "c1",
 		Machine: models.ScenarioMachineLocal}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", StepType: "terminal"}).Error)

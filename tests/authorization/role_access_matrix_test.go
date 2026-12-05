@@ -687,7 +687,7 @@ var matrixTables = []string{
 func migrateMatrixDB(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	require.NoError(t, db.AutoMigrate(
-		&scenarioModels.ProjectFile{}, &scenarioModels.Scenario{}, &scenarioModels.ScenarioStep{},
+		&scenarioModels.ProjectFile{}, &scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioStep{},
 		&scenarioModels.ScenarioStepHint{}, &scenarioModels.ScenarioStepQuestion{}, &scenarioModels.ScenarioSession{},
 		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{},
 		&scenarioModels.ScenarioInstanceType{}, &scenarioModels.ScenarioTranslation{}, &scenarioModels.ScenarioStepTranslation{},
@@ -754,7 +754,7 @@ func seedMatrixWorld(t *testing.T, db *gorm.DB) matrixWorld {
 
 	scenario := func(name, author string, org *uuid.UUID, public bool) *scenarioModels.Scenario {
 		s := &scenarioModels.Scenario{
-			Name: name, Title: "Lab " + name, Description: "matrix fixture", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "ubuntu:22.04"},
+			Name: name, Title: "Lab " + name, Description: "matrix fixture", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 			SourceType: "seed", CreatedByID: author, OrganizationID: org, IsPublic: public,
 			Steps: []scenarioModels.ScenarioStep{{Order: 0, Title: "Step 1", TextContent: "Do step 1"}},
 		}

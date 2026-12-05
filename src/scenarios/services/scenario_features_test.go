@@ -17,7 +17,7 @@ import (
 func TestResolveDistribution_ScenarioWithABanner_AsksForTheRenderer(t *testing.T) {
 	t.Setenv("FEATURE_SCENARIO_EFFECTS_ENABLED", "true")
 	scenario := models.Scenario{
-		MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{OsType: "deb", InstanceType: "M"}),
 		Steps: []models.ScenarioStep{
 			{IntroEffect: "beams", IntroText: "Niveau 2 débloqué"},
 		},
@@ -36,7 +36,7 @@ func TestResolveDistribution_ScenarioWithABanner_AsksForTheRenderer(t *testing.T
 // costs an install on any image that lacks it.
 func TestResolveDistribution_ScenarioWithoutBanners_AsksForNothingExtra(t *testing.T) {
 	scenario := models.Scenario{
-		MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{OsType: "deb", InstanceType: "M"}),
 		Steps:           []models.ScenarioStep{{Title: "plain step"}},
 	}
 	distributions := []terminalDto.TTDistribution{{Name: "debian", OsType: "deb", DefaultSizeKey: "S"}}
@@ -52,7 +52,7 @@ func TestResolveDistribution_ScenarioWithoutBanners_AsksForNothingExtra(t *testi
 // renderer along: installing it is the ~25s the switch exists to save.
 func TestResolveDistribution_EffectsDisabled_DoesNotAskForTheRenderer(t *testing.T) {
 	scenario := models.Scenario{
-		MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{OsType: "deb", InstanceType: "M"}),
 		Steps: []models.ScenarioStep{
 			{IntroEffect: "beams", IntroText: "Niveau 2 débloqué"},
 		},

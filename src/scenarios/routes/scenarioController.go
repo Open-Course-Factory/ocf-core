@@ -151,7 +151,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 	// steps have always resolved this way; the briefing was read straight off
 	// the scenario, so a French session opened with an English welcome.
 	var scenario models.Scenario
-	if err := sc.db.Preload("MachineTemplate").First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
+	if err := sc.db.Preload("Machines.MachineTemplate").First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
 		machine, err := scenario.Template()
 		if err != nil {
 			return dto.SessionResponse{}, err

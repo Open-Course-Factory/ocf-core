@@ -201,6 +201,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 	if existing, err := FindScenarioToReplace(s.db, scenario.Name, orgID); err == nil {
 		// Update existing scenario
 		scenario.FlagSecret = existing.FlagSecret // preserve flag secret
+		machine := scenario.MainTemplate()
 
 		err = s.db.Transaction(func(tx *gorm.DB) error {
 			updates := map[string]any{
@@ -208,29 +209,29 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				"description":     scenario.Description,
 				"difficulty":      scenario.Difficulty,
 				"estimated_time_minutes": scenario.EstimatedTimeMinutes,
-				"instance_type":          scenario.MachineTemplate.InstanceType,
-				"required_features":      scenario.MachineTemplate.RequiredFeatures,
+				"instance_type":          machine.InstanceType,
+				"required_features":      machine.RequiredFeatures,
 				"flags_enabled":          scenario.FlagsEnabled,
 				"allowed_flag_paths":     scenario.AllowedFlagPaths,
 				"flag_secret":            scenario.FlagSecret,
 				"crash_traps":            scenario.CrashTraps,
-				"build_features":         scenario.MachineTemplate.BuildFeatures,
+				"build_features":         machine.BuildFeatures,
 				"intro_text":             scenario.IntroText,
 				"finish_text":            scenario.FinishText,
-				"setup_script":           scenario.MachineTemplate.SetupScript,
+				"setup_script":           machine.SetupScript,
 			}
 			// Only a declared hostname replaces the current one (see KillerCodaOCF.Hostname).
-			if scenario.MachineTemplate.Hostname != "" {
-				updates["hostname"] = scenario.MachineTemplate.Hostname
+			if machine.Hostname != "" {
+				updates["hostname"] = machine.Hostname
 			}
 			// Absent keeps, as for the hostname: an archive from KillerCoda, or
 			// exported before these existed, does not reset the console settings.
 			if ocf := index.Extensions; ocf != nil && ocf.OCF != nil {
 				if ocf.OCF.SessionUser != nil {
-					updates["session_user"] = scenario.MachineTemplate.SessionUser
+					updates["session_user"] = machine.SessionUser
 				}
 				if ocf.OCF.ShellPrompt != nil {
-					updates["shell_prompt"] = scenario.MachineTemplate.ShellPrompt
+					updates["shell_prompt"] = machine.ShellPrompt
 				}
 				if ocf.OCF.PortExposureAllowed != nil {
 					updates["port_exposure_allowed"] = scenario.PortExposureAllowed
@@ -239,19 +240,19 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 					updates["machine"] = scenario.Machine
 				}
 				if ocf.OCF.MachineApps != nil {
-					updates["machine_apps"] = scenario.MachineTemplate.MachineApps
+					updates["machine_apps"] = machine.MachineApps
 				}
 				if ocf.OCF.MachineDisplay != nil {
-					updates["machine_display"] = scenario.MachineTemplate.MachineDisplay
+					updates["machine_display"] = machine.MachineDisplay
 				}
 				if ocf.OCF.MachineBoot != nil {
-					updates["machine_boot"] = scenario.MachineTemplate.MachineBoot
+					updates["machine_boot"] = machine.MachineBoot
 				}
 			}
 			// The declared images go with the machine: the scenario-level
 			// Updates below cannot carry them (they are rows, not columns).
 			if err := models.RewriteLabMachine(tx, &existing, models.TakeMachineTemplateUpdates(updates),
-				scenario.MachineTemplate.CompatibleInstanceTypes); err != nil {
+				machine.CompatibleInstanceTypes); err != nil {
 				return fmt.Errorf("failed to update scenario machine: %w", err)
 			}
 			if err := tx.Model(&existing).Updates(updates).Error; err != nil {
@@ -297,7 +298,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 		}
 
 		// Reload
-		if err := s.db.Preload("MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
+		if err := s.db.Preload("Machines.MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).Preload("Steps.Hints", func(db *gorm.DB) *gorm.DB {
 			return db.Order("level ASC")
@@ -429,7 +430,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		FinishText:           finishText,
 		CreatedByID:          createdByID,
 		OrganizationID:       orgID,
-		MachineTemplate: &models.MachineTemplate{
+		Machines: models.MainMachineOn(&models.MachineTemplate{
 			InstanceType:            index.Backend.ImageID,
 			RequiredFeatures:        requiredFeatures,
 			BuildFeatures:           buildFeatures,
@@ -441,7 +442,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 			ShellPrompt:             shellPrompt,
 			SetupScript:             setupScript,
 			CompatibleInstanceTypes: compatibleInstanceTypes,
-		},
+		}),
 	}
 
 	// Build steps

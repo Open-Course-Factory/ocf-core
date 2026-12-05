@@ -35,7 +35,7 @@ func (s *ScenarioSessionService) writeLocalHostname(job buildJob) {
 	if !terminalModels.IsLocalSessionID(job.terminalID) || s.verificationService == nil {
 		return
 	}
-	install := localHostnameInstall(job.scenario.MachineTemplate.Hostname)
+	install := localHostnameInstall(job.scenario.MainTemplate().Hostname)
 	if install == "" {
 		return
 	}

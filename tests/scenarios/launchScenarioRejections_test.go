@@ -78,7 +78,7 @@ func TestLaunchScenario_402sWhenSubscriptionPastDueBeyondGrace(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:            "launch-dunning-test",
 		Title:           "Launch Dunning Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
 		IsPublic:        true,
 		CreatedByID:     userID,
 	}
@@ -137,7 +137,7 @@ func seedBudgetExhaustedUser(t *testing.T, db *gorm.DB, userID, scenarioName str
 	scenario := &models.Scenario{
 		Name:            scenarioName,
 		Title:           scenarioName,
-		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
 		IsPublic:        true,
 		CreatedByID:     userID,
 	}
@@ -223,7 +223,7 @@ func TestPreviewScenario_402sWhenSubscriptionPastDueBeyondGrace(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:            "preview-dunning-test",
 		Title:           "Preview Dunning Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
 		IsPublic:        true,
 		CreatedByID:     userID,
 	}
