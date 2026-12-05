@@ -834,6 +834,14 @@ func (c *terminalComposer) startComposedSession(
 	if input.NetworkDisabled {
 		ttReqBody["network_disabled"] = true
 	}
+	// Sent only for a machine that is not a plain container, for the same
+	// reason. A tt-backend older than template builds ignores both keys.
+	if input.InstanceKind != "" {
+		ttReqBody["instance_kind"] = input.InstanceKind
+	}
+	if len(input.Disks) > 0 {
+		ttReqBody["disks"] = input.Disks
+	}
 	// Forward the plan's storage quota so tt-backend sizes the persistent
 	// volume. Only meaningful for a persistent session; a zero/absent quota
 	// keeps tt-backend's unsized default, so the key is omitted then (same

@@ -422,6 +422,10 @@ type CreateComposedSessionInput struct {
 	// session runs (a scenario launch passes its own finding); never accepted
 	// from a public request body.
 	NetworkDisabled bool `json:"-"`
+	// InstanceKind and Disks come from the run's machine template ("" is
+	// tt-backend's container); never accepted from a public request body.
+	InstanceKind string        `json:"-"`
+	Disks        []SessionDisk `json:"-"`
 	// Set by service layer
 	HistoryRetentionDays   int        `json:"-"`
 	SubscriptionPlanID     *uuid.UUID `json:"-"`
@@ -439,6 +443,15 @@ type CreateComposedSessionInput struct {
 	// Create path.
 	SizeCPU      int `json:"-"`
 	SizeMemoryMB int `json:"-"`
+}
+
+// SessionDisk is an extra disk of a session, as tt-backend's POST
+// /1.0/sessions takes it.
+type SessionDisk struct {
+	Name   string `json:"name"`
+	SizeGB int    `json:"size_gb"`
+	Type   string `json:"type"`
+	Path   string `json:"path,omitempty"`
 }
 
 // TTDistribution mirrors tt-backend's Distribution struct
