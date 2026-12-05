@@ -123,16 +123,35 @@ func applyFileTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopo
 }
 
 // applyOrCheckLabNetwork applies the topology block, or checks the kept
-// network when the file has none.
+// network when the file has none. With the multi_machine_labs switch off, the
+// block can only name and place the main machine (requireTopologyAllowed),
+// and the stored network, made while it was on, is kept: never wiped.
 func applyOrCheckLabNetwork(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyInput) error {
-	if topology != nil {
+	if topology != nil && terminalServices.MultiMachineLabsEnabled(tx) {
 		return applyLabTopology(tx, lab, topology)
+	}
+	if err := placeMainMachine(tx, lab.ID, mainMachineEntry(topology)); err != nil {
+		return err
 	}
 	network, err := models.LoadLabNetwork(tx, lab.ID)
 	if err != nil {
 		return err
 	}
 	return networkContentError(network.Problems())
+}
+
+// placeMainMachine names and places the main machine as the entry says; nil
+// leaves it.
+func placeMainMachine(tx *gorm.DB, labID uuid.UUID, entry *dto.SeedLabMachineInput) error {
+	if entry == nil {
+		return nil
+	}
+	err := tx.Model(&models.ScenarioMachine{}).Where(map[string]any{"scenario_id": labID, "order": models.MainMachineOrder}).
+		Updates(map[string]any{"name": entry.Name, "x": entry.X, "y": entry.Y}).Error
+	if err != nil {
+		return fmt.Errorf("place the main machine: %w", err)
+	}
+	return nil
 }
 
 // requireStepsOnLabMachines refuses the file when one of the lab's steps, as
