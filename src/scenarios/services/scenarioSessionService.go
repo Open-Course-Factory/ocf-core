@@ -932,9 +932,6 @@ const ocfSessionUserEnv = "OCF_SESSION_USER"
 // exactly the request it sends today rather than an empty, confusing variable.
 func stepProvisioningEnv(scenario *models.Scenario, flags []models.ScenarioFlag, stepOrder int, locale string) map[string]string {
 	env := provisioningEnv(scenario, locale)
-	if scenario == nil {
-		return env
-	}
 	flag := findFlagByStepOrder(flags, stepOrder)
 	if flag == nil || flag.ExpectedFlag == "" {
 		return env
@@ -994,8 +991,10 @@ func provisioningEnv(scenario *models.Scenario, locale string) map[string]string
 	// rather than written a second time in a setup script: two copies of one
 	// uid disagree eventually, and the day they do the learner owns nothing in
 	// their own world and every mission fails on a permission error.
-	if scenario != nil && scenario.MachineTemplate != nil && scenario.MachineTemplate.SessionUser != nil {
-		env[ocfSessionUserEnv] = strconv.Itoa(*scenario.MachineTemplate.SessionUser)
+	// The caller checked scenario.Template(): a template missing here is a
+	// bug to surface, not a root build to run quietly.
+	if sessionUser := scenario.MachineTemplate.SessionUser; sessionUser != nil {
+		env[ocfSessionUserEnv] = strconv.Itoa(*sessionUser)
 	}
 	if len(env) == 0 {
 		return nil
@@ -1439,7 +1438,7 @@ func (s *ScenarioSessionService) CurrentStepProvisioningTimeout(session *models.
 // report the session's real step order rather than a hardcoded 0.
 func (s *ScenarioSessionService) GetCurrentStep(sessionID uuid.UUID) (*dto.CurrentStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1556,7 +1555,7 @@ func loadSanitizedQuestions(db *gorm.DB, stepID uuid.UUID) []dto.CurrentStepQues
 // Only completed or active steps can be viewed — locked steps are forbidden.
 func (s *ScenarioSessionService) GetStepByOrder(sessionID uuid.UUID, stepOrder int) (*dto.CurrentStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
