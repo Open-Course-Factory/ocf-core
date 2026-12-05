@@ -372,6 +372,9 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	if input.SessionUser != nil {
 		updates["session_user"] = machine.SessionUser
 	}
+	if input.Ports != nil {
+		updates["ports"] = machine.Ports
+	}
 	if input.Objectives != "" {
 		updates["objectives"] = built.Objectives
 	}

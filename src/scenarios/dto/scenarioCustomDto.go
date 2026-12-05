@@ -356,6 +356,9 @@ type SeedScenarioInput struct {
 	// BuildFeatures names features held only while the container is
 	// provisioned, then removed. Same meaning as the archive importer's field.
 	BuildFeatures []string `json:"build_features,omitempty"`
+	// Ports are the main machine's network interfaces (none is one, eth0),
+	// which the topology block's cables plug into. Absent keeps.
+	Ports []models.MachinePort `json:"ports,omitempty"`
 	// Translations carry the scenario's own text in other languages. Absent
 	// keeps; present replaces every scenario-level translation.
 	Translations []SeedScenarioTranslationInput `json:"translations,omitempty"`
@@ -414,7 +417,7 @@ func (in SeedScenarioInput) MainMachine() SeedMachineInput {
 		InstanceType: in.InstanceType, Hostname: in.Hostname, ShellPrompt: in.ShellPrompt, OsType: in.OsType,
 		SessionUser: in.SessionUser, SetupScript: in.SetupScript, CompatibleInstanceTypes: in.CompatibleInstanceTypes,
 		RequiredFeatures: in.RequiredFeatures, BuildFeatures: in.BuildFeatures, MachineApps: in.MachineApps,
-		MachineDisplay: in.MachineDisplay, MachineBoot: in.MachineBoot,
+		MachineDisplay: in.MachineDisplay, MachineBoot: in.MachineBoot, Ports: in.Ports,
 	}
 }
 

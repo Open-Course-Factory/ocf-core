@@ -52,7 +52,7 @@ func (t MachineTemplate) ShapeProblems() []MachineFieldProblem {
 		{"instance_type", tooLongProblem("instance_type", t.InstanceType, 255)},
 		{"kind", oneOfProblem("kind", t.Kind, machineKinds)},
 		{"instance_kind", oneOfProblem("instance_kind", t.InstanceKind, instanceKinds)},
-		{"ports", portsProblem(t.Ports)},
+		{"ports", PortsProblem(t.Ports)},
 		{"disks", disksProblem(t.Disks, t.InstanceKind)},
 		{"compatible_instance_types", ImagesProblem(t.CompatibleInstanceTypes)},
 	})
@@ -108,7 +108,9 @@ func oneOfProblem(field, value string, allowed []string) string {
 	return fmt.Sprintf("%s: %q is not one of %s", field, value, strings.Join(allowed, ", "))
 }
 
-func portsProblem(ports []MachinePort) string {
+// PortsProblem refuses ports a machine cannot have: names that are no
+// interface name, a name given twice, an unknown role.
+func PortsProblem(ports []MachinePort) string {
 	seen := map[string]bool{}
 	for _, port := range ports {
 		if !portNamePattern.MatchString(port.Name) {

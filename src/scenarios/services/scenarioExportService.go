@@ -185,6 +185,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		CompatibleInstanceTypes: main.CompatibleInstanceTypes,
 		RequiredFeatures:        main.RequiredFeatures,
 		BuildFeatures:           main.BuildFeatures,
+		Ports:                   main.Ports,
 		Translations:            translations,
 		Lexicon:                 lexicon,
 		Topology:                topology,
@@ -559,8 +560,9 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, 
 		ocf.Hostname = &hostname
 	}
 	ocf.ShellPrompt = nonEmpty(machine.ShellPrompt)
+	ocf.Ports = machine.Ports
 	ocf.Topology = topology
-	if topology != nil || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere ||
+	if topology != nil || len(machine.Ports) > 0 || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere ||
 		machine.SessionUser != nil || machine.Hostname != "" || machine.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}
