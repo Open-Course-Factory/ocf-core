@@ -1007,6 +1007,17 @@ type BudgetRejection struct {
 	Reason            string // "budget_cpu_exceeded" | "budget_memory_exceeded" | "plan_restriction"
 	RemainingCPU      int
 	RemainingMemoryMB int
+	// Lab is set when a lab run of several machines was refused.
+	Lab *LabBudgetShortfall
+}
+
+// LabBudgetShortfall says, of a lab run refused for its budget, how many
+// machines it needs and how many of its largest size the remaining budget
+// takes.
+type LabBudgetShortfall struct {
+	Machines int    `json:"machines"`
+	Fits     int    `json:"fits"`
+	Size     string `json:"size"`
 }
 
 func (e *BudgetRejection) Error() string {

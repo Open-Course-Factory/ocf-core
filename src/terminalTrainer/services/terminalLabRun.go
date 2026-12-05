@@ -1,8 +1,11 @@
 package services
 
 import (
+	"cmp"
 	"fmt"
+	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,6 +44,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 		return nil, err
 	}
 	if rejection != nil {
+		rejection.Lab = labBudgetShortfall(inputs, rejection)
 		return nil, rejection
 	}
 	body := labRunBody(run, inputs, plan)
@@ -59,6 +63,27 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 		return nil, err
 	}
 	return c.startedSessionResponse(reservations[0], inputs[0].DistributionPrefix), nil
+}
+
+// labBudgetShortfall weighs the run's largest machine, by the sizes the
+// budget check summed, against what the rejection says remains.
+func labBudgetShortfall(inputs []dto.CreateComposedSessionInput, rejection *BudgetRejection) *LabBudgetShortfall {
+	largest := slices.MaxFunc(inputs, func(a, b dto.CreateComposedSessionInput) int {
+		return cmp.Or(cmp.Compare(a.SizeMemoryMB, b.SizeMemoryMB), cmp.Compare(a.SizeCPU, b.SizeCPU))
+	})
+	return &LabBudgetShortfall{
+		Machines: len(inputs),
+		Fits:     min(timesIn(rejection.RemainingCPU, largest.SizeCPU), timesIn(rejection.RemainingMemoryMB, largest.SizeMemoryMB)),
+		Size:     strings.ToUpper(largest.Size),
+	}
+}
+
+// timesIn is how many times need fits in remaining; need 0 never limits.
+func timesIn(remaining, need int) int {
+	if need <= 0 {
+		return math.MaxInt
+	}
+	return max(remaining, 0) / need
 }
 
 // prepareLabMachines prepares every machine as a lone session, ephemeral, on
