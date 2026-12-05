@@ -82,6 +82,18 @@ func (n LabNetwork) RunningTemplate(template *MachineTemplate) LabNetwork {
 	return n
 }
 
+// WithMainMachineOn is the network with its main machine moved to template.
+func (n LabNetwork) WithMainMachineOn(template *MachineTemplate) LabNetwork {
+	machines := slices.Clone(n.Machines)
+	for i := range machines {
+		if machines[i].Order == MainMachineOrder {
+			machines[i].MachineTemplateID, machines[i].MachineTemplate = template.ID, template
+		}
+	}
+	n.Machines = machines
+	return n
+}
+
 func withPart[T interface{ GetID() uuid.UUID }](parts []T, part T) []T {
 	parts = slices.Clone(parts)
 	for i := range parts {

@@ -122,6 +122,23 @@ func networkEditError(problem models.NetworkProblem, editedID uuid.UUID) error {
 	return entityErrors.NewConflictError(problem.Problem)
 }
 
+// RequireLabNetworksSoundAfter refuses (409) a change the labs' networks would
+// not survive (models.NetworkProblems): a machine moved to a template, or a
+// template edited, without the ports their cables plug into. The rule of a
+// machine's own template change, for the lab PATCH and the template edit.
+func RequireLabNetworksSoundAfter(db *gorm.DB, labIDs []uuid.UUID, change func(models.LabNetwork) models.LabNetwork) error {
+	for _, labID := range labIDs {
+		network, err := models.LoadLabNetwork(db, labID)
+		if err != nil {
+			return err
+		}
+		if problems := change(network).Problems(); len(problems) > 0 {
+			return entityErrors.NewConflictError(problems[0].Problem)
+		}
+	}
+	return nil
+}
+
 // deleteCables removes the cables plugged into a machine or a switch going away.
 func (g labPartGuard) deleteCables(column string, partID uuid.UUID) error {
 	return g.db.Where(column+" = ?", partID).Delete(&models.ScenarioCable{}).Error

@@ -126,6 +126,14 @@ func (h *ScenarioMachineTemplateHook) repointMainMachine(ctx *hooks.HookContext,
 	if err := RequireTemplateTheLabMayRunOn(h.db, ctx, lab, templateID); err != nil {
 		return err
 	}
+	var template models.MachineTemplate
+	if err := h.db.First(&template, "id = ?", templateID).Error; err != nil {
+		return err
+	}
+	keepsCables := func(network models.LabNetwork) models.LabNetwork { return network.WithMainMachineOn(&template) }
+	if err := RequireLabNetworksSoundAfter(h.db, []uuid.UUID{lab.ID}, keepsCables); err != nil {
+		return err
+	}
 	return h.db.Model(&models.ScenarioMachine{}).
 		Where(map[string]any{"scenario_id": lab.ID, "order": models.MainMachineOrder}).
 		Update("machine_template_id", templateID).Error
