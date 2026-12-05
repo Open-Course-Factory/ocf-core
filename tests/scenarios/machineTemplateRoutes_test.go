@@ -406,3 +406,36 @@ func TestMachineTemplateEdit_UnusedTemplateWithAMode_Saved(t *testing.T) {
 	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&copies)
 	assert.Zero(t, copies, "nothing to freeze for")
 }
+
+// can_manage is the authoring check for each template: the front shows edit
+// and delete exactly where the write would pass.
+func TestMachineTemplateRead_CanManageIsTheAuthoringCheck(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	own := makeTemplate(t, db, "org-router", &orgID, false)
+	makeTemplate(t, db, "shared-debian", nil, true)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodGet, "/machine-templates", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []struct {
+			Name      string `json:"name"`
+			CanManage bool   `json:"can_manage"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	manage := map[string]bool{}
+	for _, row := range page.Data {
+		manage[row.Name] = row.CanManage
+	}
+	assert.Equal(t, map[string]bool{"org-router": true, "shared-debian": false}, manage)
+
+	var one struct {
+		CanManage bool `json:"can_manage"`
+	}
+	w = callTemplates(t, r, http.MethodGet, "/machine-templates/"+own.ID.String(), nil)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &one))
+	assert.True(t, one.CanManage)
+}

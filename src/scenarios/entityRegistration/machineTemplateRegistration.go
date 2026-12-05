@@ -10,8 +10,10 @@ import (
 	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -51,6 +53,44 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope)
+	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
+}
+
+// settleMachineTemplateCanManage sets can_manage on each template read. The
+// answer depends on the organization only, so a list asks once per
+// organization (memo kept on the request).
+func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
+	wrapper, ok := dtoPtr.(*any)
+	if !ok {
+		return nil
+	}
+	output, ok := (*wrapper).(dto.MachineTemplateOutput)
+	if !ok {
+		return nil
+	}
+	output.CanManage = canManageTemplatesOf(c, db, output.OrganizationID)
+	*wrapper = output
+	return nil
+}
+
+const canManageMemoKey = "machine_template_can_manage"
+
+func canManageTemplatesOf(c *gin.Context, db *gorm.DB, orgID *uuid.UUID) bool {
+	memo, _ := c.Get(canManageMemoKey)
+	answers, ok := memo.(map[string]bool)
+	if !ok {
+		answers = map[string]bool{}
+		c.Set(canManageMemoKey, answers)
+	}
+	key := ""
+	if orgID != nil {
+		key = orgID.String()
+	}
+	if answer, known := answers[key]; known {
+		return answer
+	}
+	answers[key] = terminalServices.CanAuthorMachineTemplates(db, c.GetString("userId"), readRoles(c), orgID)
+	return answers[key]
 }
 
 // machineTemplateReadScope holds both the list and GET /:id to the templates
