@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -473,4 +474,25 @@ func TestLabTopology_Reimport_SwitchOff_KeepsTheStoredNetwork(t *testing.T) {
 	assert.Equal(t, before.Machines[1:], after.Machines[1:])
 	assert.ElementsMatch(t, before.Switches, after.Switches)
 	assert.ElementsMatch(t, before.Cables, after.Cables)
+}
+
+// The block lists switches by name and cables by machine then port, so the
+// same lab always exports the same file.
+func TestLabTopology_Export_SortsSwitchesAndCables(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	input := networkLabInput()
+	slices.Reverse(input.Topology.Switches)
+	slices.Reverse(input.Topology.Cables)
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	got := labNetwork(t, db, lab.ID)
+
+	assert.Equal(t, []string{"lan", "wan"}, []string{got.Switches[0].Name, got.Switches[1].Name})
+	var ends []string
+	for _, cable := range got.Cables {
+		ends = append(ends, cable.Machine+":"+cable.Port)
+	}
+	assert.Equal(t, []string{"admin:eth0", "client:eth1", "router:lan", "router:wan"}, ends)
 }
