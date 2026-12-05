@@ -16,12 +16,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	auditModels "soli/formations/src/audit/models"
 	orgModels "soli/formations/src/organizations/models"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 	testTools "soli/formations/tests/testTools"
 )
 
@@ -134,4 +137,25 @@ func TestLabRunInternet_LearnerCannotRewireTheInternetPort(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "internet")
 	assert.Empty(t, f.tt.nics, "tt-backend is never asked")
+}
+
+// A trainer's cut named on one machine of a lab run reaches every machine of
+// the run: tt-backend unplugs each one's internet port.
+func TestLabRunInternet_TrainerCutOnOneMachine_ReachesEveryMachine(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.AutoMigrate(&auditModels.AuditLog{}), "a trainer's cut is audited")
+	f.cableRouterToInternet(t)
+	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
+	machines := f.labTerminals(t)
+
+	results, err := terminalServices.NewParticipantControlsService(f.db).SetNetwork(
+		terminalServices.ControlActor{UserID: "trainer", IsAdmin: true}, f.learner, terminalServices.GlobalControlScope(),
+		false, []string{machines["main"].SessionID})
+
+	require.NoError(t, err)
+	assert.Contains(t, f.tt.otherCalls, "POST /1.0/admin/sessions/"+machines["router"].SessionID+"/network")
+	var router terminalModels.Terminal
+	require.NoError(t, f.db.First(&router, "session_id = ?", machines["router"].SessionID).Error)
+	assert.True(t, router.NetworkDisabled, "the router's cut is recorded")
+	assert.Len(t, results, 2, "one result per machine")
 }

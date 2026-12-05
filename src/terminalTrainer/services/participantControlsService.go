@@ -296,6 +296,10 @@ func (s *ParticipantControlsService) StopSessions(actor ControlActor, targetUser
 // success: a re-attached NIC takes a new address.
 func (s *ParticipantControlsService) SetNetwork(actor ControlActor, targetUserID string, scope ControlScope, enabled bool, sessionIDs []string) ([]SessionActionResult, error) {
 	toggleable := []models.TerminalState{models.StateRunning, models.StateStopped}
+	sessionIDs, err := withTheirLabRunsMachines(s.db, sessionIDs)
+	if err != nil {
+		return nil, err
+	}
 	terminals, err := s.sessionsFor(scope, targetUserID, sessionIDs, toggleable)
 	if err != nil {
 		return nil, err
@@ -345,6 +349,21 @@ func (s *ParticipantControlsService) SetNetwork(actor ControlActor, targetUserID
 		results = append(results, s.toggleNetwork(t, enabled))
 	}
 	return results, nil
+}
+
+// withTheirLabRunsMachines adds to sessionIDs every other machine of the lab
+// runs they are machines of: a lab run is cut, or restored, as a whole —
+// tt-backend unplugs each machine's internet port in turn.
+func withTheirLabRunsMachines(db *gorm.DB, sessionIDs []string) ([]string, error) {
+	all := make([]string, 0, len(sessionIDs))
+	for _, sessionID := range sessionIDs {
+		machines, err := models.RunSessionIDs(db, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, machines...)
+	}
+	return all, nil
 }
 
 func (s *ParticipantControlsService) toggleNetwork(t models.Terminal, enabled bool) SessionActionResult {
