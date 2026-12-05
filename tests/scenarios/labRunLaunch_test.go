@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +44,7 @@ type labTTBackend struct {
 	deletedLabs   []string
 	deletedSess   []string
 	nics          []string
+	otherCalls    []string
 	labStatus     int    // answer POST /1.0/labs with this status when set
 	labStatusBody string // and this body
 }
@@ -132,6 +134,9 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 			tt.mu.Unlock()
 			_, _ = w.Write([]byte(`{}`))
 		default:
+			tt.mu.Lock()
+			tt.otherCalls = append(tt.otherCalls, r.Method+" "+r.URL.Path)
+			tt.mu.Unlock()
 			_, _ = w.Write([]byte(`{}`))
 		}
 	}))
@@ -377,4 +382,20 @@ func TestLabRun_VerifyRunsOnTheStepsMachine(t *testing.T) {
 
 	router := f.labTerminals(t)["router"].SessionID
 	assert.Contains(t, strings.Join(f.tt.scriptsOn(router), "\n"), "router-verify")
+}
+
+// Every machine gives back its build-time features once the run is built.
+func TestLaunchLab_EveryMachineEndsItsBuildWindow(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	for name, terminal := range f.labTerminals(t) {
+		path := "POST /1.0/sessions/" + terminal.SessionID + "/build-complete"
+		assert.Eventually(t, func() bool {
+			f.tt.mu.Lock()
+			defer f.tt.mu.Unlock()
+			return slices.Contains(f.tt.otherCalls, path)
+		}, 5*time.Second, 20*time.Millisecond, name)
+	}
 }
