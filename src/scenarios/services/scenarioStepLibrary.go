@@ -76,7 +76,7 @@ func (s *ScenarioDuplicateService) CopySteps(targetID uuid.UUID, sourceStepIDs [
 		if err := renumberAroundInsertion(tx, existing, at, len(sources)); err != nil {
 			return err
 		}
-		targetMachines, err := labMachineNames(tx, targetID)
+		targetMachines, err := models.LabMachineNames(tx, targetID)
 		if err != nil {
 			return err
 		}
@@ -93,20 +93,6 @@ func (s *ScenarioDuplicateService) CopySteps(targetID uuid.UUID, sourceStepIDs [
 		return nil
 	})
 	return copies, err
-}
-
-// labMachineNames are the names a step of the lab may run on: its machines
-// and "", the main machine.
-func labMachineNames(tx *gorm.DB, labID uuid.UUID) (map[string]bool, error) {
-	var names []string
-	if err := tx.Model(&models.ScenarioMachine{}).Where("scenario_id = ?", labID).Pluck("name", &names).Error; err != nil {
-		return nil, fmt.Errorf("load target machines: %w", err)
-	}
-	known := map[string]bool{"": true}
-	for _, name := range names {
-		known[name] = true
-	}
-	return known, nil
 }
 
 func (s *ScenarioDuplicateService) loadStepsInRequestOrder(stepIDs []uuid.UUID) ([]models.ScenarioStep, error) {

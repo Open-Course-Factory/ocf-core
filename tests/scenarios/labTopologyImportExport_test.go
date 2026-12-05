@@ -219,8 +219,7 @@ func TestLabTopology_Reimport_WithoutTheBlockKeeps_WithItReplaces(t *testing.T) 
 	require.NoError(t, err)
 
 	plain := networkLabInput()
-	plain.Topology = nil
-	plain.Steps[1].Machine = ""
+	plain.Topology = nil // step 2 still runs on the kept router
 	_, isUpdate, err := seeder.SeedScenario(plain, "admin-1", administrator, nil)
 	require.NoError(t, err)
 	require.True(t, isUpdate)
@@ -395,7 +394,6 @@ func TestLabTopology_ReimportWithoutTheBlock_DroppingACabledPort_Refused(t *test
 
 	plain := networkLabInput()
 	plain.Topology = nil
-	plain.Steps[1].Machine = "" // steps are checked against the kept network elsewhere
 	plain.Ports = []models.MachinePort{{Name: "ens3"}}
 	_, _, err = seeder.SeedScenario(plain, "admin-1", administrator, nil)
 
