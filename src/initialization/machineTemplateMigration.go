@@ -176,3 +176,18 @@ func nameTemplateAfterLab(tx *gorm.DB, lab labIdentity) error {
 			"created_by_id":   lab.CreatedByID,
 		}).Error
 }
+
+// legacyLabImageForeignKey is the constraint the code before machine
+// templates had GORM create from Scenario.CompatibleInstanceTypes.
+const legacyLabImageForeignKey = "fk_scenarios_compatible_instance_types"
+
+// DropLabImageForeignKey drops the foreign key from an image to the lab that
+// added it. Images belong to a machine template now: a template made outside
+// any lab has images that name no lab, and deleting a lab must not take the
+// images of a template other labs still run on. Idempotent.
+func DropLabImageForeignKey(db *gorm.DB) error {
+	if !db.Migrator().HasConstraint(&scenarioModels.ScenarioInstanceType{}, legacyLabImageForeignKey) {
+		return nil
+	}
+	return db.Migrator().DropConstraint(&scenarioModels.ScenarioInstanceType{}, legacyLabImageForeignKey)
+}

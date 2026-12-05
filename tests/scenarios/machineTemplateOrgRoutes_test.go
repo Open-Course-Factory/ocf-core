@@ -166,3 +166,23 @@ func TestMachineTemplateUsage_UnreadableTemplate_NotFound(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodGet, "/machine-templates/"+template.ID.String()+"/usage", nil).Code)
 }
+
+// The template's distribution is its first image, as on a lab: a template
+// made outside any lab carries it itself.
+func TestMachineTemplateOrgCreate_WithItsDistribution_Saved(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	r := machineTemplateOrgRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPost, "/organizations/"+orgID.String()+"/machine-templates", map[string]any{
+		"name": "alpine-box", "instance_type": "xs",
+		"compatible_instance_types": []map[string]any{{"instance_type": "alpine-3", "os_type": "apk", "priority": 0}},
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+
+	saved := createdTemplate(t, db, w.Body.Bytes())
+	require.Len(t, saved.CompatibleInstanceTypes, 1)
+	assert.Equal(t, "alpine-3", saved.CompatibleInstanceTypes[0].InstanceType)
+	assert.Equal(t, "apk", saved.CompatibleInstanceTypes[0].OsType)
+}

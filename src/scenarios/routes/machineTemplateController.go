@@ -26,7 +26,7 @@ func NewMachineTemplateController(db *gorm.DB) *machineTemplateController {
 
 // OrgCreate godoc
 // @Summary Create a machine template in an organization
-// @Description Teacher+ of the organization whose plan allows machine templates, while the platform switch is on. The path names the organization; the caller becomes the author. With copy_of, the new template also takes the images of that template, which the caller must be able to read: this is how a template is copied, a frozen one included.
+// @Description Teacher+ of the organization whose plan allows machine templates, while the platform switch is on. The path names the organization; the caller becomes the author. With copy_of and no compatible_instance_types, the new template takes the images of that template, which the caller must be able to read.
 // @Tags machine-templates
 // @Accept json
 // @Produce json
@@ -51,7 +51,7 @@ func (c *machineTemplateController) OrgCreate(ctx *gin.Context) {
 	}
 	template := scenarioRegistration.MachineTemplateFromCreateInput(input.CreateMachineTemplateInput)
 	template.OrganizationID = &orgID
-	if input.CopyOf != nil && !c.takeImagesOf(ctx, template, *input.CopyOf) {
+	if input.CopyOf != nil && len(template.CompatibleInstanceTypes) == 0 && !c.takeImagesOf(ctx, template, *input.CopyOf) {
 		return
 	}
 	if err := runMachineTemplateBeforeCreateHooks(ctx, template); err != nil {
