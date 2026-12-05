@@ -123,6 +123,7 @@ func TestTemplateBuild_Refresh_AsksTheBackendAndShowsTheOutput(t *testing.T) {
 	db := freshTestDB(t)
 	fake := newFakeTemplateBuildTT(t)
 	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("prebuild", true).Error)
 	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildBuilding, "Starting"))
 	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "ready", Message: "Template is ready", Output: "nginx installed"}
 
@@ -141,7 +142,7 @@ func TestTemplateBuild_RefreshByAReaderWhoCannotManage_Forbidden(t *testing.T) {
 	db := freshTestDB(t)
 	newFakeTemplateBuildTT(t)
 	_, template := prebuildableTemplate(t, db)
-	require.NoError(t, db.Model(&template).Update("is_public", true).Error)
+	require.NoError(t, db.Model(&template).Updates(map[string]any{"is_public": true, "prebuild": true}).Error)
 	reader, _ := seedTemplateAuthor(t, db, "teacher", true)
 
 	w := callTemplates(t, templateBuildsRouter(t, db, reader, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String()+"/builds", nil)
@@ -209,4 +210,16 @@ func TestTemplateBuild_TerminalServerUnreachable_SaysSoWithoutItsAddress(t *test
 	build := storedBuilds(db, template.RecipeHash)[0]
 	assert.Equal(t, models.TemplateBuildError, build.Status)
 	assert.Equal(t, "The terminal server could not be reached", build.Message)
+}
+
+func TestTemplateBuild_RefreshWithPrebuildOff_Conflict(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildBuilding, "Starting"))
+
+	w := callTemplates(t, templateBuildsRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String()+"/builds", nil)
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "prebuild is off")
+	assert.Equal(t, models.TemplateBuildBuilding, storedBuilds(db, template.RecipeHash)[0].Status, "nothing refreshed")
 }
