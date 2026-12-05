@@ -29,6 +29,17 @@ const (
 	diskTypeFS       = "filesystem"
 )
 
+// DefaultKinds makes a template that names no kind a server, and one that
+// names no instance kind a container.
+func (t *MachineTemplate) DefaultKinds() {
+	if t.Kind == "" {
+		t.Kind = MachineKindServer
+	}
+	if t.InstanceKind == "" {
+		t.InstanceKind = InstanceKindContainer
+	}
+}
+
 // ShapeProblems checks what kind of machine the template is, its network
 // interfaces, container or VM, and its extra disks. None when all are valid.
 func (t MachineTemplate) ShapeProblems() []SettingProblem {

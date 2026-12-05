@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -277,4 +279,49 @@ func TestLabTopology_ArchiveImport_SwitchOff_Refused(t *testing.T) {
 	_, err = services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin-1", administrator, &org, "upload")
 
 	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
+}
+
+// An inline machine is a machine template of the lab's own: the file may not
+// store one the template routes would refuse.
+func TestLabTopology_Import_InlineMachineBreakingTemplateRules_Refused(t *testing.T) {
+	cases := map[string]func(*dto.SeedMachineInput){
+		"a port named twice":       func(m *dto.SeedMachineInput) { m.Ports = []models.MachinePort{{Name: "eth0"}, {Name: "eth0"}} },
+		"a port that is no ifname": func(m *dto.SeedMachineInput) { m.Ports = []models.MachinePort{{Name: "eth0; reboot"}} },
+		"a bad hostname":           func(m *dto.SeedMachineInput) { m.Hostname = "Not_A_Host!" },
+		"an unknown display":       func(m *dto.SeedMachineInput) { d := "hologram"; m.MachineDisplay = &d },
+	}
+	for name, spoil := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := freshTestDB(t)
+			enableNetworkLabs(t, db)
+			input := networkLabInput()
+			input.Topology.Cables = input.Topology.Cables[:2] // no cable on the client's ports
+			spoil(input.Topology.Machines[2].Machine)
+
+			_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+
+			var contentErr *services.ScenarioContentError
+			require.ErrorAs(t, err, &contentErr, "stored instead of refused")
+			assert.Zero(t, countLabRows(t, db, &models.Scenario{}), "nothing of the file is written")
+			assert.Zero(t, countLabRows(t, db, &models.ScenarioMachine{}))
+		})
+	}
+}
+
+// The inline machine's template is named after the lab and the machine,
+// trimmed to what its columns hold.
+func TestLabTopology_Import_InlineMachineOfALongLab_NameTrimmed(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	input := networkLabInput()
+	input.Title = strings.Repeat("t", 500) // the lab's name is its title's slug
+
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	var client models.ScenarioMachine
+	require.NoError(t, db.Preload("MachineTemplate").First(&client, "scenario_id = ? AND name = ?", lab.ID, "client").Error)
+	assert.LessOrEqual(t, utf8.RuneCountInString(client.MachineTemplate.Name), 255)
+	assert.LessOrEqual(t, utf8.RuneCountInString(client.MachineTemplate.Title), 500)
+	assert.True(t, strings.HasSuffix(client.MachineTemplate.Name, "-client"))
 }

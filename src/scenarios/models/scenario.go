@@ -171,6 +171,17 @@ func (t *MachineTemplate) takeLabIdentity(lab *Scenario) {
 	t.CreatedByID = lab.CreatedByID
 }
 
+// TakeLabMachineIdentity makes t the lab's own template for its machine
+// machineName: named after both, trimmed to what the columns hold, in the
+// lab's organization.
+func (t *MachineTemplate) TakeLabMachineIdentity(lab *Scenario, machineName string) {
+	t.LabOwned = true
+	t.Name = withSuffix(lab.Name, "-"+machineName, 255)
+	t.Title = withSuffix(lab.Title, " ("+machineName+")", 500)
+	t.OrganizationID = lab.OrganizationID
+	t.CreatedByID = lab.CreatedByID
+}
+
 // ErrMachineColumnOnScenario refuses a scenario update that writes a machine
 // column: the scenarios table may still hold the old copy of that column, and
 // writing it there would lose the edit without a word.
