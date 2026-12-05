@@ -12,6 +12,7 @@ type CreateScenarioStepInput struct {
 	Order              int        `json:"order" mapstructure:"order" binding:"required"`
 	Title              string     `json:"title" mapstructure:"title" binding:"required"`
 	StepType           string     `json:"step_type,omitempty" mapstructure:"step_type"`
+	Machine            string     `json:"machine,omitempty" mapstructure:"machine"`
 	ShowImmediateFeedback bool    `json:"show_immediate_feedback,omitempty" mapstructure:"show_immediate_feedback"`
 	QuizScoringMode    string     `json:"quiz_scoring_mode,omitempty" mapstructure:"quiz_scoring_mode"`
 	QuizWrongPenalty   *float64   `json:"quiz_wrong_penalty,omitempty" mapstructure:"quiz_wrong_penalty"`
@@ -38,6 +39,7 @@ type EditScenarioStepInput struct {
 	Order              *int       `json:"order,omitempty" mapstructure:"order"`
 	Title              *string    `json:"title,omitempty" mapstructure:"title"`
 	StepType           *string    `json:"step_type,omitempty" mapstructure:"step_type"`
+	Machine            *string    `json:"machine,omitempty" mapstructure:"machine"`
 	ShowImmediateFeedback *bool   `json:"show_immediate_feedback,omitempty" mapstructure:"show_immediate_feedback"`
 	QuizScoringMode    *string    `json:"quiz_scoring_mode,omitempty" mapstructure:"quiz_scoring_mode"`
 	QuizWrongPenalty   *float64   `json:"quiz_wrong_penalty,omitempty" mapstructure:"quiz_wrong_penalty"`
@@ -67,6 +69,7 @@ type ScenarioStepOutput struct {
 	Order              int        `json:"order"`
 	Title              string     `json:"title"`
 	StepType           string     `json:"step_type"`
+	Machine            string     `json:"machine,omitempty"`
 	ShowImmediateFeedback bool    `json:"show_immediate_feedback"`
 	QuizScoringMode    string     `json:"quiz_scoring_mode"`
 	QuizWrongPenalty   float64    `json:"quiz_wrong_penalty"`

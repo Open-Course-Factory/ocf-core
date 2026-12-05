@@ -294,6 +294,7 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 				Order:              step.Order,
 				Title:              step.Title,
 				StepType:           step.StepType,
+				Machine:            step.Machine,
 				ShowImmediateFeedback: step.ShowImmediateFeedback,
 				QuizScoringMode:    step.ScoringMode(),
 				QuizWrongPenalty:   step.WrongPenalty(),

@@ -65,6 +65,10 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario step authorization hook registered")
 	}
 
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewScenarioStepMachineHook(db)); err != nil {
+		log.Printf("Failed to register scenario step machine hook: %v", err)
+	}
+
 	stepFlagHook := NewScenarioStepFlagHook()
 	if err := hooks.GlobalHookRegistry.RegisterHook(stepFlagHook); err != nil {
 		log.Printf("Failed to register scenario step flag hook: %v", err)

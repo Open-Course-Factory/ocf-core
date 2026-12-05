@@ -18,6 +18,9 @@ type ScenarioStep struct {
 	Order                 int       `gorm:"not null" json:"order"`
 	Title                 string    `gorm:"type:varchar(500);not null" json:"title"`
 	StepType              string    `gorm:"type:varchar(50);default:'terminal'" json:"step_type"`
+	// Machine names the lab machine the step's scripts run on (a
+	// ScenarioMachine of the lab); empty is the main machine.
+	Machine string `gorm:"type:varchar(63)" json:"machine,omitempty" mapstructure:"machine"`
 	ShowImmediateFeedback bool      `gorm:"default:false" json:"show_immediate_feedback"`
 	// QuizScoringMode is how a quiz step turns answers into a score; empty
 	// means QuizScoringAllOrNothing. See services.ScoreQuiz.

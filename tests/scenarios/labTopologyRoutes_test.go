@@ -325,3 +325,20 @@ func TestLabTopology_ListedOnlyToThoseWhoSeeTheLab(t *testing.T) {
 	w := callTemplates(t, f.as(t, "stranger-1"), http.MethodGet, ems.ResourceBasePath("ScenarioMachine")+"/"+f.routerID.String(), nil)
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
+
+// Steps name the machine they run on: a rename carries them along, and a
+// machine steps still run on is not removed.
+func TestLabMachines_StepsFollowTheirMachine(t *testing.T) {
+	f := newCableFixture(t)
+	step := models.ScenarioStep{ScenarioID: f.lab.ID, Title: "Configure the router", Machine: "router"}
+	require.NoError(t, f.db.Create(&step).Error)
+	url := ems.ResourceBasePath("ScenarioMachine") + "/" + f.routerID.String()
+
+	w := callTemplates(t, f.r, http.MethodPatch, url, map[string]any{"name": "gateway"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	require.NoError(t, f.db.First(&step, "id = ?", step.ID).Error)
+	assert.Equal(t, "gateway", step.Machine)
+
+	assert.Equal(t, http.StatusConflict, callTemplates(t, f.r, http.MethodDelete, url, nil).Code)
+	assert.Equal(t, int64(2), f.countMachines(t))
+}

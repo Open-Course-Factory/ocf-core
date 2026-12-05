@@ -178,6 +178,7 @@ func copyStepInto(tx *gorm.DB, src models.ScenarioStep, scenarioID uuid.UUID, or
 		Order:                    order,
 		Title:                    src.Title,
 		StepType:                 src.StepType,
+		Machine:                  src.Machine,
 		ShowImmediateFeedback:    src.ShowImmediateFeedback,
 		QuizScoringMode:          src.QuizScoringMode,
 		QuizWrongPenalty:         src.QuizWrongPenalty,
