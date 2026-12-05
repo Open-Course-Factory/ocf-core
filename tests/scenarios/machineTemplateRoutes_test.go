@@ -10,8 +10,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -713,4 +715,34 @@ func TestMachineTemplateRead_NoPortsNoDisks_EmptyLists(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &raw))
 	assert.Equal(t, "[]", string(raw["ports"]))
 	assert.Equal(t, "[]", string(raw["disks"]))
+}
+
+// NEW-3: a frozen copy's suffixed name and title still fit their columns.
+func TestFreezeForItsLabs_LongestNameAndTitle_StillFit(t *testing.T) {
+	db := freshTestDB(t)
+	template := makeTemplate(t, db, strings.Repeat("n", 255), nil, false)
+	require.NoError(t, db.Model(&template).Update("title", strings.Repeat("t", 500)).Error)
+	template.Title = strings.Repeat("t", 500)
+	lab := makeScenario(t, db, "lab", "a", nil, false)
+	pointLabAt(t, db, lab, template.ID)
+
+	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	frozen := reloadTemplate(t, db, labTemplateID(t, db, lab.ID))
+	assert.LessOrEqual(t, utf8.RuneCountInString(frozen.Name), 255)
+	assert.LessOrEqual(t, utf8.RuneCountInString(frozen.Title), 500)
+	assert.True(t, strings.HasSuffix(frozen.Name, time.Now().Format(time.DateOnly)))
+}
+
+// NEW-3: an image that does not fit its columns is refused, not cut short.
+func TestMachineTemplateEdit_ImageTooLong_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "box", &orgID, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{
+		"compatible_instance_types": []map[string]any{{"instance_type": "debian-12", "os_type": strings.Repeat("o", 51)}},
+	})
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }

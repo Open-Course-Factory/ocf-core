@@ -246,6 +246,9 @@ func takeImages(updates map[string]any) (*[]models.ScenarioInstanceType, error) 
 	if err != nil {
 		return nil, entityErrors.NewValidationError(models.MachineTemplateImagesKey, err.Error())
 	}
+	if problem := models.ImagesProblem(images); problem != "" {
+		return nil, entityErrors.NewValidationError(models.MachineTemplateImagesKey, problem)
+	}
 	return &images, nil
 }
 

@@ -43,6 +43,7 @@ func (t MachineTemplate) ShapeProblems() []MachineFieldProblem {
 		{"instance_kind", oneOfProblem("instance_kind", t.InstanceKind, instanceKinds)},
 		{"ports", portsProblem(t.Ports)},
 		{"disks", disksProblem(t.Disks, t.InstanceKind)},
+		{"compatible_instance_types", ImagesProblem(t.CompatibleInstanceTypes)},
 	})
 }
 
@@ -72,6 +73,19 @@ func hostnameProblem(hostname string) string {
 	}
 	if err := ValidateScenarioHostname(hostname); err != nil {
 		return err.Error()
+	}
+	return ""
+}
+
+// ImagesProblem refuses an image its columns cannot hold.
+func ImagesProblem(images []ScenarioInstanceType) string {
+	for _, image := range images {
+		if problem := tooLongProblem("compatible_instance_types: instance_type", image.InstanceType, 255); problem != "" {
+			return problem
+		}
+		if problem := tooLongProblem("compatible_instance_types: os_type", image.OsType, 50); problem != "" {
+			return problem
+		}
 	}
 	return ""
 }
