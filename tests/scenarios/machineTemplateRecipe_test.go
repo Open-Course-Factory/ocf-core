@@ -187,3 +187,12 @@ func TestGiveLabItsOwnTemplate_ImagesCopied(t *testing.T) {
 	assert.Equal(t, "debian-12", own.CompatibleInstanceTypes[0].InstanceType)
 	assert.Equal(t, shared.RecipeHash, own.RecipeHash)
 }
+
+// No features is no features, however the list is written.
+func TestRecipeHash_EmptyFeatureListsAreOneRecipe(t *testing.T) {
+	unset := baseRecipe()
+	unset.BuildFeatures, unset.RequiredFeatures = "", ""
+	empty := baseRecipe()
+	empty.BuildFeatures, empty.RequiredFeatures = "[]", "[]"
+	assert.Equal(t, recipeOf(unset), recipeOf(empty))
+}
