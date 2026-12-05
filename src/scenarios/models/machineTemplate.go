@@ -54,6 +54,12 @@ type MachineTemplate struct {
 	// (CanManageMachineTemplate) and never deleted with it: once no lab runs
 	// on it, it is unused, for its managers to keep, promote or delete.
 	LabOwned bool `gorm:"default:false" json:"lab_owned"`
+	// Prebuild asks every backend to keep a build of the machine, its setup
+	// script already run, that runs copy instead of building it each time.
+	Prebuild bool `gorm:"default:false" json:"prebuild"`
+	// RecipeHash names what a build bakes (ComputeRecipeHash). The server
+	// keeps it current on every write; no client sets it.
+	RecipeHash string `gorm:"type:varchar(16);index" json:"-"`
 	// FrozenAt is set on a copy kept for the labs that ran on a template
 	// before its author changed it. A frozen template is never edited, only
 	// copied.
@@ -182,6 +188,7 @@ func (t MachineTemplate) MachineCopy() *MachineTemplate {
 		InstanceKind:     t.InstanceKind,
 		BrowserReady:     t.BrowserReady,
 		Disks:            slices.Clone(t.Disks),
+		Prebuild:         t.Prebuild,
 	}
 }
 
@@ -266,7 +273,10 @@ func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]
 	if scenario.MachineTemplateID == nil {
 		return fmt.Errorf("scenario %s: %w", scenario.ID, ErrMachineTemplateNotLoaded)
 	}
-	return tx.Model(&MachineTemplate{}).Where("id = ?", *scenario.MachineTemplateID).Updates(machine).Error
+	if err := tx.Model(&MachineTemplate{}).Where("id = ?", *scenario.MachineTemplateID).Updates(machine).Error; err != nil {
+		return err
+	}
+	return RefreshRecipeHash(tx, *scenario.MachineTemplateID)
 }
 
 // LabsRunningOn are the live labs running on the template. A deleted lab

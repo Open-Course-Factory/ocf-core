@@ -202,6 +202,7 @@ var machineTemplateFieldsNotCopiedVerbatim = map[string]string{
 	"CreatedByID":             "the copy's template takes the copy's identity",
 	"IsPublic":                "publishing a machine is an administrator's call",
 	"FrozenAt":                "the copy's template is its own, never frozen",
+	"RecipeHash":              "computed from the copy's own recipe when it is saved",
 }
 
 // A scenario field the duplicate forgets saves cleanly and fails nobody: a

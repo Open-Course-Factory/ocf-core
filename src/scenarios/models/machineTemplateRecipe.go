@@ -1,0 +1,74 @@
+package models
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// machineRecipe is what a template build bakes into the machine: the
+// distribution it starts from (the images, in preference order, and the OS
+// type that picks one when none is named), container or VM, the features
+// attached while it is built, and the setup script. Everything else a run
+// applies itself on the copied machine: its size, hostname, prompt, console
+// user, the learner's browser settings, interfaces, and the extra disks,
+// which every run gets empty.
+type machineRecipe struct {
+	Images           []recipeImage `json:"images"`
+	OsType           string        `json:"os_type"`
+	InstanceKind     string        `json:"instance_kind"`
+	BuildFeatures    []string      `json:"build_features"`
+	RequiredFeatures []string      `json:"required_features"`
+	SetupScript      string        `json:"setup_script"`
+}
+
+type recipeImage struct {
+	InstanceType string `json:"instance_type"`
+	OsType       string `json:"os_type"`
+}
+
+// ComputeRecipeHash is the recipe's hash: 16 lowercase hex characters, the
+// name tt-backend gives a build. The images must be loaded. An unreadable
+// feature list counts as none, as the run itself reads it.
+func (t MachineTemplate) ComputeRecipeHash() string {
+	recipe := machineRecipe{
+		OsType:       t.OsType,
+		InstanceKind: t.InstanceKind,
+		SetupScript:  t.SetupScript,
+	}
+	for _, image := range PreferenceOrderedImages(t.CompatibleInstanceTypes) {
+		recipe.Images = append(recipe.Images, recipeImage{InstanceType: image.InstanceType, OsType: image.OsType})
+	}
+	recipe.BuildFeatures, _ = t.GetBuildFeatures()
+	recipe.RequiredFeatures, _ = t.GetRequiredFeatures()
+	slices.Sort(recipe.BuildFeatures)
+	slices.Sort(recipe.RequiredFeatures)
+	encoded, _ := json.Marshal(recipe) // a struct of strings always encodes
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:8])
+}
+
+// AfterCreate stores the new template's recipe hash, once its images are
+// saved with it.
+func (t *MachineTemplate) AfterCreate(tx *gorm.DB) error {
+	t.RecipeHash = t.ComputeRecipeHash()
+	return tx.Model(t).UpdateColumn("recipe_hash", t.RecipeHash).Error
+}
+
+// RefreshRecipeHash recomputes the stored recipe hash of a template after a
+// write that may have changed its recipe: its columns or its images.
+func RefreshRecipeHash(tx *gorm.DB, templateID uuid.UUID) error {
+	var template MachineTemplate
+	if err := tx.Preload("CompatibleInstanceTypes").First(&template, "id = ?", templateID).Error; err != nil {
+		return err
+	}
+	hash := template.ComputeRecipeHash()
+	if hash == template.RecipeHash {
+		return nil
+	}
+	return tx.Model(&template).UpdateColumn("recipe_hash", hash).Error
+}
