@@ -61,11 +61,22 @@ func (s *TemplateBuildService) RequestBuild(template models.MachineTemplate, bac
 
 func (s *TemplateBuildService) requestBuild(template models.MachineTemplate, backend string) (status, message string) {
 	request, err := s.buildRequest(template, backend)
+	if errors.Is(err, ErrDeclaredImageUnavailable) {
+		return models.TemplateBuildError, "This terminal server does not offer the template's images (" + imageNames(template) + ")"
+	}
 	if err != nil {
 		return buildStateOf(ttServices.TemplateBuildStatus{}, err)
 	}
 	answer, err := s.tt.RequestTemplateBuild(backend, request)
 	return buildStateOf(answer, err)
+}
+
+func imageNames(template models.MachineTemplate) string {
+	names := []string{}
+	for _, image := range models.PreferenceOrderedImages(template.CompatibleInstanceTypes) {
+		names = append(names, image.InstanceType)
+	}
+	return strings.Join(names, ", ")
 }
 
 // buildRequest is template's recipe on backend: the distribution, size and
