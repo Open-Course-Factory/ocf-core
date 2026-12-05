@@ -61,15 +61,8 @@ func EncodeNameList(names []string) (string, error) {
 // thing however it reaches the platform.
 func BuildCompatibleInstanceTypes(names []string) []models.ScenarioInstanceType {
 	types := make([]models.ScenarioInstanceType, 0, len(names))
-	for _, name := range names {
-		trimmed := strings.TrimSpace(name)
-		if trimmed == "" {
-			continue
-		}
-		types = append(types, models.ScenarioInstanceType{
-			InstanceType: trimmed,
-			Priority:     len(types),
-		})
+	for position, name := range names {
+		types = append(types, models.ScenarioInstanceType{InstanceType: name, Priority: position})
 	}
-	return types
+	return models.PreferenceOrderedImages(types)
 }

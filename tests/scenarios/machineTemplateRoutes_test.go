@@ -540,3 +540,53 @@ func TestMachineTemplateEdit_CopyWithoutTheRightToAuthor_Forbidden(t *testing.T)
 	db.Model(&models.MachineTemplate{}).Count(&count)
 	assert.Equal(t, int64(1), count)
 }
+
+// An edit that changes nothing never freezes nor asks: it saves.
+func TestMachineTemplateEdit_InUseNoOp_SavedWithoutFreezing(t *testing.T) {
+	for _, mode := range []string{"", "freeze"} {
+		t.Run("mode="+mode, func(t *testing.T) {
+			db := freshTestDB(t)
+			f := sharedTemplateInUse(t, db)
+			require.NoError(t, db.Create(&models.ScenarioInstanceType{MachineTemplateID: &f.template.ID, InstanceType: "debian-12", OsType: "deb"}).Error)
+			r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+
+			body := map[string]any{
+				"title": f.template.Title, "setup_script": f.template.SetupScript, "kind": f.template.Kind, "ports": []any{}, "disks": []any{},
+				"compatible_instance_types": []map[string]any{{"instance_type": "debian-12", "os_type": "deb", "priority": 0}},
+			}
+			if mode != "" {
+				body["mode"] = mode
+			}
+			w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), body)
+			require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+			var frozen int64
+			db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
+			assert.Zero(t, frozen, "a no-op never creates a frozen copy")
+			assert.Equal(t, f.template.ID, labTemplateID(t, db, f.ownLab.ID))
+		})
+	}
+}
+
+// The distributions are cleaned the way a lab's are (BuildCompatibleInstanceTypes):
+// names trimmed, blanks dropped, preference order becomes the priority.
+func TestMachineTemplateEdit_Distributions_CleanedLikeALabs(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "box", &orgID, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{
+		"compatible_instance_types": []map[string]any{
+			{"instance_type": " alpine-3 ", "priority": 5}, {"instance_type": "  ", "priority": 1}, {"instance_type": "debian-12", "priority": 0},
+		},
+	})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var images []models.ScenarioInstanceType
+	require.NoError(t, db.Where("machine_template_id = ?", template.ID).Order("priority").Find(&images).Error)
+	require.Len(t, images, 2)
+	assert.Equal(t, "debian-12", images[0].InstanceType)
+	assert.Equal(t, 0, images[0].Priority)
+	assert.Equal(t, "alpine-3", images[1].InstanceType)
+	assert.Equal(t, 1, images[1].Priority)
+}
