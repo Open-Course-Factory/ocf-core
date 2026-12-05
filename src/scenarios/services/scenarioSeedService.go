@@ -114,7 +114,6 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		Steps:                steps,
 		Machines:             models.MainMachineOn(mainTemplate),
 	}
-	placeBuiltMainMachine(built, input.Topology)
 	return built, nil
 }
 

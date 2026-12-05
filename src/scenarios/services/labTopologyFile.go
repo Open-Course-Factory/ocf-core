@@ -23,15 +23,6 @@ import (
 // importer's plan does not allow. Nothing of the file is written.
 var ErrLabTopologyRefused = errors.New("lab network refused")
 
-// placeBuiltMainMachine names and places a built lab's main machine as the
-// file's topology block says, when it says.
-func placeBuiltMainMachine(lab *models.Scenario, topology *dto.SeedTopologyInput) {
-	entry, main := mainMachineEntry(topology), lab.MainMachine()
-	if entry != nil && main != nil {
-		main.Name, main.X, main.Y = entry.Name, entry.X, entry.Y
-	}
-}
-
 func mainMachineEntry(topology *dto.SeedTopologyInput) *dto.SeedLabMachineInput {
 	if topology == nil {
 		return nil
