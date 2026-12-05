@@ -35,6 +35,9 @@ func NewTemplateBuildService(db *gorm.DB) *TemplateBuildService {
 // records each answer. The template's images must be loaded. A backend that
 // cannot build it records why; nothing here fails the caller.
 func (s *TemplateBuildService) RequestBuilds(template models.MachineTemplate) {
+	if !template.WantsBuilds() {
+		return
+	}
 	backends, err := s.tt.GetBackends()
 	if err != nil {
 		slog.Warn("template builds: cannot list the backends", "template_id", template.ID, "err", err)
@@ -190,7 +193,7 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 // never copies one (RunNeedsUncachedSetup, checked by StartMachineSession).
 // One owner for every run: a lab's machine, or each machine of a lab run.
 func TemplateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
-	if template == nil || !template.Prebuild || template.RecipeHash == "" || backend == "" {
+	if template == nil || !template.WantsBuilds() || backend == "" {
 		return ""
 	}
 	var ready int64
@@ -268,18 +271,18 @@ func neededRecipes(db *gorm.DB) *gorm.DB {
 	return db.Model(&models.MachineTemplate{}).Select("recipe_hash").Where(neededRecipe)
 }
 
-// neededRecipe is a live template that asks for builds of its recipe.
-var neededRecipe = clause.Expr{SQL: "prebuild = ? AND recipe_hash <> ''", Vars: []any{true}}
+// neededRecipe is a live template that asks for builds of its recipe: the
+// SQL form of MachineTemplate.WantsBuilds, kept in step with it.
+var neededRecipe = clause.Expr{SQL: "prebuild = ? AND setup_script <> '' AND recipe_hash <> ''", Vars: []any{true}}
 
 // SweepBuilds keeps the builds in line with the templates that ask for them:
 // it deletes the builds no live template asks for (on the terminal server
 // first, then their record; a build still running waits for the next sweep),
 // then forgets the builds of removed backends and, while the platform switch
 // is on, rebuilds those older than buildMaxAge and asks every connected
-// backend for
-// each recipe a template asks for and it lacks, or failed more than an hour
-// ago. That catches what no save asked for: a lab-side edit, a re-import, a
-// backend connected later.
+// backend for each recipe a template asks for and it lacks, or failed more
+// than an hour ago. That catches what no save asked for: a lab-side edit, a
+// re-import, a backend connected later.
 func (s *TemplateBuildService) SweepBuilds() {
 	s.deleteUnneededBuilds()
 	backends, err := s.tt.GetBackends()
