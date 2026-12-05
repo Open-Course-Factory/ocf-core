@@ -2,6 +2,7 @@ package scenarios_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -170,10 +171,12 @@ func (m *capturingTTService) GetSessionOptions(*paymentModels.SubscriptionPlan, 
 func (m *capturingTTService) EnrichSessionOptionsBudget(*ttDto.SessionOptionsResponse, *paymentModels.SubscriptionPlan, string) {
 }
 func (m *capturingTTService) StartLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
-	return nil, nil
+	return nil, errors.New("this stub starts no lab run")
 }
 
-func (m *capturingTTService) SetLabPort(string, string, string, bool) error { return nil }
+func (m *capturingTTService) SetLabPort(string, string, string, bool) error {
+	return errors.New("this stub rewires no lab")
+}
 
 func (m *capturingTTService) StartLocalSession(string, ttDto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	return nil, nil
