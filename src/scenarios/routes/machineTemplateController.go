@@ -70,6 +70,7 @@ func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *m
 	}
 	output := scenarioRegistration.MachineTemplateToOutput(template)
 	output.CanManage = true // the hooks just checked the caller authors it
+	output.CanApplyToAll = scenarioHooks.CanApplyEditToAllLabs(c.db, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), template)
 	ctx.JSON(http.StatusCreated, output)
 }
 

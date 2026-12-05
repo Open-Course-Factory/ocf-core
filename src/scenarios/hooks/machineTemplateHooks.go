@@ -44,6 +44,9 @@ var errPublicTemplateIsAdmins = entityErrors.NewForbiddenError(
 
 var errOnlyAdminsPublish = entityErrors.NewForbiddenError("Only a platform administrator publishes or withdraws a machine template")
 
+var errMayNotApplyToAllLabs = entityErrors.NewForbiddenError(
+	"Only a manager of this organization changes a machine template under every lab running on it: keep the current version for them (mode freeze) or save a new template")
+
 type machineTemplateAuthorizationHook struct {
 	db *gorm.DB
 	hooks.BaseHook
@@ -291,6 +294,9 @@ func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *model
 	}
 	switch mode {
 	case models.MachineTemplateEditModeAll:
+		if !CanApplyEditToAllLabs(h.db, ctx.UserID, ctx.UserRoles, old) {
+			return false, errMayNotApplyToAllLabs
+		}
 		return false, nil
 	case models.MachineTemplateEditModeFreeze:
 		return true, nil

@@ -46,7 +46,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones", Tags: []string{"machine-templates"}, Security: true},
 				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read", Tags: []string{"machine-templates"}, Security: true},
 				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Administrators only; teachers use POST /organizations/{id}/machine-templates", Tags: []string{"machine-templates"}, Security: true},
-				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. A template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images.", Tags: []string{"machine-templates"}, Security: true},
+				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. A template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images.", Tags: []string{"machine-templates"}, Security: true},
 				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. Refused while a lab runs on it", Tags: []string{"machine-templates"}, Security: true},
 			},
 		},
@@ -55,10 +55,11 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
 }
 
-// settleMachineTemplateCanManage sets can_manage on each template read
-// (scenarioHooks.CanManageMachineTemplate). The answer depends on the
-// organization and the publication only, so a list asks once for each pair
-// (memo kept on the request).
+// settleMachineTemplateCanManage sets can_manage and can_apply_to_all on
+// each template read (scenarioHooks.CanManageMachineTemplate,
+// CanApplyEditToAllLabs). The answers depend on the organization and the
+// publication only, so a list asks once for each pair (memo kept on the
+// request).
 func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 	wrapper, ok := dtoPtr.(*any)
 	if !ok {
@@ -68,19 +69,22 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 	if !ok {
 		return nil
 	}
-	output.CanManage = canManageTemplatesLike(c, db, models.MachineTemplate{OrganizationID: output.OrganizationID, IsPublic: output.IsPublic})
+	rights := templateRightsLike(c, db, models.MachineTemplate{OrganizationID: output.OrganizationID, IsPublic: output.IsPublic})
+	output.CanManage, output.CanApplyToAll = rights.manage, rights.applyToAll
 	*wrapper = output
 	return nil
 }
 
-const canManageMemoKey = "machine_template_can_manage"
+const templateRightsMemoKey = "machine_template_rights"
 
-func canManageTemplatesLike(c *gin.Context, db *gorm.DB, template models.MachineTemplate) bool {
-	memo, _ := c.Get(canManageMemoKey)
-	answers, ok := memo.(map[string]bool)
+type templateRights struct{ manage, applyToAll bool }
+
+func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemplate) templateRights {
+	memo, _ := c.Get(templateRightsMemoKey)
+	answers, ok := memo.(map[string]templateRights)
 	if !ok {
-		answers = map[string]bool{}
-		c.Set(canManageMemoKey, answers)
+		answers = map[string]templateRights{}
+		c.Set(templateRightsMemoKey, answers)
 	}
 	org := "platform"
 	if template.OrganizationID != nil {
@@ -90,7 +94,11 @@ func canManageTemplatesLike(c *gin.Context, db *gorm.DB, template models.Machine
 	if answer, known := answers[key]; known {
 		return answer
 	}
-	answers[key] = scenarioHooks.CanManageMachineTemplate(db, c.GetString("userId"), readRoles(c), &template)
+	userID, roles := c.GetString("userId"), readRoles(c)
+	answers[key] = templateRights{
+		manage:     scenarioHooks.CanManageMachineTemplate(db, userID, roles, &template),
+		applyToAll: scenarioHooks.CanApplyEditToAllLabs(db, userID, roles, &template),
+	}
 	return answers[key]
 }
 

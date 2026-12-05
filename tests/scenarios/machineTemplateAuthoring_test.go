@@ -28,15 +28,21 @@ func switchMachineTemplates(t *testing.T, db *gorm.DB, on bool) {
 // that holds no subscription, so the user's own plan applies there.
 func seedTemplateAuthor(t *testing.T, db *gorm.DB, role orgModels.OrganizationMemberRole, planAllows bool) (string, uuid.UUID) {
 	t.Helper()
-	userID := "author-" + uuid.NewString()[:8]
 	orgID := createTestOrg(t, db, "someone-else")
+	return seedTemplateAuthorIn(t, db, orgID, role, planAllows), orgID
+}
+
+// seedTemplateAuthorIn is seedTemplateAuthor in an organization that exists.
+func seedTemplateAuthorIn(t *testing.T, db *gorm.DB, orgID uuid.UUID, role orgModels.OrganizationMemberRole, planAllows bool) string {
+	t.Helper()
+	userID := "author-" + uuid.NewString()[:8]
 	addOrgMember(t, db, orgID, userID, role)
 	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
 		MachineTemplatesEnabled: planAllows}
 	require.NoError(t, db.Create(plan).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID, Status: "active",
 		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
-	return userID, orgID
+	return userID
 }
 
 func TestCanAuthorMachineTemplates_TeacherWithPlanAndSwitch_Allowed(t *testing.T) {
