@@ -75,6 +75,9 @@ type EditScenarioInput struct {
 	OrganizationID *uuid.UUID `json:"organization_id,omitempty" mapstructure:"organization_id"`
 	IsPublic       *bool      `json:"is_public,omitempty" mapstructure:"is_public"`
 	SetupScript    *string    `json:"setup_script,omitempty" mapstructure:"setup_script"`
+	// MachineTemplateID points the lab at another machine template, one its
+	// author can read.
+	MachineTemplateID *uuid.UUID `json:"machine_template_id,omitempty" mapstructure:"machine_template_id"`
 }
 
 // ScenarioOutput - DTO for scenario responses
@@ -123,6 +126,8 @@ type ScenarioOutput struct {
 	CreatedByID    string             `json:"created_by_id"`
 	OrganizationID *uuid.UUID         `json:"organization_id,omitempty"`
 	IsPublic       bool               `json:"is_public"`
+	// MachineTemplateID is the machine template the lab runs on.
+	MachineTemplateID *uuid.UUID `json:"machine_template_id,omitempty"`
 	// CanManage is the backend's own CanManageScenario verdict for the caller —
 	// the one rule behind PATCH, archive, unarchive and delete — so clients
 	// show edit and retire controls exactly where the write would succeed

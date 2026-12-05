@@ -110,6 +110,9 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 					if input.OrganizationID != nil {
 						updates["organization_id"] = *input.OrganizationID
 					}
+					if input.MachineTemplateID != nil {
+						updates["machine_template_id"] = *input.MachineTemplateID
+					}
 					if input.IsPublic != nil {
 						updates["is_public"] = *input.IsPublic
 					}
@@ -263,6 +266,7 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		CreatedByID:          model.CreatedByID,
 		OrganizationID:       model.OrganizationID,
 		IsPublic:             model.IsPublic,
+		MachineTemplateID:    model.MachineTemplateID,
 		CanManage:            true, // settled by scenarioRedactor and OrgListScenarios
 		CanRun:               true, // cleared by scenarioRedactor when it strips the row
 		SetupScript:          machine.SetupScript,
