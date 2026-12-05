@@ -1,7 +1,6 @@
 package cron
 
 import (
-	"log"
 	"time"
 
 	"soli/formations/src/scenarios/services"
@@ -18,12 +17,7 @@ const templateBuildSweep = "Template build sweep"
 // (onOnePodOutsideATransaction).
 func StartTemplateBuildSweepJob(db *gorm.DB) {
 	builds := services.NewTemplateBuildService(db)
-	log.Printf("✅ %s job started (runs every %s)", templateBuildSweep, time.Hour)
-	go func() {
-		ticker := time.NewTicker(time.Hour)
-		for {
-			onOnePodOutsideATransaction(db, templateBuildSweep, builds.SweepBuilds)
-			<-ticker.C
-		}
-	}()
+	go startPodJob(templateBuildSweep, time.Hour, func() {
+		onOnePodOutsideATransaction(db, templateBuildSweep, builds.SweepBuilds)
+	})
 }
