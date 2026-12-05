@@ -45,6 +45,7 @@ func RegisterSubscriptionPlan(service *ems.EntityRegistrationService) {
 						PortExposureEnabled:         input.PortExposureEnabled,
 						PortExposureTTLMinutes:      input.PortExposureTTLMinutes,
 						LocalMachines:               input.LocalMachines,
+						MachineTemplatesEnabled:     input.MachineTemplatesEnabled,
 						DataPersistenceEnabled:      input.DataPersistenceEnabled,
 						SessionSupervisionEnabled:   input.SessionSupervisionEnabled,
 						GroupManagementEnabled:      input.GroupManagementEnabled,
