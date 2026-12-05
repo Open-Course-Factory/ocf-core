@@ -37,6 +37,8 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 var errMayNotAuthorTemplate = entityErrors.NewForbiddenError(
 	"You may not author machine templates in this organization: it takes a teacher role and a plan that includes machine templates")
 
+var errTemplatesSwitchedOff = entityErrors.NewForbiddenError("Machine templates are switched off on this platform")
+
 var errPublicTemplateIsAdmins = entityErrors.NewForbiddenError(
 	"Only a platform administrator changes a public machine template: copy it into your organization to change it")
 
@@ -111,7 +113,17 @@ func (h *machineTemplateAuthorizationHook) requireManageable(ctx *hooks.HookCont
 	if CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template) {
 		return nil
 	}
-	if template.IsPublic {
+	return refusalToManage(h.db, ctx, template)
+}
+
+// refusalToManage says why CanManageMachineTemplate refused: the switch,
+// which refuses everyone, administrators included; a public template, which
+// is administrators' only; or the author's role and plan.
+func refusalToManage(db *gorm.DB, ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	if !ttServices.MachineTemplatesEnabled(db) {
+		return errTemplatesSwitchedOff
+	}
+	if template.IsPublic && !ctx.IsAdmin() {
 		return errPublicTemplateIsAdmins
 	}
 	return errMayNotAuthorTemplate
