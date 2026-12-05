@@ -122,10 +122,15 @@ type CreateOrgMachineTemplateInput struct {
 }
 
 // MachineTemplateTestBootOutput is the terminal a test boot started; the
-// front opens it by its session id. No setup script runs on a test boot, so
-// there is no setup output to report.
+// front opens it by its session id, and shows what the setup script printed
+// beside it.
 type MachineTemplateTestBootOutput struct {
 	TerminalSessionID string    `json:"terminal_session_id"`
 	ExpiresAt         time.Time `json:"expires_at"`
 	Backend           string    `json:"backend,omitempty"`
+	// SetupOutput is what the setup script printed, stdout then stderr.
+	SetupOutput string `json:"setup_output"`
+	// SetupExitCode is the setup script's exit status: null when the
+	// template has no setup script, -1 when it could not be run.
+	SetupExitCode *int `json:"setup_exit_code"`
 }

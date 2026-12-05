@@ -88,3 +88,71 @@ func TestMachineTemplateTestBoot_UnknownTemplate_NotFound(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, testBoot(t, db, teacher, "01a2457f-bd68-71db-a6da-9a3a62c8bfad").Code)
 }
+
+type testBootAnswer struct {
+	SessionID     string `json:"terminal_session_id"`
+	SetupOutput   string `json:"setup_output"`
+	SetupExitCode *int   `json:"setup_exit_code"`
+}
+
+func testBootWithScript(t *testing.T, script string) (*gorm.DB, *persistenceRecorder, func() *httptest.ResponseRecorder) {
+	t.Helper()
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	seedPersistenceUserKey(t, db, teacher)
+	uid := 1000
+	template := models.MachineTemplate{Name: "web", Title: "Web", OrganizationID: &orgID, InstanceType: "S", OsType: "deb",
+		BuildFeatures: `["network"]`, SetupScript: script, SessionUser: &uid}
+	require.NoError(t, db.Create(&template).Error)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+	return db, rec, func() *httptest.ResponseRecorder { return testBoot(t, db, teacher, template.ID.String()) }
+}
+
+// A test boot shows the machine a lab run gets: the setup script runs as a
+// run's does, and its output comes back beside the terminal.
+func TestMachineTemplateTestBoot_RunsTheSetupScriptAsARunDoes(t *testing.T) {
+	_, rec, boot := testBootWithScript(t, "#!/bin/bash\napt-get install -y nginx")
+	rec.execAnswer = map[string]any{"exit_code": 0, "stdout": "nginx installed", "stderr": ""}
+
+	w := boot()
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var out testBootAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	require.NotNil(t, out.SetupExitCode)
+	assert.Equal(t, 0, *out.SetupExitCode)
+	assert.Equal(t, "nginx installed", out.SetupOutput)
+
+	require.Len(t, rec.execs, 1)
+	assert.Equal(t, out.SessionID, rec.execs[0]["session_id"])
+	assert.Equal(t, []any{"/bin/bash", "-c", "#!/bin/bash\nset -e\napt-get install -y nginx"}, rec.execs[0]["command"], "the run's interpreter and set -e")
+	assert.Equal(t, map[string]any{"OCF_SESSION_USER": "1000"}, rec.execs[0]["env"])
+	assert.NotNil(t, rec.gotBody["build_features"], "the build window opens for the script")
+	assert.Equal(t, []string{out.SessionID}, rec.buildCompleted, "and closes after it")
+}
+
+func TestMachineTemplateTestBoot_FailingSetupScript_ExitStatusAndOutputShown(t *testing.T) {
+	_, rec, boot := testBootWithScript(t, "apt-get install -y nope")
+	rec.execAnswer = map[string]any{"exit_code": 100, "stdout": "Reading package lists...", "stderr": "E: Unable to locate package nope"}
+
+	w := boot()
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var out testBootAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	require.NotNil(t, out.SetupExitCode)
+	assert.Equal(t, 100, *out.SetupExitCode)
+	assert.Equal(t, "Reading package lists...\nE: Unable to locate package nope", out.SetupOutput)
+	assert.Len(t, rec.buildCompleted, 1, "the window closes on a failure too")
+}
+
+func TestMachineTemplateTestBoot_NoSetupScript_NothingRun(t *testing.T) {
+	_, rec, boot := testBootWithScript(t, "")
+
+	w := boot()
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var out testBootAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.Nil(t, out.SetupExitCode)
+	assert.Empty(t, rec.execs)
+}
