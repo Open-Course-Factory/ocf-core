@@ -63,6 +63,9 @@ type TerminalOutput struct {
 	// budget right now (models.Terminal.CountsTowardQuota): true while it runs
 	// or starts, false once stopped — a paused machine holds only its disk.
 	CountsTowardQuota bool `json:"counts_toward_quota"`
+	// LabRun says the session is a machine of a lab run: it is never paused,
+	// and ending it ends every machine of its lab.
+	LabRun bool `json:"lab_run,omitempty"`
 }
 
 // TerminalModelToTerminalOutput is the single Terminal wire mapping, shared by the
@@ -85,6 +88,7 @@ func TerminalModelToTerminalOutput(terminal *models.Terminal) TerminalOutput {
 		NetworkDisabled:   terminal.NetworkDisabled,
 		CreatedAt:         terminal.CreatedAt,
 		CountsTowardQuota: terminal.CountsTowardQuota(),
+		LabRun:            terminal.LabRunID != "",
 	}
 }
 
