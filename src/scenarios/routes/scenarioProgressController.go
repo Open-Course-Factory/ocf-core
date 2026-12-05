@@ -441,7 +441,7 @@ func (pc *scenarioProgressController) RevealHint(ctx *gin.Context) {
 
 // AbandonSession godoc
 // @Summary Abandon a session
-// @Description Abandon the scenario session and discard progress
+// @Description Abandon the scenario session and discard progress. A completed run is only ended: its machines stop and its result is kept.
 // @Tags scenario-sessions
 // @Produce json
 // @Param id path string true "Session ID"
@@ -455,6 +455,13 @@ func (pc *scenarioProgressController) RevealHint(ctx *gin.Context) {
 func (pc *scenarioProgressController) AbandonSession(ctx *gin.Context) {
 	session, err := pc.getSessionIfOwned(ctx)
 	if err != nil {
+		return
+	}
+	// A completed run is ended, not abandoned: its machines stop, its result
+	// stays.
+	if session.Status == "completed" {
+		services.ReleaseTerminals(pc.db, pc.terminalService.DeleteSession, []models.ScenarioSession{*session})
+		ctx.JSON(http.StatusOK, dto.MessageResponse{Message: "Lab ended; its result is kept"})
 		return
 	}
 

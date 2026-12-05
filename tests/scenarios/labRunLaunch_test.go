@@ -959,3 +959,31 @@ func TestLabRun_MainSetupRunsBesideTheOtherMachines(t *testing.T) {
 
 	assert.True(t, sawRouterDuringMain, "the router's setup started while the main machine's ran")
 }
+
+// A completed lab run can still be ended: its machines stop, its result stays.
+func TestLabRun_EndACompletedRun_StopsItsMachinesAndKeepsTheResult(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	require.NoError(t, f.db.Model(&run).Updates(map[string]any{"status": "completed", "grade": 100.0}).Error)
+	labRunID := f.labTerminals(t)["main"].LabRunID
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userId", f.learner); c.Next() })
+	router.POST("/api/v1/scenario-sessions/:id/abandon", scenarioController.NewScenarioProgressController(f.db).AbandonSession)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/scenario-sessions/"+run.ID.String()+"/abandon", nil))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, []string{labRunID}, f.tt.deletedLabs)
+	for machine, terminal := range f.labTerminals(t) {
+		assert.Equal(t, terminalModels.StateDeleted, terminal.State, "machine %s", machine)
+	}
+	var stored models.ScenarioSession
+	require.NoError(t, f.db.First(&stored, "id = ?", run.ID).Error)
+	assert.Equal(t, "completed", stored.Status)
+	require.NotNil(t, stored.Grade)
+	assert.Equal(t, 100.0, *stored.Grade)
+}
