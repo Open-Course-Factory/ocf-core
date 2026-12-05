@@ -6,6 +6,7 @@ package scenarios_test
 
 import (
 	"bytes"
+	stderrors "errors"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	configModels "soli/formations/src/configuration/models"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	groupModels "soli/formations/src/groups/models"
 	paymentMiddleware "soli/formations/src/payment/middleware"
@@ -580,4 +582,23 @@ func (f labRunFixture) waitForTheBuild(t *testing.T) {
 		return f.db.Model(&models.ScenarioSession{}).Where("user_id = ? AND status = ?", f.learner, "provisioning").
 			Count(&building).Error == nil && building == 0
 	}, 5*time.Second, 20*time.Millisecond, "the run's build settles")
+}
+
+// A lab that keeps port exposure off keeps it off on every machine.
+func TestLabRun_PortExposure_RefusedOnEveryMachineOfALabThatForbidsIt(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Create(&configModels.Feature{Key: terminalServices.PortExposureFeatureKey, Name: "x", Enabled: true}).Error)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("port_exposure_enabled", true).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ?", f.learner).
+		Update("composed_features", `{"network":true}`).Error)
+	svc := terminalServices.NewTerminalTrainerService(f.db)
+
+	for name, terminal := range f.labTerminals(t) {
+		_, err := svc.CreateExposedPort(terminal.SessionID, 8080)
+		var disallows *terminalServices.ScenarioDisallowsError
+		assert.True(t, stderrors.As(err, &disallows), "%s: %v", name, err)
+	}
 }
