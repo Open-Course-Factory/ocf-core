@@ -105,7 +105,7 @@ func (sc *scenarioController) GetSessionByTerminal(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusOK, sc.sessionResponse(session))
+	sc.respondSession(ctx, session)
 }
 
 // sessionResponse describes a session the same way wherever it is asked for.
@@ -114,7 +114,10 @@ func (sc *scenarioController) GetSessionByTerminal(ctx *gin.Context) {
 // — and the player uses both. Built in two places, a field added for one is
 // simply absent from the other, which is how the briefing came to be resolved
 // on one path and not the other.
-func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) dto.SessionResponse {
+//
+// It fails when the session's scenario has no machine template: the player
+// would open the console with no hostname, user or display.
+func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (dto.SessionResponse, error) {
 	terminalSessionID := ""
 	if session.TerminalSessionID != nil {
 		terminalSessionID = *session.TerminalSessionID
@@ -163,7 +166,10 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 	// the scenario, so a French session opened with an English welcome.
 	var scenario models.Scenario
 	if err := sc.db.Preload("MachineTemplate").First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
-		machine := scenario.MachineTemplate
+		machine, err := scenario.Template()
+		if err != nil {
+			return dto.SessionResponse{}, err
+		}
 		response.ResumeMode = string(sc.sessionService.ResumeModeGiven(session, scenario.CrashTraps))
 		response.SessionUser = machine.SessionUser
 		response.Hostname = machine.Hostname
@@ -185,7 +191,23 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 			FinishText:  prose.Finish,
 		}
 	}
-	return response
+	return response, nil
+}
+
+// respondSession answers with sessionResponse, or a 500 when it fails.
+func (sc *scenarioController) respondSession(ctx *gin.Context, session *models.ScenarioSession) {
+	response, err := sc.sessionResponse(session)
+	if err != nil {
+		slog.Error("cannot describe the scenario session", "session_id", session.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load the scenario session")
+		return
+	}
+	// The relay token lets its holder reach the internet in the learner's
+	// name and log: an administrator reading the run must not get one.
+	if session.UserID != ctx.GetString("userId") {
+		response.Relay = nil
+	}
+	ctx.JSON(http.StatusOK, response)
 }
 
 // GetSessionInfo godoc
@@ -206,13 +228,7 @@ func (sc *scenarioController) GetSessionInfo(ctx *gin.Context) {
 		return
 	}
 
-	response := sc.sessionResponse(session)
-	// The relay token lets its holder reach the internet in the learner's
-	// name and log: an administrator reading the run must not get one.
-	if session.UserID != ctx.GetString("userId") {
-		response.Relay = nil
-	}
-	ctx.JSON(http.StatusOK, response)
+	sc.respondSession(ctx, session)
 }
 
 // SeedScenario godoc
