@@ -30,8 +30,8 @@ type machineRecipe struct {
 	SetupScript      string        `json:"setup_script"`
 	// SessionUser is in the setup script's environment (OCF_SESSION_USER).
 	SessionUser *int `json:"session_user"`
-	// Size is the build's: tt-backend rebuilds when a session asks for a
-	// recipe built at another size.
+	// Size is the build's. tt-backend's ready marker ignores it, so the hash
+	// is what keeps two sizes of one machine apart.
 	Size string `json:"size"`
 	// OrganizationID keeps each organization's builds its own: a build holds
 	// what its script fetched, which may be the organization's own material,
