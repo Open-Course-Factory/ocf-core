@@ -71,11 +71,13 @@ func settleMachineTemplateReadFields(c *gin.Context, dtoPtr any, db *gorm.DB) er
 		return nil
 	}
 	output.CanManage = canManageTemplatesLike(c, db, models.MachineTemplate{OrganizationID: output.OrganizationID, IsPublic: output.IsPublic})
-	builds, err := templateBuildsOutput(db, output.ID)
-	if err != nil {
-		return err
+	if output.Prebuild {
+		builds, err := templateBuildsOutput(db, output.ID)
+		if err != nil {
+			return err
+		}
+		output.Builds = builds
 	}
-	output.Builds = builds
 	*wrapper = output
 	return nil
 }
