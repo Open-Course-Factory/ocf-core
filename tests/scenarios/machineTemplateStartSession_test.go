@@ -139,3 +139,72 @@ func TestMachineTemplateStartSession_SwitchOff_ForbiddenAndNoMachine(t *testing.
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	assert.Zero(t, rec.calls)
 }
+
+func TestMachineTemplateStartSession_SetupScriptRunsAsATestBootRunsIt(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	seedPersistenceUserKey(t, db, learner)
+	template := models.MachineTemplate{Name: "web", Title: "Web", OrganizationID: &orgID, InstanceType: "S", OsType: "deb",
+		BuildFeatures: `["network"]`, SetupScript: "#!/bin/bash\napt-get install -y nginx"}
+	require.NoError(t, db.Create(&template).Error)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String(), "name": "  My nginx  "})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out templateSessionAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+
+	assert.Equal(t, "My nginx", rec.gotBody["name"])
+	require.Len(t, rec.execs, 1)
+	assert.Equal(t, out.SessionID, rec.execs[0]["session_id"])
+	assert.Equal(t, []any{"/bin/bash", "-c", "#!/bin/bash\n" + asRun("apt-get install -y nginx")}, rec.execs[0]["command"])
+	assert.NotNil(t, rec.gotBody["build_features"], "the build window opens for the script")
+	assert.Equal(t, []string{out.SessionID}, rec.buildCompleted, "and closes after it")
+}
+
+func TestMachineTemplateStartSession_NotAMemberOfTheOrganization_ForbiddenAndNoMachine(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	outsider, _ := seedTemplateAuthor(t, db, "member", false)
+	seedPersistenceUserKey(t, db, outsider)
+	_, orgID := seedTemplateAuthor(t, db, "owner", false)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, outsider, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Zero(t, rec.calls)
+}
+
+// The budget the composed session path checks, with the same structured 403.
+func TestMachineTemplateStartSession_BudgetExhausted_StructuredForbidden(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	userID := "template-budget-user"
+	seedBudgetExhaustedUser(t, db, userID, "unused-lab")
+	template := models.MachineTemplate{Name: "big", Title: "Big", IsPublic: true, InstanceType: "M", OsType: "deb"}
+	require.NoError(t, db.Create(&template).Error)
+	ttSrv := newLaunchTTBackend(t, 8.0, 25.0)
+	configureTTServerForLaunch(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, userID, template.ID.String(), nil)
+	assertStructuredBudget403(t, w.Code, w.Body.String())
+}
+
+func TestMachineTemplateStartSession_PastDueBeyondGrace_PaymentRequired(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	userID := "template-dunning-user"
+	seedPastDuePlan(t, db, userID)
+	seedUserTTKey(t, db, userID)
+	template := models.MachineTemplate{Name: "small", Title: "Small", IsPublic: true, InstanceType: "M", OsType: "deb"}
+	require.NoError(t, db.Create(&template).Error)
+	ttSrv := newLaunchTTBackend(t, 8.0, 25.0)
+	configureTTServerForLaunch(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, userID, template.ID.String(), nil)
+	assert.Equal(t, http.StatusPaymentRequired, w.Code, w.Body.String())
+}
