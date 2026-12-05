@@ -356,14 +356,47 @@ func TestMachineTemplateEdit_InUseWithoutMode_ConflictListsTheLabs(t *testing.T)
 	assert.Equal(t, "echo router", reloadTemplate(t, db, f.template.ID).SetupScript)
 }
 
-func TestMachineTemplateEdit_InUseModeAll_EditsUnderEveryLab(t *testing.T) {
+// Changing a machine under every lab changes other trainers' classes: the
+// organization's managers decide that, or an administrator.
+func TestMachineTemplateEdit_InUseModeAll_ByAManager_EditsUnderEveryLab(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	manager := seedTemplateAuthorIn(t, db, *f.template.OrganizationID, "manager", true)
+	r := machineTemplateRouter(t, db, manager, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, f.template.ID).SetupScript)
+}
+
+func TestMachineTemplateEdit_InUseModeAll_ByATeacher_Forbidden(t *testing.T) {
 	db := freshTestDB(t)
 	f := sharedTemplateInUse(t, db)
 	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
 
 	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
-	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
-	assert.Equal(t, "echo v2", reloadTemplate(t, db, f.template.ID).SetupScript)
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Equal(t, "echo router", reloadTemplate(t, db, f.template.ID).SetupScript)
+}
+
+func TestMachineTemplateRead_CanApplyToAll_ManagersOnly(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	manager := seedTemplateAuthorIn(t, db, *f.template.OrganizationID, "manager", true)
+	canApplyToAll := func(userID string) bool {
+		w := callTemplates(t, machineTemplateRouter(t, db, userID, []string{"member"}), http.MethodGet, "/machine-templates/"+f.template.ID.String(), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var out struct {
+			CanManage     bool `json:"can_manage"`
+			CanApplyToAll bool `json:"can_apply_to_all"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+		require.True(t, out.CanManage)
+		return out.CanApplyToAll
+	}
+
+	assert.False(t, canApplyToAll(f.teacher))
+	assert.True(t, canApplyToAll(manager))
 }
 
 func TestMachineTemplateEdit_UnknownMode_Refused(t *testing.T) {
