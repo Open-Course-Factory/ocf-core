@@ -33,6 +33,24 @@ func TestTemplateBuild_ScriptAndEnvironmentAsARunHasThem(t *testing.T) {
 	assert.Equal(t, map[string]string{"OCF_SESSION_USER": "1000"}, request.Env)
 }
 
+// A run calls the shebang's interpreter itself, without its flags: the build
+// names that same interpreter.
+func TestTemplateBuild_ShebangAsARunReadsIt(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	for script, sent := range map[string]string{
+		"#!/usr/bin/env bash\necho hi": "#!/bin/bash\nset -e\necho hi",
+		"#!/bin/bash -x\necho hi":      "#!/bin/bash\nset -e\necho hi",
+		"#!/bin/sh\nset -eu\necho hi":  "#!/bin/sh\nset -eu\necho hi",
+	} {
+		template.SetupScript = script
+		services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+		requests := fake.requested()
+		assert.Equal(t, sent, requests[len(requests)-1].Script, script)
+	}
+}
+
 func TestRecipeHash_SessionUserChangesIt(t *testing.T) {
 	template := baseRecipe()
 	uid := 1000

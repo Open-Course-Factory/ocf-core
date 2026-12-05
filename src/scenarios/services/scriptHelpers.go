@@ -14,22 +14,23 @@ func insertAfterShebang(script string, line string) string {
 	return line + "\n" + script
 }
 
-// injectSetE prepends "set -e" to a shell script if it doesn't already contain it.
-// This ensures any failing command stops the script immediately rather than
-// silently continuing with a broken environment.
-func injectSetE(script string) string {
-	// Don't inject if the script already has set -e (or set -euo pipefail, etc.)
-	if strings.Contains(script, "set -e") {
-		return script
-	}
-	return insertAfterShebang(script, "set -e")
-}
-
 // scriptAsRunExecutes is a setup or background script as a run executes it:
-// set -e under its shebang. A template build sends it so, and tt-backend runs
-// it through that shebang, so a build and a run fail on the same lines.
+// with set -e unless the script sets it, so any failing command stops it
+// rather than leave a broken environment behind, and a shebang naming the
+// interpreter a run calls (parseShebang: env resolved, no flags). A script
+// without one stays without: a run and tt-backend both give it /bin/sh. A
+// template build sends it so, and tt-backend runs it through that shebang,
+// so a build and a run fail on the same lines.
 func scriptAsRunExecutes(script string) string {
-	return injectSetE(script)
+	shebang, body := "", script
+	if strings.HasPrefix(script, "#!") {
+		_, body, _ = strings.Cut(script, "\n")
+		shebang = "#!" + parseShebang(script) + "\n"
+	}
+	if !strings.Contains(body, "set -e") {
+		body = "set -e\n" + body
+	}
+	return shebang + body
 }
 
 // injectForceFlag exports FORCE=1 into a background script's environment.
