@@ -64,19 +64,24 @@ func RunMachineTerminals(db *gorm.DB, runTerminalID string) (map[string]string, 
 	return terminals, nil
 }
 
-// LabPortRewirable says whether the lab lets its learners rewire, and whether
-// it has a cable on that port of that machine.
-func LabPortRewirable(db *gorm.DB, labID uuid.UUID, machine, port string) (allowed, cabled bool, err error) {
+// LabPortCable says whether the lab lets its learners rewire, and the kind of
+// the switch the cable on that port of that machine plugs into: "" when the
+// port has no cable.
+func LabPortCable(db *gorm.DB, labID uuid.UUID, machine, port string) (rewiring bool, switchKind string, err error) {
 	var lab models.Scenario
 	if err := db.Select("id", "allow_rewiring").First(&lab, "id = ?", labID).Error; err != nil {
-		return false, false, err
+		return false, "", err
 	}
-	var cables int64
+	var kinds []string
 	err = db.Model(&models.ScenarioCable{}).
 		Joins("JOIN scenario_machines ON scenario_machines.id = scenario_cables.machine_id AND scenario_machines.deleted_at IS NULL").
+		Joins("JOIN scenario_switches ON scenario_switches.id = scenario_cables.switch_id AND scenario_switches.deleted_at IS NULL").
 		Where("scenario_cables.scenario_id = ? AND scenario_machines.name = ? AND scenario_cables.port = ?", labID, machine, port).
-		Count(&cables).Error
-	return lab.AllowRewiring, cables > 0, err
+		Pluck("scenario_switches.kind", &kinds).Error
+	if err != nil || len(kinds) == 0 {
+		return lab.AllowRewiring, "", err
+	}
+	return lab.AllowRewiring, kinds[0], nil
 }
 
 // RunLabOf is the network of the lab run whose terminal is runTerminalID, as
