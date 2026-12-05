@@ -36,12 +36,7 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	scenarioRegistration.RegisterMachineTemplate(ems.GlobalEntityRegistrationService)
 	t.Cleanup(func() { ems.GlobalEntityRegistrationService = originalSvc })
-	for _, hook := range scenarioHooks.NewMachineTemplateHooks(db) {
-		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName()) // a second router in the same test
-		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
-		name := hook.GetName()
-		t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook(name) })
-	}
+	registerMachineTemplateHooks(t, db)
 	mockEnforcer := authMocks.NewMockEnforcer()
 	mockEnforcer.EnforceFunc = func(params ...any) (bool, error) { return true, nil }
 	originalEnforcer := casdoor.Enforcer
@@ -63,6 +58,18 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 	api.PATCH("/machine-templates/:id", gen.EditEntity)
 	api.DELETE("/machine-templates/:id", func(c *gin.Context) { gen.DeleteEntity(c, true) })
 	return r
+}
+
+// registerMachineTemplateHooks registers the production template hooks for
+// the test, replacing those a previous router of the same test registered.
+func registerMachineTemplateHooks(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	for _, hook := range scenarioHooks.NewMachineTemplateHooks(db) {
+		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
+		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
+		name := hook.GetName()
+		t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook(name) })
+	}
 }
 
 func callTemplates(t *testing.T, r *gin.Engine, method, path string, body any) *httptest.ResponseRecorder {

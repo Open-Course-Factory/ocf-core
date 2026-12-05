@@ -28,6 +28,8 @@ func (genericController genericController) mayReadItem(ctx *gin.Context, entityN
 }
 
 // inReadScope asks the list scope about this one row; nil ids is unscoped.
+// ponytail: loads every readable id for one GET; give ListScope a per-row
+// form if a scoped entity grows to thousands of rows.
 func (genericController genericController) inReadScope(ctx *gin.Context, scope ems.ListScope, id uuid.UUID) (bool, error) {
 	ids, err := scope(ctx, genericController.db)
 	if err != nil || ids == nil {

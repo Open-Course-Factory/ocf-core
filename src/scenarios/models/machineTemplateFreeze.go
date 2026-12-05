@@ -27,9 +27,7 @@ func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) err
 		if err := tx.Create(frozen).Error; err != nil {
 			return err
 		}
-		// Deleted labs too: a restored lab runs on the version it ran on.
-		moved := tx.Unscoped().Model(&Scenario{}).Where("machine_template_id = ?", template.ID).
-			Update("machine_template_id", frozen.ID)
+		moved := LabsRunningOn(tx, template.ID).Update("machine_template_id", frozen.ID)
 		if moved.Error != nil {
 			return moved.Error
 		}

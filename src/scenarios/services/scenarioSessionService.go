@@ -2353,8 +2353,7 @@ func retireLabTemplate(db *gorm.DB, scenarioID uuid.UUID) error {
 		return nil
 	}
 	var otherLabs int64
-	if err := db.Unscoped().Model(&models.Scenario{}).
-		Where("machine_template_id = ? AND id <> ?", template.ID, scenarioID).Count(&otherLabs).Error; err != nil || otherLabs > 0 {
+	if err := models.LabsRunningOn(db, template.ID).Where("scenarios.id <> ?", scenarioID).Count(&otherLabs).Error; err != nil || otherLabs > 0 {
 		return err
 	}
 	return db.Delete(&template).Error

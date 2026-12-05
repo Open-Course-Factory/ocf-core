@@ -37,7 +37,7 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 		return
 	}
 	userID := ctx.GetString("userId")
-	orgID := sc.testBootOrganization(ctx, template)
+	orgID := sc.organizationToRunIn(ctx, template.OrganizationID)
 	planResult, ok := sc.resolveTerminalPlan(ctx, userID, orgID)
 	if !ok {
 		return
@@ -81,12 +81,11 @@ func (sc *scenarioLaunchController) loadAuthorableTemplate(ctx *gin.Context, tem
 	return &template, true
 }
 
-// testBootOrganization is the organization whose plan and backends the test
-// boot runs on: the template's. A platform administrator outside it has no
-// plan there, and boots on their own, on a terminal of no organization, as a
-// preview does.
-func (sc *scenarioLaunchController) testBootOrganization(ctx *gin.Context, template *models.MachineTemplate) *uuid.UUID {
-	orgID := template.OrganizationID
+// organizationToRunIn is the organization whose plan and backends a run the
+// caller starts outside any assignment (a preview, a test boot) runs on:
+// orgID, except for a platform administrator outside it, who has no plan
+// there and runs on their own, on a terminal of no organization.
+func (sc *scenarioLaunchController) organizationToRunIn(ctx *gin.Context, orgID *uuid.UUID) *uuid.UUID {
 	if orgID != nil && access.IsAdmin(ctx.GetStringSlice("userRoles")) && !sc.isActiveOrgMember(ctx.GetString("userId"), *orgID) {
 		return nil
 	}

@@ -124,8 +124,7 @@ func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContex
 		return err
 	}
 	var labs int64
-	// Deleted labs too: a restored lab must find its machine.
-	if err := h.db.Unscoped().Model(&models.Scenario{}).Where("machine_template_id = ?", template.ID).Count(&labs).Error; err != nil {
+	if err := models.LabsRunningOn(h.db, template.ID).Count(&labs).Error; err != nil {
 		return err
 	}
 	if labs > 0 {
@@ -162,25 +161,6 @@ func (h *machineTemplateShapeHook) Execute(ctx *hooks.HookContext) error {
 	problems := append(template.ShapeProblems(), template.MachineProblems()...)
 	if len(problems) > 0 {
 		return entityErrors.NewValidationError(problems[0].Field, problems[0].Problem)
-	}
-	return nil
-}
-
-func decodeJSONUpdate(updates map[string]any, column string, into any) error {
-	value, ok := updates[column]
-	if !ok {
-		return nil
-	}
-	raw, isString := value.(string)
-	if !isString {
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			return entityErrors.NewValidationError(column, err.Error())
-		}
-		raw = string(encoded)
-	}
-	if err := json.Unmarshal([]byte(raw), into); err != nil {
-		return entityErrors.NewValidationError(column, err.Error())
 	}
 	return nil
 }
@@ -256,10 +236,17 @@ func takeImages(updates map[string]any) (*[]models.ScenarioInstanceType, error) 
 	if _, named := updates[models.MachineTemplateImagesKey]; !named {
 		return nil, nil
 	}
-	images := []models.ScenarioInstanceType{}
-	err := decodeJSONUpdate(updates, models.MachineTemplateImagesKey, &images)
+	// The edit's []dto.MachineImageInput, as rows: the JSON field names match.
+	encoded, err := json.Marshal(updates[models.MachineTemplateImagesKey])
 	delete(updates, models.MachineTemplateImagesKey)
-	return &images, err
+	images := []models.ScenarioInstanceType{}
+	if err == nil {
+		err = json.Unmarshal(encoded, &images)
+	}
+	if err != nil {
+		return nil, entityErrors.NewValidationError(models.MachineTemplateImagesKey, err.Error())
+	}
+	return &images, nil
 }
 
 // editChanges says the edit would save something the template does not
@@ -283,8 +270,8 @@ func (h *machineTemplateSaveHook) editChanges(old *models.MachineTemplate, updat
 // template keep its current version; it refuses an edit of a template in use
 // without a mode.
 func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *models.MachineTemplate, mode string) (bool, error) {
-	usage, err := MachineTemplateUsageFor(h.db, old.ID, ctx.UserID, ctx.UserRoles)
-	if err != nil || !usage.InUse() {
+	var labs int64
+	if err := models.LabsRunningOn(h.db, old.ID).Count(&labs).Error; err != nil || labs == 0 {
 		return false, err
 	}
 	switch mode {
@@ -293,6 +280,10 @@ func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *model
 	case models.MachineTemplateEditModeFreeze:
 		return true, nil
 	case "":
+		usage, err := MachineTemplateUsageFor(h.db, old.ID, ctx.UserID, ctx.UserRoles)
+		if err != nil {
+			return false, err
+		}
 		return false, machineTemplateInUseConflict(usage)
 	default:
 		return false, entityErrors.NewValidationError(models.MachineTemplateEditModeKey,
