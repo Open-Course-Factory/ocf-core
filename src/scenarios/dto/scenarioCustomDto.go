@@ -395,7 +395,78 @@ type SeedScenarioInput struct {
 	// Lexicon is the scenario's vocabulary, in the shape PUT /lexicon takes.
 	// Absent keeps; present replaces it.
 	Lexicon []LexiconEntryInput `json:"lexicon,omitempty"`
-	Steps   []SeedStepInput     `json:"steps" binding:"required,min=1"`
+	// Topology is the lab's network: its machines beyond the main one, its
+	// switches and its cables. Absent is a single-machine lab on a new
+	// scenario, and keeps the stored network on a re-import; present replaces
+	// it. The fields above are the main machine's.
+	Topology *SeedTopologyInput `json:"topology,omitempty"`
+	Steps    []SeedStepInput    `json:"steps" binding:"required,min=1"`
+}
+
+// SeedTopologyInput is a lab's network, every reference by name.
+type SeedTopologyInput struct {
+	Machines []SeedLabMachineInput `json:"machines"`
+	Switches []SeedLabSwitchInput  `json:"switches,omitempty"`
+	Cables   []SeedLabCableInput   `json:"cables,omitempty"`
+}
+
+// SeedLabMachineInput is one machine of the lab. Order 0 is the main machine:
+// it only takes a name and a place, its machine being the scenario's own
+// fields. Any other machine names a public machine template (Template) or
+// carries its machine inline (Machine), one of the two.
+type SeedLabMachineInput struct {
+	Name     string            `json:"name"`
+	Order    int               `json:"order"`
+	X        float64           `json:"x,omitempty"`
+	Y        float64           `json:"y,omitempty"`
+	Template string            `json:"template,omitempty"`
+	Machine  *SeedMachineInput `json:"machine,omitempty"`
+}
+
+// SeedMachineInput is a machine written inline, with the scenario's own
+// machine fields and their meaning, plus its network ports (none is one, eth0).
+type SeedMachineInput struct {
+	InstanceType            string                   `json:"instance_type"`
+	Hostname                string                   `json:"hostname,omitempty"`
+	ShellPrompt             *string                  `json:"shell_prompt,omitempty"`
+	OsType                  string                   `json:"os_type,omitempty"`
+	SessionUser             *int                     `json:"session_user,omitempty"`
+	SetupScript             string                   `json:"setup_script,omitempty"`
+	CompatibleInstanceTypes []string                 `json:"compatible_instance_types,omitempty"`
+	RequiredFeatures        []string                 `json:"required_features,omitempty"`
+	BuildFeatures           []string                 `json:"build_features,omitempty"`
+	MachineApps             []string                 `json:"machine_apps,omitempty"`
+	MachineDisplay          *string                  `json:"machine_display,omitempty"`
+	MachineBoot             *models.LocalMachineBoot `json:"machine_boot,omitempty"`
+	Ports                   []models.MachinePort     `json:"ports,omitempty"`
+}
+
+// MainMachine is the scenario's own machine fields, as an inline machine.
+func (in SeedScenarioInput) MainMachine() SeedMachineInput {
+	return SeedMachineInput{
+		InstanceType: in.InstanceType, Hostname: in.Hostname, ShellPrompt: in.ShellPrompt, OsType: in.OsType,
+		SessionUser: in.SessionUser, SetupScript: in.SetupScript, CompatibleInstanceTypes: in.CompatibleInstanceTypes,
+		RequiredFeatures: in.RequiredFeatures, BuildFeatures: in.BuildFeatures, MachineApps: in.MachineApps,
+		MachineDisplay: in.MachineDisplay, MachineBoot: in.MachineBoot,
+	}
+}
+
+// SeedLabSwitchInput is one switch of the lab: kind lab (the default) or internet.
+type SeedLabSwitchInput struct {
+	Name string  `json:"name"`
+	Kind string  `json:"kind,omitempty"`
+	X    float64 `json:"x,omitempty"`
+	Y    float64 `json:"y,omitempty"`
+}
+
+// SeedLabCableInput plugs a machine's port into a switch, both by name. Vlan
+// (1..4094) makes it an access port, TaggedVlans a trunk; neither, untagged.
+type SeedLabCableInput struct {
+	Machine     string `json:"machine"`
+	Port        string `json:"port"`
+	Switch      string `json:"switch"`
+	Vlan        int    `json:"vlan,omitempty"`
+	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
 }
 
 // SeedScenarioTranslationInput is one language's wording of the scenario's
@@ -451,7 +522,10 @@ type SeedStepInput struct {
 	HasFlag                  bool                `json:"has_flag"`
 	FlagPath                 string              `json:"flag_path,omitempty"`
 	FlagLevel                int                 `json:"flag_level,omitempty"`
-	Questions                []SeedQuestionInput `json:"questions,omitempty"`
+	// Machine names the lab machine (topology) the step's scripts run on;
+	// absent is the main machine.
+	Machine   string              `json:"machine,omitempty"`
+	Questions []SeedQuestionInput `json:"questions,omitempty"`
 	// Translations carry this step's text in other languages. Absent keeps;
 	// present replaces every translation of the step.
 	Translations []SeedStepTranslationInput `json:"translations,omitempty"`

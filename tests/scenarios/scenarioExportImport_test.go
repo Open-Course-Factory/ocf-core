@@ -313,7 +313,7 @@ func TestSeedService_Create_Success(t *testing.T) {
 		},
 	}
 
-	scenario, isUpdate, err := seedService.SeedScenario(input, "user-1", nil)
+	scenario, isUpdate, err := seedService.SeedScenario(input, "user-1", nil, nil)
 
 	require.NoError(t, err)
 	assert.False(t, isUpdate)
@@ -353,7 +353,7 @@ func TestSeedService_Upsert_Updates(t *testing.T) {
 		},
 	}
 
-	scenario1, isUpdate1, err := seedService.SeedScenario(input1, "user-1", nil)
+	scenario1, isUpdate1, err := seedService.SeedScenario(input1, "user-1", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, isUpdate1)
 	originalID := scenario1.ID
@@ -372,7 +372,7 @@ func TestSeedService_Upsert_Updates(t *testing.T) {
 		},
 	}
 
-	scenario2, isUpdate2, err := seedService.SeedScenario(input2, "user-1", nil)
+	scenario2, isUpdate2, err := seedService.SeedScenario(input2, "user-1", nil, nil)
 	require.NoError(t, err)
 	assert.True(t, isUpdate2)
 
@@ -409,7 +409,7 @@ func TestSeedService_WithOrgID(t *testing.T) {
 		},
 	}
 
-	scenario, _, err := seedService.SeedScenario(input, "user-1", &orgID)
+	scenario, _, err := seedService.SeedScenario(input, "user-1", nil, &orgID)
 
 	require.NoError(t, err)
 	require.NotNil(t, scenario.OrganizationID)
@@ -564,7 +564,7 @@ func TestExportImport_JSONRoundtrip(t *testing.T) {
 		},
 	}
 
-	scenario, _, err := seedService.SeedScenario(originalInput, "user-1", nil)
+	scenario, _, err := seedService.SeedScenario(originalInput, "user-1", nil, nil)
 	require.NoError(t, err)
 
 	// Export as JSON
@@ -599,7 +599,7 @@ func TestExportImport_JSONRoundtrip(t *testing.T) {
 	}
 
 	// Re-import with different title (so it creates a new scenario)
-	reimported, isUpdate, err := seedService.SeedScenario(reimportInput, "user-2", nil)
+	reimported, isUpdate, err := seedService.SeedScenario(reimportInput, "user-2", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, isUpdate) // different title -> new scenario
 	assert.NotEqual(t, scenario.ID, reimported.ID)

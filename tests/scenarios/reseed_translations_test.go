@@ -28,7 +28,7 @@ func seedTwoSteps(t *testing.T, name, secondText string) *models.Scenario {
 			{Title: "First", TextContent: "Go to the Cellar."},
 			{Title: "Second", TextContent: secondText},
 		},
-	}, "reseed-user", nil)
+	}, "reseed-user", nil, nil)
 	require.NoError(t, err)
 	return scenario
 }
@@ -107,7 +107,7 @@ func TestReseed_RemovedStep_TakesItsTranslationWithIt(t *testing.T) {
 		Title:        "reseed-shrink",
 		InstanceType: "debian",
 		Steps:        []dto.SeedStepInput{{Title: "First", TextContent: "Go to the Cellar."}},
-	}, "reseed-user", nil)
+	}, "reseed-user", nil, nil)
 	require.NoError(t, err)
 
 	var live int64

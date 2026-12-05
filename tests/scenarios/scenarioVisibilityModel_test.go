@@ -51,12 +51,12 @@ func TestScenarioModel_OrgImportClaimingPublicIsStoredPrivate(t *testing.T) {
 	input.IsPublic = &public
 	seeder := services.NewScenarioSeedService(db)
 
-	created, isUpdate, err := seeder.SeedScenario(input, "vis-import-owner", &orgID)
+	created, isUpdate, err := seeder.SeedScenario(input, "vis-import-owner", nil, &orgID)
 	require.NoError(t, err)
 	require.False(t, isUpdate)
 	assertStoredPublic(t, *created, false, "first import")
 
-	_, isUpdate, err = seeder.SeedScenario(input, "vis-import-owner", &orgID)
+	_, isUpdate, err = seeder.SeedScenario(input, "vis-import-owner", nil, &orgID)
 	require.NoError(t, err)
 	require.True(t, isUpdate)
 	assertStoredPublic(t, *created, false, "re-import")
