@@ -85,13 +85,20 @@ func topologyContentProblems(topology *dto.SeedTopologyInput) []string {
 	return machineEntryProblems(topology.Machines)
 }
 
-// machineEntryProblems checks that the main machine entry names no template
-// (the scenario's own fields are its machine) and every other one names
-// either a public template or an inline machine.
+// machineEntryProblems checks that the file has one main machine entry at
+// most, which names no template (the scenario's own fields are its machine),
+// and that every other one names either a public template or an inline
+// machine.
 func machineEntryProblems(entries []dto.SeedLabMachineInput) []string {
 	var problems []string
+	mains := 0
 	for _, m := range entries {
 		where := fmt.Sprintf("topology machine %q", m.Name)
+		if m.Order == models.MainMachineOrder {
+			if mains++; mains > 1 {
+				problems = append(problems, where+": the lab already has its main machine (order 0)")
+			}
+		}
 		inline, byName := m.Machine != nil, m.Template != ""
 		if m.Order == models.MainMachineOrder && (inline || byName) {
 			problems = append(problems, where+": the main machine is the scenario's own fields, it takes no template or machine")
