@@ -91,11 +91,11 @@ func RegisterScenarioMachine(service *ems.EntityRegistrationService) {
 				},
 				DtoToMap: func(in dto.EditScenarioMachineInput) map[string]any {
 					updates := map[string]any{}
-					setIfStated(updates, "name", in.Name)
-					setIfStated(updates, "machine_template_id", in.MachineTemplateID)
-					setIfStated(updates, "order", in.Order)
-					setIfStated(updates, "x", in.X)
-					setIfStated(updates, "y", in.Y)
+					setUpdate(updates, "name", in.Name)
+					setUpdate(updates, "machine_template_id", in.MachineTemplateID)
+					setUpdate(updates, "order", in.Order)
+					setUpdate(updates, "x", in.X)
+					setUpdate(updates, "y", in.Y)
 					return updates
 				},
 			},
@@ -124,10 +124,10 @@ func RegisterScenarioSwitch(service *ems.EntityRegistrationService) {
 				},
 				DtoToMap: func(in dto.EditScenarioSwitchInput) map[string]any {
 					updates := map[string]any{}
-					setIfStated(updates, "name", in.Name)
-					setIfStated(updates, "kind", in.Kind)
-					setIfStated(updates, "x", in.X)
-					setIfStated(updates, "y", in.Y)
+					setUpdate(updates, "name", in.Name)
+					setUpdate(updates, "kind", in.Kind)
+					setUpdate(updates, "x", in.X)
+					setUpdate(updates, "y", in.Y)
 					return updates
 				},
 			},
@@ -153,10 +153,10 @@ func RegisterScenarioCable(service *ems.EntityRegistrationService) {
 				},
 				DtoToMap: func(in dto.EditScenarioCableInput) map[string]any {
 					updates := map[string]any{}
-					setIfStated(updates, "port", in.Port)
-					setIfStated(updates, "switch_id", in.SwitchID)
-					setIfStated(updates, "vlan", in.Vlan)
-					setIfStated(updates, "tagged_vlans", in.TaggedVlans)
+					setUpdate(updates, "port", in.Port)
+					setUpdate(updates, "switch_id", in.SwitchID)
+					setUpdate(updates, "vlan", in.Vlan)
+					setUpdate(updates, "tagged_vlans", in.TaggedVlans)
 					return updates
 				},
 			},
@@ -165,12 +165,4 @@ func RegisterScenarioCable(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterReadScope("ScenarioCable", labPartReadScope(&models.ScenarioCable{}))
-}
-
-// setIfStated puts a PATCH field into the updates only when the request
-// stated it.
-func setIfStated[T any](updates map[string]any, column string, value *T) {
-	if value != nil {
-		updates[column] = *value
-	}
 }

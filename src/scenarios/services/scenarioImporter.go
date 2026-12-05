@@ -545,7 +545,6 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	})
 
 	scenario.Steps = steps
-	placeBuiltMainMachine(scenario, index.topology())
 
 	problems := append(ScenarioContentProblems(scenario), topologyContentProblems(index.topology())...)
 	if err := contentErrorOrNil(problems); err != nil {
