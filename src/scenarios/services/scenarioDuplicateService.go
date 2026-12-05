@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -50,6 +51,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			return db.Order("\"order\" ASC")
 		}).
 		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
+		Preload("Switches").Preload("Cables").
 		First(&source, "id = ?", sourceID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
 	}
@@ -97,13 +99,14 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			CreatedByID:         userID,
 			OrganizationID:      orgID,
 			IsPublic:            source.IsPublic,
-			// The copy runs on a machine of its own, copied from the source's,
-			// so editing one lab's machine leaves the other's alone.
-			Machines: models.MainMachineOn(duplicateMachine(sourceMachine)),
+			Machines:            copyLabMachines(source.Machines, sourceMachine),
 		}
 
 		if err := tx.Create(newScenario).Error; err != nil {
 			return fmt.Errorf("failed to create duplicate scenario: %w", err)
+		}
+		if err := copyLabNetwork(tx, &source, newScenario); err != nil {
+			return err
 		}
 
 		// 2. Copy ProjectFiles
@@ -164,6 +167,71 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 	}
 
 	return &result, nil
+}
+
+// copyLabMachines are the source lab's machines for its copy. The main one
+// runs on a copy of the source's template, images included
+// (duplicateMachine), so editing one lab's machine leaves
+// the other's alone; the others run on the templates they were picked from.
+func copyLabMachines(machines []models.ScenarioMachine, mainTemplate *models.MachineTemplate) []models.ScenarioMachine {
+	copies := make([]models.ScenarioMachine, 0, len(machines))
+	for _, machine := range machines {
+		machineCopy := models.ScenarioMachine{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y,
+			MachineTemplateID: machine.MachineTemplateID}
+		if machine.Order == models.MainMachineOrder {
+			machineCopy.MachineTemplateID = uuid.Nil
+			machineCopy.MachineTemplate = duplicateMachine(mainTemplate)
+		}
+		copies = append(copies, machineCopy)
+	}
+	return copies
+}
+
+// copyLabNetwork copies the source lab's switches and cables into its copy,
+// each cable plugging the copy's machine (matched by its order) into the
+// copy's switch.
+func copyLabNetwork(tx *gorm.DB, source, copied *models.Scenario) error {
+	copiedSwitch, err := copyLabSwitches(tx, source.Switches, copied.ID)
+	if err != nil {
+		return err
+	}
+	copiedMachine := copiedMachineIDs(source.Machines, copied.Machines)
+	for _, cable := range source.Cables {
+		cableCopy := models.ScenarioCable{ScenarioID: copied.ID, MachineID: copiedMachine[cable.MachineID], Port: cable.Port,
+			SwitchID: copiedSwitch[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: slices.Clone(cable.TaggedVlans)}
+		if err := tx.Create(&cableCopy).Error; err != nil {
+			return fmt.Errorf("failed to copy cable: %w", err)
+		}
+	}
+	return nil
+}
+
+// copyLabSwitches creates copies of switches in the lab labID and maps each
+// source switch to its copy.
+func copyLabSwitches(tx *gorm.DB, switches []models.ScenarioSwitch, labID uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
+	copies := make(map[uuid.UUID]uuid.UUID, len(switches))
+	for _, sw := range switches {
+		switchCopy := models.ScenarioSwitch{ScenarioID: labID, Name: sw.Name, Kind: sw.Kind, X: sw.X, Y: sw.Y}
+		if err := tx.Create(&switchCopy).Error; err != nil {
+			return nil, fmt.Errorf("failed to copy switch %s: %w", sw.Name, err)
+		}
+		copies[sw.ID] = switchCopy.ID
+	}
+	return copies, nil
+}
+
+// copiedMachineIDs maps each source machine to its copy, the machine of the
+// same order: order is unique in a lab.
+func copiedMachineIDs(sources, copies []models.ScenarioMachine) map[uuid.UUID]uuid.UUID {
+	copyByOrder := make(map[int]uuid.UUID, len(copies))
+	for _, machine := range copies {
+		copyByOrder[machine.Order] = machine.ID
+	}
+	ids := make(map[uuid.UUID]uuid.UUID, len(sources))
+	for _, machine := range sources {
+		ids[machine.ID] = copyByOrder[machine.Order]
+	}
+	return ids
 }
 
 // copyStepInto writes a copy of src, with its hint rows and quiz questions
