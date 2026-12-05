@@ -1,9 +1,11 @@
 package services
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
@@ -380,6 +382,11 @@ func exportLabTopology(lab *models.Scenario) (*dto.SeedTopologyInput, error) {
 		topology.Cables = append(topology.Cables, dto.SeedLabCableInput{Machine: names[cable.MachineID], Port: cable.Port,
 			Switch: switches[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: cable.TaggedVlans})
 	}
+	// The same lab always exports the same file, whatever order rows load in.
+	slices.SortFunc(topology.Switches, func(a, b dto.SeedLabSwitchInput) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(topology.Cables, func(a, b dto.SeedLabCableInput) int {
+		return cmp.Or(strings.Compare(a.Machine, b.Machine), strings.Compare(a.Port, b.Port))
+	})
 	return topology, nil
 }
 
