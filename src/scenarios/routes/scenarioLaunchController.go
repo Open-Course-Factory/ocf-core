@@ -1475,6 +1475,7 @@ func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.Sce
 	if !ok {
 		return
 	}
+	sc.endRestOfLabRun(*run.TerminalSessionID)
 	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, &scenario, provisioning, orgID, planResult.Plan, "scenario-")
 	if !ok {
 		return
@@ -1496,6 +1497,19 @@ func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.Sce
 		return
 	}
 	ctx.JSON(http.StatusOK, sc.launchResponse(rebuilding))
+}
+
+// endRestOfLabRun ends the machines left of the lab run whose terminal is
+// gone, before a rebuild starts another: they would hold their budget for
+// nothing. A lone run's terminal has nothing left to end.
+func (sc *scenarioLaunchController) endRestOfLabRun(goneTerminalID string) {
+	terminal, err := sc.terminalService.GetSessionInfo(goneTerminalID)
+	if err != nil || terminal.LabRunID == "" {
+		return
+	}
+	if err := sc.terminalService.DeleteSession(goneTerminalID); err != nil {
+		slog.Warn("failed to end the rest of a rebuilt lab run", "terminal_session_id", goneTerminalID, "err", err)
+	}
 }
 
 // respondRunChangedUnderResume answers a rebuild whose run changed between
