@@ -19,13 +19,13 @@ type UsageLab struct {
 // MachineTemplateUsage is who runs on a template: the labs the caller can see,
 // and how many others, which the caller is not shown.
 type MachineTemplateUsage struct {
-	Labs      []UsageLab `json:"labs"`
-	OtherLabs int        `json:"other_labs"`
+	Labs       []UsageLab `json:"labs"`
+	OtherCount int        `json:"other_count"`
 }
 
 // InUse says a lab runs on the template.
 func (u MachineTemplateUsage) InUse() bool {
-	return len(u.Labs) > 0 || u.OtherLabs > 0
+	return len(u.Labs) > 0 || u.OtherCount > 0
 }
 
 // MachineTemplateUsageFor lists the labs running on the template, split by
@@ -49,7 +49,7 @@ func MachineTemplateUsageFor(db *gorm.DB, templateID uuid.UUID, userID string, r
 		if visible {
 			usage.Labs = append(usage.Labs, UsageLab{ID: labs[i].ID, Name: labs[i].Name, Title: labs[i].Title})
 		} else {
-			usage.OtherLabs++
+			usage.OtherCount++
 		}
 	}
 	return usage, nil

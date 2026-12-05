@@ -150,7 +150,7 @@ func TestMachineTemplateUsage_ListsTheLabsTheCallerSees(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &usage))
 	require.Len(t, usage.Labs, 1)
 	assert.Equal(t, f.ownLab.ID, usage.Labs[0].ID)
-	assert.Equal(t, 1, usage.OtherLabs)
+	assert.Equal(t, 1, usage.OtherCount)
 }
 
 func TestMachineTemplateUsage_UnreadableTemplate_NotFound(t *testing.T) {
