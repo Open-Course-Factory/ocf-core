@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -76,4 +77,65 @@ func TestMachineTemplateStartSession_LearnerOfTheOrg_StartsTheTemplatesMachine(t
 	assert.Equal(t, learner, terminal.UserID)
 	require.NotNil(t, terminal.OrganizationID)
 	assert.Equal(t, orgID, *terminal.OrganizationID, "filed under the organization it was started in")
+}
+
+func TestMachineTemplateStartSession_TemplateNoSessionMayStartThere_NotFoundAndNoMachine(t *testing.T) {
+	cases := []struct {
+		name     string
+		template func(orgID uuid.UUID, otherOrg uuid.UUID) models.MachineTemplate
+	}{
+		{"a lab's own template", func(orgID, _ uuid.UUID) models.MachineTemplate {
+			return models.MachineTemplate{Name: "lab-web", OrganizationID: &orgID, LabOwned: true}
+		}},
+		{"another organization's template", func(_, otherOrg uuid.UUID) models.MachineTemplate {
+			return models.MachineTemplate{Name: "their-router", OrganizationID: &otherOrg}
+		}},
+		{"a platform template that is not public", func(_, _ uuid.UUID) models.MachineTemplate {
+			return models.MachineTemplate{Name: "platform-only"}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := freshTestDB(t)
+			switchMachineTemplates(t, db, true)
+			learner, orgID := seedTemplateAuthor(t, db, "member", false)
+			seedPersistenceUserKey(t, db, learner)
+			template := tc.template(orgID, createTestOrg(t, db, "other"))
+			template.InstanceType, template.Kind, template.InstanceKind = "S", models.MachineKindServer, models.InstanceKindContainer
+			require.NoError(t, db.Create(&template).Error)
+			ttSrv, rec := newPersistenceTTBackend(t)
+			configureTTServerForPersistence(t, ttSrv.URL)
+
+			w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+			assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+			assert.Zero(t, rec.calls)
+		})
+	}
+}
+
+func TestMachineTemplateStartSession_PublicTemplate_StartsInAnyOrganization(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	seedPersistenceUserKey(t, db, learner)
+	template := makeTemplate(t, db, "debian", nil, true)
+	ttSrv, _ := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+}
+
+func TestMachineTemplateStartSession_SwitchOff_ForbiddenAndNoMachine(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, false)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	seedPersistenceUserKey(t, db, learner)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Zero(t, rec.calls)
 }
