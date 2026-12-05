@@ -572,7 +572,7 @@ func TestMachineTemplate_TeacherOfADeletedOrganization_NeitherReadsNorEdits(t *t
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
 	assert.Empty(t, listedTemplateNames(t, r))
-	assert.NotEqual(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
 	assert.Equal(t, "router", reloadTemplate(t, db, template.ID).Title)
 }
 
@@ -624,23 +624,58 @@ func TestMachineTemplateEdit_FreezeOfAPublicTemplate_FrozenCopyStaysPublic(t *te
 	assert.True(t, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).IsPublic)
 }
 
-// No lab is ever restored: a deleted lab runs on nothing, so it neither asks
-// for a mode nor holds the template back from deletion.
-func TestMachineTemplate_DeletedLabDoesNotCountAsRunningOnIt(t *testing.T) {
-	db := freshTestDB(t)
+// deletedLabOnTemplate is a template whose only lab was deleted.
+func deletedLabOnTemplate(t *testing.T, db *gorm.DB) (string, models.MachineTemplate) {
+	t.Helper()
 	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	template := makeTemplate(t, db, "router", &orgID, false)
 	lab := makeScenario(t, db, "lab", teacher, &orgID, false)
 	pointLabAt(t, db, lab, template.ID)
 	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
+	return teacher, template
+}
+
+// No lab is ever restored: a deleted lab runs on nothing, so an edit needs no
+// mode and freezes nothing.
+func TestMachineTemplateEdit_OnlyADeletedLabOnIt_SavedWithoutFreezing(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, template := deletedLabOnTemplate(t, db)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2"}).Code)
 	var frozen int64
 	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
 	assert.Zero(t, frozen)
+}
+
+// Nor does a deleted lab hold the template back from deletion.
+func TestMachineTemplateDelete_OnlyADeletedLabOnIt_Deleted(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, template := deletedLabOnTemplate(t, db)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil).Code)
+}
+
+// lab_owned reaches the front, which groups a lab's own templates apart.
+func TestMachineTemplateRead_LabOwnedReadBack(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "lab", teacher, &orgID, false)
+	standalone := makeTemplate(t, db, "org-router", &orgID, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	for id, want := range map[uuid.UUID]bool{*lab.MachineTemplateID: true, standalone.ID: false} {
+		var out struct {
+			LabOwned bool `json:"lab_owned"`
+		}
+		w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+id.String(), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+		assert.Equal(t, want, out.LabOwned, "template %s", id)
+	}
 }
 
 // Two freezes of one template at once: the second finds no lab left to move

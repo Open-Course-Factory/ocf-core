@@ -5,6 +5,7 @@ package scenarios_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -76,4 +77,22 @@ func TestLabDelete_OwnTemplateAnotherLabRunsOn_RetiredWithTheLastLiveLab(t *test
 	assert.True(t, templateLive(t, db, *labA.MachineTemplateID), "lab B still runs on it")
 	deleteLab(t, db, labB)
 	assert.False(t, templateLive(t, db, *labA.MachineTemplateID))
+}
+
+// A frozen copy is kept for its labs: it goes with the last live one.
+func TestLabDelete_LastLabOnAFrozenCopy_CopyRetired(t *testing.T) {
+	db := freshTestDB(t)
+	template := makeTemplate(t, db, "router", nil, false)
+	labA := makeScenario(t, db, "lab-a", "a", nil, false)
+	labB := makeScenario(t, db, "lab-b", "b", nil, false)
+	pointLabAt(t, db, labA, template.ID)
+	pointLabAt(t, db, labB, template.ID)
+	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	frozenID := labTemplateID(t, db, labA.ID)
+
+	deleteLab(t, db, labA)
+	assert.True(t, templateLive(t, db, frozenID), "lab B still runs on it")
+	deleteLab(t, db, labB)
+	assert.False(t, templateLive(t, db, frozenID))
+	assert.True(t, templateLive(t, db, template.ID), "the live template was made on its own")
 }
