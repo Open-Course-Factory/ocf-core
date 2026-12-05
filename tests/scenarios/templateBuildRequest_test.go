@@ -26,11 +26,19 @@ func prebuildableTemplate(t *testing.T, db *gorm.DB) (string, models.MachineTemp
 	t.Helper()
 	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
-	template := models.MachineTemplate{Name: "web", Title: "Web", OrganizationID: &orgID, InstanceType: "S", OsType: "deb",
+	grantAuthorNetwork(t, db, teacher, true)
+	template := models.MachineTemplate{Name: "web", Title: "Web", OrganizationID: &orgID, CreatedByID: teacher, InstanceType: "S", OsType: "deb",
 		Kind: models.MachineKindServer, InstanceKind: models.InstanceKindContainer, SetupScript: "apt-get install -y nginx",
 		BuildFeatures: `["network"]`, CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian-12"}}}
 	require.NoError(t, db.Create(&template).Error)
 	return teacher, reloadTemplate(t, db, template.ID)
+}
+
+// grantAuthorNetwork sets whether the author's plan grants the network.
+func grantAuthorNetwork(t *testing.T, db *gorm.DB, author string, granted bool) {
+	t.Helper()
+	require.NoError(t, db.Exec(`UPDATE subscription_plans SET network_access_enabled = ?
+		WHERE id IN (SELECT subscription_plan_id FROM user_subscriptions WHERE user_id = ?)`, granted, author).Error)
 }
 
 func storedBuilds(db *gorm.DB, hash string) []models.TemplateBuild {
@@ -222,4 +230,20 @@ func TestTemplateBuild_RefreshWithPrebuildOff_Conflict(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "prebuild is off")
 	assert.Equal(t, models.TemplateBuildBuilding, storedBuilds(db, template.RecipeHash)[0].Status, "nothing refreshed")
+}
+
+// R2: a build runs with what the author's plan grants in the template's
+// organization, as the author's own session would.
+func TestTemplateBuild_FeatureTheAuthorsPlanRefuses_NotRequested(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	grantAuthorNetwork(t, db, teacher, false)
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	assert.Empty(t, fake.requested())
+	build := storedBuilds(db, template.RecipeHash)[0]
+	assert.Equal(t, models.TemplateBuildError, build.Status)
+	assert.Contains(t, build.Message, "network")
 }
