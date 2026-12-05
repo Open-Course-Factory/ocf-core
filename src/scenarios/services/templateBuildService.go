@@ -93,14 +93,15 @@ func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, bac
 	if err != nil {
 		return ttServices.TemplateBuildRequest{}, err
 	}
+	// Build features are left out of the plan check, as a session's are.
+	if err := s.checkAuthorsPlanAllows(template, distribution, backend, size, features); err != nil {
+		return ttServices.TemplateBuildRequest{}, err
+	}
 	buildFeatures, _ := template.GetBuildFeaturesMap()
 	if features == nil {
 		features = map[string]bool{}
 	}
 	maps.Copy(features, buildFeatures)
-	if err := s.checkAuthorsPlanAllows(template, distribution, backend, size, features); err != nil {
-		return ttServices.TemplateBuildRequest{}, err
-	}
 	return ttServices.TemplateBuildRequest{
 		Hash:         template.RecipeHash,
 		Distribution: distribution,
