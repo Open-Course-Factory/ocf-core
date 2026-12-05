@@ -142,3 +142,8 @@ type TemplateBuildOutput struct {
 	// /machine-templates/:id/builds, for those who may manage the template.
 	Output string `json:"output,omitempty"`
 }
+
+// MachineTemplateBuildsOutput answers GET /machine-templates/:id/builds.
+type MachineTemplateBuildsOutput struct {
+	Builds []TemplateBuildOutput `json:"builds"`
+}
