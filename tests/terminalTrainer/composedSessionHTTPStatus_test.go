@@ -372,3 +372,11 @@ func (m *mockTerminalTrainerService) DeleteExposedPort(sessionID string, exposed
 func (m *mockTerminalTrainerService) GetActiveExposedPortsForTraefik() ([]models.ExposedPort, error) {
 	return nil, nil
 }
+
+func (m *mockTerminalTrainerService) RequestTemplateBuild(backend string, request services.TemplateBuildRequest) (services.TemplateBuildStatus, error) {
+	panic("not implemented")
+}
+func (m *mockTerminalTrainerService) GetTemplateBuild(backend, hash string) (services.TemplateBuildStatus, error) {
+	panic("not implemented")
+}
+func (m *mockTerminalTrainerService) DeleteTemplateBuild(backend, hash string) error { panic("not implemented") }

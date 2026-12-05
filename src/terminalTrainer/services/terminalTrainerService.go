@@ -129,6 +129,11 @@ type TerminalTrainerService interface {
 	FetchRawSizes(ctx context.Context) ([]dto.TTSize, error)
 	GetCatalogFeatures() ([]dto.TTFeature, error)
 	GetSessionOptions(plan *paymentModels.SubscriptionPlan, distribution string, backend string) (*dto.SessionOptionsResponse, error)
+
+	// Template builds (tt-backend's admin template-build routes)
+	RequestTemplateBuild(backend string, request TemplateBuildRequest) (TemplateBuildStatus, error)
+	GetTemplateBuild(backend, hash string) (TemplateBuildStatus, error)
+	DeleteTemplateBuild(backend, hash string) error
 	// EnrichSessionOptionsBudget populates the per-size RemainingCount /
 	// MemoryMB fields and the top-level Quota block on a SessionOptionsResponse.
 	// With no plan or no quota service, Quota.Scope is "unknown" and per-size
