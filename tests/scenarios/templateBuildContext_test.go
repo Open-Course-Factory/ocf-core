@@ -6,6 +6,7 @@ package scenarios_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -151,4 +152,22 @@ func TestRunNeedsUncachedSetup_NoLabOrNoMachine_BuildsItsMachine(t *testing.T) {
 	db := freshTestDB(t)
 	assert.True(t, services.RunNeedsUncachedSetup(db, nil, ""))
 	assert.True(t, services.RunNeedsUncachedSetup(db, &models.Scenario{}, ""))
+}
+
+// ocf-front words each refusal by the one keyword its reason holds: every
+// reason holds exactly one, its own.
+func TestWhyRunsCannotCopyABuild_OneFrontKeywordPerReason(t *testing.T) {
+	keywords := []string{"disk", "OCF_LANG", "background", "/data", "hostname"}
+	for keyword, template := range map[string]models.MachineTemplate{
+		"disk":       {Disks: []models.MachineDisk{{Name: "data", SizeGB: 1, Type: "filesystem", Path: "/srv"}}},
+		"OCF_LANG":   {SetupScript: `echo "$OCF_LANG"`},
+		"background": {SetupScript: "nohup ./worker.sh &"},
+		"/data":      {SetupScript: "mkdir -p /data/www"},
+		"hostname":   {SetupScript: `echo "$(hostname)" > /etc/motd`},
+	} {
+		reason := template.WhyRunsCannotCopyABuild()
+		for _, other := range keywords {
+			assert.Equal(t, other == keyword, strings.Contains(reason, other), "%s reason %q and keyword %s", keyword, reason, other)
+		}
+	}
 }
