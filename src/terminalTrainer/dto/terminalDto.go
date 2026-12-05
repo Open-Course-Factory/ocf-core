@@ -426,6 +426,10 @@ type CreateComposedSessionInput struct {
 	// tt-backend's container); never accepted from a public request body.
 	InstanceKind string        `json:"-"`
 	Disks        []SessionDisk `json:"-"`
+	// TemplateBuild is the template build to copy the container from (its
+	// recipe hash); empty builds it from the distribution. Set by the
+	// service layer, never accepted from a public request body.
+	TemplateBuild string `json:"-"`
 	// Set by service layer
 	HistoryRetentionDays   int        `json:"-"`
 	SubscriptionPlanID     *uuid.UUID `json:"-"`

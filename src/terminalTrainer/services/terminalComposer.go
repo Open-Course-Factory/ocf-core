@@ -698,6 +698,7 @@ func newTerminalRow(userID string, orgID *uuid.UUID, userKey *models.UserTermina
 		// Only a session composed with the network feature has internet to
 		// cut; tt-backend ignores the flag on the others.
 		NetworkDisabled: input.NetworkDisabled && input.Features["network"],
+		TemplateBuild:   input.TemplateBuild,
 	}
 }
 
@@ -841,6 +842,9 @@ func (c *terminalComposer) startComposedSession(
 	}
 	if len(input.Disks) > 0 {
 		ttReqBody["disks"] = input.Disks
+	}
+	if input.TemplateBuild != "" {
+		ttReqBody["template_build"] = input.TemplateBuild
 	}
 	// Forward the plan's storage quota so tt-backend sizes the persistent
 	// volume. Only meaningful for a persistent session; a zero/absent quota

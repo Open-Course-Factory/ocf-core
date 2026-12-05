@@ -4,10 +4,12 @@ package scenarios_test
 // made: the script never runs twice. Its steps still run, per run.
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -54,4 +56,75 @@ func TestRunWithoutATemplateBuild_SetupScriptRuns(t *testing.T) {
 	verifySvc := startLabOnTerminal(t, db, "plain-terminal", "")
 
 	assert.Contains(t, scriptsRun(verifySvc.execCalls), "template-setup")
+}
+
+// launchPrebuiltLab launches, through the real launch route, a lab whose
+// template asks for builds, with its build on b1 in the given state.
+func launchPrebuiltLab(t *testing.T, fake *fakeTemplateBuildTT, prebuild bool, buildStatus string) (*gorm.DB, models.MachineTemplate, int) {
+	t.Helper()
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	userID := "learner-" + uuid.NewString()
+	seedPersistencePlan(t, db, userID, false)
+	seedPersistenceUserKey(t, db, userID)
+	lab := &models.Scenario{Name: "prebuilt-" + uuid.NewString(), Title: "Prebuilt", IsPublic: true, CreatedByID: userID,
+		MachineTemplate: &models.MachineTemplate{InstanceType: "S", OsType: "deb", Prebuild: prebuild, SetupScript: "apt-get install -y nginx",
+			CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian-12"}}}}
+	require.NoError(t, db.Create(lab).Error)
+	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: lab.ID, Order: 0, Title: "Step 1", StepType: "terminal"}).Error)
+	template := reloadTemplate(t, db, *lab.MachineTemplateID)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", buildStatus, ""))
+
+	w := launchScenarioForTest(t, setupPersistenceRouter(t, db, userID), lab.ID)
+	return db, template, w.Code
+}
+
+func TestLaunch_ReadyTemplateBuild_ContainerCopiedFromIt(t *testing.T) {
+	fake := newFakeTemplateBuildTT(t)
+	db, template, code := launchPrebuiltLab(t, fake, true, models.TemplateBuildReady)
+	require.Equal(t, http.StatusOK, code)
+
+	sessions := fake.sessionBodies()
+	require.Len(t, sessions, 1)
+	assert.Equal(t, template.RecipeHash, sessions[0]["template_build"])
+	var terminal terminalModels.Terminal
+	require.NoError(t, db.Where("user_id LIKE ?", "learner-%").First(&terminal).Error)
+	assert.Equal(t, template.RecipeHash, terminal.TemplateBuild, "the run skips the setup script")
+}
+
+// tt-backend lost the build: the run starts uncached, and the build is asked
+// for again.
+func TestLaunch_TemplateBuildMissingOnTheBackend_RunsUncachedAndRebuilds(t *testing.T) {
+	fake := newFakeTemplateBuildTT(t)
+	fake.missingBuild = true
+	db, template, code := launchPrebuiltLab(t, fake, true, models.TemplateBuildReady)
+	require.Equal(t, http.StatusOK, code)
+
+	sessions := fake.sessionBodies()
+	require.Len(t, sessions, 2)
+	_, retriedWithBuild := sessions[1]["template_build"]
+	assert.False(t, retriedWithBuild)
+	var terminal terminalModels.Terminal
+	require.NoError(t, db.Where("user_id LIKE ?", "learner-%").First(&terminal).Error)
+	assert.Empty(t, terminal.TemplateBuild, "the run runs the setup script")
+	require.Eventually(t, func() bool { return len(fake.requested()) == 1 }, 5*time.Second, 20*time.Millisecond, "a rebuild is asked for")
+	assert.Equal(t, template.RecipeHash, fake.requested()[0].Hash)
+}
+
+func TestLaunch_TemplateWithoutPrebuild_NoBuildUsed(t *testing.T) {
+	fake := newFakeTemplateBuildTT(t)
+	_, _, code := launchPrebuiltLab(t, fake, false, models.TemplateBuildReady)
+	require.Equal(t, http.StatusOK, code)
+
+	_, named := fake.sessionBodies()[0]["template_build"]
+	assert.False(t, named)
+}
+
+func TestLaunch_BuildStillBuilding_NoBuildUsed(t *testing.T) {
+	fake := newFakeTemplateBuildTT(t)
+	_, _, code := launchPrebuiltLab(t, fake, true, models.TemplateBuildBuilding)
+	require.Equal(t, http.StatusOK, code)
+
+	_, named := fake.sessionBodies()[0]["template_build"]
+	assert.False(t, named)
 }

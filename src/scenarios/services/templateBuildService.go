@@ -158,3 +158,54 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 	}
 	return BuildReport{TemplateBuild: build, Output: answer.Output}
 }
+
+// TemplateBuildToUse is the build a run of template on backend copies its
+// container from: the template asks for builds and backend's build of its
+// recipe is ready; "" otherwise. Runs use a ready build whatever the platform
+// switch says: it is only a cache of the machine the run would build. One
+// owner for every run: a lab's machine, or each machine of a lab run.
+func TemplateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
+	if template == nil || !template.Prebuild || template.RecipeHash == "" || backend == "" {
+		return ""
+	}
+	var ready int64
+	db.Model(&models.TemplateBuild{}).
+		Where("hash = ? AND backend = ? AND status = ?", template.RecipeHash, backend, models.TemplateBuildReady).Count(&ready)
+	if ready == 0 {
+		return ""
+	}
+	return template.RecipeHash
+}
+
+// composedSessionStarter is the part of the terminal service that starts a
+// run's container.
+type composedSessionStarter interface {
+	StartComposedSession(userID string, input ttDto.CreateComposedSessionInput, planInterface any) (*ttDto.TerminalSessionResponse, error)
+}
+
+// StartMachineSession starts the container of a run of template: copied from
+// its build on the input's backend when one is ready (TemplateBuildToUse),
+// built from the distribution otherwise. A build tt-backend no longer holds
+// is forgotten, asked for again, and the run starts without it.
+func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID string, template *models.MachineTemplate, input ttDto.CreateComposedSessionInput, plan any) (*ttDto.TerminalSessionResponse, error) {
+	input.TemplateBuild = TemplateBuildToUse(db, template, input.Backend)
+	session, err := starter.StartComposedSession(userID, input, plan)
+	if input.TemplateBuild == "" || !errors.Is(err, ttServices.ErrTemplateBuildMissing) {
+		return session, err
+	}
+	forgetLostBuild(db, *template, input.Backend)
+	input.TemplateBuild = ""
+	return starter.StartComposedSession(userID, input, plan)
+}
+
+// forgetLostBuild records that backend lost its build of template's recipe
+// and, while the platform switch is on, asks for it again in the background.
+func forgetLostBuild(db *gorm.DB, template models.MachineTemplate, backend string) {
+	if err := models.RecordTemplateBuild(db, template.RecipeHash, backend, models.TemplateBuildError,
+		"The terminal server lost this build: runs build the machine until it is built again"); err != nil {
+		slog.Error("template builds: cannot record a lost build", "hash", template.RecipeHash, "backend", backend, "err", err)
+	}
+	if ttServices.MachineTemplatesEnabled(db) {
+		go NewTemplateBuildService(db).RequestBuild(template, backend)
+	}
+}
