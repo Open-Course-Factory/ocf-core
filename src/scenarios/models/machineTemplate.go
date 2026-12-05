@@ -368,16 +368,17 @@ func TemplateSharedBeyond(db *gorm.DB, templateID, labID uuid.UUID) (bool, error
 // (TemplateSharedBeyond), on a new template of the lab's own, the shared one
 // untouched.
 func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, images []ScenarioInstanceType) error {
-	templateID, err := MainMachineTemplateID(tx, lab.ID)
-	if err != nil {
-		return err
+	var main ScenarioMachine
+	if err := tx.Where(map[string]any{"scenario_id": lab.ID, "order": MainMachineOrder}).First(&main).Error; err != nil {
+		return fmt.Errorf("scenario %s: %w", lab.ID, ErrMachineTemplateNotLoaded)
 	}
+	templateID := main.MachineTemplateID
 	shared, err := TemplateSharedBeyond(tx, templateID, lab.ID)
 	if err != nil {
 		return err
 	}
 	if shared {
-		if templateID, err = GiveLabItsOwnTemplate(tx, lab, templateID); err != nil {
+		if templateID, err = GiveMachineItsOwnTemplate(tx, lab, main); err != nil {
 			return err
 		}
 	}
@@ -387,22 +388,28 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 	return ReplaceTemplateImages(tx, templateID, lab.ID, images)
 }
 
-// GiveLabItsOwnTemplate moves lab's main machine to a new template of the
-// lab's own, in lab's organization, a copy of the one it runs on now
-// (currentID), and returns the copy's id.
-func GiveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario, currentID uuid.UUID) (uuid.UUID, error) {
+// GiveMachineItsOwnTemplate moves the lab's machine to a new template of the
+// lab's own, in lab's organization, a copy, images included, of the one it
+// runs on now, and returns the copy's id. The main machine's is named after
+// the lab, another's after the lab and the machine.
+func GiveMachineItsOwnTemplate(tx *gorm.DB, lab *Scenario, machine ScenarioMachine) (uuid.UUID, error) {
 	var current MachineTemplate
-	if err := tx.First(&current, "id = ?", currentID).Error; err != nil {
+	if err := tx.Preload("CompatibleInstanceTypes").First(&current, "id = ?", machine.MachineTemplateID).Error; err != nil {
 		return uuid.Nil, err
 	}
 	own := current.MachineCopy()
-	own.LabOwned = true
-	own.takeLabIdentity(lab)
+	own.CompatibleInstanceTypes = PreferenceOrderedImages(current.CompatibleInstanceTypes)
+	own.markImagesAddedBy(lab.ID)
+	if machine.Order == MainMachineOrder {
+		own.LabOwned = true
+		own.takeLabIdentity(lab)
+	} else {
+		own.TakeLabMachineIdentity(lab, machine.Name)
+	}
 	if err := tx.Create(own).Error; err != nil {
 		return uuid.Nil, err
 	}
-	err := tx.Model(&ScenarioMachine{}).Where(map[string]any{"scenario_id": lab.ID, "order": MainMachineOrder}).
-		Update("machine_template_id", own.ID).Error
+	err := tx.Model(&ScenarioMachine{}).Where("id = ?", machine.ID).Update("machine_template_id", own.ID).Error
 	return own.ID, err
 }
 
