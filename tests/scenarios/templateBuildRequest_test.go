@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -276,4 +277,21 @@ func TestTemplateBuild_TemplateWithPrebuildOff_ShowsNoBuilds(t *testing.T) {
 	var answer buildsAnswer
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
 	assert.Empty(t, answer.Builds)
+}
+
+// A backend without the template's images has nothing to build from: the
+// author reads that, not that a build was lost.
+func TestTemplateBuild_BackendWithoutTheImage_SaysSo(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	require.NoError(t, models.ReplaceTemplateImages(db, template.ID, uuid.Nil, []models.ScenarioInstanceType{{InstanceType: "rocky-9"}}))
+	template = withImages(t, reloadTemplate(t, db, template.ID))
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	assert.Empty(t, fake.requested())
+	build := storedBuilds(db, template.RecipeHash)[0]
+	assert.Equal(t, models.TemplateBuildError, build.Status)
+	assert.Equal(t, "This terminal server does not offer the template's images (rocky-9)", build.Message)
 }
