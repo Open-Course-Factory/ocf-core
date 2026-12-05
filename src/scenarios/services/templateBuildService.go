@@ -268,6 +268,10 @@ func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID str
 
 // forgetLostBuild records that backend lost its build of template's recipe
 // and, while the platform switch is on, asks for it again in the background.
+//
+// A run that loaded the template just before an edit may get a 409
+// template_build_missing; it then records the build as lost and requests a
+// recipe nobody needs any more — the next sweep deletes it.
 func forgetLostBuild(db *gorm.DB, template models.MachineTemplate, backend string) {
 	if err := models.RecordTemplateBuild(db, template.RecipeHash, backend, models.TemplateBuildError,
 		"The terminal server lost this build: runs build the machine until it is built again"); err != nil {
@@ -345,6 +349,10 @@ func (s *TemplateBuildService) dropBuildsOfRemovedBackends(backends []ttDto.Back
 	}
 }
 
+// deleteUnneededBuilds deletes the builds no live template asks for. A copy
+// in progress when the sweep deletes its source build fails that run with no
+// fallback; the sweep only deletes builds no template with Prebuild still
+// needs, so this only hits runs racing a recipe change.
 func (s *TemplateBuildService) deleteUnneededBuilds() {
 	var unneeded []models.TemplateBuild
 	if err := s.db.Where("hash NOT IN (?)", neededRecipes(s.db)).Find(&unneeded).Error; err != nil {
