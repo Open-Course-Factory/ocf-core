@@ -1013,3 +1013,43 @@ func TestLabRun_SessionsAreNamedAfterTheLabAndTheirMachine(t *testing.T) {
 	assert.Equal(t, "Lab run · main", terminals["main"].Name)
 	assert.Equal(t, "Lab run · router", terminals["router"].Name)
 }
+
+// labCables are the cables of the learner's lab run as /info draws them.
+func (f labRunFixture) labCables(t *testing.T, runID uuid.UUID) map[string]bool {
+	t.Helper()
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+runID.String()+"/info", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Lab struct {
+			Cables []struct {
+				Machine   string `json:"machine"`
+				Port      string `json:"port"`
+				Connected bool   `json:"connected"`
+			} `json:"cables"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	connected := map[string]bool{}
+	for _, c := range info.Lab.Cables {
+		connected[c.Machine+"/"+c.Port] = c.Connected
+	}
+	return connected
+}
+
+// A cable the learner unplugged is drawn unplugged after a reload, until it
+// is plugged back.
+func TestLabRun_Info_SaysWhichCablesAreConnected(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	assert.Equal(t, map[string]bool{"main/eth0": true, "router/eth0": true}, f.labCables(t, run.ID))
+
+	require.Equal(t, http.StatusOK, f.setPort(t, run.ID, f.learner, "router", "eth0", false).Code)
+	assert.Equal(t, map[string]bool{"main/eth0": true, "router/eth0": false}, f.labCables(t, run.ID))
+
+	require.Equal(t, http.StatusOK, f.setPort(t, run.ID, f.learner, "router", "eth0", true).Code)
+	assert.Equal(t, map[string]bool{"main/eth0": true, "router/eth0": true}, f.labCables(t, run.ID))
+}
