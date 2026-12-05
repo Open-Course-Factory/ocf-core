@@ -51,15 +51,16 @@ func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, templa
 }
 
 // CanApplyEditToAllLabs is whether the caller may edit the template under
-// every lab running on it (MachineTemplateEditModeAll): a manager or owner of
-// its organization, or an administrator, who may also manage it. Those labs
-// may be other trainers' classes; a teacher freezes the current version for
-// them, or saves a new template.
+// every lab running on it (MachineTemplateEditModeAll), being one who may
+// manage it: anyone for a lab's own template, which runs under that lab only;
+// otherwise a manager or owner of its organization, or an administrator.
+// The labs on a shared template may be other trainers' classes; a teacher
+// freezes the current version for them, or saves a new template.
 func CanApplyEditToAllLabs(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
 	if !CanManageMachineTemplate(db, userID, roles, template) {
 		return false
 	}
-	if access.IsAdmin(roles) {
+	if template.LabOwned || access.IsAdmin(roles) {
 		return true
 	}
 	if template.OrganizationID == nil {
