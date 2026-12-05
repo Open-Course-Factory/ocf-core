@@ -64,8 +64,8 @@ func (ScenarioInstanceType) TableName() string {
 // in priority order, names trimmed, blank names dropped (an empty name never
 // matches a distribution), the position as the priority. The one rule for
 // images, whether a lab's import or a template's author wrote them
-// (services.BuildCompatibleInstanceTypes). Each row still names the lab that
-// added it, if any.
+// (services.BuildCompatibleInstanceTypes). The rows name no lab: a copy is
+// not added by its source's lab. Whoever adds them sets ScenarioID.
 func PreferenceOrderedImages(images []ScenarioInstanceType) []ScenarioInstanceType {
 	sorted := slices.Clone(images)
 	slices.SortStableFunc(sorted, func(a, b ScenarioInstanceType) int { return cmp.Compare(a.Priority, b.Priority) })
@@ -75,8 +75,7 @@ func PreferenceOrderedImages(images []ScenarioInstanceType) []ScenarioInstanceTy
 		if name == "" {
 			continue
 		}
-		out = append(out, ScenarioInstanceType{ScenarioID: image.ScenarioID, InstanceType: name,
-			OsType: strings.TrimSpace(image.OsType), Priority: len(out)})
+		out = append(out, ScenarioInstanceType{InstanceType: name, OsType: strings.TrimSpace(image.OsType), Priority: len(out)})
 	}
 	return out
 }

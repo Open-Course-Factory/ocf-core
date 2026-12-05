@@ -10,6 +10,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	ttServices "soli/formations/src/terminalTrainer/services"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -210,7 +211,7 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 		if newImages == nil {
 			return nil
 		}
-		return models.ReplaceTemplateImages(tx, old.ID, *newImages)
+		return models.ReplaceTemplateImages(tx, old.ID, uuid.Nil, *newImages)
 	})
 }
 

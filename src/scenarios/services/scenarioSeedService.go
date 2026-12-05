@@ -217,7 +217,7 @@ func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, bui
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		updates := seedScenarioUpdates(built, input)
-		if err := models.UpdateScenarioTemplate(tx, &existing, models.TakeMachineTemplateUpdates(updates)); err != nil {
+		if err := models.RewriteLabMachine(tx, &existing, models.TakeMachineTemplateUpdates(updates), compatibleInstanceTypes); err != nil {
 			return fmt.Errorf("failed to update scenario machine: %w", err)
 		}
 		if err := tx.Model(&existing).Updates(updates).Error; err != nil {
@@ -258,16 +258,6 @@ func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, bui
 				return fmt.Errorf("failed to delete a removed step: %w", err)
 			}
 			delete(reusable, order)
-		}
-		if err := tx.Unscoped().Where("scenario_id = ?", existing.ID).
-			Delete(&models.ScenarioInstanceType{}).Error; err != nil {
-			return fmt.Errorf("failed to delete old instance types: %w", err)
-		}
-		for i := range compatibleInstanceTypes {
-			compatibleInstanceTypes[i].ScenarioID = existing.ID
-			if err := tx.Create(&compatibleInstanceTypes[i]).Error; err != nil {
-				return fmt.Errorf("failed to create instance type: %w", err)
-			}
 		}
 		if err := deleteScenarioImages(tx, existing.ID); err != nil {
 			return err
