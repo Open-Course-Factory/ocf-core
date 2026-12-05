@@ -197,6 +197,13 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	// it: a lab created after the upgrade must still save.
 	created := models.Scenario{Name: "after-upgrade", Title: "After upgrade", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"})}
 	require.NoError(t, db.Create(&created).Error, "a lab created after the upgrade must save")
+
+	// Its legacy machine_template_id stays NULL: the next restart must still
+	// see it has a machine, and make it no second template.
+	moveMachines(t, db)
+	var afterRestart int64
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Count(&afterRestart).Error)
+	assert.Equal(t, templates+1, afterRestart, "a restart makes no template for a lab created after the upgrade")
 }
 
 func TestMigrateScenarioMachineTemplates_SQLite(t *testing.T) {
