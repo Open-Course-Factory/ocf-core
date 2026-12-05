@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	configModels "soli/formations/src/configuration/models"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 )
@@ -187,4 +188,28 @@ func TestTemplateBuildSweep_BuildOlderThanAMonth_Rebuilt(t *testing.T) {
 	builds := storedBuilds(db, template.RecipeHash)
 	require.Len(t, builds, 1)
 	assert.Equal(t, models.TemplateBuildBuilding, builds[0].Status)
+}
+
+// The sweep's queries on the production database: the unneeded build and the
+// removed backend's go, the needed one stays.
+func TestTemplateBuildSweep_Postgres(t *testing.T) {
+	db := postgresSchema(t)
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.ScenarioInstanceType{}, &models.TemplateBuild{}, &configModels.Feature{}))
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, false)
+	template := models.MachineTemplate{Name: "web", InstanceType: "s", SetupScript: "apt-get install -y nginx", Prebuild: true,
+		CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian-12"}}}
+	require.NoError(t, db.Create(&template).Error)
+	require.NoError(t, db.First(&template, "id = ?", template.ID).Error)
+	for _, build := range []struct{ hash, backend string }{{template.RecipeHash, "b1"}, {"0123456789abcdef", "b1"}, {template.RecipeHash, "gone"}} {
+		require.NoError(t, models.RecordTemplateBuild(db, build.hash, build.backend, models.TemplateBuildReady, ""))
+	}
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	var left []models.TemplateBuild
+	require.NoError(t, db.Find(&left).Error)
+	require.Len(t, left, 1)
+	assert.Equal(t, template.RecipeHash+"/b1", left[0].Hash+"/"+left[0].Backend)
+	assert.Equal(t, []string{"b1/0123456789abcdef"}, fake.deleted)
 }
