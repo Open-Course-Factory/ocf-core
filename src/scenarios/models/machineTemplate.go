@@ -120,6 +120,9 @@ const (
 	MachineTemplateEditModeFreeze = "freeze"
 	// MachineTemplateEditModeAll edits the template under every lab running on it.
 	MachineTemplateEditModeAll = "all"
+	// MachineTemplateEditModeCopy leaves the template and its labs alone and
+	// saves the edit as a new template.
+	MachineTemplateEditModeCopy = "copy"
 )
 
 // MachinePort is one network interface of a machine. Role says which side of

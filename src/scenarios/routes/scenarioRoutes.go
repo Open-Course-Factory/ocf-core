@@ -111,6 +111,9 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	// Machine templates: what the generic entity routes cannot say
 	templateCtrl := NewMachineTemplateController(db)
 	router.POST("/organizations/:id/machine-templates", middleware.AuthManagement(), templateCtrl.OrgCreate)
+	// In place of the generic PATCH (the registration declares none): a copy
+	// answers with the new template. The entity roles still grant the method.
+	router.PATCH("/machine-templates/:id", middleware.AuthManagement(), templateCtrl.Edit)
 	router.GET("/machine-templates/:id/usage", middleware.AuthManagement(), templateCtrl.Usage)
 	router.POST("/machine-templates/:id/test-boot", middleware.AuthManagement(), launchController.TestBootMachineTemplate)
 
