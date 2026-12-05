@@ -161,3 +161,22 @@ func TestTemplateBuild_RefreshOnAServerWithoutBuilds_Unsupported(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, models.TemplateBuildUnsupported, storedBuilds(db, template.RecipeHash)[0].Status)
 }
+
+// Turning builds on changes nothing labs run on: it needs no mode, freezes
+// nothing, and asks for the builds.
+func TestTemplateBuild_PrebuildOnlyEditOfATemplateInUse_SavedWithoutAMode(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	lab := makeScenario(t, db, "lab", teacher, template.OrganizationID, false)
+	pointLabAt(t, db, lab, template.ID)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var frozen int64
+	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
+	assert.Zero(t, frozen)
+	assert.True(t, reloadTemplate(t, db, template.ID).Prebuild)
+	require.Eventually(t, func() bool { return len(fake.requested()) == 1 }, 5*time.Second, 20*time.Millisecond)
+}
