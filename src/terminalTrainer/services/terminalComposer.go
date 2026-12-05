@@ -423,40 +423,8 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	// Store the distribution prefix for console URL and InstanceType
 	input.DistributionPrefix = options.Distribution.Prefix
 
-	// Validate requested size
-	requestedSizeNorm := NormalizeSizeKey(input.Size)
-	sizeAllowed := false
-	for _, s := range options.AllowedSizes {
-		if NormalizeSizeKey(s.Key) == requestedSizeNorm {
-			if !s.Allowed {
-				return nil, fmt.Errorf("size '%s' is not allowed: %s", input.Size, s.Reason)
-			}
-			sizeAllowed = true
-			break
-		}
-	}
-	if !sizeAllowed {
-		return nil, fmt.Errorf("size '%s' not found in catalog", input.Size)
-	}
-
-	// Validate requested features
-	if input.Features != nil {
-		featureAllowedMap := make(map[string]*dto.SessionOptionFeature, len(options.AllowedFeatures))
-		for i := range options.AllowedFeatures {
-			featureAllowedMap[options.AllowedFeatures[i].Key] = &options.AllowedFeatures[i]
-		}
-		for featureKey, enabled := range input.Features {
-			if !enabled {
-				continue
-			}
-			opt, exists := featureAllowedMap[featureKey]
-			if !exists {
-				return nil, fmt.Errorf("feature '%s' not found in catalog", featureKey)
-			}
-			if !opt.Allowed {
-				return nil, fmt.Errorf("feature '%s' is not allowed: %s", featureKey, opt.Reason)
-			}
-		}
+	if err := CheckCompositionAllowed(options, input.Size, input.Features); err != nil {
+		return nil, err
 	}
 
 	// Custom startup packages install at container boot via cloud-init, which
@@ -482,6 +450,46 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 	input.IdleWindowSeconds = c.resolveIdleWindowSeconds(orgID, input.PersistenceMode)
 
 	return c.startComposedSession(userID, orgID, plan, input)
+}
+
+// CheckCompositionAllowed refuses a size or a feature the session options
+// (GetSessionOptions, computed for a plan) do not allow. Sessions and
+// template builds both go through it, so a build never gets what its
+// author's session would be refused.
+func CheckCompositionAllowed(options *dto.SessionOptionsResponse, size string, features map[string]bool) error {
+	if err := checkSizeAllowed(options.AllowedSizes, size); err != nil {
+		return err
+	}
+	allowed := make(map[string]dto.SessionOptionFeature, len(options.AllowedFeatures))
+	for _, feature := range options.AllowedFeatures {
+		allowed[feature.Key] = feature
+	}
+	for key, enabled := range features {
+		if !enabled {
+			continue
+		}
+		feature, exists := allowed[key]
+		if !exists {
+			return fmt.Errorf("feature '%s' not found in catalog", key)
+		}
+		if !feature.Allowed {
+			return fmt.Errorf("feature '%s' is not allowed: %s", key, feature.Reason)
+		}
+	}
+	return nil
+}
+
+func checkSizeAllowed(sizes []dto.SessionOptionSize, size string) error {
+	for _, s := range sizes {
+		if NormalizeSizeKey(s.Key) != NormalizeSizeKey(size) {
+			continue
+		}
+		if !s.Allowed {
+			return fmt.Errorf("size '%s' is not allowed: %s", size, s.Reason)
+		}
+		return nil
+	}
+	return fmt.Errorf("size '%s' not found in catalog", size)
 }
 
 // applyPlanLimits stamps on a session about to start what its plan decides:

@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"soli/formations/src/payment/catalog"
+	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
 	ttServices "soli/formations/src/terminalTrainer/services"
@@ -82,6 +84,9 @@ func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, bac
 		features = map[string]bool{}
 	}
 	maps.Copy(features, buildFeatures)
+	if err := s.checkAuthorsPlanAllows(template, distribution, backend, size, features); err != nil {
+		return ttServices.TemplateBuildRequest{}, err
+	}
 	return ttServices.TemplateBuildRequest{
 		Hash:         template.RecipeHash,
 		Distribution: distribution,
@@ -91,6 +96,31 @@ func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, bac
 		Script:       scriptAsRunExecutes(template.SetupScript),
 		Env:          provisioningEnv(&models.Scenario{MachineTemplate: &template}, ""),
 	}, nil
+}
+
+// errAuthorsPlanRefuses is a build its author's own session would be refused.
+var errAuthorsPlanRefuses = errors.New("the template author's plan does not allow this machine")
+
+// checkAuthorsPlanAllows refuses a build its author could not run as a
+// session in the template's organization: a build is a session on the
+// author's behalf, so the session path's plan checks hold for it too.
+func (s *TemplateBuildService) checkAuthorsPlanAllows(template models.MachineTemplate, distribution, backend, size string, features map[string]bool) error {
+	if template.CreatedByID == "" {
+		return fmt.Errorf("%w: it has no author left to build it for", errAuthorsPlanRefuses)
+	}
+	result, err := paymentServices.NewEffectivePlanService(s.db).GetUserEffectivePlan(template.CreatedByID, template.OrganizationID)
+	if err != nil || result.Plan == nil {
+		return fmt.Errorf("%w: no plan found", errAuthorsPlanRefuses)
+	}
+	options, err := s.tt.GetSessionOptions(result.Plan, distribution, backend)
+	if err != nil {
+		slog.Warn("template builds: cannot read the session options", "backend", backend, "err", err)
+		return ttServices.ErrTerminalServerUnreachable
+	}
+	if err := ttServices.CheckCompositionAllowed(options, size, features); err != nil {
+		return fmt.Errorf("%w: %v", errAuthorsPlanRefuses, err)
+	}
+	return nil
 }
 
 // buildStateOf is the state to record from tt-backend's answer.
@@ -105,7 +135,7 @@ func buildStateOf(answer ttServices.TemplateBuildStatus, err error) (status, mes
 		return models.TemplateBuildError, "The terminal server could not be reached"
 	}
 	if err != nil {
-		return models.TemplateBuildError, err.Error()
+		return models.TemplateBuildError, err.Error() // ours or tt-backend's words, never its address
 	}
 	if answer.ErrorDetail != "" {
 		return answer.Status, answer.Message + ": " + answer.ErrorDetail
