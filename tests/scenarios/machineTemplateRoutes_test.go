@@ -439,3 +439,39 @@ func TestMachineTemplateRead_CanManageIsTheAuthoringCheck(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &one))
 	assert.True(t, one.CanManage)
 }
+
+func templateImages(t *testing.T, db *gorm.DB, templateID uuid.UUID) []string {
+	t.Helper()
+	var names []string
+	require.NoError(t, db.Model(&models.ScenarioInstanceType{}).Where("machine_template_id = ?", templateID).Order("priority").Pluck("instance_type", &names).Error)
+	return names
+}
+
+func TestMachineTemplateEdit_NewDistribution_ReplacesTheImages(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "box", &orgID, false)
+	require.NoError(t, db.Create(&models.ScenarioInstanceType{MachineTemplateID: &template.ID, InstanceType: "debian-12"}).Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{
+		"compatible_instance_types": []map[string]any{{"instance_type": "alpine-3", "os_type": "apk", "priority": 0}},
+	})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Equal(t, []string{"alpine-3"}, templateImages(t, db, template.ID))
+}
+
+func TestMachineTemplateEdit_FreezeWithANewDistribution_LabsKeepTheOldOne(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	require.NoError(t, db.Create(&models.ScenarioInstanceType{MachineTemplateID: &f.template.ID, InstanceType: "debian-12"}).Error)
+	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{
+		"mode": "freeze", "compatible_instance_types": []map[string]any{{"instance_type": "alpine-3"}},
+	})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Equal(t, []string{"alpine-3"}, templateImages(t, db, f.template.ID))
+	assert.Equal(t, []string{"debian-12"}, templateImages(t, db, labTemplateID(t, db, f.ownLab.ID)))
+}

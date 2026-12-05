@@ -68,28 +68,30 @@ type EditMachineTemplateInput struct {
 	MachineApps      *string               `json:"machine_apps" mapstructure:"machine_apps"`
 	MachineDisplay   *string               `json:"machine_display" mapstructure:"machine_display"`
 	MachineBoot      *string               `json:"machine_boot" mapstructure:"machine_boot"`
-	Mode             *string               `json:"mode" mapstructure:"mode"`
+	// CompatibleInstanceTypes, when sent, replaces the template's images.
+	CompatibleInstanceTypes *[]MachineImageInput `json:"compatible_instance_types" mapstructure:"compatible_instance_types"`
+	Mode                    *string              `json:"mode" mapstructure:"mode"`
 }
 
 // MachineTemplateOutput - DTO for machine template responses
 type MachineTemplateOutput struct {
-	ID                      uuid.UUID                    `json:"id"`
-	Name                    string                       `json:"name"`
-	Title                   string                       `json:"title"`
-	Description             string                       `json:"description,omitempty"`
-	OrganizationID          *uuid.UUID                   `json:"organization_id,omitempty"`
-	CreatedByID             string                       `json:"created_by_id"`
-	IsPublic                bool                         `json:"is_public"`
-	Kind                    string                       `json:"kind"`
-	Ports                   []models.MachinePort         `json:"ports"`
-	InstanceKind            string                       `json:"instance_kind"`
-	BrowserReady            bool                         `json:"browser_ready"`
-	Disks                   []models.MachineDisk         `json:"disks"`
-	FrozenAt                *time.Time                   `json:"frozen_at,omitempty"`
+	ID             uuid.UUID            `json:"id"`
+	Name           string               `json:"name"`
+	Title          string               `json:"title"`
+	Description    string               `json:"description,omitempty"`
+	OrganizationID *uuid.UUID           `json:"organization_id,omitempty"`
+	CreatedByID    string               `json:"created_by_id"`
+	IsPublic       bool                 `json:"is_public"`
+	Kind           string               `json:"kind"`
+	Ports          []models.MachinePort `json:"ports"`
+	InstanceKind   string               `json:"instance_kind"`
+	BrowserReady   bool                 `json:"browser_ready"`
+	Disks          []models.MachineDisk `json:"disks"`
+	FrozenAt       *time.Time           `json:"frozen_at,omitempty"`
 	// CanManage is CanAuthorMachineTemplates for the caller in the
 	// template's organization: whether an edit or a delete would pass. A
 	// frozen template still refuses edits.
-	CanManage bool `json:"can_manage"`
+	CanManage               bool                         `json:"can_manage"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`
