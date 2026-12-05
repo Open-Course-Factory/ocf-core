@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -225,10 +226,22 @@ func (s *ScenarioSessionService) finishBuild(sessionID uuid.UUID, terminalSessio
 	if s.buildComplete == nil || terminalSessionID == "" {
 		return
 	}
-	if err := s.buildComplete(terminalSessionID); err != nil {
-		slog.Error("scenario build window left open — session still holds its build-time features",
-			"session_id", sessionID, "terminal_session_id", terminalSessionID, "err", err)
+	for _, terminal := range s.runTerminalsOrItself(terminalSessionID) {
+		if err := s.buildComplete(terminal); err != nil {
+			slog.Error("scenario build window left open — session still holds its build-time features",
+				"session_id", sessionID, "terminal_session_id", terminal, "err", err)
+		}
 	}
+}
+
+// runTerminalsOrItself are the terminals of every machine of the run whose
+// terminal this is; the terminal alone when they cannot be read.
+func (s *ScenarioSessionService) runTerminalsOrItself(terminalSessionID string) []string {
+	terminals, err := RunMachineTerminals(s.db, terminalSessionID)
+	if err != nil {
+		return []string{terminalSessionID}
+	}
+	return slices.Collect(maps.Values(terminals))
 }
 
 // tryStopTerminal stops the linked terminal session (best-effort, logs on failure)
