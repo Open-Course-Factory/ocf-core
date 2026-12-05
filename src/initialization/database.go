@@ -271,6 +271,11 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := MigrateScenarioMachineTemplates(db); err != nil {
 		log.Fatalf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
 	}
+	// Labs run without a template's name; only the template picker misses it,
+	// so a failure is logged and startup goes on.
+	if err := BackfillMachineTemplateIdentity(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
+	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines
 	// below: EnsureFreePlanExists keys on the current name and would otherwise

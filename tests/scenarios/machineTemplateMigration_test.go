@@ -234,3 +234,49 @@ func TestMigrateScenarioMachineTemplates_FailureIsReturned(t *testing.T) {
 
 	assert.Error(t, initialization.MigrateScenarioMachineTemplates(db))
 }
+
+// Templates made before they had an identity (by the move above, or by labs
+// created while only the machine lived on them) take their lab's.
+func runMachineTemplateIdentityBackfillContract(t *testing.T, db *gorm.DB) {
+	orgID := uuid.New()
+	anonymous := models.MachineTemplate{InstanceType: "s"}
+	require.NoError(t, db.Create(&anonymous).Error)
+	require.NoError(t, db.Exec("UPDATE machine_templates SET name = NULL, title = NULL WHERE id = ?", anonymous.ID).Error)
+	require.NoError(t, db.Exec(`INSERT INTO scenarios (id, name, title, description, created_by_id, organization_id, source_type, machine_template_id, instance_type)
+		VALUES (?, 'old-lab', 'Old lab', 'About it', 'author-1', ?, 'seed', ?, '')`, uuid.New(), orgID, anonymous.ID).Error)
+	named := models.MachineTemplate{InstanceType: "s", Name: "kept", Title: "Kept"}
+	require.NoError(t, db.Create(&named).Error)
+	require.NoError(t, db.Exec(`INSERT INTO scenarios (id, name, title, source_type, machine_template_id, instance_type)
+		VALUES (?, 'other-lab', 'Other lab', 'seed', ?, '')`, uuid.New(), named.ID).Error)
+
+	require.NoError(t, initialization.BackfillMachineTemplateIdentity(db))
+	require.NoError(t, initialization.BackfillMachineTemplateIdentity(db), "a second run is harmless")
+
+	var got models.MachineTemplate
+	require.NoError(t, db.First(&got, "id = ?", anonymous.ID).Error)
+	assert.Equal(t, "old-lab", got.Name)
+	assert.Equal(t, "Old lab", got.Title)
+	assert.Equal(t, "About it", got.Description)
+	assert.Equal(t, "author-1", got.CreatedByID)
+	require.NotNil(t, got.OrganizationID)
+	assert.Equal(t, orgID, *got.OrganizationID)
+	assert.False(t, got.IsPublic)
+	assert.Equal(t, models.MachineKindServer, got.Kind)
+	assert.Equal(t, models.InstanceKindContainer, got.InstanceKind)
+
+	var kept models.MachineTemplate
+	require.NoError(t, db.First(&kept, "id = ?", named.ID).Error)
+	assert.Equal(t, "kept", kept.Name, "a template with a name keeps it")
+}
+
+func TestBackfillMachineTemplateIdentity_SQLite(t *testing.T) {
+	db := memorySQLite(t)
+	upgradeFrom(t, db, &legacyScenario{})
+	runMachineTemplateIdentityBackfillContract(t, db)
+}
+
+func TestBackfillMachineTemplateIdentity_Postgres(t *testing.T) {
+	db := postgresSchema(t)
+	upgradeFrom(t, db, &legacyScenario{})
+	runMachineTemplateIdentityBackfillContract(t, db)
+}
