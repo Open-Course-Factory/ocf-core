@@ -57,6 +57,7 @@ type labTTBackend struct {
 type labExec struct {
 	sessionID string
 	script    string
+	env       map[string]string
 }
 
 func (tt *labTTBackend) scriptsOn(sessionID string) []string {
@@ -104,12 +105,13 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 				"expires_at": time.Now().Add(time.Hour).Unix(), "backend": "local"})
 		case r.Method == http.MethodPost && r.URL.Path == "/1.0/exec":
 			var body struct {
-				SessionID string   `json:"session_id"`
-				Command   []string `json:"command"`
+				SessionID string            `json:"session_id"`
+				Command   []string          `json:"command"`
+				Env       map[string]string `json:"env"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			tt.mu.Lock()
-			tt.execs = append(tt.execs, labExec{sessionID: body.SessionID, script: strings.Join(body.Command, " ")})
+			tt.execs = append(tt.execs, labExec{sessionID: body.SessionID, script: strings.Join(body.Command, " "), env: body.Env})
 			tt.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"exit_code": 0, "stdout": "", "stderr": ""})
 		case r.Method == http.MethodPost && r.URL.Path == "/1.0/file-push":
@@ -654,4 +656,32 @@ func TestLaunchLab_KeyBudgetRefusal_RefreshedAndRetriedOnce(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Len(t, f.tt.labBodies, 2, "refused once, retried once")
+}
+
+// Every action of a step runs on the step's machine, with that machine's
+// environment: the router's session user, the author's verify test.
+func TestLabRun_StepActionsRunOnTheStepsMachineWithItsEnvironment(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	routerUID := 1001
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("session_user", routerUID).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+	router := f.labTerminals(t)["router"].SessionID
+
+	f.tt.mu.Lock()
+	var stepEnv map[string]string
+	for _, e := range f.tt.execs {
+		if e.sessionID == router && strings.Contains(e.script, "router-step") {
+			stepEnv = e.env
+		}
+	}
+	f.tt.mu.Unlock()
+	assert.Equal(t, "1001", stepEnv["OCF_SESSION_USER"], "the step's script runs as the router's session user")
+
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	svc := services.NewScenarioSessionService(f.db, services.NewFlagService(), services.NewVerificationService())
+	_, err := svc.TestVerifyScript(&run, "echo author-test")
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(f.tt.scriptsOn(router), "\n"), "author-test", "the author's test runs on the current step's machine")
 }
