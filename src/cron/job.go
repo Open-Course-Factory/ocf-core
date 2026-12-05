@@ -65,3 +65,25 @@ func deleteExpired(db *gorm.DB, model any, label string) {
 		log.Printf("🧹 [%s CLEANUP] Deleted %d expired rows", label, result.RowsAffected)
 	}
 }
+
+// onOnePodOutsideATransaction is onOnePod for a job that calls other
+// servers: the lock is a session lock on one connection, so no transaction
+// stays open while the job waits on them.
+func onOnePodOutsideATransaction(db *gorm.DB, name string, fn func()) {
+	if db == nil || db.Dialector.Name() != "postgres" {
+		fn()
+		return
+	}
+	err := db.Connection(func(conn *gorm.DB) error {
+		var locked bool
+		if err := conn.Raw("SELECT pg_try_advisory_lock(hashtext(?))", name).Row().Scan(&locked); err != nil || !locked {
+			return err
+		}
+		defer conn.Exec("SELECT pg_advisory_unlock(hashtext(?))", name)
+		fn()
+		return nil
+	})
+	if err != nil {
+		log.Printf("❌ %s: taking its lock: %v", name, err)
+	}
+}
