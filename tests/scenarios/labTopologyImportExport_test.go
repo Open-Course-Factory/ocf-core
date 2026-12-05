@@ -451,3 +451,26 @@ func TestLabTopology_Import_TwoPublicTemplatesOneName_Refused(t *testing.T) {
 	assert.Contains(t, contentErr.Error(), `"public-router"`)
 	assert.Zero(t, countLabRows(t, db, &models.Scenario{}))
 }
+
+// With the switch off, a file may still name and place the main machine; the
+// lab's stored network stays as it is, never wiped.
+func TestLabTopology_Reimport_SwitchOff_KeepsTheStoredNetwork(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	seeder := services.NewScenarioSeedService(db)
+	lab, _, err := seeder.SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+	before := labNetwork(t, db, lab.ID)
+	require.NoError(t, db.Model(&configModels.Feature{}).Where("key = ?", terminalServices.MultiMachineLabsFeatureKey).Update("enabled", false).Error)
+
+	mainOnly := networkLabInput()
+	mainOnly.Topology = &dto.SeedTopologyInput{Machines: []dto.SeedLabMachineInput{{Name: "admin", Order: 0, X: 99}}}
+	_, _, err = seeder.SeedScenario(mainOnly, "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	after := labNetwork(t, db, lab.ID)
+	assert.Equal(t, 99.0, after.Machines[0].X, "the main machine is placed")
+	assert.Equal(t, before.Machines[1:], after.Machines[1:])
+	assert.ElementsMatch(t, before.Switches, after.Switches)
+	assert.ElementsMatch(t, before.Cables, after.Cables)
+}
