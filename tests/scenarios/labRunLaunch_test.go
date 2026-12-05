@@ -404,6 +404,7 @@ func TestLaunchLab_TTBackendBusyWithAnotherRun_AsksToRetryAndCountsNothing(t *te
 
 	assert.Equal(t, http.StatusTooManyRequests, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "retry")
+	assert.Contains(t, w.Body.String(), `"reason":"lab_run_in_progress"`)
 	var counting int64
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ? AND state <> ?", f.learner, terminalModels.StateDeleted).Count(&counting).Error)
 	assert.Zero(t, counting, "every machine's reservation is released")
