@@ -55,7 +55,7 @@ func ScenarioContentProblems(scenario *models.Scenario) []string {
 	}
 	// Content without a machine (a bare draft) has no machine to check.
 	if machine := scenario.MachineTemplate; machine != nil && machine.Hostname != "" {
-		if err := ValidateScenarioHostname(machine.Hostname); err != nil {
+		if err := models.ValidateScenarioHostname(machine.Hostname); err != nil {
 			problems = append(problems, err.Error())
 		}
 	}

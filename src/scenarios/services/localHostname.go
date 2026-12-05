@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -15,11 +16,11 @@ const localHostnameTimeoutSeconds = 10
 // it. Running it again adds no second line.
 //
 // It returns "" for a hostname that is empty or not a valid one: the value is
-// pasted into the command, and ValidateScenarioHostname admits only
+// pasted into the command, and models.ValidateScenarioHostname admits only
 // lowercase letters, digits and hyphens, none of which the shell or grep -E
 // reads as anything but itself.
 func localHostnameInstall(hostname string) string {
-	if hostname == "" || ValidateScenarioHostname(hostname) != nil {
+	if hostname == "" || models.ValidateScenarioHostname(hostname) != nil {
 		return ""
 	}
 	return fmt.Sprintf("hostname %[1]s && echo %[1]s > /etc/hostname && "+

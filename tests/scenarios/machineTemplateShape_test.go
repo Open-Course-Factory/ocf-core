@@ -4,6 +4,7 @@ package scenarios_test
 // interfaces, container or VM, and its extra disks.
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -38,6 +39,11 @@ func TestMachineTemplateShapeProblems_InvalidShapes_NameTheField(t *testing.T) {
 		field string
 	}{
 		{"no name", func(m *models.MachineTemplate) { m.Name = "  " }, "name"},
+		{"name too long", func(m *models.MachineTemplate) { m.Name = strings.Repeat("n", 256) }, "name"},
+		{"title too long", func(m *models.MachineTemplate) { m.Title = strings.Repeat("t", 501) }, "title"},
+		{"hostname not a host label", func(m *models.MachineTemplate) { m.Hostname = "Web_01" }, "hostname"},
+		{"os type too long", func(m *models.MachineTemplate) { m.OsType = strings.Repeat("o", 51) }, "os_type"},
+		{"size too long", func(m *models.MachineTemplate) { m.InstanceType = strings.Repeat("s", 256) }, "instance_type"},
 		{"unknown kind", func(m *models.MachineTemplate) { m.Kind = "toaster" }, "kind"},
 		{"no kind", func(m *models.MachineTemplate) { m.Kind = "" }, "kind"},
 		{"unknown instance kind", func(m *models.MachineTemplate) { m.InstanceKind = "virtual-machine" }, "instance_kind"},
