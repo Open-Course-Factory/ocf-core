@@ -246,10 +246,10 @@ func TestPATCHScenario_MachineNetworkPersists(t *testing.T) {
 	assert.True(t, output.MachineNetwork, "the editor reads it back")
 }
 
-// Without the hook that sends them to the template, a PATCH's machine fields
-// would land in the scenarios table's old, unread columns, and the edit would
-// vanish. The write is refused instead.
-func TestPATCHScenario_MachineFieldWithoutTemplateHook_IsRefused(t *testing.T) {
+// A column update on a scenario model that still names a machine column, as
+// the seed and importer Updates could, would land in the scenarios table's
+// old, unread copy, and the edit would vanish. It is refused instead.
+func TestScenarioColumnUpdate_MachineColumn_IsRefused(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := &models.Scenario{
 		Name:            "test-scenario-no-hook",

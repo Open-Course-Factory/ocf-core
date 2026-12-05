@@ -143,8 +143,11 @@ func (s *Scenario) BeforeCreate(tx *gorm.DB) error {
 // writing it there would lose the edit without a word.
 var ErrMachineColumnOnScenario = errors.New("machine columns are written to the scenario's machine template")
 
-// BeforeUpdate refuses a column update that carries a machine column; those
-// go through UpdateScenarioTemplate (or ScenarioMachineTemplateHook for PATCH).
+// BeforeUpdate refuses a column update on a scenario model that carries a
+// machine column: it guards the seed and importer Updates and any code like
+// them, which send those columns through UpdateScenarioTemplate. GORM does not
+// run it on the generic entity PATCH (its model is typed any); that path
+// relies on ScenarioMachineTemplateHook.
 func (s *Scenario) BeforeUpdate(tx *gorm.DB) error {
 	updates, ok := tx.Statement.Dest.(map[string]any)
 	if !ok {

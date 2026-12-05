@@ -228,22 +228,10 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 
 	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
 	require.NoError(t, err)
+	assertFieldsCopied(t, reloaded, *copied, scenarioFieldsNotCopiedVerbatim)
 	assertFieldsCopied(t, *reloaded.MachineTemplate, *copied.MachineTemplate, machineTemplateFieldsNotCopiedVerbatim)
-
-	scenarioType := reflect.TypeFor[models.Scenario]()
-	src, dst := reflect.ValueOf(reloaded), reflect.ValueOf(*copied)
-	for f := 0; f < scenarioType.NumField(); f++ {
-		field := scenarioType.Field(f)
-		if field.Anonymous {
-			continue
-		}
-		if _, excluded := scenarioFieldsNotCopiedVerbatim[field.Name]; excluded {
-			continue
-		}
-		assert.Equal(t, src.Field(f).Interface(), dst.Field(f).Interface(),
-			"scenario field %s was not carried over by duplication. Copy it in DuplicateScenario, or list it in scenarioFieldsNotCopiedVerbatim with the reason it differs.",
-			field.Name)
-	}
+	require.NotNil(t, copied.MachineTemplateID)
+	assert.NotEqual(t, *reloaded.MachineTemplateID, *copied.MachineTemplateID, "the copy runs on a template of its own")
 }
 
 // assertFieldsCopied compares every non-embedded field of src and dst, except
