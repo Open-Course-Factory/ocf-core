@@ -647,17 +647,21 @@ func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
 		return
 	}
 	machine, port := ctx.Param("name"), ctx.Param("port")
-	allowed, cabled, err := services.LabPortRewirable(pc.db, session.ScenarioID, machine, port)
+	rewiring, switchKind, err := services.LabPortCable(pc.db, session.ScenarioID, machine, port)
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the lab")
 		return
 	}
-	if !allowed {
+	if !rewiring {
 		errors.Respond(ctx, http.StatusForbidden, "This lab does not let you rewire its cables")
 		return
 	}
-	if !cabled {
+	if switchKind == "" {
 		errors.Respond(ctx, http.StatusNotFound, "This lab has no cable on that port")
+		return
+	}
+	if switchKind == models.SwitchKindInternet {
+		errors.Respond(ctx, http.StatusForbidden, "The internet cable is not yours to rewire: only your trainer cuts the internet")
 		return
 	}
 	if session.TerminalSessionID == nil || !slices.Contains(models.OpenSessionStatuses, session.Status) {
