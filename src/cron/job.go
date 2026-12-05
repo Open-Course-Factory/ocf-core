@@ -70,7 +70,7 @@ func deleteExpired(db *gorm.DB, model any, label string) {
 // servers: the lock is a session lock on one connection, so no transaction
 // stays open while the job waits on them.
 func onOnePodOutsideATransaction(db *gorm.DB, name string, fn func()) {
-	if db == nil || db.Dialector.Name() != "postgres" {
+	if db == nil || db.Name() != "postgres" {
 		fn()
 		return
 	}

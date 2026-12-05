@@ -316,4 +316,6 @@ func (m *capturingTTService) RequestTemplateBuild(backend string, request ttServ
 func (m *capturingTTService) GetTemplateBuild(backend, hash string) (ttServices.TemplateBuildStatus, error) {
 	panic("not implemented")
 }
-func (m *capturingTTService) DeleteTemplateBuild(backend, hash string) error { panic("not implemented") }
+func (m *capturingTTService) DeleteTemplateBuild(backend, hash string) error {
+	panic("not implemented")
+}
