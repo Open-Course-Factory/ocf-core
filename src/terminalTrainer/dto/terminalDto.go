@@ -440,6 +440,9 @@ type CreateComposedSessionInput struct {
 	HistoryRetentionDays   int        `json:"-"`
 	SubscriptionPlanID     *uuid.UUID `json:"-"`
 	DistributionPrefix     string     `json:"-"` // Resolved from TTDistribution.Prefix
+	// MachineTemplateID is the lab machine template the session is built
+	// from, recorded on its row (Terminal.MachineTemplateID).
+	MachineTemplateID *uuid.UUID `json:"-"`
 	// IdleWindowSeconds is the org-level idle window override forwarded to
 	// tt-backend (nil = let tt-backend use its global default for the mode).
 	// Set by the service layer based on the resolved persistence mode + org
