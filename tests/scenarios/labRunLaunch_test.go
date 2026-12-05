@@ -808,3 +808,18 @@ func TestLaunchLab_TTBackendRefusals(t *testing.T) {
 		})
 	}
 }
+
+// A crash-traps lab hands its flags to every machine: any of them may be the
+// one its setup reads them on.
+func TestLabRun_CrashTraps_ConfigOnEveryMachine(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).
+		Updates(map[string]any{"crash_traps": true, "flags_enabled": true}).Error)
+	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("has_flag", true).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+
+	for machine, terminal := range f.labTerminals(t) {
+		assert.Contains(t, strings.Join(f.tt.scriptsOn(terminal.SessionID), "\n"), `"initial_password"`, "machine %s", machine)
+	}
+}
