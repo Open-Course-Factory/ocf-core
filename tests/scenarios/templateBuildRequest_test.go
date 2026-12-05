@@ -146,3 +146,18 @@ func TestTemplateBuild_RefreshByAReaderWhoCannotManage_Forbidden(t *testing.T) {
 	w := callTemplates(t, templateBuildsRouter(t, db, reader, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String()+"/builds", nil)
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 }
+
+// A terminal server rolled back to one without template builds: the refresh
+// says so rather than keep an old state.
+func TestTemplateBuild_RefreshOnAServerWithoutBuilds_Unsupported(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	fake.withoutBuildRoutes = true
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("prebuild", true).Error)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildReady, ""))
+
+	w := callTemplates(t, templateBuildsRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String()+"/builds", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, models.TemplateBuildUnsupported, storedBuilds(db, template.RecipeHash)[0].Status)
+}
