@@ -98,7 +98,9 @@ type MachineTemplateOutput struct {
 	CanManage bool `json:"can_manage"`
 	// Builds are the backends' builds of the template's recipe, when it asks
 	// for them (Prebuild).
-	Builds                  []TemplateBuildOutput        `json:"builds"`
+	Builds []TemplateBuildOutput `json:"builds"`
+	// RecipeHash is what the builds are found by; never sent.
+	RecipeHash              string                       `json:"-"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`
