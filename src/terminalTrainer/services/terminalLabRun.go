@@ -17,7 +17,8 @@ import (
 // ephemeral; their summed size passes one budget check; tt-backend creates
 // them all or none (POST /1.0/labs). Each machine gets a terminal row of the
 // run (Terminal.LabRunID, LabMachine). Any failure leaves no row counting.
-func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*dto.LabRunResponse, error) {
+// It answers the main machine's session, as starting a lone session does.
+func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	if len(run.Machines) == 0 {
 		return nil, fmt.Errorf("a lab run needs at least one machine")
 	}
@@ -59,11 +60,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 		}
 		return nil, err
 	}
-	resp := &dto.LabRunResponse{LabRunID: created.LabID}
-	for _, reservation := range reservations {
-		resp.Machines = append(resp.Machines, dto.LabRunMachineSession{Name: reservation.LabMachine, SessionID: reservation.SessionID})
-	}
-	return resp, nil
+	return c.startedSessionResponse(reservations[0], inputs[0].DistributionPrefix), nil
 }
 
 // prepareLabMachines prepares every machine as a lone session, ephemeral, on

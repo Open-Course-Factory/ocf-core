@@ -811,7 +811,7 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
 		return nil, false
 	}
-	return &terminalDto.TerminalSessionResponse{SessionID: started.Machines[0].SessionID, Status: "active"}, true
+	return started, true
 }
 
 // labRunRefusal is why userID may not launch lab as a lab run, as a block
