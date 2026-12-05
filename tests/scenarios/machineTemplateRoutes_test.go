@@ -565,3 +565,16 @@ func TestMachineTemplate_TeacherOfADeletedOrganization_NeitherReadsNorEdits(t *t
 	assert.NotEqual(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
 	assert.Equal(t, "router", reloadTemplate(t, db, template.ID).Title)
 }
+
+// Publishing is an administrator's call both ways: a teacher neither
+// publishes nor withdraws a template.
+func TestMachineTemplateEdit_TeacherWithdrawingAPublicTemplate_Forbidden(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "router", &orgID, true)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"is_public": false}).Code)
+	assert.True(t, reloadTemplate(t, db, template.ID).IsPublic)
+}
