@@ -7,6 +7,7 @@ import (
 	"soli/formations/src/auth/errors"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
@@ -49,11 +50,11 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 	}
 	// No setup script runs, so nothing would ever take the build features back.
 	provisioning.BuildFeatures = nil
-	terminalResp, ok := sc.provisionScenarioTerminal(ctx, userID, &run, provisioning, orgID, planResult.Plan, "template-test-")
-	if !ok {
+	var session *terminalDto.TerminalSessionResponse
+	if session, ok = sc.provisionScenarioTerminal(ctx, userID, &run, provisioning, orgID, planResult.Plan, "template-test-"); !ok {
 		return
 	}
-	ctx.JSON(http.StatusCreated, terminalResp)
+	ctx.JSON(http.StatusCreated, session)
 }
 
 // loadAuthorableTemplate answers 404 for a template the caller may not read
