@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,9 @@ import (
 
 	ttServices "soli/formations/src/terminalTrainer/services"
 )
+
+// buildEnvKey is the env keys tt-backend accepts on a build (400 otherwise).
+var buildEnvKey = regexp.MustCompile(`^OCF_[A-Z_]+$`)
 
 type recordedBuildRequest struct {
 	Backend string
@@ -38,8 +42,9 @@ type fakeTemplateBuildTT struct {
 	// first one naming a template build with 409 template_build_missing.
 	sessions     []map[string]any
 	missingBuild bool
-	// ignoresTemplateBuild plays a tt-backend older than template builds:
-	// it builds the session from the distribution and says nothing of it.
+	// ignoresTemplateBuild plays a tt-backend that did not copy the build:
+	// applied_config carries template_build only when the container was
+	// really copied, and is absent otherwise.
 	ignoresTemplateBuild bool
 }
 
@@ -107,6 +112,12 @@ func (f *fakeTemplateBuildTT) serveBuilds(w http.ResponseWriter, r *http.Request
 		}
 		var request ttServices.TemplateBuildRequest
 		_ = json.NewDecoder(r.Body).Decode(&request)
+		for key := range request.Env {
+			if !buildEnvKey.MatchString(key) {
+				http.Error(w, "env key "+key+" must match ^OCF_[A-Z_]+$", http.StatusBadRequest)
+				return
+			}
+		}
 		f.requests = append(f.requests, recordedBuildRequest{Backend: backend, TemplateBuildRequest: request})
 		writeJSON(w, http.StatusAccepted, ttServices.TemplateBuildStatus{Hash: request.Hash, Status: "building", Message: "Starting the template build..."})
 	case http.MethodGet:
