@@ -44,7 +44,7 @@ func TestCanAuthorMachineTemplates_TeacherWithPlanAndSwitch_Allowed(t *testing.T
 	switchMachineTemplates(t, db, true)
 	userID, orgID := seedTemplateAuthor(t, db, "teacher", true)
 
-	assert.True(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, orgID))
+	assert.True(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, &orgID))
 }
 
 func TestCanAuthorMachineTemplates_AnyMissingCondition_Refused(t *testing.T) {
@@ -64,7 +64,7 @@ func TestCanAuthorMachineTemplates_AnyMissingCondition_Refused(t *testing.T) {
 			switchMachineTemplates(t, db, tc.switchOn)
 			userID, orgID := seedTemplateAuthor(t, db, tc.role, tc.planAllows)
 
-			assert.False(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, orgID))
+			assert.False(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, &orgID))
 		})
 	}
 }
@@ -73,7 +73,7 @@ func TestCanAuthorMachineTemplates_NoSwitchRow_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	userID, orgID := seedTemplateAuthor(t, db, "teacher", true)
 
-	assert.False(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, orgID), "the switch fails closed")
+	assert.False(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, &orgID), "the switch fails closed")
 }
 
 func TestCanAuthorMachineTemplates_OutsiderOfTheOrganization_Refused(t *testing.T) {
@@ -82,14 +82,23 @@ func TestCanAuthorMachineTemplates_OutsiderOfTheOrganization_Refused(t *testing.
 	userID, _ := seedTemplateAuthor(t, db, "owner", true)
 	_, otherOrg := seedTemplateAuthor(t, db, "owner", true)
 
-	assert.False(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, otherOrg))
+	assert.False(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, &otherOrg))
+}
+
+func TestCanAuthorMachineTemplates_PlatformTemplate_AdministratorsOnly(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	userID, _ := seedTemplateAuthor(t, db, "owner", true)
+
+	assert.False(t, terminalServices.CanAuthorMachineTemplates(db, userID, []string{"member"}, nil))
+	assert.True(t, terminalServices.CanAuthorMachineTemplates(db, "admin-1", []string{"administrator"}, nil))
 }
 
 func TestCanAuthorMachineTemplates_Administrator_AllowedWhileTheSwitchIsOn(t *testing.T) {
 	db := freshTestDB(t)
 	_, orgID := seedTemplateAuthor(t, db, "owner", false)
 
-	assert.False(t, terminalServices.CanAuthorMachineTemplates(db, "admin-1", []string{"administrator"}, orgID))
+	assert.False(t, terminalServices.CanAuthorMachineTemplates(db, "admin-1", []string{"administrator"}, &orgID))
 	switchMachineTemplates(t, db, true)
-	assert.True(t, terminalServices.CanAuthorMachineTemplates(db, "admin-1", []string{"administrator"}, orgID))
+	assert.True(t, terminalServices.CanAuthorMachineTemplates(db, "admin-1", []string{"administrator"}, &orgID))
 }
