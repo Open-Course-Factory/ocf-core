@@ -369,3 +369,31 @@ func TestTemplateBuild_BackendOutsideTheOrganizationsPolicy_NotAsked(t *testing.
 	assert.Empty(t, fake.requested(), "b1 is connected but outside the policy; b2 is allowed but not connected")
 	assert.Empty(t, storedBuilds(db, template.RecipeHash), "no row for a backend the template never runs on")
 }
+
+// Incus errors name the server's address: a template's readers never see it.
+func TestTemplateBuild_TerminalServerFailure_NoAddressShown(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	fake.refuseBuild, fake.refuseStatus = "Get https://10.0.0.5:8443/1.0: connection refused", http.StatusInternalServerError
+	_, template := prebuildableTemplate(t, db)
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	assert.Equal(t, "The terminal server could not be reached", storedBuilds(db, template.RecipeHash)[0].Message)
+}
+
+func TestTemplateBuild_FailedBuildNamingAnAddress_AddressRedacted(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("prebuild", true).Error)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildBuilding, ""))
+	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "error",
+		Message: "Failed to create the build", ErrorDetail: "Post \"https://10.0.0.5:8443/1.0/instances\": EOF"}
+
+	callTemplates(t, templateBuildsRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates/"+template.ID.String()+"/builds", nil)
+
+	message := storedBuilds(db, template.RecipeHash)[0].Message
+	assert.NotContains(t, message, "10.0.0.5")
+	assert.Contains(t, message, "Failed to create the build")
+}

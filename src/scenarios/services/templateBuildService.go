@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -207,12 +208,21 @@ func buildStateOf(answer ttServices.TemplateBuildStatus, err error) (status, mes
 		return models.TemplateBuildError, "The terminal server could not be reached"
 	}
 	if err != nil {
-		return models.TemplateBuildError, err.Error() // ours or tt-backend's words, never its address
+		return models.TemplateBuildError, withoutAddresses(err.Error())
 	}
 	if answer.ErrorDetail != "" {
-		return answer.Status, answer.Message + ": " + answer.ErrorDetail
+		return answer.Status, withoutAddresses(answer.Message + ": " + answer.ErrorDetail)
 	}
-	return answer.Status, answer.Message
+	return answer.Status, withoutAddresses(answer.Message)
+}
+
+// serverAddress is a URL in tt-backend's words, which often quote Incus's.
+var serverAddress = regexp.MustCompile(`https?://\S+`)
+
+// withoutAddresses is a message a template's readers may see: no server
+// address in it.
+func withoutAddresses(message string) string {
+	return serverAddress.ReplaceAllString(message, "[terminal server]")
 }
 
 // BuildReport is a backend's build of a recipe and, when tt-backend still
