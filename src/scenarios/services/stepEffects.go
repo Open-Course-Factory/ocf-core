@@ -142,12 +142,13 @@ func (s *ScenarioSessionService) emitIntroBanner(session *models.ScenarioSession
 		return
 	}
 	if to := FindStepByOrder(session.Scenario.Steps, toOrder); to != nil {
-		if banner, ok := introBanner(to); ok {
+		terminalID, err := s.stepTerminal(*session.TerminalSessionID, to)
+		if banner, ok := introBanner(to); ok && err == nil {
 			// --resume is inert when no screen is held, so the terminal's own
 			// state decides whether this continues a held transition. Threading
 			// a flag from the outro would be the engine guessing at something
 			// the container already knows.
-			s.drawBanner(*session.TerminalSessionID, banner, session.ID, toOrder, "--resume")
+			s.drawBanner(terminalID, banner, session.ID, toOrder, "--resume")
 		}
 	}
 }
@@ -281,14 +282,17 @@ func (s *ScenarioSessionService) runStepTransition(session *models.ScenarioSessi
 		_, hasIntro = introBanner(to)
 	}
 
-	// A screen is only held when a banner is coming to replace it.
-	held := hasOutro && hasIntro
+	// The outro is drawn on the machine of the step left. A screen is only
+	// held when a banner is coming to replace it, on that same machine.
+	fromTerminal, fromErr := s.transitionTerminal(session, from)
+	toTerminal, toErr := s.transitionTerminal(session, to)
+	held := hasOutro && hasIntro && fromErr == nil && toErr == nil && fromTerminal == toTerminal
 
-	if hasOutro && session.TerminalSessionID != nil && s.verificationService != nil {
+	if hasOutro && fromErr == nil && s.verificationService != nil {
 		if held {
-			s.drawBanner(*session.TerminalSessionID, outro, session.ID, fromOrder, "--hold")
+			s.drawBanner(fromTerminal, outro, session.ID, fromOrder, "--hold")
 		} else {
-			s.drawBanner(*session.TerminalSessionID, outro, session.ID, fromOrder)
+			s.drawBanner(fromTerminal, outro, session.ID, fromOrder)
 		}
 	}
 
@@ -308,13 +312,22 @@ func (s *ScenarioSessionService) runStepTransition(session *models.ScenarioSessi
 		// held one. A scenario with no banners must not pay for an extra exec
 		// on every failure.
 		if held {
-			s.releaseHeldScreen(session.TerminalSessionID)
+			s.releaseHeldScreen(&fromTerminal)
 		}
 		return status
 	}
 
 	s.emitIntroBanner(session, toOrder)
 	return status
+}
+
+// transitionTerminal is the terminal of step's machine in the session's run;
+// an error when the run has no terminal or no step.
+func (s *ScenarioSessionService) transitionTerminal(session *models.ScenarioSession, step *models.ScenarioStep) (string, error) {
+	if session.TerminalSessionID == nil || step == nil {
+		return "", ErrRunMachineMissing
+	}
+	return s.stepTerminal(*session.TerminalSessionID, step)
 }
 
 // releaseHeldScreen takes down a held transition screen. Safe to call when
