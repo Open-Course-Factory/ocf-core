@@ -185,7 +185,8 @@ func decodeJSONUpdate(updates map[string]any, column string, into any) error {
 // machineTemplateInUseHook decides what an edit does to the labs running on
 // the template, by the edit's mode: an edit of a template no lab runs on
 // saves; otherwise the editor says "freeze" or "all", or gets a 409 naming the
-// labs, which is what the front's warning shows.
+// labs, which is what the front's warning shows. "copy" never reaches here:
+// machineTemplateController.Edit saves it as a new template.
 //
 // A freeze commits before the edit is saved: an edit that then fails leaves
 // the labs on a copy identical to the template, which changes nothing for
@@ -225,7 +226,7 @@ func (h *machineTemplateInUseHook) Execute(ctx *hooks.HookContext) error {
 // details are the usage, the same shape GET /machine-templates/:id/usage
 // answers.
 func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
-	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all) or only to the labs to come (mode freeze)")
+	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all), only to the labs to come (mode freeze), or goes to a new template (mode copy)")
 	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
 }
