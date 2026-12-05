@@ -698,7 +698,6 @@ func newTerminalRow(userID string, orgID *uuid.UUID, userKey *models.UserTermina
 		// Only a session composed with the network feature has internet to
 		// cut; tt-backend ignores the flag on the others.
 		NetworkDisabled: input.NetworkDisabled && input.Features["network"],
-		TemplateBuild:   input.TemplateBuild,
 	}
 }
 
@@ -894,6 +893,10 @@ func (c *terminalComposer) startComposedSession(
 	reservation.State = models.StateRunning
 	reservation.ExpiresAt = expiresAt
 	reservation.Backend = sessionResp.Backend
+	// tt-backend's answer, not the request: one that does not know template
+	// builds builds the machine from its distribution, and the run must then
+	// run the setup script.
+	reservation.TemplateBuild = sessionResp.AppliedConfig.TemplateBuild
 
 	if err := c.repository.FinalizeReservation(reservation); err != nil {
 		c.releaseReservation(reservation.ID)

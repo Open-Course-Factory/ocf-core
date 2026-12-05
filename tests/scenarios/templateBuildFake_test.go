@@ -37,6 +37,9 @@ type fakeTemplateBuildTT struct {
 	// first one naming a template build with 409 template_build_missing.
 	sessions     []map[string]any
 	missingBuild bool
+	// ignoresTemplateBuild plays a tt-backend older than template builds:
+	// it builds the session from the distribution and says nothing of it.
+	ignoresTemplateBuild bool
 }
 
 func (f *fakeTemplateBuildTT) requested() []recordedBuildRequest {
@@ -135,5 +138,9 @@ func (f *fakeTemplateBuildTT) serveSession(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "template_build_missing: no ready build "+build.(string)+" on this backend", http.StatusConflict)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": "fake-sess-" + uuid.NewString(), "expires_at": 4102444800, "backend": "b1", "status": 0})
+	answer := map[string]any{"id": "fake-sess-" + uuid.NewString(), "expires_at": 4102444800, "backend": "b1", "status": 0}
+	if build, named := body["template_build"]; named && !f.ignoresTemplateBuild {
+		answer["applied_config"] = map[string]any{"template_build": build}
+	}
+	writeJSON(w, 200, answer)
 }

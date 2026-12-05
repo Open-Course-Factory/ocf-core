@@ -108,16 +108,19 @@ func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, bac
 
 // buildStateOf is the state to record from tt-backend's answer.
 func buildStateOf(answer ttServices.TemplateBuildStatus, err error) (status, message string) {
-	switch {
-	case errors.Is(err, ttServices.ErrTemplateBuildsUnsupported):
+	if errors.Is(err, ttServices.ErrTemplateBuildsUnsupported) {
 		return models.TemplateBuildUnsupported, "This terminal server does not build templates yet: runs build the machine each time"
-	case err != nil:
-		return models.TemplateBuildError, err.Error()
-	case answer.ErrorDetail != "":
-		return answer.Status, answer.Message + ": " + answer.ErrorDetail
-	default:
-		return answer.Status, answer.Message
 	}
+	if errors.Is(err, ttServices.ErrTemplateBuildNotFound) {
+		return models.TemplateBuildError, "The terminal server no longer holds this build: save the template to build it again"
+	}
+	if err != nil {
+		return models.TemplateBuildError, err.Error()
+	}
+	if answer.ErrorDetail != "" {
+		return answer.Status, answer.Message + ": " + answer.ErrorDetail
+	}
+	return answer.Status, answer.Message
 }
 
 // BuildReport is a backend's build of a recipe and, when tt-backend still
@@ -148,15 +151,11 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 		return BuildReport{TemplateBuild: build}
 	}
 	answer, err := s.builds.Status(build.Backend, build.Hash)
-	switch {
-	case errors.Is(err, ttServices.ErrTemplateBuildNotFound):
-		build.Status, build.Message = models.TemplateBuildError, "The terminal server no longer holds this build: save the template to build it again"
-	case err != nil:
+	if err != nil && !errors.Is(err, ttServices.ErrTemplateBuildNotFound) && !errors.Is(err, ttServices.ErrTemplateBuildsUnsupported) {
 		slog.Warn("template builds: cannot read a build", "hash", build.Hash, "backend", build.Backend, "err", err)
 		return BuildReport{TemplateBuild: build}
-	default:
-		build.Status, build.Message = buildStateOf(answer, nil)
 	}
+	build.Status, build.Message = buildStateOf(answer, err)
 	if err := models.RecordTemplateBuild(s.db, build.Hash, build.Backend, build.Status, build.Message); err != nil {
 		slog.Error("template builds: cannot record a build", "hash", build.Hash, "backend", build.Backend, "err", err)
 	}

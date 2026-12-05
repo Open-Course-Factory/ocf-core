@@ -136,3 +136,16 @@ func TestLaunch_BuildStillBuilding_NoBuildUsed(t *testing.T) {
 	_, named := fake.sessionBodies()[0]["template_build"]
 	assert.False(t, named)
 }
+
+// A tt-backend that does not know template_build builds the machine from its
+// distribution: the run must then run the setup script.
+func TestLaunch_TerminalServerIgnoresTheBuild_SetupScriptRuns(t *testing.T) {
+	fake := newFakeTemplateBuildTT(t)
+	fake.ignoresTemplateBuild = true
+	db, _, code := launchPrebuiltLab(t, fake, true, models.TemplateBuildReady)
+	require.Equal(t, http.StatusOK, code)
+
+	var terminal terminalModels.Terminal
+	require.NoError(t, db.Where("user_id LIKE ?", "learner-%").First(&terminal).Error)
+	assert.Empty(t, terminal.TemplateBuild, "only tt-backend's answer says the container was copied")
+}

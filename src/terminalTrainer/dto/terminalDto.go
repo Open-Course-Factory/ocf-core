@@ -174,6 +174,12 @@ type TerminalTrainerSessionResponse struct {
 	CreatedAt   int64       `json:"created_at,omitempty"`
 	MachineSize string      `json:"machine_size,omitempty"` // XS, S, M, L, XL
 	Backend     string      `json:"backend,omitempty"`
+	// AppliedConfig is what tt-backend actually built.
+	AppliedConfig struct {
+		// TemplateBuild is the template build the container was copied
+		// from; empty when it was built from its distribution.
+		TemplateBuild string `json:"template_build,omitempty"`
+	} `json:"applied_config"`
 }
 
 // TerminalTrainerSession représente une session retournée par l'endpoint /1.0/sessions
