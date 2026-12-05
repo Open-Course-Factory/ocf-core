@@ -268,6 +268,66 @@ func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]
 	return tx.Model(&MachineTemplate{}).Where("id = ?", *scenario.MachineTemplateID).Updates(machine).Error
 }
 
+// TemplateSharedBeyond says whether the template is more than lab's own:
+// public, frozen, or run by another lab, deleted labs included (a restored
+// lab must find its machine as it was). Such a template is never written
+// through one lab: the lab PATCH refuses, a re-import copies it.
+func TemplateSharedBeyond(db *gorm.DB, templateID, labID uuid.UUID) (bool, error) {
+	var template MachineTemplate
+	if err := db.Select("id", "is_public", "frozen_at").First(&template, "id = ?", templateID).Error; err != nil {
+		return false, err
+	}
+	if template.IsPublic || template.FrozenAt != nil {
+		return true, nil
+	}
+	var otherLabs int64
+	err := db.Unscoped().Model(&Scenario{}).Where("machine_template_id = ? AND id <> ?", templateID, labID).Count(&otherLabs).Error
+	return otherLabs > 0, err
+}
+
+// RewriteLabMachine writes a re-import's machine columns and images to lab:
+// on its own template in place, or, when that template is shared
+// (TemplateSharedBeyond), on a new template of the lab's own, the shared one
+// untouched.
+func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, images []ScenarioInstanceType) error {
+	if lab.MachineTemplateID == nil {
+		return fmt.Errorf("scenario %s: %w", lab.ID, ErrMachineTemplateNotLoaded)
+	}
+	shared, err := TemplateSharedBeyond(tx, *lab.MachineTemplateID, lab.ID)
+	if err != nil {
+		return err
+	}
+	if shared {
+		if err := giveLabItsOwnTemplate(tx, lab); err != nil {
+			return err
+		}
+	}
+	if err := UpdateScenarioTemplate(tx, lab, machine); err != nil {
+		return err
+	}
+	return ReplaceTemplateImages(tx, *lab.MachineTemplateID, lab.ID, images)
+}
+
+// giveLabItsOwnTemplate repoints lab at a new template of its own, a copy of
+// the machine it runs on now.
+func giveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario) error {
+	var current MachineTemplate
+	if err := tx.First(&current, "id = ?", *lab.MachineTemplateID).Error; err != nil {
+		return err
+	}
+	own := current.MachineCopy()
+	own.LabOwned = true
+	own.takeLabIdentity(lab)
+	if err := tx.Create(own).Error; err != nil {
+		return err
+	}
+	if err := tx.Model(&Scenario{}).Where("id = ?", lab.ID).Update("machine_template_id", own.ID).Error; err != nil {
+		return err
+	}
+	lab.MachineTemplateID = &own.ID
+	return nil
+}
+
 // GetRequiredFeatures parses the RequiredFeatures JSON array field
 func (t MachineTemplate) GetRequiredFeatures() ([]string, error) {
 	return parseJSONNames(t.RequiredFeatures, "required_features")
