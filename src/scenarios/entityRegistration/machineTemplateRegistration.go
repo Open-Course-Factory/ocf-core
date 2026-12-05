@@ -118,6 +118,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		BrowserReady:            model.BrowserReady,
 		Disks:                   model.Disks,
 		FrozenAt:                model.FrozenAt,
+		LabOwned:                model.LabOwned,
 		InstanceType:            model.InstanceType,
 		OsType:                  model.OsType,
 		Hostname:                model.Hostname,

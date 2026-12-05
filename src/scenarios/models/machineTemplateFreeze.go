@@ -38,6 +38,7 @@ func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, n
 	frozen.OrganizationID = template.OrganizationID
 	frozen.CreatedByID = template.CreatedByID
 	frozen.FrozenAt = &now
+	frozen.LabOwned = true // kept for its labs: it goes with the last of them
 	frozen.CompatibleInstanceTypes = PreferenceOrderedImages(images)
 	return frozen
 }
