@@ -343,8 +343,12 @@ func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte,
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 
+	topology, err := exportLabTopology(scenario)
+	if err != nil {
+		return nil, err
+	}
 	// Build KillerCoda index.json
-	index := s.buildKillerCodaIndex(scenario)
+	index := s.buildKillerCodaIndex(scenario, topology)
 	indexJSON, err := json.MarshalIndent(index, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal index.json: %w", err)
@@ -429,7 +433,7 @@ func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte,
 
 // buildKillerCodaIndex constructs the KillerCoda index.json structure from a scenario.
 // The scenario's template must be loaded (buildArchive checks).
-func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) *KillerCodaIndex {
+func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, topology *dto.SeedTopologyInput) *KillerCodaIndex {
 	machine := scenario.MainTemplate()
 	details := KillerCodaDetails{
 		Steps: make([]KillerCodaStep, 0, len(scenario.Steps)),
@@ -485,6 +489,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		kcStep.BackgroundTimeoutSeconds = step.BackgroundTimeoutSeconds
 		kcStep.BackgroundAsync = step.BackgroundAsync
 		kcStep.Ungraded = step.Ungraded
+		kcStep.Machine = step.Machine
 
 		details.Steps = append(details.Steps, kcStep)
 	}
@@ -567,7 +572,8 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		ocf.Hostname = &hostname
 	}
 	ocf.ShellPrompt = nonEmpty(machine.ShellPrompt)
-	if scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || scenario.MachineNetwork || runsElsewhere || isChallengeLab ||
+	ocf.Topology = topology
+	if topology != nil || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || scenario.MachineNetwork || runsElsewhere || isChallengeLab ||
 		machine.SessionUser != nil || machine.Hostname != "" || machine.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}

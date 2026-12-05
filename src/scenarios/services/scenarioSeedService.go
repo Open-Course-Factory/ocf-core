@@ -90,7 +90,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		}
 	}
 
-	return &models.Scenario{
+	built := &models.Scenario{
 		Name:                 utils.GenerateSlug(input.Title),
 		Title:                input.Title,
 		Description:          input.Description,
@@ -112,8 +112,10 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		IntroText:            input.IntroText,
 		FinishText:           input.FinishText,
 		Steps:                steps,
-		Machines:             mainMachineOf(input, mainTemplate),
-	}, nil
+		Machines:             models.MainMachineOn(mainTemplate),
+	}
+	placeBuiltMainMachine(built, input.Topology)
+	return built, nil
 }
 
 // buildSeedMachineTemplate is a machine of the file as a new template: the
@@ -175,7 +177,7 @@ func buildSeedQuestions(inputs []dto.SeedQuestionInput) []models.ScenarioStepQue
 // validateSeedContent adds what only the JSON shape carries — translations and
 // the lexicon — to the checks every import path shares.
 func validateSeedContent(built *models.Scenario, input dto.SeedScenarioInput) error {
-	problems := append(ScenarioContentProblems(built), topologyContentProblems(input)...)
+	problems := append(ScenarioContentProblems(built), topologyContentProblems(input.Topology, input.Hostname, built.Steps)...)
 
 	scenarioLocales := make([]string, len(input.Translations))
 	for i, t := range input.Translations {

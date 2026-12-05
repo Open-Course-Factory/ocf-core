@@ -259,7 +259,7 @@ func TestScenarioImporter_ImportFromDirectory_SourceType(t *testing.T) {
 	}`
 	writeTestFile(t, tmpDir, "index.json", indexJSON)
 
-	scenario, err := importer.ImportFromDirectory(tmpDir, "user-789", nil, "upload")
+	scenario, err := importer.ImportFromDirectory(tmpDir, "user-789", nil, nil, "upload")
 
 	require.NoError(t, err)
 	assert.Equal(t, "upload", scenario.SourceType)
@@ -288,7 +288,7 @@ func TestScenarioImporter_ImportFromDirectory_DefaultSourceType(t *testing.T) {
 	}`
 	writeTestFile(t, tmpDir, "index.json", indexJSON)
 
-	scenario, err := importer.ImportFromDirectory(tmpDir, "user-000", nil, "")
+	scenario, err := importer.ImportFromDirectory(tmpDir, "user-000", nil, nil, "")
 
 	require.NoError(t, err)
 	assert.Equal(t, "builtin", scenario.SourceType)

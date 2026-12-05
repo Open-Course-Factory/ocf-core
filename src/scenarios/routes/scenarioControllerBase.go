@@ -243,7 +243,7 @@ func (b *scenarioControllerBase) importUploadedArchive(ctx *gin.Context, orgID *
 		return
 	}
 
-	scenario, err := b.importerService.ImportFromDirectory(scenarioDir, userID, orgID, "upload")
+	scenario, err := b.importerService.ImportFromDirectory(scenarioDir, userID, ctx.GetStringSlice("userRoles"), orgID, "upload")
 	if err != nil {
 		respondImportError(ctx, err)
 		return
