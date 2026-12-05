@@ -59,6 +59,11 @@ type UserEffectiveFeaturesOutput struct {
 	// ClassroomDeniedReason is a machine-readable refusal code, empty when
 	// CanRunClassrooms. Clients translate it; it is not a display string.
 	ClassroomDeniedReason string `json:"classroom_denied_reason,omitempty"`
+
+	// CanAuthorMachineTemplates is CanAuthorMachineTemplates in the requested
+	// organization: the platform switch, the user's role and the plan there.
+	// Only answered with an organization_id; false without one.
+	CanAuthorMachineTemplates bool `json:"can_author_machine_templates"`
 }
 
 type OrganizationFeatureSourceInfo struct {
