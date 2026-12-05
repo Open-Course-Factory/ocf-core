@@ -6,6 +6,7 @@ package scenarios_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -25,6 +26,7 @@ func labTemplateID(t *testing.T, db *gorm.DB, labID uuid.UUID) uuid.UUID {
 
 func TestScenarioPatch_PointAtAReadableTemplate_RunsOnIt(t *testing.T) {
 	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	public := makeTemplate(t, db, "shared-debian", nil, true)
@@ -37,6 +39,7 @@ func TestScenarioPatch_PointAtAReadableTemplate_RunsOnIt(t *testing.T) {
 
 func TestScenarioPatch_PointAtAnUnreadableTemplate_Refused(t *testing.T) {
 	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
 	_, otherOrg := seedTemplateAuthor(t, db, "teacher", false)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
@@ -83,4 +86,44 @@ func TestScenarioPatch_MachineFieldOnTheLabsOwnTemplate_Written(t *testing.T) {
 
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"setup_script": "echo mine"}).Code)
 	assert.Equal(t, "echo mine", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+}
+
+func TestScenarioPatch_PointAtATemplateWhileTheSwitchIsOff_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	public := makeTemplate(t, db, "shared-debian", nil, true)
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": public.ID}).Code)
+	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
+}
+
+// An administrator reads every template, but a lab still runs only on one
+// of its own organization or a public one.
+func TestScenarioPatch_AdministratorPointingAtAnotherOrganizationsTemplate_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	_, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", false)
+	lab := makeScenario(t, db, "web-lab", "someone", &orgID, false)
+	foreign := makeTemplate(t, db, "foreign", &otherOrg, false)
+	r := setupScenarioPatchRouter(t, db, "admin-1", []string{"administrator"})
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": foreign.ID}).Code)
+}
+
+// A frozen version is only ever reached by freezing.
+func TestScenarioPatch_PointAtAFrozenTemplate_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	frozen := makeTemplate(t, db, "router-2026-12-05", &orgID, false)
+	require.NoError(t, db.Model(&frozen).Update("frozen_at", time.Now()).Error)
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": frozen.ID}).Code)
+	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
 }

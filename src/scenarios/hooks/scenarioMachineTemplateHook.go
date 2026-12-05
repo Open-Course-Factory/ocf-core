@@ -6,6 +6,7 @@ import (
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/models"
+	ttServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -45,19 +46,20 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 		return nil
 	}
 	machine := models.TakeMachineTemplateUpdates(updates)
-	if templateID, repointed := updates["machine_template_id"]; repointed {
-		if len(machine) > 0 {
-			return entityErrors.NewValidationError("machine_template_id",
-				"Pick another machine template or change this one's machine, not both at once")
-		}
-		return h.requireReadableTemplate(ctx, templateID)
-	}
-	if len(machine) == 0 {
+	templateID, repointed := updates["machine_template_id"]
+	if !repointed && len(machine) == 0 {
 		return nil
 	}
 	scenario, ok := ctx.OldEntity.(*models.Scenario)
 	if !ok {
 		return fmt.Errorf("scenario machine update: expected the scenario before the update, got %T", ctx.OldEntity)
+	}
+	if repointed {
+		if len(machine) > 0 {
+			return entityErrors.NewValidationError("machine_template_id",
+				"Pick another machine template or change this one's machine, not both at once")
+		}
+		return h.requireTemplateTheLabMayRunOn(ctx, scenario, templateID)
 	}
 	if err := h.refuseSharedTemplate(scenario); err != nil {
 		return err
@@ -65,19 +67,44 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 	return models.UpdateScenarioTemplate(h.db, scenario, machine)
 }
 
-func (h *ScenarioMachineTemplateHook) requireReadableTemplate(ctx *hooks.HookContext, value any) error {
+// requireTemplateTheLabMayRunOn lets a lab move to another template only
+// while the platform switch is on, to a template its editor can read, of the
+// lab's organization or public, and not frozen: a frozen version is only
+// reached by freezing.
+func (h *ScenarioMachineTemplateHook) requireTemplateTheLabMayRunOn(ctx *hooks.HookContext, lab *models.Scenario, value any) error {
 	templateID, ok := value.(uuid.UUID)
 	if !ok {
 		return entityErrors.NewValidationError("machine_template_id", fmt.Sprintf("%v is not a machine template id", value))
+	}
+	if !ttServices.MachineTemplatesEnabled(h.db) {
+		return entityErrors.NewForbiddenError("Machine templates are switched off on this platform")
 	}
 	readable, err := CanReadMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, templateID)
 	if err != nil {
 		return err
 	}
-	if !readable {
+	var template models.MachineTemplate
+	if readable {
+		if err := h.db.Select("id", "organization_id", "is_public", "frozen_at").First(&template, "id = ?", templateID).Error; err != nil {
+			return err
+		}
+	}
+	if !readable || !(template.IsPublic || sameOrganization(template.OrganizationID, lab.OrganizationID)) {
 		return entityErrors.NewForbiddenError("This lab may only run on a machine template of its organization, or a public one")
 	}
+	if template.FrozenAt != nil {
+		return entityErrors.NewValidationError("machine_template_id", "A frozen machine template keeps the labs that ran on it: pick a live one")
+	}
 	return nil
+}
+
+// sameOrganization says a and b name the same organization, or both none
+// (a platform lab on a platform template).
+func sameOrganization(a, b *uuid.UUID) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // refuseSharedTemplate refuses a machine edit through the lab when the lab's
