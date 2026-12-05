@@ -304,7 +304,7 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 		return err
 	}
 	if shared {
-		if err := giveLabItsOwnTemplate(tx, lab); err != nil {
+		if err := GiveLabItsOwnTemplate(tx, lab); err != nil {
 			return err
 		}
 	}
@@ -314,9 +314,9 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 	return ReplaceTemplateImages(tx, *lab.MachineTemplateID, lab.ID, images)
 }
 
-// giveLabItsOwnTemplate repoints lab at a new template of its own, a copy of
-// the machine it runs on now.
-func giveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario) error {
+// GiveLabItsOwnTemplate repoints lab at a new template of its own, a copy of
+// the machine it runs on now, in lab's organization.
+func GiveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario) error {
 	var current MachineTemplate
 	if err := tx.First(&current, "id = ?", *lab.MachineTemplateID).Error; err != nil {
 		return err
