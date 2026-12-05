@@ -550,3 +550,18 @@ func TestMachineTemplateEdit_ColumnsFailToSave_NothingFrozen(t *testing.T) {
 	assert.Zero(t, frozen)
 	assert.Equal(t, f.template.ID, labTemplateID(t, db, f.ownLab.ID))
 }
+
+// A deleted organization grants no role: its teachers neither read nor edit
+// its templates.
+func TestMachineTemplate_TeacherOfADeletedOrganization_NeitherReadsNorEdits(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	require.NoError(t, db.Delete(&orgModels.Organization{}, "id = ?", orgID).Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	assert.Empty(t, listedTemplateNames(t, r))
+	assert.NotEqual(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
+	assert.Equal(t, "router", reloadTemplate(t, db, template.ID).Title)
+}
