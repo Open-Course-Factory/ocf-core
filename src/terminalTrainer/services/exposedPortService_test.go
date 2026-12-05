@@ -30,7 +30,7 @@ func setupExposedPortTestDB(t *testing.T) *gorm.DB {
 		&models.Terminal{},
 		&models.ExposedPort{},
 		&paymentModels.SubscriptionPlan{},
-		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{},
 		&scenarioModels.ScenarioSession{},
 		&configModels.Feature{},
 	))

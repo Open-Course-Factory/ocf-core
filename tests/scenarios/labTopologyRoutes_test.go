@@ -1,0 +1,327 @@
+package scenarios_test
+
+// The generic lab topology routes (/scenario-machines, /scenario-switches,
+// /scenario-cables) as a Member uses them, with the real registration and the
+// real hooks: who writes a lab's network, under which switch and plan, and
+// what shape the network may take.
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"soli/formations/src/auth/casdoor"
+	authMocks "soli/formations/src/auth/mocks"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
+	entityManagementController "soli/formations/src/entityManagement/routes"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+	"soli/formations/src/scenarios/models"
+)
+
+func labTopologyRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
+	t.Helper()
+	originalSvc := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	scenarioRegistration.RegisterScenarioMachine(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterScenarioSwitch(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterScenarioCable(ems.GlobalEntityRegistrationService)
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService = originalSvc })
+	for _, hook := range scenarioHooks.NewLabTopologyHooks(db) {
+		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
+		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
+		name := hook.GetName()
+		t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook(name) })
+	}
+	mockEnforcer := authMocks.NewMockEnforcer()
+	mockEnforcer.EnforceFunc = func(params ...any) (bool, error) { return true, nil }
+	originalEnforcer := casdoor.Enforcer
+	casdoor.Enforcer = mockEnforcer
+	t.Cleanup(func() { casdoor.Enforcer = originalEnforcer })
+
+	gen := entityManagementController.NewGenericController(db, nil)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	api := r.Group("/api/v1")
+	api.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Set("userRoles", roles)
+		c.Next()
+	})
+	for _, entity := range []string{"ScenarioMachine", "ScenarioSwitch", "ScenarioCable"} {
+		base := ems.ResourceBasePath(entity)
+		api.GET(base, gen.GetEntities)
+		api.GET(base+"/:id", gen.GetEntity)
+		api.POST(base, gen.AddEntity)
+		api.PATCH(base+"/:id", gen.EditEntity)
+		api.DELETE(base+"/:id", func(c *gin.Context) { gen.DeleteEntity(c, true) })
+	}
+	return r
+}
+
+// labTopologyFixture is a lab whose author's plan allows maxMachines machines
+// per lab, the machine_templates switch on and multi_machine_labs as given.
+type labTopologyFixture struct {
+	db       *gorm.DB
+	author   string
+	lab      *models.Scenario
+	template models.MachineTemplate // a template of the lab's organization, two ports
+}
+
+func newLabTopologyFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labTopologyFixture {
+	t.Helper()
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	switchMultiMachineLabs(t, db, multiMachineLabs)
+	author, orgID := seedLabAuthorWithMachineCap(t, db, maxMachines)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	template.Ports = []models.MachinePort{{Name: "wan"}, {Name: "lan"}}
+	require.NoError(t, db.Save(&template).Error)
+	return labTopologyFixture{db: db, author: author, lab: makeScenario(t, db, "network-lab", author, &orgID, false), template: template}
+}
+
+func (f labTopologyFixture) as(t *testing.T, userID string, roles ...string) *gin.Engine {
+	if len(roles) == 0 {
+		roles = []string{"member"}
+	}
+	return labTopologyRouter(t, f.db, userID, roles)
+}
+
+func (f labTopologyFixture) addMachine(t *testing.T, r *gin.Engine, name string, order int) (int, map[string]any) {
+	t.Helper()
+	w := callTemplates(t, r, http.MethodPost, ems.ResourceBasePath("ScenarioMachine"), map[string]any{
+		"scenario_id": f.lab.ID, "name": name, "machine_template_id": f.template.ID, "order": order,
+	})
+	var body map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	return w.Code, body
+}
+
+func (f labTopologyFixture) countMachines(t *testing.T) int64 {
+	t.Helper()
+	var n int64
+	require.NoError(t, f.db.Model(&models.ScenarioMachine{}).Where("scenario_id = ?", f.lab.ID).Count(&n).Error)
+	return n
+}
+
+func TestLabMachines_SwitchOff_NoSecondMachine(t *testing.T) {
+	f := newLabTopologyFixture(t, false, 4)
+
+	code, _ := f.addMachine(t, f.as(t, f.author), "client", 1)
+
+	assert.Equal(t, http.StatusForbidden, code)
+	assert.Equal(t, int64(1), f.countMachines(t), "the lab keeps its main machine alone")
+}
+
+func TestLabMachines_SwitchOn_ThePlanCapsTheMachines(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 2)
+	r := f.as(t, f.author)
+
+	code, body := f.addMachine(t, r, "client", 1)
+	require.Equal(t, http.StatusCreated, code, body)
+	assert.Equal(t, "client", body["name"])
+	assert.Equal(t, f.template.ID.String(), body["machine_template_id"])
+
+	code, _ = f.addMachine(t, r, "server", 2)
+	assert.Equal(t, http.StatusForbidden, code, "a third machine is over the plan's two")
+	assert.Equal(t, int64(2), f.countMachines(t))
+}
+
+func TestLabMachines_Administrator_BoundByTheSwitchNotByThePlan(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 1)
+	r := f.as(t, "admin-1", "administrator")
+
+	for i, name := range []string{"one", "two", "three"} {
+		code, body := f.addMachine(t, r, name, i+1)
+		require.Equal(t, http.StatusCreated, code, body)
+	}
+	assert.Equal(t, int64(4), f.countMachines(t))
+}
+
+func TestLabMachines_SomeoneWhoDoesNotManageTheLab_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 4)
+
+	code, _ := f.addMachine(t, f.as(t, "learner-1"), "client", 1)
+
+	assert.Equal(t, http.StatusForbidden, code)
+	assert.Equal(t, int64(1), f.countMachines(t))
+}
+
+func TestLabMachines_ShapeChecked(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	r := f.as(t, f.author)
+	main := f.lab.MainMachine()
+
+	code, _ := f.addMachine(t, r, "Not_A_Hostname", 1)
+	assert.Equal(t, http.StatusBadRequest, code, "a machine name is a hostname")
+	code, _ = f.addMachine(t, r, main.Name, 1)
+	assert.Equal(t, http.StatusConflict, code, "names are unique in a lab")
+	code, _ = f.addMachine(t, r, "client", models.MainMachineOrder)
+	assert.Equal(t, http.StatusConflict, code, "a lab has one main machine")
+
+	base := ems.ResourceBasePath("ScenarioMachine")
+	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, base+"/"+main.ID.String(), nil).Code,
+		"the main machine goes only with its lab")
+	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPatch, base+"/"+main.ID.String(),
+		map[string]any{"order": 3}).Code, "the main machine stays first")
+	w := callTemplates(t, r, http.MethodPatch, base+"/"+main.ID.String(), map[string]any{"name": "gateway", "x": 120.5})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var renamed models.ScenarioMachine
+	require.NoError(t, f.db.First(&renamed, "id = ?", main.ID).Error)
+	assert.Equal(t, "gateway", renamed.Name)
+	assert.Equal(t, 120.5, renamed.X)
+}
+
+func TestLabMachines_TemplateOfAnotherOrganization_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	otherOrg := createTestOrg(t, f.db, "someone-else")
+	foreign := makeTemplate(t, f.db, "foreign", &otherOrg, false)
+
+	w := callTemplates(t, f.as(t, f.author), http.MethodPost, ems.ResourceBasePath("ScenarioMachine"), map[string]any{
+		"scenario_id": f.lab.ID, "name": "client", "machine_template_id": foreign.ID, "order": 1,
+	})
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+}
+
+func (f labTopologyFixture) addSwitch(t *testing.T, r *gin.Engine, name, kind string) (int, map[string]any) {
+	t.Helper()
+	w := callTemplates(t, r, http.MethodPost, ems.ResourceBasePath("ScenarioSwitch"), map[string]any{
+		"scenario_id": f.lab.ID, "name": name, "kind": kind,
+	})
+	var body map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	return w.Code, body
+}
+
+func TestLabSwitches_ShapeAndSwitchChecked(t *testing.T) {
+	off := newLabTopologyFixture(t, false, 8)
+	code, _ := off.addSwitch(t, off.as(t, "admin-1", "administrator"), "lan", models.SwitchKindLab)
+	assert.Equal(t, http.StatusForbidden, code, "the switch applies to administrators too")
+
+	f := newLabTopologyFixture(t, true, 8)
+	r := f.as(t, f.author)
+	code, body := f.addSwitch(t, r, "lan", "")
+	require.Equal(t, http.StatusCreated, code, body)
+	assert.Equal(t, models.SwitchKindLab, body["kind"], "a switch is a lab switch unless said otherwise")
+	code, _ = f.addSwitch(t, r, "lan", models.SwitchKindLab)
+	assert.Equal(t, http.StatusConflict, code, "names are unique in a lab")
+	code, _ = f.addSwitch(t, r, "dmz", "router")
+	assert.Equal(t, http.StatusBadRequest, code)
+	code, _ = f.addSwitch(t, r, "wan", models.SwitchKindInternet)
+	require.Equal(t, http.StatusCreated, code)
+	code, _ = f.addSwitch(t, r, "wan2", models.SwitchKindInternet)
+	assert.Equal(t, http.StatusConflict, code, "one internet switch per lab")
+}
+
+// cableFixture is a lab with a router (ports wan and lan) and two switches.
+type cableFixture struct {
+	labTopologyFixture
+	r              *gin.Engine
+	routerID       uuid.UUID
+	lanID, otherID uuid.UUID
+}
+
+func newCableFixture(t *testing.T) cableFixture {
+	f := newLabTopologyFixture(t, true, 8)
+	r := f.as(t, f.author)
+	code, router := f.addMachine(t, r, "router", 1)
+	require.Equal(t, http.StatusCreated, code, router)
+	code, lan := f.addSwitch(t, r, "lan", models.SwitchKindLab)
+	require.Equal(t, http.StatusCreated, code, lan)
+	code, other := f.addSwitch(t, r, "dmz", models.SwitchKindLab)
+	require.Equal(t, http.StatusCreated, code, other)
+	return cableFixture{labTopologyFixture: f, r: r, routerID: uuid.MustParse(router["id"].(string)),
+		lanID: uuid.MustParse(lan["id"].(string)), otherID: uuid.MustParse(other["id"].(string))}
+}
+
+func (f cableFixture) plug(t *testing.T, body map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
+	body["scenario_id"] = f.lab.ID
+	return callTemplates(t, f.r, http.MethodPost, ems.ResourceBasePath("ScenarioCable"), body)
+}
+
+func TestLabCables_ShapeChecked(t *testing.T) {
+	f := newCableFixture(t)
+
+	cases := []struct {
+		name string
+		body map[string]any
+		want int
+	}{
+		{"a port the template lacks", map[string]any{"machine_id": f.routerID, "port": "eth0", "switch_id": f.lanID}, http.StatusBadRequest},
+		{"access and trunk at once", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "vlan": 10, "tagged_vlans": []int{20}}, http.StatusBadRequest},
+		{"a VLAN out of range", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "tagged_vlans": []int{10, 4095}}, http.StatusBadRequest},
+		{"a switch of another lab", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": uuid.New()}, http.StatusBadRequest},
+		{"a trunk", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "tagged_vlans": []int{10, 20}}, http.StatusCreated},
+		{"the same port again", map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.otherID}, http.StatusConflict},
+		{"an access port", map[string]any{"machine_id": f.routerID, "port": "wan", "switch_id": f.otherID, "vlan": 30}, http.StatusCreated},
+	}
+	for _, c := range cases {
+		w := f.plug(t, c.body)
+		assert.Equal(t, c.want, w.Code, "%s: %s", c.name, w.Body.String())
+	}
+
+	var trunk models.ScenarioCable
+	require.NoError(t, f.db.First(&trunk, "port = ?", "lan").Error)
+	assert.Equal(t, []int{10, 20}, trunk.TaggedVlans)
+}
+
+func TestLabCables_PatchedEndToEnd(t *testing.T) {
+	f := newCableFixture(t)
+	w := f.plug(t, map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID, "vlan": 10})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+	url := ems.ResourceBasePath("ScenarioCable") + "/" + created["id"].(string)
+
+	w = callTemplates(t, f.r, http.MethodPatch, url, map[string]any{"vlan": 0, "tagged_vlans": []int{10, 11}, "switch_id": f.otherID})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var cable models.ScenarioCable
+	require.NoError(t, f.db.First(&cable, "id = ?", created["id"]).Error)
+	assert.Equal(t, 0, cable.Vlan)
+	assert.Equal(t, []int{10, 11}, cable.TaggedVlans)
+	assert.Equal(t, f.otherID, cable.SwitchID)
+
+	w = callTemplates(t, f.r, http.MethodPatch, url, map[string]any{"vlan": 12})
+	assert.Equal(t, http.StatusBadRequest, w.Code, "the trunk stays a trunk unless its tagged VLANs go: %s", w.Body.String())
+}
+
+func TestLabCables_GoWithTheirMachineOrSwitch(t *testing.T) {
+	f := newCableFixture(t)
+	require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID}).Code)
+	require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": f.routerID, "port": "wan", "switch_id": f.otherID}).Code)
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, f.r, http.MethodDelete, ems.ResourceBasePath("ScenarioSwitch")+"/"+f.lanID.String(), nil).Code)
+	var cables int64
+	require.NoError(t, f.db.Model(&models.ScenarioCable{}).Count(&cables).Error)
+	assert.Equal(t, int64(1), cables, "the switch's cable goes with it")
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, f.r, http.MethodDelete, ems.ResourceBasePath("ScenarioMachine")+"/"+f.routerID.String(), nil).Code)
+	require.NoError(t, f.db.Model(&models.ScenarioCable{}).Count(&cables).Error)
+	assert.Zero(t, cables, "the machine's cables go with it")
+}
+
+func TestLabTopology_ListedOnlyToThoseWhoSeeTheLab(t *testing.T) {
+	f := newCableFixture(t)
+
+	for who, want := range map[string]int{f.author: 2, "stranger-1": 0} {
+		w := callTemplates(t, f.as(t, who), http.MethodGet, ems.ResourceBasePath("ScenarioMachine"), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var page struct {
+			Data []map[string]any `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+		assert.Len(t, page.Data, want, who)
+	}
+	w := callTemplates(t, f.as(t, "stranger-1"), http.MethodGet, ems.ResourceBasePath("ScenarioMachine")+"/"+f.routerID.String(), nil)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}

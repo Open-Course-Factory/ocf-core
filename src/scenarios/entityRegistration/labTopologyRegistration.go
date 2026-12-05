@@ -1,0 +1,154 @@
+package scenarioRegistration
+
+import (
+	"net/http"
+
+	"soli/formations/src/auth/access"
+	authModels "soli/formations/src/auth/models"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	groupServices "soli/formations/src/groups/services"
+	"soli/formations/src/scenarios/dto"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+	"soli/formations/src/scenarios/models"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// labPartRoles: Members write a lab's machines, switches and cables; the
+// lab topology hooks hold every write to the lab's managers and to the
+// multi_machine_labs switch.
+var labPartRoles = entityManagementInterfaces.EntityRoles{
+	Roles: map[string]string{
+		string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+		string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+	},
+}
+
+func labPartSwagger(tag, entity, label string) *entityManagementInterfaces.EntitySwaggerConfig {
+	op := func(summary string) *entityManagementInterfaces.SwaggerOperation {
+		return &entityManagementInterfaces.SwaggerOperation{Summary: summary, Description: summary, Tags: []string{tag}, Security: true}
+	}
+	return &entityManagementInterfaces.EntitySwaggerConfig{
+		Tag: tag, EntityName: entity,
+		GetAll: op("List lab " + label + "s"), GetOne: op("Get a lab " + label),
+		Create: op("Add a " + label + " to a lab"), Update: op("Update a lab " + label), Delete: op("Remove a " + label + " from a lab"),
+	}
+}
+
+// labPartReadScope holds the list and GET /:id of a lab part to the parts of
+// the labs the caller may see (ListableScenarioIDs, the rule of the lab list).
+func labPartReadScope(model any) ems.ListScope {
+	return func(c *gin.Context, db *gorm.DB) ([]string, error) {
+		if access.IsAdmin(readRoles(c)) {
+			return nil, nil
+		}
+		scenarioIDs, err := scenarioHooks.ListableScenarioIDs(db, groupServices.NewGroupService(db), c.GetString("userId"))
+		if err != nil || len(scenarioIDs) == 0 {
+			return []string{}, err
+		}
+		var ids []string
+		err = db.Model(model).Where("scenario_id IN ?", scenarioIDs).Pluck("id", &ids).Error
+		return ids, err
+	}
+}
+
+func RegisterScenarioMachine(service *ems.EntityRegistrationService) {
+	ems.RegisterTypedEntity[models.ScenarioMachine, dto.CreateScenarioMachineInput, dto.EditScenarioMachineInput, dto.ScenarioMachineOutput](
+		service, "ScenarioMachine",
+		entityManagementInterfaces.TypedEntityRegistration[models.ScenarioMachine, dto.CreateScenarioMachineInput, dto.EditScenarioMachineInput, dto.ScenarioMachineOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.ScenarioMachine, dto.CreateScenarioMachineInput, dto.EditScenarioMachineInput, dto.ScenarioMachineOutput]{
+				ModelToDto: func(m *models.ScenarioMachine) (dto.ScenarioMachineOutput, error) {
+					return dto.ScenarioMachineOutput{ID: m.ID, ScenarioID: m.ScenarioID, Name: m.Name, MachineTemplateID: m.MachineTemplateID,
+						Order: m.Order, X: m.X, Y: m.Y, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}, nil
+				},
+				DtoToModel: func(in dto.CreateScenarioMachineInput) *models.ScenarioMachine {
+					return &models.ScenarioMachine{ScenarioID: in.ScenarioID, Name: in.Name, MachineTemplateID: in.MachineTemplateID,
+						Order: in.Order, X: in.X, Y: in.Y}
+				},
+				DtoToMap: func(in dto.EditScenarioMachineInput) map[string]any {
+					updates := map[string]any{}
+					setIfStated(updates, "name", in.Name)
+					setIfStated(updates, "machine_template_id", in.MachineTemplateID)
+					setIfStated(updates, "order", in.Order)
+					setIfStated(updates, "x", in.X)
+					setIfStated(updates, "y", in.Y)
+					return updates
+				},
+			},
+			Roles:         labPartRoles,
+			SwaggerConfig: labPartSwagger("scenario-machines", "ScenarioMachine", "machine"),
+		},
+	)
+	service.RegisterReadScope("ScenarioMachine", labPartReadScope(&models.ScenarioMachine{}))
+}
+
+func RegisterScenarioSwitch(service *ems.EntityRegistrationService) {
+	ems.RegisterTypedEntity[models.ScenarioSwitch, dto.CreateScenarioSwitchInput, dto.EditScenarioSwitchInput, dto.ScenarioSwitchOutput](
+		service, "ScenarioSwitch",
+		entityManagementInterfaces.TypedEntityRegistration[models.ScenarioSwitch, dto.CreateScenarioSwitchInput, dto.EditScenarioSwitchInput, dto.ScenarioSwitchOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.ScenarioSwitch, dto.CreateScenarioSwitchInput, dto.EditScenarioSwitchInput, dto.ScenarioSwitchOutput]{
+				ModelToDto: func(s *models.ScenarioSwitch) (dto.ScenarioSwitchOutput, error) {
+					return dto.ScenarioSwitchOutput{ID: s.ID, ScenarioID: s.ScenarioID, Name: s.Name, Kind: s.Kind,
+						X: s.X, Y: s.Y, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}, nil
+				},
+				DtoToModel: func(in dto.CreateScenarioSwitchInput) *models.ScenarioSwitch {
+					kind := in.Kind
+					if kind == "" {
+						kind = models.SwitchKindLab
+					}
+					return &models.ScenarioSwitch{ScenarioID: in.ScenarioID, Name: in.Name, Kind: kind, X: in.X, Y: in.Y}
+				},
+				DtoToMap: func(in dto.EditScenarioSwitchInput) map[string]any {
+					updates := map[string]any{}
+					setIfStated(updates, "name", in.Name)
+					setIfStated(updates, "kind", in.Kind)
+					setIfStated(updates, "x", in.X)
+					setIfStated(updates, "y", in.Y)
+					return updates
+				},
+			},
+			Roles:         labPartRoles,
+			SwaggerConfig: labPartSwagger("scenario-switches", "ScenarioSwitch", "switch"),
+		},
+	)
+	service.RegisterReadScope("ScenarioSwitch", labPartReadScope(&models.ScenarioSwitch{}))
+}
+
+func RegisterScenarioCable(service *ems.EntityRegistrationService) {
+	ems.RegisterTypedEntity[models.ScenarioCable, dto.CreateScenarioCableInput, dto.EditScenarioCableInput, dto.ScenarioCableOutput](
+		service, "ScenarioCable",
+		entityManagementInterfaces.TypedEntityRegistration[models.ScenarioCable, dto.CreateScenarioCableInput, dto.EditScenarioCableInput, dto.ScenarioCableOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.ScenarioCable, dto.CreateScenarioCableInput, dto.EditScenarioCableInput, dto.ScenarioCableOutput]{
+				ModelToDto: func(c *models.ScenarioCable) (dto.ScenarioCableOutput, error) {
+					return dto.ScenarioCableOutput{ID: c.ID, ScenarioID: c.ScenarioID, MachineID: c.MachineID, Port: c.Port,
+						SwitchID: c.SwitchID, Vlan: c.Vlan, TaggedVlans: c.TaggedVlans, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}, nil
+				},
+				DtoToModel: func(in dto.CreateScenarioCableInput) *models.ScenarioCable {
+					return &models.ScenarioCable{ScenarioID: in.ScenarioID, MachineID: in.MachineID, Port: in.Port,
+						SwitchID: in.SwitchID, Vlan: in.Vlan, TaggedVlans: in.TaggedVlans}
+				},
+				DtoToMap: func(in dto.EditScenarioCableInput) map[string]any {
+					updates := map[string]any{}
+					setIfStated(updates, "port", in.Port)
+					setIfStated(updates, "switch_id", in.SwitchID)
+					setIfStated(updates, "vlan", in.Vlan)
+					setIfStated(updates, "tagged_vlans", in.TaggedVlans)
+					return updates
+				},
+			},
+			Roles:         labPartRoles,
+			SwaggerConfig: labPartSwagger("scenario-cables", "ScenarioCable", "cable"),
+		},
+	)
+	service.RegisterReadScope("ScenarioCable", labPartReadScope(&models.ScenarioCable{}))
+}
+
+// setIfStated puts a PATCH field into the updates only when the request
+// stated it.
+func setIfStated[T any](updates map[string]any, column string, value *T) {
+	if value != nil {
+		updates[column] = *value
+	}
+}
