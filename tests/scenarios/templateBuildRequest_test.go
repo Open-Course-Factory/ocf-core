@@ -47,36 +47,56 @@ func storedBuilds(db *gorm.DB, hash string) []models.TemplateBuild {
 	return builds
 }
 
+// turnPrebuildOn saves prebuild on through the template route, and waits
+// for the build answers to be kept.
+func turnPrebuildOn(t *testing.T, db *gorm.DB, teacher string, template models.MachineTemplate) *gin.Engine {
+	t.Helper()
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true}).Code)
+	require.Eventually(t, func() bool { return len(storedBuilds(db, template.RecipeHash)) == 1 }, 5*time.Second, 20*time.Millisecond)
+	return r
+}
+
 func TestTemplateBuild_PrebuildSaved_EveryConnectedBackendAsked(t *testing.T) {
 	db := freshTestDB(t)
 	fake := newFakeTemplateBuildTT(t)
 	teacher, template := prebuildableTemplate(t, db)
-	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true}).Code)
+	turnPrebuildOn(t, db, teacher, template)
 
-	require.Eventually(t, func() bool { return len(storedBuilds(db, template.RecipeHash)) == 1 }, 5*time.Second, 20*time.Millisecond)
 	requests := fake.requested()
 	require.Len(t, requests, 1, "b2 is not connected")
 	assert.Equal(t, "b1", requests[0].Backend)
 	assert.Equal(t, template.RecipeHash, requests[0].Hash)
-	assert.Equal(t, "debian-12", requests[0].Distribution)
-	assert.Equal(t, "s", requests[0].Size, "sized as a session is: lowercase")
-	assert.Equal(t, map[string]bool{"network": true}, requests[0].Features, "the build gets its build features")
-	assert.Equal(t, "set -e\napt-get install -y nginx", requests[0].Script, "as a run executes it")
 	assert.Equal(t, models.TemplateBuildBuilding, storedBuilds(db, template.RecipeHash)[0].Status)
+}
+
+func TestTemplateBuild_PrebuildSaved_AsksForTheMachineARunGets(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+
+	turnPrebuildOn(t, db, teacher, template)
+
+	request := fake.requested()[0]
+	assert.Equal(t, "debian-12", request.Distribution)
+	assert.Equal(t, "s", request.Size, "sized as a session is: lowercase")
+	assert.Equal(t, map[string]bool{"network": true}, request.Features, "the build gets its build features")
+	assert.Equal(t, "set -e\napt-get install -y nginx", request.Script, "as a run executes it")
+}
+
+func TestTemplateBuild_PrebuildSaved_TemplateShowsItsBuilds(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	r := turnPrebuildOn(t, db, teacher, template)
 
 	w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+template.ID.String(), nil)
-	var out struct {
-		Builds []struct {
-			Backend string `json:"backend"`
-			Status  string `json:"status"`
-		} `json:"builds"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
-	require.Len(t, out.Builds, 1)
-	assert.Equal(t, "b1", out.Builds[0].Backend)
-	assert.Equal(t, "building", out.Builds[0].Status)
+	var answer buildsAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+	require.Len(t, answer.Builds, 1)
+	assert.Equal(t, "b1", answer.Builds[0].Backend)
+	assert.Equal(t, "building", answer.Builds[0].Status)
 }
 
 // A tt-backend older than template builds answers the route with 404: the
@@ -86,11 +106,9 @@ func TestTemplateBuild_TerminalServerWithoutBuilds_Unsupported(t *testing.T) {
 	fake := newFakeTemplateBuildTT(t)
 	fake.withoutBuildRoutes = true
 	teacher, template := prebuildableTemplate(t, db)
-	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true}).Code)
+	turnPrebuildOn(t, db, teacher, template)
 
-	require.Eventually(t, func() bool { return len(storedBuilds(db, template.RecipeHash)) == 1 }, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, models.TemplateBuildUnsupported, storedBuilds(db, template.RecipeHash)[0].Status)
 }
 
