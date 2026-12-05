@@ -388,6 +388,18 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 	return ReplaceTemplateImages(tx, templateID, lab.ID, images)
 }
 
+// UsableIn says a lab of the organization orgID (nil: a platform lab) may run
+// on the template: a public one, or one of that same organization.
+func (t MachineTemplate) UsableIn(orgID *uuid.UUID) bool {
+	if t.IsPublic {
+		return true
+	}
+	if t.OrganizationID == nil || orgID == nil {
+		return t.OrganizationID == nil && orgID == nil
+	}
+	return *t.OrganizationID == *orgID
+}
+
 // GiveMachineItsOwnTemplate moves the lab's machine to a new template of the
 // lab's own, in lab's organization, a copy, images included, of the one it
 // runs on now, and returns the copy's id. The main machine's is named after

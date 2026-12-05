@@ -179,8 +179,9 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 // copyLabMachines are the source lab's machines for its copy. The main one
 // runs on a copy of the source's template, images included
 // (duplicateMachine), and so does every machine on a template of the source
-// lab's own (LabOwned), named after the copy: editing one lab's machine leaves
-// the other's alone. The others run on the templates they were picked from.
+// lab's own (LabOwned), or one the copy's organization may not run on
+// (UsableIn), named after the copy: editing one lab's machine leaves the
+// other's alone. The others run on the templates they were picked from.
 func copyLabMachines(copied *models.Scenario, machines []models.ScenarioMachine, mainTemplate *models.MachineTemplate) []models.ScenarioMachine {
 	copies := make([]models.ScenarioMachine, 0, len(machines))
 	for _, machine := range machines {
@@ -190,7 +191,8 @@ func copyLabMachines(copied *models.Scenario, machines []models.ScenarioMachine,
 		case machine.Order == models.MainMachineOrder:
 			machineCopy.MachineTemplateID = uuid.Nil
 			machineCopy.MachineTemplate = duplicateMachine(mainTemplate)
-		case machine.Order != models.MainMachineOrder && machine.MachineTemplate != nil && machine.MachineTemplate.LabOwned:
+		case machine.Order != models.MainMachineOrder && machine.MachineTemplate != nil &&
+			(machine.MachineTemplate.LabOwned || !machine.MachineTemplate.UsableIn(copied.OrganizationID)):
 			machineCopy.MachineTemplateID = uuid.Nil
 			machineCopy.MachineTemplate = duplicateMachine(machine.MachineTemplate)
 			machineCopy.MachineTemplate.TakeLabMachineIdentity(copied, machine.Name)
