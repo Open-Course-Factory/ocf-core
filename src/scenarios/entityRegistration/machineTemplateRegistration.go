@@ -173,14 +173,14 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 	return template
 }
 
-// TemplateImagesFromInput are the template's own distributions. No lab
-// added them, so they name none (ScenarioInstanceType.ScenarioID).
+// TemplateImagesFromInput are the template's own distributions, cleaned like
+// a lab's (PreferenceOrderedImages). No lab added them, so they name none.
 func TemplateImagesFromInput(images []dto.MachineImageInput) []models.ScenarioInstanceType {
 	out := make([]models.ScenarioInstanceType, 0, len(images))
 	for _, image := range images {
 		out = append(out, models.ScenarioInstanceType{InstanceType: image.InstanceType, OsType: image.OsType, Priority: image.Priority})
 	}
-	return out
+	return models.PreferenceOrderedImages(out)
 }
 
 // MachineTemplateUpdates is the column update of an edit: only the fields it

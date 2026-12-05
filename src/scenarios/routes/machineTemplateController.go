@@ -16,7 +16,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/mitchellh/mapstructure"
 	"gorm.io/gorm"
 )
 
@@ -90,18 +89,15 @@ func editedCopyOf(source models.MachineTemplate, edit dto.EditMachineTemplateInp
 	copied := source.MachineCopy()
 	copied.Name, copied.Title, copied.Description = source.Name, source.Title, source.Description
 	copied.OrganizationID = source.OrganizationID
-	copied.CompatibleInstanceTypes = models.CopiesOfImages(source.CompatibleInstanceTypes)
-	if edit.CompatibleInstanceTypes != nil {
-		copied.CompatibleInstanceTypes = scenarioRegistration.TemplateImagesFromInput(*edit.CompatibleInstanceTypes)
-	}
-	updates := scenarioRegistration.MachineTemplateUpdates(edit)
-	delete(updates, models.MachineTemplateEditModeKey)
-	delete(updates, models.MachineTemplateImagesKey)
-	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{TagName: "json", Result: copied})
+	edited, err := copied.WithEdit(scenarioRegistration.MachineTemplateUpdates(edit))
 	if err != nil {
 		return nil, err
 	}
-	return copied, decoder.Decode(updates)
+	edited.CompatibleInstanceTypes = models.PreferenceOrderedImages(source.CompatibleInstanceTypes)
+	if edit.CompatibleInstanceTypes != nil {
+		edited.CompatibleInstanceTypes = scenarioRegistration.TemplateImagesFromInput(*edit.CompatibleInstanceTypes)
+	}
+	return &edited, nil
 }
 
 // OrgCreate godoc
@@ -165,7 +161,7 @@ func (c *machineTemplateController) takeImagesOf(ctx *gin.Context, template *mod
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the template's images")
 		return false
 	}
-	template.CompatibleInstanceTypes = models.CopiesOfImages(images)
+	template.CompatibleInstanceTypes = models.PreferenceOrderedImages(images)
 	return true
 }
 
