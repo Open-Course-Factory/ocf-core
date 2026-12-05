@@ -35,7 +35,7 @@ func TestTemplateBuildSweep_DeletesOnlyTheBuildsNoTemplateAsksFor(t *testing.T) 
 	require.NoError(t, db.Delete(&still).Error)
 	fake.running["b1/"+still.RecipeHash] = true
 
-	services.NewTemplateBuildService(db).SweepUnneededBuilds()
+	services.NewTemplateBuildService(db).SweepBuilds()
 
 	assert.ElementsMatch(t, []string{"b1/" + deletedTemplate.RecipeHash, "b1/" + switchedOff.RecipeHash}, fake.deleted)
 	assert.Len(t, storedBuilds(db, kept.RecipeHash), 1)
@@ -54,7 +54,7 @@ func TestTemplateBuildSweep_RecipeAFrozenCopyStillHas_Kept(t *testing.T) {
 	require.NoError(t, db.Create(frozen).Error)
 	require.NoError(t, db.Delete(&original).Error)
 
-	services.NewTemplateBuildService(db).SweepUnneededBuilds()
+	services.NewTemplateBuildService(db).SweepBuilds()
 
 	assert.Empty(t, fake.deleted)
 	assert.Len(t, storedBuilds(db, original.RecipeHash), 1)
@@ -98,4 +98,54 @@ func TestRecordTemplateBuild_SQLite(t *testing.T) {
 
 func TestRecordTemplateBuild_Postgres(t *testing.T) {
 	runRecordTemplateBuildContract(t, postgresSchema(t))
+}
+
+func prebuiltTemplateWithoutBuilds(t *testing.T, db *gorm.DB) models.MachineTemplate {
+	t.Helper()
+	template := models.MachineTemplate{Name: "web", InstanceType: "S", OsType: "deb", SetupScript: "apt-get install -y nginx", Prebuild: true,
+		CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian-12"}}}
+	require.NoError(t, db.Create(&template).Error)
+	return reloadTemplate(t, db, template.ID)
+}
+
+// B4: a recipe a template asks for gets its builds even when no save asked:
+// a lab-side edit or a re-import changed it, or a backend connected later.
+func TestTemplateBuildSweep_NeededRecipeWithoutABuild_Requested(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, true)
+	template := prebuiltTemplateWithoutBuilds(t, db)
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	requests := fake.requested()
+	require.Len(t, requests, 1, "b1 only: b2 is not connected")
+	assert.Equal(t, template.RecipeHash, requests[0].Hash)
+	assert.Equal(t, models.TemplateBuildBuilding, storedBuilds(db, template.RecipeHash)[0].Status)
+}
+
+func TestTemplateBuildSweep_FailedBuild_RetriedAfterAnHourOnly(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, true)
+	template := prebuiltTemplateWithoutBuilds(t, db)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildError, "apt failed"))
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+	assert.Empty(t, fake.requested(), "a fresh failure waits")
+
+	require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", template.RecipeHash).
+		UpdateColumn("updated_at", time.Now().Add(-2*time.Hour)).Error)
+	services.NewTemplateBuildService(db).SweepBuilds()
+	assert.Len(t, fake.requested(), 1)
+}
+
+func TestTemplateBuildSweep_SwitchOff_NothingRequested(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, false)
+	prebuiltTemplateWithoutBuilds(t, db)
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+	assert.Empty(t, fake.requested())
 }
