@@ -78,7 +78,7 @@ type SubscriptionPlan struct {
 	// MachineTemplatesEnabled lets the plan's teachers author machine templates
 	// (terminalTrainer/services.CanAuthorMachineTemplates). Running a lab never
 	// depends on it.
-	MachineTemplatesEnabled bool `gorm:"default:false" json:"machine_templates_enabled" mapstructure:"machine_templates_enabled"`
+	MachineTemplatesEnabled   bool `gorm:"default:false" json:"machine_templates_enabled" mapstructure:"machine_templates_enabled"`
 	DataPersistenceEnabled    bool `gorm:"default:false" json:"data_persistence_enabled"`                                         // Allow saving data between sessions (also gates persistent persistence_mode — SSOT)
 	SessionSupervisionEnabled bool `gorm:"default:false" json:"session_supervision_enabled"`                                      // Allow trainers (group manager+) to live-supervise a learner's terminal and take the hand
 	GroupManagementEnabled    bool `gorm:"default:false" json:"group_management_enabled" mapstructure:"group_management_enabled"` // Typed entitlement: plan grants group management (replaces the legacy features[] "group_management" string)
