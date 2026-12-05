@@ -10,7 +10,6 @@ import (
 	"soli/formations/src/scenarios/models"
 	ttServices "soli/formations/src/terminalTrainer/services"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -31,16 +30,6 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
 	}
-}
-
-// mayAuthorMachineTemplatesIn is CanAuthorMachineTemplates for an
-// organization's template; a platform template (no organization) is an
-// administrator's, still behind the platform switch.
-func mayAuthorMachineTemplatesIn(db *gorm.DB, ctx *hooks.HookContext, orgID *uuid.UUID) bool {
-	if orgID == nil {
-		return ctx.IsAdmin() && ttServices.MachineTemplatesEnabled(db)
-	}
-	return ttServices.CanAuthorMachineTemplates(db, ctx.UserID, ctx.UserRoles, *orgID)
 }
 
 var errMayNotAuthorTemplate = entityErrors.NewForbiddenError(
@@ -81,7 +70,7 @@ func (h *machineTemplateAuthorizationHook) Execute(ctx *hooks.HookContext) error
 // authorizeCreate also makes the caller the template's author, whatever the
 // request said.
 func (h *machineTemplateAuthorizationHook) authorizeCreate(ctx *hooks.HookContext, template *models.MachineTemplate) error {
-	if !mayAuthorMachineTemplatesIn(h.db, ctx, template.OrganizationID) {
+	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, template.OrganizationID) {
 		return errMayNotAuthorTemplate
 	}
 	if template.IsPublic && !ctx.IsAdmin() {
@@ -95,7 +84,7 @@ func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext,
 	if old.FrozenAt != nil {
 		return entityErrors.NewConflictError("This machine template is frozen: labs that ran on an older version keep it. Copy it to change it.")
 	}
-	if !mayAuthorMachineTemplatesIn(h.db, ctx, old.OrganizationID) {
+	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, old.OrganizationID) {
 		return errMayNotAuthorTemplate
 	}
 	if public, _ := updates["is_public"].(bool); public && !ctx.IsAdmin() {
@@ -107,7 +96,7 @@ func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext,
 // authorizeDelete refuses while a lab runs on the template, administrators
 // included: the lab would lose its machine.
 func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContext, template *models.MachineTemplate) error {
-	if !mayAuthorMachineTemplatesIn(h.db, ctx, template.OrganizationID) {
+	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, template.OrganizationID) {
 		return errMayNotAuthorTemplate
 	}
 	var labs int64
