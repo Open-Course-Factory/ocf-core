@@ -5,6 +5,7 @@ import (
 	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/scenarios/models"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -25,4 +26,15 @@ func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
 	ids := []string{}
 	err := readableMachineTemplates(db, userID).Pluck("machine_templates.id", &ids).Error
 	return ids, err
+}
+
+// CanReadMachineTemplate says whether the caller may read the template: an
+// administrator, or the rule of readableMachineTemplates.
+func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, templateID uuid.UUID) (bool, error) {
+	if access.IsAdmin(roles) {
+		return true, nil
+	}
+	var count int64
+	err := readableMachineTemplates(db, userID).Where("machine_templates.id = ?", templateID).Count(&count).Error
+	return count > 0, err
 }
