@@ -101,8 +101,8 @@ func (p *terminalProxyClient) callTemplateBuilds(method, backend, hash string, b
 // its address, so the full error goes to the log only.
 func templateBuildError(resp *utils.HTTPResponse, err error) error {
 	slog.Warn("template builds: tt-backend call failed", "err", err)
-	if resp == nil {
-		return ErrTerminalServerUnreachable
+	if resp == nil || resp.StatusCode >= http.StatusInternalServerError {
+		return ErrTerminalServerUnreachable // a 5xx body is tt-backend's or Incus's internals
 	}
 	body := strings.TrimSpace(string(resp.Body))
 	if resp.StatusCode == http.StatusNotFound && body == "404 page not found" {
