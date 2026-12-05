@@ -842,7 +842,8 @@ func (sc *scenarioLaunchController) decideMachine(ctx *gin.Context, scenario *mo
 		})
 		return services.MachineDecision{}, false
 	}
-	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
+	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrScenarioNeedsDesktop) ||
+		stderrors.Is(err, services.ErrLabRunNeedsContainers) {
 		errors.Respond(ctx, http.StatusUnprocessableEntity, err.Error())
 		return services.MachineDecision{}, false
 	}
