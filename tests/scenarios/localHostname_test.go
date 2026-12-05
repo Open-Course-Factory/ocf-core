@@ -22,7 +22,7 @@ func startHostnameScenario(t *testing.T, verifySvc services.VerificationServiceI
 	t.Helper()
 	db := freshTestDB(t)
 	scenario := models.Scenario{
-		Name: "local-hostname", Title: "Local Hostname", MachineTemplate: &models.MachineTemplate{InstanceType: "debian", Hostname: hostname, SetupScript: "touch /tmp/ready"}, CreatedByID: "creator-1",
+		Name: "local-hostname", Title: "Local Hostname", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", Hostname: hostname, SetupScript: "touch /tmp/ready"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "First"}).Error)

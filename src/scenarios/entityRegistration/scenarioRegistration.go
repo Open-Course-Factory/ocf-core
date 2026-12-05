@@ -129,7 +129,7 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 				},
 			},
 			SubEntities:     []any{models.ScenarioStep{}},
-			DefaultIncludes: []string{"Steps.Questions", "MachineTemplate.CompatibleInstanceTypes"},
+			DefaultIncludes: []string{"Steps.Questions", "Machines.MachineTemplate.CompatibleInstanceTypes"},
 			// Archiving retires a scenario without deleting it; the
 			// ScenarioArchiveAuthorizationHook gates it on the same manage rule
 			// as PATCH and DELETE.
@@ -217,7 +217,7 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		OrganizationID:       input.OrganizationID,
 		IsPublic:             input.IsPublic,
 		// Each lab gets a template of its own (Scenario.BeforeCreate names it).
-		MachineTemplate: &models.MachineTemplate{
+		Machines: models.MainMachineOn(&models.MachineTemplate{
 			InstanceType:     input.InstanceType,
 			Hostname:         input.Hostname,
 			ShellPrompt:      input.ShellPrompt,
@@ -227,7 +227,7 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 			MachineDisplay:   input.MachineDisplay,
 			MachineBoot:      input.MachineBoot,
 			SetupScript:      input.SetupScript,
-		},
+		}),
 	}
 }
 
@@ -276,7 +276,7 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		CreatedByID:          model.CreatedByID,
 		OrganizationID:       model.OrganizationID,
 		IsPublic:             model.IsPublic,
-		MachineTemplateID:    model.MachineTemplateID,
+		MachineTemplateID:    &machine.ID,
 		CanManage:            true, // settled by scenarioRedactor and OrgListScenarios
 		CanRun:               true, // cleared by scenarioRedactor when it strips the row
 		SetupScript:          machine.SetupScript,

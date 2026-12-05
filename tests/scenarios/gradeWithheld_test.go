@@ -34,7 +34,7 @@ type gradedRun struct {
 // learner's class. examQuiz makes its quiz step exam mode.
 func gradedRunFixture(t *testing.T, db *gorm.DB, examQuiz, preview bool) gradedRun {
 	t.Helper()
-	scenario := models.Scenario{Name: "graded-" + uuid.NewString(), Title: "Graded", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "teacher-1"}
+	scenario := models.Scenario{Name: "graded-" + uuid.NewString(), Title: "Graded", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "teacher-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{
 		ScenarioID: scenario.ID, Order: 0, Title: "Quiz", StepType: "quiz", ShowImmediateFeedback: !examQuiz,
@@ -259,7 +259,7 @@ func TestGradeWithheld_ClassMembershipInactive_ShowsGrade(t *testing.T) {
 // grade to withhold, so it must not make a scenario an exam.
 func TestExamScenarios_SurveyOnly_IsNotExam(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "survey-only-" + uuid.NewString(), Title: "Survey only", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "teacher-1"}
+	scenario := models.Scenario{Name: "survey-only-" + uuid.NewString(), Title: "Survey only", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "teacher-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{
 		ScenarioID: scenario.ID, Order: 0, Title: "Feedback", StepType: "survey", ShowImmediateFeedback: false,

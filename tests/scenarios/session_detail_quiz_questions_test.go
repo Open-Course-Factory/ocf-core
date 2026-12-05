@@ -24,7 +24,7 @@ func TestGetSessionDetail_QuizStep_IncludesQuestionsArray_AfterSubmission(t *tes
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "qd-after", Title: "Quiz Detail After", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "qd-after", Title: "Quiz Detail After", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -135,7 +135,7 @@ func TestGetSessionDetail_QuizStep_IncludesQuestionsArray_BeforeSubmission(t *te
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "qd-before", Title: "Quiz Detail Before", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "qd-before", Title: "Quiz Detail Before", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -211,7 +211,7 @@ func TestGetSessionDetail_NonQuizStep_QuestionsArrayOmitted(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "qd-nonquiz", Title: "Non-Quiz Step", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "qd-nonquiz", Title: "Non-Quiz Step", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -257,7 +257,7 @@ func TestGetSessionDetail_QuizStep_AnswersJSONMalformed_DegradesGracefully(t *te
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "qd-bad", Title: "Quiz Bad JSON", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "qd-bad", Title: "Quiz Bad JSON", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -325,7 +325,7 @@ func TestGetSessionDetail_SurveyStep_ShowsAnswersWithoutCorrection(t *testing.T)
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "sd-survey", Title: "Survey Detail", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "sd-survey", Title: "Survey Detail", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -408,7 +408,7 @@ func TestTeacherViews_SurveyNullScores_DoNotBreakResults(t *testing.T) {
 	require.NoError(t, db.Omit("Metadata").Create(&groupModels.GroupMember{
 		GroupID: groupID, UserID: "sv-null-s1", Role: "member", JoinedAt: time.Now(), IsActive: true,
 	}).Error)
-	scenario := models.Scenario{Name: "sv-null", Title: "Survey Nulls", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "sv-null", Title: "Survey Nulls", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
 		ScenarioID: scenario.ID, GroupID: &groupID, Scope: "group", CreatedByID: "c1", IsActive: true,

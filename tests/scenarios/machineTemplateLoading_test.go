@@ -25,7 +25,7 @@ func TestStartScenario_ScenarioWithoutItsTemplate_StartsNoRun(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := models.Scenario{
 		Name: "lost-template", Title: "Lost Template", CreatedByID: "creator-1",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "s", SetupScript: "echo build the world"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", SetupScript: "echo build the world"}),
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step 1"}).Error)
@@ -46,7 +46,7 @@ func TestScenarioToOutput_ScenarioLoadedWithoutItsTemplate_Fails(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := models.Scenario{
 		Name: "unloaded-template", Title: "Unloaded Template", CreatedByID: "creator-1",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "s", SetupScript: "echo build the world"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", SetupScript: "echo build the world"}),
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -58,19 +58,19 @@ func TestScenarioToOutput_ScenarioLoadedWithoutItsTemplate_Fails(t *testing.T) {
 		"an editor shown an empty machine would save it back")
 }
 
-// dropTemplateOf leaves a lab pointing at no machine template, as a lab the
-// migration missed would.
+// dropTemplateOf leaves a lab without its main machine, so on no machine
+// template, as a lab the migration missed would.
 func dropTemplateOf(t *testing.T, db *gorm.DB, scenarioID uuid.UUID) {
 	t.Helper()
-	require.NoError(t, db.Exec("UPDATE scenarios SET machine_template_id = NULL WHERE id = ?", scenarioID).Error)
+	require.NoError(t, db.Exec("DELETE FROM scenario_machines WHERE scenario_id = ?", scenarioID).Error)
 }
 
 // One lab without its machine must not take the catalogue down with it: its
 // card is dropped and logged, the others are listed.
 func TestGetAvailableScenarios_LabWithoutItsTemplate_OthersStillListed(t *testing.T) {
 	db := freshTestDB(t)
-	broken := models.Scenario{Name: "broken-lab", Title: "Broken", IsPublic: true, MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}
-	healthy := models.Scenario{Name: "healthy-lab", Title: "Healthy", IsPublic: true, MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}
+	broken := models.Scenario{Name: "broken-lab", Title: "Broken", IsPublic: true, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"})}
+	healthy := models.Scenario{Name: "healthy-lab", Title: "Healthy", IsPublic: true, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"})}
 	require.NoError(t, db.Create(&broken).Error)
 	require.NoError(t, db.Create(&healthy).Error)
 	dropTemplateOf(t, db, broken.ID)
@@ -84,7 +84,7 @@ func TestGetAvailableScenarios_LabWithoutItsTemplate_OthersStillListed(t *testin
 func TestGetSessionByTerminal_LabWithoutItsTemplate_Answers500(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := models.Scenario{Name: "session-lost-template", Title: "Lost", CreatedByID: "creator-1",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}}
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"})}
 	require.NoError(t, db.Create(&scenario).Error)
 	terminalID := "terminal-" + uuid.NewString()
 	require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: scenario.ID, UserID: "test-user-123",
@@ -121,4 +121,30 @@ func TestResumeRebuild_LocalRunOfALabWithoutItsTemplate_Answers500(t *testing.T)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 	assert.Equal(t, 0, tt.createCalls())
+}
+
+// A template another lab runs on, or a public one, is not the deleted lab's
+// alone: it stays for the others.
+func TestCleanUpDeletedScenario_KeepsATemplateOthersRunOn(t *testing.T) {
+	db := freshTestDB(t)
+	shared := models.MachineTemplate{InstanceType: "s", Name: "shared"}
+	public := models.MachineTemplate{InstanceType: "s", Name: "public", IsPublic: true}
+	require.NoError(t, db.Create(&shared).Error)
+	require.NoError(t, db.Create(&public).Error)
+	onShared := models.Scenario{Name: "deleted-on-shared", Title: "Deleted", Machines: []models.ScenarioMachine{{MachineTemplateID: shared.ID}}}
+	otherOnShared := models.Scenario{Name: "kept-on-shared", Title: "Kept", Machines: []models.ScenarioMachine{{MachineTemplateID: shared.ID}}}
+	onPublic := models.Scenario{Name: "deleted-on-public", Title: "Deleted", Machines: []models.ScenarioMachine{{MachineTemplateID: public.ID}}}
+	for _, lab := range []*models.Scenario{&onShared, &otherOnShared, &onPublic} {
+		require.NoError(t, db.Create(lab).Error)
+	}
+
+	for _, lab := range []*models.Scenario{&onShared, &onPublic} {
+		require.NoError(t, db.Delete(lab).Error)
+		_, err := services.CleanUpDeletedScenario(db, lab.ID)
+		require.NoError(t, err)
+	}
+
+	var live int64
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id IN ?", []uuid.UUID{shared.ID, public.ID}).Count(&live).Error)
+	assert.Equal(t, int64(2), live)
 }

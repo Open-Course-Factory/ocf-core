@@ -49,7 +49,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		Preload("Steps.Questions", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).
-		Preload("MachineTemplate.CompatibleInstanceTypes").
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
 		First(&source, "id = ?", sourceID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
 	}
@@ -101,7 +101,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			IsPublic:            source.IsPublic,
 			// The copy runs on a machine of its own, copied from the source's,
 			// so editing one lab's machine leaves the other's alone.
-			MachineTemplate: duplicateMachine(sourceMachine),
+			Machines: models.MainMachineOn(duplicateMachine(sourceMachine)),
 		}
 
 		if err := tx.Create(newScenario).Error; err != nil {
@@ -160,7 +160,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		Preload("Steps.Questions", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).
-		Preload("MachineTemplate.CompatibleInstanceTypes").
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
 		First(&result, "id = ?", newScenario.ID).Error; err != nil {
 		return nil, fmt.Errorf("failed to reload duplicated scenario: %w", err)
 	}

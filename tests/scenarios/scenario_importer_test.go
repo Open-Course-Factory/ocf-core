@@ -195,7 +195,7 @@ func TestScenarioImporter_BuildScenarioFromIndex(t *testing.T) {
 	assert.Equal(t, "Learn Linux commands", scenario.Description)
 	assert.Equal(t, "beginner", scenario.Difficulty)
 	assert.Equal(t, 30, scenario.EstimatedTimeMinutes)
-	assert.Equal(t, "ubuntu:22.04", scenario.MachineTemplate.InstanceType)
+	assert.Equal(t, "ubuntu:22.04", scenario.MainTemplate().InstanceType)
 	assert.Equal(t, "builtin", scenario.SourceType)
 	assert.True(t, scenario.FlagsEnabled)
 	assert.Empty(t, scenario.FlagSecret, "the secret is minted at the first run")
@@ -286,7 +286,7 @@ func TestScenarioImporter_ImportFromDirectory(t *testing.T) {
 	assert.NotEqual(t, uuid.Nil, scenario.ID)
 	assert.Equal(t, "Import Test Lab", scenario.Title)
 	assert.Equal(t, "import-test-lab", scenario.Name)
-	assert.Equal(t, "debian:12", scenario.MachineTemplate.InstanceType)
+	assert.Equal(t, "debian:12", scenario.MainTemplate().InstanceType)
 	require.Len(t, scenario.Steps, 1)
 	assert.Equal(t, "Do step one", scenario.Steps[0].TextContent)
 

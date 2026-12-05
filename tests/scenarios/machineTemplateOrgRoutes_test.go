@@ -108,11 +108,11 @@ func TestMachineTemplateOrgCreate_CopyOfAReadableTemplate_TakesItsImages(t *test
 	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
-	require.NoError(t, db.Create(&models.ScenarioInstanceType{ScenarioID: lab.ID, MachineTemplateID: lab.MachineTemplateID, InstanceType: "debian-13", Priority: 1}).Error)
+	require.NoError(t, db.Create(&models.ScenarioInstanceType{ScenarioID: lab.ID, MachineTemplateID: &lab.MainMachine().MachineTemplateID, InstanceType: "debian-13", Priority: 1}).Error)
 	r := machineTemplateOrgRouter(t, db, teacher, []string{"member"})
 
 	w := callTemplates(t, r, http.MethodPost, "/organizations/"+orgID.String()+"/machine-templates", map[string]any{
-		"name": "web-lab-v2", "instance_type": "m", "copy_of": lab.MachineTemplateID,
+		"name": "web-lab-v2", "instance_type": "m", "copy_of": lab.MainMachine().MachineTemplateID,
 	})
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 
@@ -121,7 +121,7 @@ func TestMachineTemplateOrgCreate_CopyOfAReadableTemplate_TakesItsImages(t *test
 	require.Len(t, saved.CompatibleInstanceTypes, 1)
 	assert.Equal(t, "debian-13", saved.CompatibleInstanceTypes[0].InstanceType)
 	var source models.MachineTemplate
-	require.NoError(t, db.Preload("CompatibleInstanceTypes").First(&source, "id = ?", lab.MachineTemplateID).Error)
+	require.NoError(t, db.Preload("CompatibleInstanceTypes").First(&source, "id = ?", lab.MainMachine().MachineTemplateID).Error)
 	assert.Len(t, source.CompatibleInstanceTypes, 1, "the source keeps its own")
 }
 

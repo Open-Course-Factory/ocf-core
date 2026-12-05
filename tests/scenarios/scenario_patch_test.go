@@ -100,7 +100,7 @@ func TestPATCHScenario_DescriptionExplicitEmptyIsApplied(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:         "test-scenario-empty",
 		Title:        "Test Empty",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "S"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
 		SourceType:   "builtin",
 		CreatedByID:  creatorID,
 		Description:  "old description that should be cleared",
@@ -119,7 +119,7 @@ func TestPATCHScenario_DescriptionExplicitEmptyIsApplied(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "PATCH should return 204; body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
 
 	// PATCH with explicit "" must clear an optional text field. Pre-fix
 	// the cleanup at editEntity.go silently dropped the key.
@@ -138,7 +138,7 @@ func TestPATCHScenario_InstanceTypePersists(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:         "test-scenario-patch",
 		Title:        "Test Scenario PATCH",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "S"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
 		SourceType:   "builtin",
 		CreatedByID:  creatorID,
 	}
@@ -177,10 +177,10 @@ func TestPATCHScenario_InstanceTypePersists(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "PATCH should return 204; body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
 
 	assert.Equal(t, "Updated Title", reloaded.Title, "title should update")
-	assert.Equal(t, "m", reloaded.MachineTemplate.InstanceType, "instance_type should persist after PATCH")
+	assert.Equal(t, "m", reloaded.MainTemplate().InstanceType, "instance_type should persist after PATCH")
 }
 
 // TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped asserts that the
@@ -194,7 +194,7 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:         "test-scenario-non-string",
 		Title:        "Test Non-String",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "S"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
 		SourceType:   "builtin",
 		CreatedByID:  creatorID,
 	}
@@ -219,7 +219,7 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "PATCH should return 204; body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
 	assert.Equal(t, "Updated Non-String", reloaded.Title)
 	assert.Nil(t, reloaded.OrganizationID, "empty string for *uuid.UUID field should not corrupt the column")
 }
@@ -254,7 +254,7 @@ func TestScenarioColumnUpdate_MachineColumn_IsRefused(t *testing.T) {
 	scenario := &models.Scenario{
 		Name:            "test-scenario-no-hook",
 		Title:           "No Hook",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "S"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
 		SourceType:      "builtin",
 		CreatedByID:     "creator-user-4",
 	}
@@ -264,6 +264,6 @@ func TestScenarioColumnUpdate_MachineColumn_IsRefused(t *testing.T) {
 
 	require.ErrorIs(t, err, models.ErrMachineColumnOnScenario)
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate").First(&reloaded, "id = ?", scenario.ID).Error)
-	assert.Empty(t, reloaded.MachineTemplate.Hostname)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&reloaded, "id = ?", scenario.ID).Error)
+	assert.Empty(t, reloaded.MainTemplate().Hostname)
 }

@@ -192,6 +192,10 @@ func AutoMigrateAll(db *gorm.DB) {
 	}
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.Scenario{})
+	if err := KeepLegacyScenarioTemplateColumn(db); err != nil {
+		log.Fatalf("[LAB-MACHINE-MIGRATION] keep scenarios.machine_template_id: %v", err)
+	}
+	migrate(db, &scenarioModels.ScenarioMachine{})
 	// After the model, never before: the estimate is carried into a column that
 	// AutoMigrate has just created, and the prose one is dropped only once it
 	// has somewhere to land.
@@ -297,8 +301,14 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := DropLabImageForeignKey(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] drop the images' lab foreign key: %v", err)
 	}
-	// Labs run without a template's name; only the template picker misses it,
-	// so a failure is logged and startup goes on.
+	// After MigrateScenarioMachineTemplates, which fills the legacy column this
+	// reads.
+	if err := MigrateLabMainMachines(db); err != nil {
+		log.Fatalf("[LAB-MACHINE-MIGRATION] %v", err)
+	}
+	// After MigrateLabMainMachines: it finds a template's lab through the
+	// lab's main machine. Labs run without a template's name; only the
+	// template picker misses it, so a failure is logged and startup goes on.
 	if err := BackfillMachineTemplateIdentity(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
 	}

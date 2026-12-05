@@ -33,7 +33,7 @@ func (m *policyTTService) GetDistributions(backend string) ([]ttDto.TTDistributi
 func debianScenario() models.Scenario {
 	return models.Scenario{
 		Name:            "needs-debian",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "S", CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian"}}},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian"}}}),
 	}
 }
 

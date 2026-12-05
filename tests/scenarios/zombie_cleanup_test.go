@@ -26,7 +26,7 @@ func TestCleanupZombieScenarioSessions_AbandonsStaleSessions(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "cleanup-test",
 		Title:        "Cleanup Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		// Crash traps: the sweep abandons only runs that cannot be rebuilt
 		// (TestCleanupZombieScenarioSessions_SparesRebuildableRun).
@@ -131,7 +131,7 @@ func TestCleanupZombieScenarioSessions_HandlesInProgressStatus(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "cleanup-inprogress",
 		Title:        "Cleanup In Progress Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		// Crash traps: the sweep abandons only runs that cannot be rebuilt
 		// (TestCleanupZombieScenarioSessions_SparesRebuildableRun).
@@ -181,7 +181,7 @@ func TestCleanupZombieScenarioSessions_IgnoresCompletedSessions(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "cleanup-completed",
 		Title:        "Cleanup Completed Test",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -235,7 +235,7 @@ func TestCleanupStuckProvisioningSessions_ReleasesStalledSessions(t *testing.T) 
 	scenario := models.Scenario{
 		Name:         "reaper-scenario",
 		Title:        "Reaper scenario",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -292,7 +292,7 @@ func TestCleanupStuckProvisioningSessions_SparesAStepInsideItsDeclaredBudget(t *
 	scenario := models.Scenario{
 		Name:         "budget-scenario",
 		Title:        "Budget scenario",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -370,7 +370,7 @@ func TestCleanupZombieScenarioSessions_AbandonsRunOnExpiredButRunningTerminal(t 
 	scenario := models.Scenario{
 		Name:         "cleanup-expired-running",
 		Title:        "Cleanup Expired Running",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		// Crash traps: the sweep abandons only runs that cannot be rebuilt
 		// (TestCleanupZombieScenarioSessions_SparesRebuildableRun).
@@ -417,7 +417,7 @@ func seedOpenRunWithTerminal(t *testing.T, db *gorm.DB, userID, terminalSessionI
 	scenario := models.Scenario{
 		Name:         "run-" + terminalSessionID,
 		Title:        "Run " + terminalSessionID,
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

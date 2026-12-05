@@ -41,7 +41,7 @@ func runOf(t *testing.T, db *gorm.DB, scenarioID uuid.UUID, userID string) model
 
 func sessionInfoScenario(t *testing.T, db *gorm.DB) models.Scenario {
 	t.Helper()
-	scenario := models.Scenario{Name: "info-" + uuid.NewString(), Title: "Info", MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}, CreatedByID: "teacher-1"}
+	scenario := models.Scenario{Name: "info-" + uuid.NewString(), Title: "Info", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "teacher-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	return scenario
 }
@@ -145,7 +145,7 @@ func TestGetSessionInfo_AssignedToAnotherClassOnly_ReturnsNeither(t *testing.T) 
 func TestGetSessionInfo_ScenarioHostname_ReturnedWhenSet(t *testing.T) {
 	db := freshTestDB(t)
 	named := sessionInfoScenario(t, db)
-	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", named.MachineTemplateID).Update("hostname", "srv-inventaire").Error)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", named.MainMachine().MachineTemplateID).Update("hostname", "srv-inventaire").Error)
 	unnamed := sessionInfoScenario(t, db)
 
 	body := sessionInfoBody(t, db, runOf(t, db, named.ID, sessionInfoLearner))
