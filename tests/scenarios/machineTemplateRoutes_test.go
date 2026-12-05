@@ -334,14 +334,14 @@ func TestMachineTemplateEdit_InUseWithoutMode_ConflictListsTheLabs(t *testing.T)
 					ID   uuid.UUID `json:"id"`
 					Name string    `json:"name"`
 				} `json:"labs"`
-				OtherLabs int `json:"other_labs"`
+				OtherCount int `json:"other_count"`
 			} `json:"details"`
 		} `json:"error"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	require.Len(t, body.Error.Details.Labs, 1, "only the labs the editor can see are named")
 	assert.Equal(t, f.ownLab.ID, body.Error.Details.Labs[0].ID)
-	assert.Equal(t, 1, body.Error.Details.OtherLabs)
+	assert.Equal(t, 1, body.Error.Details.OtherCount)
 	assert.Equal(t, "echo router", reloadTemplate(t, db, f.template.ID).SetupScript)
 }
 

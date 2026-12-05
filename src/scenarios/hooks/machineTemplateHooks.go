@@ -222,6 +222,6 @@ func (h *machineTemplateInUseHook) Execute(ctx *hooks.HookContext) error {
 // answers.
 func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
 	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all) or only to the labs to come (mode freeze)")
-	err.Details = map[string]any{"labs": usage.Labs, "other_labs": usage.OtherLabs}
+	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
 }
