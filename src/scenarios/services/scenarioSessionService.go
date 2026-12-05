@@ -2967,7 +2967,7 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 	// Inject "set -e" so any failing command stops the script immediately.
 	// Without this, scripts without explicit error handling silently continue
 	// after failures (e.g., failed downloads) and exit 0.
-	bgScript = injectSetE(bgScript)
+	bgScript = scriptAsRunExecutes(bgScript)
 
 	tmpPath := fmt.Sprintf("/root/.ocf_bg_%d.sh", step.Order)
 	exitCode, stdout, stderr, err := runScriptInContainer(s.verificationService, terminalSessionID, interpreter, bgScript, tmpPath, env, timeout)

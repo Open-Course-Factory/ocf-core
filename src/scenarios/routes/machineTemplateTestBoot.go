@@ -50,7 +50,7 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 	}
 	// No setup script runs, so nothing would ever take the build features back.
 	provisioning.BuildFeatures = nil
-	session, ok := sc.provisionScenarioTerminal(ctx, userID, &run, provisioning, orgID, planResult.Plan, "template-test-")
+	session, ok := sc.provisionScenarioTerminal(ctx, userID, &run, "", provisioning, orgID, planResult.Plan, "template-test-")
 	if !ok {
 		return
 	}
