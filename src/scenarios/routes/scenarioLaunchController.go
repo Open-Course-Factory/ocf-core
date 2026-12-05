@@ -802,6 +802,11 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 		errors.Respond(ctx, http.StatusTooManyRequests, err.Error())
 		return nil, false
 	}
+	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {
+		slog.Warn("tt-backend refused a lab run", "scenario", scenario.Name, "reason", refused.Reason)
+		errors.Respond(ctx, http.StatusUnprocessableEntity, "This lab's network cannot be built: "+refused.Reason)
+		return nil, false
+	}
 	if err != nil {
 		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
 		return nil, false

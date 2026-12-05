@@ -1,10 +1,13 @@
 package services
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
+	"unicode"
 
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/utils"
@@ -14,9 +17,22 @@ import (
 // same key is being created: the learner retries once it is done.
 var ErrLabRunStarting = errors.New("a lab is already starting for you: retry in a moment")
 
+// LabRunRefused is tt-backend refusing a lab run it cannot build (its 400):
+// Reason is its own words, safe to show the learner.
+type LabRunRefused struct {
+	Reason string
+}
+
+func (e *LabRunRefused) Error() string {
+	return "tt-backend refused the lab: " + e.Reason
+}
+
+// maxLabRefusalLength bounds the tt-backend words shown to the learner.
+const maxLabRefusalLength = 300
+
 // createLab asks tt-backend for a lab run (POST /1.0/labs): every machine a
 // session, all or nothing, within the timeout a lone session gets. A refusal
-// for the key's budget comes back as a *BudgetRejection.
+// the learner can act on comes back as labRunRefusalIn reads it.
 func (p *terminalProxyClient) createLab(backend string, body map[string]any, userAPIKey string) (*dto.TTLabResponse, error) {
 	endpoint := fmt.Sprintf("%s/%s/labs", p.baseURL, p.apiVersion)
 	if backend != "" {
@@ -26,11 +42,8 @@ func (p *terminalProxyClient) createLab(backend string, body map[string]any, use
 	utils.ApplyOptions(&opts, utils.WithAPIKey(userAPIKey), utils.WithTimeout(sessionCreateTimeout))
 
 	resp, err := utils.MakeExternalAPIRequest("Terminal Trainer", "POST", endpoint, body, opts)
-	if refusal := keyBudgetRefusalIn(resp); refusal != nil {
+	if refusal := labRunRefusalIn(resp); refusal != nil {
 		return nil, refusal
-	}
-	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
-		return nil, ErrLabRunStarting
 	}
 	if err != nil {
 		return nil, err
@@ -40,6 +53,45 @@ func (p *terminalProxyClient) createLab(backend string, body map[string]any, use
 		return nil, utils.ExternalAPIError("Terminal Trainer", "decode response", err)
 	}
 	return &created, nil
+}
+
+// labRunRefusalIn reads the answers of tt-backend that refuse a lab run for a
+// reason the learner can act on, nil for any other answer.
+func labRunRefusalIn(resp *utils.HTTPResponse) error {
+	if refusal := keyBudgetRefusalIn(resp); refusal != nil {
+		return refusal
+	}
+	if resp == nil {
+		return nil
+	}
+	var answer struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(resp.Body, &answer)
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests && answer.Error == "lab_run_in_progress":
+		return ErrLabRunStarting
+	case resp.StatusCode == http.StatusServiceUnavailable:
+		return fmt.Errorf("%w: tt-backend answered 503", ErrNoBackendCapacity)
+	case resp.StatusCode == http.StatusBadRequest && answer.Error != "":
+		return &LabRunRefused{Reason: shownRefusal(answer.Error)}
+	}
+	return nil
+}
+
+// shownRefusal is tt-backend's refusal as the learner may read it: printable
+// characters only, bounded.
+func shownRefusal(reason string) string {
+	printable := strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, reason)
+	if runes := []rune(printable); len(runes) > maxLabRefusalLength {
+		return string(runes[:maxLabRefusalLength]) + "…"
+	}
+	return printable
 }
 
 // deleteLab deletes a lab run (DELETE /1.0/labs/{id}): every machine, then
