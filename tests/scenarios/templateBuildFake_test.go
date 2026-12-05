@@ -27,6 +27,8 @@ type fakeTemplateBuildTT struct {
 	mu sync.Mutex
 	// withoutBuildRoutes plays a tt-backend older than template builds.
 	withoutBuildRoutes bool
+	// refuseBuild, when set, answers POST /admin/template-builds 400 with it.
+	refuseBuild string
 	// status answers GET /admin/template-builds/{hash}; absent is a 404.
 	status   map[string]ttServices.TemplateBuildStatus
 	requests []recordedBuildRequest
@@ -107,6 +109,10 @@ func (f *fakeTemplateBuildTT) serveBuilds(w http.ResponseWriter, r *http.Request
 	}
 	switch r.Method {
 	case http.MethodPost:
+		if f.refuseBuild != "" {
+			http.Error(w, f.refuseBuild, http.StatusBadRequest)
+			return
+		}
 		var request ttServices.TemplateBuildRequest
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		f.requests = append(f.requests, recordedBuildRequest{Backend: backend, TemplateBuildRequest: request})

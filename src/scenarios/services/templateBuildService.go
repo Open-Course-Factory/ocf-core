@@ -2,7 +2,6 @@ package services
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"maps"
 	"strings"
@@ -74,7 +73,7 @@ func (s *TemplateBuildService) RequestBuild(template models.MachineTemplate, bac
 func (s *TemplateBuildService) requestBuild(template models.MachineTemplate, backend string) (status, message string) {
 	request, err := s.buildRequest(template, backend)
 	if err != nil {
-		return models.TemplateBuildError, err.Error()
+		return buildStateOf(ttServices.TemplateBuildStatus{}, err)
 	}
 	answer, err := s.builds.Request(backend, request)
 	return buildStateOf(answer, err)
@@ -86,7 +85,8 @@ func (s *TemplateBuildService) requestBuild(template models.MachineTemplate, bac
 func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, backend string) (ttServices.TemplateBuildRequest, error) {
 	distributions, err := s.catalog.GetDistributions(backend)
 	if err != nil {
-		return ttServices.TemplateBuildRequest{}, fmt.Errorf("cannot read the backend's distributions: %w", err)
+		slog.Warn("template builds: cannot read the backend's distributions", "backend", backend, "err", err)
+		return ttServices.TemplateBuildRequest{}, ttServices.ErrTerminalServerUnreachable
 	}
 	sizes, _ := s.catalog.GetCatalogSizes() // none: resolveDistribution passes the size through
 	distribution, size, features, err := resolveDistribution(models.Scenario{MachineTemplate: &template}, distributions, sizes)
@@ -116,6 +116,9 @@ func buildStateOf(answer ttServices.TemplateBuildStatus, err error) (status, mes
 	}
 	if errors.Is(err, ttServices.ErrTemplateBuildNotFound) {
 		return models.TemplateBuildError, "The terminal server no longer holds this build: save the template to build it again"
+	}
+	if errors.Is(err, ttServices.ErrTerminalServerUnreachable) {
+		return models.TemplateBuildError, "The terminal server could not be reached"
 	}
 	if err != nil {
 		return models.TemplateBuildError, err.Error()

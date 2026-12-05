@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 	scenarioController "soli/formations/src/scenarios/routes"
 	ttServices "soli/formations/src/terminalTrainer/services"
 )
@@ -179,4 +180,33 @@ func TestTemplateBuild_PrebuildOnlyEditOfATemplateInUse_SavedWithoutAMode(t *tes
 	assert.Zero(t, frozen)
 	assert.True(t, reloadTemplate(t, db, template.ID).Prebuild)
 	require.Eventually(t, func() bool { return len(fake.requested()) == 1 }, 5*time.Second, 20*time.Millisecond)
+}
+
+// B6: the state a template's readers see carries tt-backend's own words,
+// never its address.
+func TestTemplateBuild_RefusedByTheTerminalServer_ItsReasonWithoutItsAddress(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	fake.refuseBuild = "size 's' is below the distribution's minimum"
+	_, template := prebuildableTemplate(t, db)
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	build := storedBuilds(db, template.RecipeHash)[0]
+	assert.Equal(t, models.TemplateBuildError, build.Status)
+	assert.Equal(t, "size 's' is below the distribution's minimum", build.Message)
+	assert.NotContains(t, build.Message, "http")
+}
+
+func TestTemplateBuild_TerminalServerUnreachable_SaysSoWithoutItsAddress(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	t.Setenv("TERMINAL_TRAINER_URL", "http://127.0.0.1:1")
+	_, template := prebuildableTemplate(t, db)
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	build := storedBuilds(db, template.RecipeHash)[0]
+	assert.Equal(t, models.TemplateBuildError, build.Status)
+	assert.Equal(t, "The terminal server could not be reached", build.Message)
 }

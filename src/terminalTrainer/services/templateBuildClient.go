@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -40,8 +41,8 @@ var (
 	ErrTemplateBuildsUnsupported = errors.New("tt-backend does not build templates")
 	// ErrTemplateBuildNotFound is a backend that holds no build of the hash.
 	ErrTemplateBuildNotFound = errors.New("no such template build")
-	// ErrTemplateBuildRunning refuses deleting a build while it runs.
-	ErrTemplateBuildRunning = errors.New("template build is running")
+	// ErrTerminalServerUnreachable is a call that got no answer.
+	ErrTerminalServerUnreachable = errors.New("terminal server unreachable")
 )
 
 // templateBuildCallTimeout bounds every build call: tt-backend answers them
@@ -116,21 +117,23 @@ func (c *TemplateBuildClient) call(method, backend, hash string, body any) (Temp
 
 // templateBuildError reads tt-backend's refusals. A 404 from the router
 // itself ("404 page not found") is a tt-backend without the routes; any other
-// 404 is a missing build or distribution.
+// 404 is a missing build or distribution. What it returns ends up in the
+// build's message, which template readers see: tt-backend's own words, never
+// its address, so the full error goes to the log only.
 func templateBuildError(resp *utils.HTTPResponse, err error) error {
+	slog.Warn("template builds: tt-backend call failed", "err", err)
 	if resp == nil {
-		return err
+		return ErrTerminalServerUnreachable
 	}
-	switch resp.StatusCode {
-	case http.StatusNotFound:
-		if strings.Contains(string(resp.Body), "404 page not found") {
-			return ErrTemplateBuildsUnsupported
-		}
-		if strings.Contains(string(resp.Body), "template build not found") {
-			return ErrTemplateBuildNotFound
-		}
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %v", ErrTemplateBuildRunning, err)
+	body := strings.TrimSpace(string(resp.Body))
+	if resp.StatusCode == http.StatusNotFound && body == "404 page not found" {
+		return ErrTemplateBuildsUnsupported
 	}
-	return err
+	if resp.StatusCode == http.StatusNotFound && strings.Contains(body, "template build not found") {
+		return ErrTemplateBuildNotFound
+	}
+	if body == "" {
+		return ErrTerminalServerUnreachable
+	}
+	return errors.New(body)
 }
