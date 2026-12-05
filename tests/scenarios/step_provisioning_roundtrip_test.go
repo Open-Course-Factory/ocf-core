@@ -38,7 +38,7 @@ func TestSeedScenario_PersistsStepProvisioningFields(t *testing.T) {
 				BackgroundAsync:          true,
 			},
 		},
-	}, "creator-1", nil)
+	}, "creator-1", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep

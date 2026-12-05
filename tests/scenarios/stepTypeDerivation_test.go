@@ -161,7 +161,7 @@ func TestSeedScenario_StoresFlagStepsAsFlagType(t *testing.T) {
 			{Title: "Terminal step that drops a flag file", StepType: "terminal", HasFlag: true},
 			{Title: "Ordinary step", HasFlag: false},
 		},
-	}, "seed-flag-user", nil)
+	}, "seed-flag-user", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep

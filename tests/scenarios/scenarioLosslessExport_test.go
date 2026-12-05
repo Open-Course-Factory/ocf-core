@@ -130,12 +130,12 @@ func TestScenarioJSONExport_ImportedIntoAnotherOrg_ExportsIdentically(t *testing
 	orgA, orgB := uuid.New(), uuid.New()
 	original := fullyPopulatedScenarioInput()
 
-	first, _, err := seeder.SeedScenario(original, "author-a", &orgA)
+	first, _, err := seeder.SeedScenario(original, "author-a", nil, &orgA)
 	require.NoError(t, err)
 	exportedFromA := exportedJSON(t, db, first.ID)
 	assert.Equal(t, original, exportedFromA, "the export must carry every field the import accepted")
 
-	second, isUpdate, err := seeder.SeedScenario(exportedFromA, "author-b", &orgB)
+	second, isUpdate, err := seeder.SeedScenario(exportedFromA, "author-b", nil, &orgB)
 	require.NoError(t, err)
 	require.False(t, isUpdate)
 	require.NotEqual(t, first.ID, second.ID)
@@ -150,7 +150,7 @@ func TestScenarioJSONExport_ImportedIntoAnotherOrg_ExportsIdentically(t *testing
 func TestScenarioJSONExport_CarriesNoSecretOrOwnership(t *testing.T) {
 	db := freshTestDB(t)
 	orgA := uuid.New()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author-a", &orgA)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author-a", nil, &orgA)
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", seeded.ID).
 		Updates(map[string]any{"flag_secret": "s3cr3t-value", "is_public": true}).Error)
@@ -173,7 +173,7 @@ func TestScenarioJSONExport_CarriesNoSecretOrOwnership(t *testing.T) {
 func TestScenarioJSONImport_StampsStepTranslationsAsCurrent(t *testing.T) {
 	db := freshTestDB(t)
 	org := uuid.New()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author", &org)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author", nil, &org)
 	require.NoError(t, err)
 
 	var step models.ScenarioStep
@@ -188,7 +188,7 @@ func TestScenarioJSONImport_AppliesHostname(t *testing.T) {
 	input := fullyPopulatedScenarioInput()
 	input.Hostname = "dungeon"
 
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil, nil)
 	require.NoError(t, err)
 
 	var stored models.Scenario
@@ -203,7 +203,7 @@ func TestScenarioJSONReimport_WithoutOptionalFields_KeepsThem(t *testing.T) {
 	seeder := services.NewScenarioSeedService(db)
 	org := uuid.New()
 	full := fullyPopulatedScenarioInput()
-	seeded, _, err := seeder.SeedScenario(full, "author", &org)
+	seeded, _, err := seeder.SeedScenario(full, "author", nil, &org)
 	require.NoError(t, err)
 
 	bare := full
@@ -213,7 +213,7 @@ func TestScenarioJSONReimport_WithoutOptionalFields_KeepsThem(t *testing.T) {
 	bare.ShellPrompt = nil
 	bare.Steps = append([]dto.SeedStepInput(nil), full.Steps...)
 	bare.Steps[0].Translations = nil
-	_, isUpdate, err := seeder.SeedScenario(bare, "author", &org)
+	_, isUpdate, err := seeder.SeedScenario(bare, "author", nil, &org)
 	require.NoError(t, err)
 	require.True(t, isUpdate)
 
@@ -227,7 +227,7 @@ func TestScenarioArchiveExport_ImportedIntoAnotherOrg_KeepsWhatTheArchiveCarries
 	db := freshTestDB(t)
 	orgA, orgB := uuid.New(), uuid.New()
 	original := fullyPopulatedScenarioInput()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(original, "author-a", &orgA)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(original, "author-a", nil, &orgA)
 	require.NoError(t, err)
 
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
@@ -250,7 +250,7 @@ func TestScenarioArchiveExport_KeepsANoneDisplay(t *testing.T) {
 	input := fullyPopulatedScenarioInput()
 	none := models.ScenarioMachineDisplayNone
 	input.MachineDisplay = &none
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author-a", &org)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author-a", nil, &org)
 	require.NoError(t, err)
 
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
@@ -294,10 +294,10 @@ func TestPlatformImport_SameTitleAsAnOrgScenario_CreatesASeparateOne(t *testing.
 	db := freshTestDB(t)
 	org := uuid.New()
 	input := fullyPopulatedScenarioInput()
-	orgScenario, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "org-author", &org)
+	orgScenario, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "org-author", nil, &org)
 	require.NoError(t, err)
 
-	platformJSON, isUpdate, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin", nil)
+	platformJSON, isUpdate, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, isUpdate)
 	assert.NotEqual(t, orgScenario.ID, platformJSON.ID)

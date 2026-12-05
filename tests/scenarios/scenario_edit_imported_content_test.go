@@ -39,7 +39,7 @@ func seedImportedScenario(t *testing.T, db *gorm.DB) (*models.Scenario, *models.
 			BackgroundScript: "echo imported background",
 			ForegroundScript: "echo imported foreground",
 		}},
-	}, importedContentAuthor, nil)
+	}, importedContentAuthor, nil, nil)
 	require.NoError(t, err)
 
 	var step models.ScenarioStep

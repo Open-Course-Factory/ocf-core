@@ -33,7 +33,7 @@ func TestSeedScenario_PersistsStepBannerFields(t *testing.T) {
 		Title:        "Seeded banners",
 		InstanceType: "ubuntu:22.04",
 		Steps:        []dto.SeedStepInput{{Title: "Plain step"}, effectStepInput()},
-	}, "creator-1", nil)
+	}, "creator-1", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep
