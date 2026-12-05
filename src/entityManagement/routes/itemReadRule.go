@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"slices"
+
 	"soli/formations/src/auth/access"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
@@ -15,11 +17,23 @@ import (
 // mayReadItem holds GET /:id to the list's membership rule, so a known UUID
 // does not reveal a row the list hides.
 func (genericController genericController) mayReadItem(ctx *gin.Context, entityName string, id uuid.UUID, entity any) (bool, error) {
+	if scope, ok := ems.GlobalEntityRegistrationService.ItemReadScope(entityName); ok {
+		return genericController.inReadScope(ctx, scope, id)
+	}
 	config := ems.GlobalEntityRegistrationService.GetMembershipConfig(entityName)
 	if config == nil {
 		return true, nil
 	}
 	return genericController.callerIsMember(ctx, config, id, entity)
+}
+
+// inReadScope asks the list scope about this one row; nil ids is unscoped.
+func (genericController genericController) inReadScope(ctx *gin.Context, scope ems.ListScope, id uuid.UUID) (bool, error) {
+	ids, err := scope(ctx, genericController.db)
+	if err != nil || ids == nil {
+		return err == nil, err
+	}
+	return slices.Contains(ids, id.String()), nil
 }
 
 // callerIsMember asks the list's own filter about this one row, so a row can be

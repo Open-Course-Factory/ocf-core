@@ -48,6 +48,7 @@ type MachineTemplate struct {
 	// before its author changed it. A frozen template is never edited, only
 	// copied.
 	FrozenAt *time.Time `json:"frozen_at,omitempty"`
+
 	InstanceType string `gorm:"type:varchar(255);not null" json:"instance_type"` // Incus image id
 	Hostname     string `gorm:"type:varchar(63)" json:"hostname,omitempty"`
 	// ShellPrompt is the PS1 the learner's login shell gets, written to
