@@ -78,22 +78,40 @@ func (s *TemplateBuildService) backendsToBuildOn(template models.MachineTemplate
 // RequestBuild asks one backend to build template's recipe, and records its
 // answer.
 func (s *TemplateBuildService) RequestBuild(template models.MachineTemplate, backend string) {
-	status, message := s.requestBuild(template, backend)
-	if err := models.RecordTemplateBuild(s.db, template.RecipeHash, backend, status, message); err != nil {
-		slog.Error("template builds: cannot record a build", "hash", template.RecipeHash, "backend", backend, "err", err)
+	answer, err := s.requestBuild(template, backend)
+	if errors.Is(err, ErrDeclaredImageUnavailable) {
+		message := "This terminal server does not offer the template's images (" + imageNames(template) + ")"
+		if err := models.RecordTemplateBuild(s.db, template.RecipeHash, backend, models.TemplateBuildError, message); err != nil {
+			slog.Error("template builds: cannot record a build", "hash", template.RecipeHash, "backend", backend, "err", err)
+		}
+		return
 	}
+	s.record(template.RecipeHash, backend, answer, err)
 }
 
-func (s *TemplateBuildService) requestBuild(template models.MachineTemplate, backend string) (status, message string) {
+func (s *TemplateBuildService) requestBuild(template models.MachineTemplate, backend string) (ttServices.TemplateBuildStatus, error) {
 	request, err := s.buildRequest(template, backend)
-	if errors.Is(err, ErrDeclaredImageUnavailable) {
-		return models.TemplateBuildError, "This terminal server does not offer the template's images (" + imageNames(template) + ")"
-	}
 	if err != nil {
-		return buildStateOf(ttServices.TemplateBuildStatus{}, err)
+		return ttServices.TemplateBuildStatus{}, err
 	}
-	answer, err := s.tt.RequestTemplateBuild(backend, request)
-	return buildStateOf(answer, err)
+	return s.tt.RequestTemplateBuild(backend, request)
+}
+
+// record keeps tt-backend's answer on backend's build of hash, counting a
+// failed setup script: an error tt-backend reports as the build's state,
+// not one it refused or never answered with.
+func (s *TemplateBuildService) record(hash, backend string, answer ttServices.TemplateBuildStatus, err error) (status, message string) {
+	status, message = buildStateOf(answer, err)
+	if recordErr := models.RecordTemplateBuild(s.db, hash, backend, status, message); recordErr != nil {
+		slog.Error("template builds: cannot record a build", "hash", hash, "backend", backend, "err", recordErr)
+		return status, message
+	}
+	if err == nil && answer.Status == models.TemplateBuildError {
+		if countErr := models.CountScriptFailure(s.db, hash, backend); countErr != nil {
+			slog.Error("template builds: cannot count a failed setup script", "hash", hash, "backend", backend, "err", countErr)
+		}
+	}
+	return status, message
 }
 
 func imageNames(template models.MachineTemplate) string {
@@ -229,10 +247,7 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 		slog.Warn("template builds: cannot read a build", "hash", build.Hash, "backend", build.Backend, "err", err)
 		return BuildReport{TemplateBuild: build}
 	}
-	build.Status, build.Message = buildStateOf(answer, err)
-	if err := models.RecordTemplateBuild(s.db, build.Hash, build.Backend, build.Status, build.Message); err != nil {
-		slog.Error("template builds: cannot record a build", "hash", build.Hash, "backend", build.Backend, "err", err)
-	}
+	build.Status, build.Message = s.record(build.Hash, build.Backend, answer, err)
 	return BuildReport{TemplateBuild: build, Output: answer.Output}
 }
 
@@ -456,7 +471,22 @@ func (s *TemplateBuildService) buildMissing(hash, backend string) bool {
 	}
 	// A failed build, or a backend that could not build templates and may
 	// have been upgraded since.
-	return time.Since(build.UpdatedAt) > failedBuildRetryAfter
+	return time.Since(build.UpdatedAt) > retryAfter(build)
+}
+
+// failingScriptRetryAfter is how long a recipe whose setup script failed
+// scriptFailuresBeforeBackoff builds in a row waits: its author has to fix
+// it, and an hourly build would only fail again.
+const (
+	failingScriptRetryAfter     = 24 * time.Hour
+	scriptFailuresBeforeBackoff = 3
+)
+
+func retryAfter(build models.TemplateBuild) time.Duration {
+	if build.ScriptFailures >= scriptFailuresBeforeBackoff {
+		return failingScriptRetryAfter
+	}
+	return failedBuildRetryAfter
 }
 
 func (s *TemplateBuildService) deleteBuild(build models.TemplateBuild) {

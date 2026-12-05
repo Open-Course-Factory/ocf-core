@@ -18,6 +18,10 @@ type TemplateBuild struct {
 	// Status is one of the TemplateBuild* values.
 	Status  string `gorm:"type:varchar(20);not null" json:"status"`
 	Message string `gorm:"type:text" json:"message,omitempty"`
+	// ScriptFailures counts the builds in a row whose setup script failed;
+	// a ready build resets it. The sweep retries a recipe that keeps failing
+	// less often.
+	ScriptFailures int `gorm:"not null;default:0" json:"script_failures"`
 }
 
 func (b TemplateBuild) GetBaseModel() entityManagementModels.BaseModel { return b.BaseModel }
@@ -44,10 +48,20 @@ func RecordTemplateBuild(db *gorm.DB, hash, backend, status, message string) err
 	if status == TemplateBuildBuilding {
 		updated = append(updated, "created_at")
 	}
+	if status == TemplateBuildReady {
+		updated = append(updated, "script_failures") // zero: the script ran through
+	}
 	return db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "hash"}, {Name: "backend"}},
 		DoUpdates: clause.AssignmentColumns(updated),
 	}).Create(&build).Error
+}
+
+// CountScriptFailure records one more failed setup script for backend's
+// build of hash.
+func CountScriptFailure(db *gorm.DB, hash, backend string) error {
+	return db.Model(&TemplateBuild{}).Where("hash = ? AND backend = ?", hash, backend).
+		UpdateColumn("script_failures", gorm.Expr("script_failures + 1")).Error
 }
 
 // TemplateBuildsOf are the builds of a recipe, by backend.
