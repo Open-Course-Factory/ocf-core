@@ -109,6 +109,10 @@ const (
 // values. It is not a column.
 const MachineTemplateEditModeKey = "mode"
 
+// MachineTemplateImagesKey is the edit field that replaces a template's
+// images (its distributions). It is not a column.
+const MachineTemplateImagesKey = "compatible_instance_types"
+
 // What an edit of a template labs run on does to those labs.
 const (
 	// MachineTemplateEditModeFreeze keeps the current version, frozen, for the
