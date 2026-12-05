@@ -195,6 +195,13 @@ var scenarioFieldsNotCopiedVerbatim = map[string]string{
 
 var machineTemplateFieldsNotCopiedVerbatim = map[string]string{
 	"CompatibleInstanceTypes": "separate rows with their own IDs",
+	"Name":                    "the copy's template takes the copy's identity",
+	"Title":                   "the copy's template takes the copy's identity",
+	"Description":             "the copy's template takes the copy's identity",
+	"OrganizationID":          "the copy's template takes the copy's identity",
+	"CreatedByID":             "the copy's template takes the copy's identity",
+	"IsPublic":                "publishing a machine is an administrator's call",
+	"FrozenAt":                "the copy's template is its own, never frozen",
 }
 
 // A scenario field the duplicate forgets saves cleanly and fails nobody: a
@@ -211,6 +218,11 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 		"machine_display":   models.ScenarioMachineDisplayDesktop,
 		"machine_boot":      `{"sound":false}`,
 		"shell_prompt":      `\u@\h:\w\$ `,
+		"kind":              models.MachineKindRouter,
+		"instance_kind":     models.InstanceKindVM,
+		"browser_ready":     true,
+		"ports":             `[{"name":"wan0","role":"wan"}]`,
+		"disks":             `[{"name":"data","size_gb":2,"type":"block"}]`,
 	}).Error)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Updates(map[string]any{
 		"default_locale":        "en",
