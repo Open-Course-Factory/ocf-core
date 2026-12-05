@@ -36,7 +36,7 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 var errMayNotAuthorTemplate = entityErrors.NewForbiddenError(
 	"You may not author machine templates in this organization: it takes a teacher role and a plan that includes machine templates")
 
-var errOnlyAdminsPublish = entityErrors.NewForbiddenError("Only a platform administrator makes a machine template public")
+var errOnlyAdminsPublish = entityErrors.NewForbiddenError("Only a platform administrator publishes or withdraws a machine template")
 
 type machineTemplateAuthorizationHook struct {
 	db *gorm.DB
@@ -88,7 +88,7 @@ func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext,
 	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, old.OrganizationID) {
 		return errMayNotAuthorTemplate
 	}
-	if public, _ := updates["is_public"].(bool); public && !ctx.IsAdmin() {
+	if public, sent := updates["is_public"].(bool); sent && public != old.IsPublic && !ctx.IsAdmin() {
 		return errOnlyAdminsPublish
 	}
 	return nil
