@@ -12,7 +12,7 @@ import (
 )
 
 func validShape() models.MachineTemplate {
-	return models.MachineTemplate{Kind: models.MachineKindServer, InstanceKind: models.InstanceKindContainer}
+	return models.MachineTemplate{Name: "box", Kind: models.MachineKindServer, InstanceKind: models.InstanceKindContainer}
 }
 
 func TestMachineTemplateShapeProblems_ValidShapes_None(t *testing.T) {
@@ -37,6 +37,7 @@ func TestMachineTemplateShapeProblems_InvalidShapes_NameTheField(t *testing.T) {
 		edit  func(*models.MachineTemplate)
 		field string
 	}{
+		{"no name", func(m *models.MachineTemplate) { m.Name = "  " }, "name"},
 		{"unknown kind", func(m *models.MachineTemplate) { m.Kind = "toaster" }, "kind"},
 		{"no kind", func(m *models.MachineTemplate) { m.Kind = "" }, "kind"},
 		{"unknown instance kind", func(m *models.MachineTemplate) { m.InstanceKind = "virtual-machine" }, "instance_kind"},

@@ -340,3 +340,22 @@ func TestMarkExistingTemplatesLabOwned_Postgres(t *testing.T) {
 func TestMarkExistingTemplatesLabOwned_NoTableYetIsANoOp(t *testing.T) {
 	assert.NoError(t, initialization.MarkExistingTemplatesLabOwned(memorySQLite(t)))
 }
+
+// Only the templates step 1 made, nobody's and nowhere's, take a lab's
+// identity: a template someone made keeps its organization and author.
+func TestBackfillMachineTemplateIdentity_TemplateSomeoneMade_Untouched(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	platform := models.MachineTemplate{InstanceType: "s", IsPublic: true, CreatedByID: "admin-1",
+		Kind: models.MachineKindServer, InstanceKind: models.InstanceKindContainer}
+	require.NoError(t, db.Create(&platform).Error)
+	lab := makeScenario(t, db, "org-lab", teacher, &orgID, false)
+	pointLabAt(t, db, lab, platform.ID)
+
+	require.NoError(t, initialization.BackfillMachineTemplateIdentity(db))
+
+	got := reloadTemplate(t, db, platform.ID)
+	assert.Nil(t, got.OrganizationID)
+	assert.Equal(t, "admin-1", got.CreatedByID)
+	assert.Empty(t, got.Name)
+}
