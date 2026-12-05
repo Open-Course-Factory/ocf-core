@@ -148,6 +148,9 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 		InstanceKind:     sessionInstanceKind(machine.InstanceKind),
 		Disks:            sessionDisks(machine.Disks),
 	}
+	if templateID := machine.ID; templateID != uuid.Nil {
+		input.MachineTemplateID = &templateID
+	}
 	if orgID != nil {
 		input.OrganizationID = orgID.String()
 	}
