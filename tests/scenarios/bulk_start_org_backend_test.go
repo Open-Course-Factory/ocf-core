@@ -169,7 +169,7 @@ func (m *capturingTTService) GetSessionOptions(*paymentModels.SubscriptionPlan, 
 }
 func (m *capturingTTService) EnrichSessionOptionsBudget(*ttDto.SessionOptionsResponse, *paymentModels.SubscriptionPlan, string) {
 }
-func (m *capturingTTService) StartLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.LabRunResponse, error) {
+func (m *capturingTTService) StartLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	return nil, nil
 }
 
