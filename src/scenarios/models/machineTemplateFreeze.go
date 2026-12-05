@@ -68,13 +68,16 @@ func ReplaceTemplateImages(db *gorm.DB, templateID, addedBy uuid.UUID, images []
 		}
 		rows := PreferenceOrderedImages(images)
 		if len(rows) == 0 {
-			return nil
+			return RefreshRecipeHash(tx, templateID)
 		}
 		for i := range rows {
 			rows[i].MachineTemplateID = &templateID
 			rows[i].ScenarioID = addedBy
 		}
-		return tx.Create(&rows).Error
+		if err := tx.Create(&rows).Error; err != nil {
+			return err
+		}
+		return RefreshRecipeHash(tx, templateID)
 	})
 }
 
