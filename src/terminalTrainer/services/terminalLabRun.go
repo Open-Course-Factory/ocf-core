@@ -46,7 +46,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	}
 	body := labRunBody(run, inputs, plan)
 	created, err := withKeyBudgetRetry(c.syncKeyBudget, userID, func() (*dto.TTLabResponse, error) {
-		return c.proxy.createLab(inputs[0].Backend, body, userKey.APIKey)
+		return c.proxy.createLab(inputs[0].Backend, body, userKey.APIKey, sessionCreateTimeout+extraLabCreateTime(len(inputs)))
 	})
 	if err != nil {
 		c.releaseReservations(reservations)
@@ -147,6 +147,7 @@ func (c *terminalComposer) finalizeLabRun(reservations []*models.Terminal, run d
 		if !ok || session.SessionID == "" {
 			return fmt.Errorf("tt-backend answered no session for machine %s", name)
 		}
+		warnIfFinalizedAfterTTL(reservation)
 		reservation.SessionID = session.SessionID
 		reservation.State = models.StateRunning
 		reservation.ExpiresAt = time.Unix(session.ExpiresAt, 0)
