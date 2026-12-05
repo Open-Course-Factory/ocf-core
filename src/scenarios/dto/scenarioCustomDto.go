@@ -65,6 +65,10 @@ type SessionResponse struct {
 	// because the session is what knows the locale — a client asking the plain
 	// scenario endpoint gets the source language and has no way to tell.
 	ScenarioText *SessionScenarioText `json:"scenario_text,omitempty"`
+	// Lab is the run's network when the run is a lab run (several machines,
+	// or switches): what the learner page draws, and each machine's terminal
+	// to open. Absent for a run of one machine on no switch.
+	Lab *RunLab `json:"lab,omitempty"`
 }
 
 // SessionScenarioText is the briefing, the farewell, and the names around them.
@@ -706,4 +710,43 @@ type MySessionResponse struct {
 // SetLabPortInput cuts (false) or restores (true) a lab cable.
 type SetLabPortInput struct {
 	Connected *bool `json:"connected"`
+}
+
+// RunLab is a lab run's network: its machines with their terminals, its
+// switches and its cables, every reference by name.
+type RunLab struct {
+	// AllowRewiring says the learner may cut and restore cables
+	// (POST /scenario-sessions/{id}/machines/{name}/ports/{port}).
+	AllowRewiring bool            `json:"allow_rewiring"`
+	Machines      []RunLabMachine `json:"machines"`
+	Switches      []RunLabSwitch  `json:"switches"`
+	Cables        []RunLabCable   `json:"cables"`
+}
+
+// RunLabMachine is one machine of a lab run, in order (0 is the main one).
+type RunLabMachine struct {
+	Name  string  `json:"name"`
+	Order int     `json:"order"`
+	Kind  string  `json:"kind"` // the template's: server, client, router, ...
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	// TerminalSessionID is the machine's terminal, which the console opens.
+	TerminalSessionID string `json:"terminal_session_id"`
+}
+
+// RunLabSwitch is one switch of a lab run: kind lab or internet.
+type RunLabSwitch struct {
+	Name string  `json:"name"`
+	Kind string  `json:"kind"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+}
+
+// RunLabCable plugs a machine's port into a switch.
+type RunLabCable struct {
+	Machine     string `json:"machine"`
+	Port        string `json:"port"`
+	Switch      string `json:"switch"`
+	Vlan        int    `json:"vlan,omitempty"`
+	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
 }

@@ -146,6 +146,13 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		response.Grade = nil
 		response.GradeWithheld = true
 	}
+	if session.TerminalSessionID != nil {
+		lab, err := services.RunLabOf(sc.db, session.ScenarioID, *session.TerminalSessionID)
+		if err != nil {
+			slog.Warn("could not read the run's lab", "session_id", session.ID, "err", err)
+		}
+		response.Lab = lab
+	}
 
 	// The scenario's prose in the language this session was started in. The
 	// steps have always resolved this way; the briefing was read straight off
