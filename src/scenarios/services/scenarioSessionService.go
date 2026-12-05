@@ -1499,9 +1499,9 @@ func (s *ScenarioSessionService) GetCurrentStep(sessionID uuid.UUID) (*dto.Curre
 		// No content yet, but the kind of step being prepared: the page lays
 		// out a quiz differently from a terminal step and should open on the
 		// right one.
-		stepType := ""
+		stepType, machine := "", ""
 		if i := slices.IndexFunc(session.Scenario.Steps, func(st models.ScenarioStep) bool { return st.Order == session.CurrentStep }); i >= 0 {
-			stepType = session.Scenario.Steps[i].StepType
+			stepType, machine = session.Scenario.Steps[i].StepType, session.Scenario.Steps[i].Machine
 		}
 		return &dto.CurrentStepResponse{
 			StepOrder:  session.CurrentStep,
@@ -1509,6 +1509,7 @@ func (s *ScenarioSessionService) GetCurrentStep(sessionID uuid.UUID) (*dto.Curre
 			Title:      "Setting up environment...",
 			Status:     "provisioning",
 			StepType:   stepType,
+			Machine:    machine,
 		}, nil
 	}
 
@@ -1703,6 +1704,7 @@ func (s *ScenarioSessionService) buildStepResponse(session *models.ScenarioSessi
 		HasFlag:               step.HasFlag,
 		StepType:              step.StepType,
 		Resettable:            step.CanReset(),
+		Machine:               step.Machine,
 		TextContent:           textContent,
 		ShowImmediateFeedback: step.ShowImmediateFeedback,
 		QuizScoringMode:       step.ScoringMode(),

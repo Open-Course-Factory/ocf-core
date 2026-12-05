@@ -231,6 +231,9 @@ type CurrentStepResponse struct {
 	Status                string                `json:"status"`
 	HasFlag               bool                  `json:"has_flag"`
 	StepType              string                `json:"step_type"`
+	// Machine is the lab machine the step runs on, whose terminal the page
+	// shows; empty is the main machine.
+	Machine               string                `json:"machine,omitempty"`
 	TextContent           string                `json:"text_content,omitempty"`
 	Questions             []CurrentStepQuestion `json:"questions,omitempty"`
 	ShowImmediateFeedback bool                  `json:"show_immediate_feedback"`
