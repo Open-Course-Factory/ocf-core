@@ -149,3 +149,21 @@ func TestTemplateBuildSweep_SwitchOff_NothingRequested(t *testing.T) {
 	services.NewTemplateBuildService(db).SweepBuilds()
 	assert.Empty(t, fake.requested())
 }
+
+// B8: a backend removed from the terminal server takes its builds with it.
+func TestTemplateBuildSweep_BackendRemoved_ItsBuildRecordsDropped(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	template := prebuiltTemplateWithoutBuilds(t, db)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "gone", models.TemplateBuildReady, ""))
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b2", models.TemplateBuildReady, ""))
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	var backends []string
+	for _, build := range storedBuilds(db, template.RecipeHash) {
+		backends = append(backends, build.Backend)
+	}
+	assert.Equal(t, []string{"b2"}, backends, "a disconnected backend is still a backend")
+	assert.Empty(t, fake.deleted, "there is no server left to ask")
+}
