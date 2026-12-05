@@ -289,11 +289,24 @@ type MachineFieldProblem struct {
 // The last three live on the machine template, checked when the scenario
 // carries one.
 func (s Scenario) MachineProblems() []MachineFieldProblem {
-	problems := collectMachineProblems([]MachineFieldProblem{{"machine", ScenarioMachineProblem(s.Machine)}})
+	problems := collectMachineProblems([]MachineFieldProblem{
+		{"machine", ScenarioMachineProblem(s.Machine)},
+		{"machine", LocalLabRunProblem(s.Machine, len(s.Machines), len(s.Switches))},
+	})
 	if machine, err := s.Template(); err == nil {
 		problems = append(problems, machine.MachineProblems()...)
 	}
 	return problems
+}
+
+// LocalLabRunProblem refuses a lab of machines machines and switches switches
+// the browser as its machine: a lab of several machines, or with a switch, runs
+// in containers (a lab run). "" when nothing is wrong.
+func LocalLabRunProblem(machine string, machines, switches int) string {
+	if machine == ScenarioMachineLocal && (machines > 1 || switches > 0) {
+		return "a lab with several machines or a switch runs in containers, not in the browser: set it to run in containers first"
+	}
+	return ""
 }
 
 // What a run's machine in the learner's browser shows: a terminal,
