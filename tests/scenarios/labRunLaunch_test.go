@@ -755,3 +755,26 @@ func TestLabRun_EveryMachineGoneOnTtBackend_RunOfferedARebuild(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, services.ResumeModeRebuild, runs[f.lab.ID].Mode)
 }
+
+// Rebuilding a lab run whose main machine is gone ends what is left of the old
+// lab first: its other machines would hold their budget for nothing.
+func TestLabRun_Rebuild_EndsTheOldLabFirst(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+	old := f.labTerminals(t)
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", old["main"].SessionID).
+		Update("state", terminalModels.StateDeleted).Error)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	w := postResume(resumeRouter(t, f.db, f.learner, ""), run.ID)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	f.waitForTheBuild(t)
+
+	assert.Contains(t, f.tt.deletedLabs, old["main"].LabRunID)
+	var router terminalModels.Terminal
+	require.NoError(t, f.db.First(&router, "session_id = ?", old["router"].SessionID).Error)
+	assert.Equal(t, terminalModels.StateDeleted, router.State, "the old router no longer counts")
+	assert.Len(t, f.tt.labBodies, 2, "a new lab is started")
+}
