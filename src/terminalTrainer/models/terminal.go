@@ -438,6 +438,12 @@ type Terminal struct {
 	// is still told from the run's own. Empty for a container, and until the
 	// tab first connects.
 	LocalBoot string `gorm:"type:varchar(128);default:''" json:"-"`
+	// LabRunID is the tt-backend lab run the session is a machine of, and
+	// LabMachine that machine's name: every machine of a multi-machine lab
+	// run has a row, the main one the run's terminal. Both are empty for a
+	// lone session.
+	LabRunID   string `gorm:"type:varchar(64);default:'';index" json:"lab_run_id,omitempty"`
+	LabMachine string `gorm:"type:varchar(63);default:''" json:"lab_machine,omitempty"`
 	// The tab of a local session holds a socket on one ocf-core replica;
 	// what every replica must know of it lives here (scenarios/services
 	// LocalAgents). All are empty for a container.

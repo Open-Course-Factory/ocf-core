@@ -180,6 +180,12 @@ func (m *metricsAwareMockService) GetSessionOptions(plan *paymentModels.Subscrip
 }
 func (m *metricsAwareMockService) EnrichSessionOptionsBudget(opts *dto.SessionOptionsResponse, plan *paymentModels.SubscriptionPlan, userID string) {
 }
+func (m *metricsAwareMockService) StartLabRun(string, dto.LabRunInput, *paymentModels.SubscriptionPlan) (*dto.LabRunResponse, error) {
+	return nil, nil
+}
+
+func (m *metricsAwareMockService) SetLabPort(string, string, string, bool) error { return nil }
+
 func (m *metricsAwareMockService) StartLocalSession(string, dto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	return nil, nil
 }

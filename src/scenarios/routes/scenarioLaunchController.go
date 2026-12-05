@@ -436,6 +436,11 @@ const (
 	blockReasonNeedsContainer = "needs_container"
 	// A desktop scenario while the platform's desktop switch is off.
 	blockReasonDesktopUnavailable = "desktop_unavailable"
+	// A lab of several machines while the platform's multi_machine_labs
+	// switch is off.
+	blockReasonMultiMachineLabsOff = "multi_machine_labs_off"
+	// A lab of more machines than the learner's plan allows.
+	blockReasonTooManyMachines = "too_many_machines"
 
 	// Resume refusals.
 	reasonRunOver          = "run_over"
@@ -611,7 +616,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 
 	// Load scenario with CompatibleInstanceTypes and Steps
 	var scenario models.Scenario
-	if err := sc.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}
@@ -731,6 +736,9 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 	if provisioning.IsLocal() {
 		return sc.provisionLocalTerminal(ctx, userID, scenario, provisioning, orgID, plan, namePrefix)
 	}
+	if services.IsLabRun(scenario) {
+		return sc.provisionLabRun(ctx, userID, scenario, provisioning, orgID, plan, namePrefix)
+	}
 
 	// Fetch terms from tt-backend
 	terms, termsErr := sc.terminalService.GetTerms()
@@ -755,6 +763,45 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 		return nil, false
 	}
 	return terminalResp, true
+}
+
+// provisionLabRun starts every machine of a lab of several machines as one
+// lab run, and answers the main machine's terminal, which the run is built
+// on. The platform switch and the learner's plan, in the context the run is
+// launched in, must allow that many machines (MayHaveLabMachines). On failure
+// it has answered the request, and reports false.
+func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (*terminalDto.TerminalSessionResponse, bool) {
+	if !terminalServices.MultiMachineLabsEnabled(sc.db) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": blockReasonMultiMachineLabsOff,
+			"error_message": "Labs with several machines are not available on this platform."})
+		return nil, false
+	}
+	if !terminalServices.MayHaveLabMachines(sc.db, userID, ctx.GetStringSlice("userRoles"), orgID, len(scenario.Machines)) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": blockReasonTooManyMachines,
+			"error_message": fmt.Sprintf("Your plan does not allow labs of %d machines.", len(scenario.Machines))})
+		return nil, false
+	}
+	terms, err := sc.terminalService.GetTerms()
+	if err != nil {
+		slog.Error("failed to fetch terminal terms", "err", err)
+		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
+		return nil, false
+	}
+	run, err := sc.provisioningService.LabRunInput(scenario, main, userID, terms, orgID, plan, namePrefix)
+	if err != nil {
+		respondProvisioningFailure(ctx, scenario.Name, err)
+		return nil, false
+	}
+	started, err := sc.terminalService.StartLabRun(userID, run, plan)
+	if stderrors.Is(err, terminalServices.ErrLabRunStarting) {
+		errors.Respond(ctx, http.StatusTooManyRequests, err.Error())
+		return nil, false
+	}
+	if err != nil {
+		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
+		return nil, false
+	}
+	return &terminalDto.TerminalSessionResponse{SessionID: started.Machines[0].SessionID, Status: "active"}, true
 }
 
 // provisionLocalTerminal starts the session of a machine in the learner's
@@ -1064,7 +1111,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 
 	// Load scenario with CompatibleInstanceTypes and Steps
 	var scenario models.Scenario
-	if err := sc.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}
@@ -1364,7 +1411,7 @@ func (sc *scenarioLaunchController) resumePausedRun(ctx *gin.Context, run *model
 // the gates of a launch — a rebuild is a new container — and answers.
 func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.ScenarioSession) {
 	var scenario models.Scenario
-	if err := sc.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}

@@ -192,6 +192,8 @@ func (r *terminalRepository) FinalizeReservation(terminal *models.Terminal) erro
 		"size_cpu":              terminal.SizeCPU,
 		"size_memory_mb":        terminal.SizeMemoryMB,
 		"network_disabled":      terminal.NetworkDisabled,
+		"lab_run_id":            terminal.LabRunID,
+		"lab_machine":           terminal.LabMachine,
 	}
 
 	return r.db.Transaction(func(tx *gorm.DB) error {

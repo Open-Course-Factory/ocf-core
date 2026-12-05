@@ -1,0 +1,128 @@
+package services
+
+import (
+	"fmt"
+	"time"
+
+	paymentModels "soli/formations/src/payment/models"
+	"soli/formations/src/terminalTrainer/dto"
+	"soli/formations/src/terminalTrainer/models"
+	"soli/formations/src/utils"
+)
+
+// StartLabRun starts a lab run: every machine goes through what a lone
+// session goes through (prepareComposedSession), on the main machine's host,
+// ephemeral; their summed size passes one budget check; tt-backend creates
+// them all or none (POST /1.0/labs). Each machine gets a terminal row of the
+// run (Terminal.LabRunID, LabMachine). Any failure leaves no row counting.
+func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*dto.LabRunResponse, error) {
+	if len(run.Machines) == 0 {
+		return nil, fmt.Errorf("a lab run needs at least one machine")
+	}
+	inputs, err := c.prepareLabMachines(userID, run.Machines, plan)
+	if err != nil {
+		return nil, err
+	}
+	orgID, err := parseOrgID(inputs[0].OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	userKey, err := c.activeUserKey(userID)
+	if err != nil {
+		return nil, err
+	}
+	reservations, rejection, err := c.reserveBudget(userID, orgID, plan, userKey, inputs...)
+	if err != nil {
+		return nil, err
+	}
+	if rejection != nil {
+		return nil, rejection
+	}
+	created, err := c.proxy.createLab(inputs[0].Backend, labRunBody(run, inputs, plan), userKey.APIKey)
+	if err != nil {
+		c.releaseReservations(reservations)
+		return nil, err
+	}
+	if err := c.finalizeLabRun(reservations, run, created); err != nil {
+		c.releaseReservations(reservations)
+		if delErr := c.proxy.deleteLab(created.LabID, userKey.APIKey); delErr != nil {
+			utils.Warn("failed to delete lab run %s after its rows could not be written: %v", created.LabID, delErr)
+		}
+		return nil, err
+	}
+	resp := &dto.LabRunResponse{LabRunID: created.LabID}
+	for _, reservation := range reservations {
+		resp.Machines = append(resp.Machines, dto.LabRunMachineSession{Name: reservation.LabMachine, SessionID: reservation.SessionID})
+	}
+	return resp, nil
+}
+
+// prepareLabMachines prepares every machine as a lone session, ephemeral, on
+// the host the first one lands on: a run lives on one host.
+func (c *terminalComposer) prepareLabMachines(userID string, machines []dto.LabRunMachine, plan *paymentModels.SubscriptionPlan) ([]dto.CreateComposedSessionInput, error) {
+	inputs := make([]dto.CreateComposedSessionInput, 0, len(machines))
+	for i, machine := range machines {
+		input := machine.Session
+		input.PersistenceMode = PersistenceModeEphemeral
+		if i > 0 {
+			input.Backend = inputs[0].Backend
+		}
+		prepared, _, err := c.prepareComposedSession(userID, input, plan)
+		if err != nil {
+			return nil, fmt.Errorf("machine %s: %w", machine.Name, err)
+		}
+		inputs = append(inputs, prepared)
+	}
+	return inputs, nil
+}
+
+// labRunBody is tt-backend's LabRequest: each machine its session's request,
+// named after the machine (tt-backend's machine name is the field a lone
+// session's name takes), with its ports.
+func labRunBody(run dto.LabRunInput, inputs []dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) map[string]any {
+	machines := make([]map[string]any, 0, len(inputs))
+	for i, input := range inputs {
+		body := composedSessionBody(input, plan)
+		body["name"] = run.Machines[i].Name
+		if len(run.Machines[i].NICs) > 0 {
+			body["nics"] = run.Machines[i].NICs
+		}
+		machines = append(machines, body)
+	}
+	switches := run.Switches
+	if switches == nil {
+		switches = []dto.LabRunSwitch{}
+	}
+	return map[string]any{"switches": switches, "machines": machines}
+}
+
+// finalizeLabRun turns each machine's reservation into its running session.
+func (c *terminalComposer) finalizeLabRun(reservations []*models.Terminal, run dto.LabRunInput, created *dto.TTLabResponse) error {
+	sessions := make(map[string]dto.TTLabSession, len(created.Sessions))
+	for _, session := range created.Sessions {
+		sessions[session.Name] = session
+	}
+	for i, reservation := range reservations {
+		name := run.Machines[i].Name
+		session, ok := sessions[name]
+		if !ok || session.SessionID == "" {
+			return fmt.Errorf("tt-backend answered no session for machine %s", name)
+		}
+		reservation.SessionID = session.SessionID
+		reservation.State = models.StateRunning
+		reservation.ExpiresAt = time.Unix(session.ExpiresAt, 0)
+		reservation.Backend = session.Backend
+		reservation.LabRunID = created.LabID
+		reservation.LabMachine = name
+		if err := c.repository.FinalizeReservation(reservation); err != nil {
+			return fmt.Errorf("failed to finalize machine %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func (c *terminalComposer) releaseReservations(reservations []*models.Terminal) {
+	for _, reservation := range reservations {
+		c.releaseReservation(reservation.ID)
+	}
+}
