@@ -197,8 +197,12 @@ func TemplateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend s
 		return ""
 	}
 	var ready int64
-	db.Model(&models.TemplateBuild{}).
-		Where("hash = ? AND backend = ? AND status = ?", template.RecipeHash, backend, models.TemplateBuildReady).Count(&ready)
+	err := db.Model(&models.TemplateBuild{}).
+		Where("hash = ? AND backend = ? AND status = ?", template.RecipeHash, backend, models.TemplateBuildReady).Count(&ready).Error
+	if err != nil {
+		slog.Warn("template builds: cannot read a build, the run builds its machine", "hash", template.RecipeHash, "backend", backend, "err", err)
+		return ""
+	}
 	if ready == 0 {
 		return ""
 	}
