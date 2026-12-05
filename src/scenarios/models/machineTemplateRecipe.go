@@ -66,6 +66,14 @@ func (t MachineTemplate) ComputeRecipeHash() string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// WantsBuilds is a template whose runs copy a build of its recipe: prebuild
+// on, and a setup script to bake in (without one, a copy boots no faster).
+// Its SQL form is neededRecipe in the template build service: keep the two
+// in step.
+func (t MachineTemplate) WantsBuilds() bool {
+	return t.Prebuild && t.SetupScript != "" && t.RecipeHash != ""
+}
+
 // sortedFeatures is a feature list as the recipe holds it: sorted, and
 // never nil, so that "" and "[]" are one recipe.
 func sortedFeatures(features []string) []string {

@@ -247,3 +247,18 @@ func TestTemplateBuild_FeatureTheAuthorsPlanRefuses_NotRequested(t *testing.T) {
 	assert.Equal(t, models.TemplateBuildError, build.Status)
 	assert.Contains(t, build.Message, "network")
 }
+
+// A machine with no setup script boots as fast as its copy would: nothing
+// to build.
+func TestTemplateBuild_PrebuildWithoutASetupScript_NothingAsked(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("setup_script", "").Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true}).Code)
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Never(t, func() bool { return len(fake.requested()) > 0 }, 200*time.Millisecond, 20*time.Millisecond)
+}
