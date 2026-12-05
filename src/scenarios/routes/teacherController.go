@@ -524,6 +524,7 @@ func (tc *TeacherController) GetSessionDetailsBulk(c *gin.Context) {
 // @Param sessionId path string true "Scenario session ID (UUID)"
 // @Param limit query int false "Max results per page (default 50, max 1000)"
 // @Param offset query int false "Number of results to skip"
+// @Param machine query string false "Machine of a lab run to read (default: the main machine)"
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
@@ -564,7 +565,11 @@ func (tc *TeacherController) GetSessionCommands(c *gin.Context) {
 		offset = v
 	}
 
-	body, contentType, err := tc.dashboardService.GetSessionCommands(groupID, sessionID, limit, offset)
+	body, contentType, err := tc.dashboardService.GetSessionCommands(groupID, sessionID, c.Query("machine"), limit, offset)
+	if errors.Is(err, services.ErrRunMachineMissing) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "this run has no such machine"})
+		return
+	}
 	if err != nil {
 		switch err {
 		case services.ErrSessionNotFound,
