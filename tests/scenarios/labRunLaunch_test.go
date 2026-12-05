@@ -399,3 +399,40 @@ func TestLaunchLab_EveryMachineEndsItsBuildWindow(t *testing.T) {
 		}, 5*time.Second, 20*time.Millisecond, name)
 	}
 }
+
+func (f labRunFixture) setPort(t *testing.T, runID uuid.UUID, userID, machine, port string, connected bool) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Set("userRoles", []string{"member"})
+		c.Next()
+	})
+	ctrl := scenarioController.NewScenarioProgressController(f.db)
+	router.POST("/api/v1/scenario-sessions/:id/machines/:name/ports/:port", ctrl.SetLabPort)
+	body, _ := json.Marshal(map[string]bool{"connected": connected})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/scenario-sessions/"+runID.String()+"/machines/"+machine+"/ports/"+port, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	return w
+}
+
+func TestLabRun_Rewiring_OnlyWhenTheLabAllowsIt(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	assert.Equal(t, http.StatusForbidden, f.setPort(t, run.ID, f.learner, "router", "eth0", false).Code, "rewiring is off by default")
+	assert.Empty(t, f.tt.nics)
+
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	assert.Equal(t, http.StatusNotFound, f.setPort(t, run.ID, f.learner, "router", "eth7", false).Code, "no such cable")
+	w := f.setPort(t, run.ID, f.learner, "router", "eth0", false)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	labRunID := f.labTerminals(t)["router"].LabRunID
+	require.Len(t, f.tt.nics, 1)
+	assert.Equal(t, "/1.0/labs/"+labRunID+"/machines/router/nics/eth0 {\"connected\":false}", f.tt.nics[0])
+}

@@ -27,6 +27,7 @@ type CreateScenarioInput struct {
 	CrashTraps     bool       `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed bool  `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           string     `json:"kind,omitempty" mapstructure:"kind"`
+	AllowRewiring       bool  `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	Machine        string     `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    string     `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay string     `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -65,6 +66,7 @@ type EditScenarioInput struct {
 	CrashTraps     *bool      `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           *string    `json:"kind,omitempty" mapstructure:"kind"`
+	AllowRewiring       *bool `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	Machine        *string    `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    *string    `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay *string    `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -114,6 +116,7 @@ type ScenarioOutput struct {
 	// Kind is course or challenge (models.ScenarioKind*).
 	Kind string `json:"kind"`
 
+	AllowRewiring       bool          `json:"allow_rewiring"`
 	// No omitempty: the learner's page opens the console on the machine it names.
 	Machine        string             `json:"machine"`
 	// The apps the learner's machine offers; the page shows only those.
