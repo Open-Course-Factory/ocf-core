@@ -5,6 +5,7 @@ package scenarios_test
 // template-build routes, recording what ocf-core asks.
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -30,8 +31,10 @@ type fakeTemplateBuildTT struct {
 	mu sync.Mutex
 	// withoutBuildRoutes plays a tt-backend older than template builds.
 	withoutBuildRoutes bool
-	// refuseBuild, when set, answers POST /admin/template-builds 400 with it.
-	refuseBuild string
+	// refuseBuild, when set, answers POST /admin/template-builds with it,
+	// under refuseStatus (400 when unset).
+	refuseBuild  string
+	refuseStatus int
 	// status answers GET /admin/template-builds/{hash}; absent is a 404.
 	status   map[string]ttServices.TemplateBuildStatus
 	requests []recordedBuildRequest
@@ -107,7 +110,7 @@ func (f *fakeTemplateBuildTT) serveBuilds(w http.ResponseWriter, r *http.Request
 	switch r.Method {
 	case http.MethodPost:
 		if f.refuseBuild != "" {
-			http.Error(w, f.refuseBuild, http.StatusBadRequest)
+			http.Error(w, f.refuseBuild, cmp.Or(f.refuseStatus, http.StatusBadRequest))
 			return
 		}
 		var request ttServices.TemplateBuildRequest
