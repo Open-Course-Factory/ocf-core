@@ -101,7 +101,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			IsPublic:            source.IsPublic,
 			// The copy runs on a machine of its own, copied from the source's,
 			// so editing one lab's machine leaves the other's alone.
-			MachineTemplate: sourceMachine.MachineCopy(),
+			MachineTemplate: duplicateMachine(sourceMachine),
 		}
 
 		if err := tx.Create(newScenario).Error; err != nil {
@@ -140,20 +140,6 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		}
 		if err := copyLexicon(tx, source.ID, newScenario.ID); err != nil {
 			return err
-		}
-
-		// 6. Copy CompatibleInstanceTypes
-		for _, srcIT := range sourceMachine.CompatibleInstanceTypes {
-			newIT := models.ScenarioInstanceType{
-				ScenarioID:   newScenario.ID,
-				MachineTemplateID: newScenario.MachineTemplateID,
-				InstanceType: srcIT.InstanceType,
-				OsType:       srcIT.OsType,
-				Priority:     srcIT.Priority,
-			}
-			if err := tx.Create(&newIT).Error; err != nil {
-				return fmt.Errorf("failed to create instance type copy: %w", err)
-			}
 		}
 
 		return nil
@@ -314,4 +300,13 @@ func copyLexicon(tx *gorm.DB, sourceID, targetID uuid.UUID) error {
 		}
 	}
 	return nil
+}
+
+// duplicateMachine is the source's machine with copies of its images, which
+// the duplicate's creation marks as added by the duplicate
+// (Scenario.BeforeCreate).
+func duplicateMachine(source *models.MachineTemplate) *models.MachineTemplate {
+	machine := source.MachineCopy()
+	machine.CompatibleInstanceTypes = models.PreferenceOrderedImages(source.CompatibleInstanceTypes)
+	return machine
 }
