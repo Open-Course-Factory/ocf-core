@@ -23,12 +23,12 @@ func TestExportService_ExportAsJSON_Success(t *testing.T) {
 
 	// Create a scenario with steps (including scripts that are json:"-" on the model)
 	scenario := models.Scenario{
-		Name:          "export-test",
-		Title:         "Export Test",
-		Description:   "A test scenario for export",
-		Difficulty:    "beginner",
+		Name:                 "export-test",
+		Title:                "Export Test",
+		Description:          "A test scenario for export",
+		Difficulty:           "beginner",
 		EstimatedTimeMinutes: 15,
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", OsType: "deb"}),
+		Machines:             models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", OsType: "deb"}),
 		SourceType:           "seed",
 		FlagsEnabled:         true,
 		FlagSecret:           "test-secret",
@@ -115,12 +115,12 @@ func TestExportService_ExportAsArchive_Success(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:          "archive-test",
-		Title:         "Archive Test",
-		Description:   "Archive scenario",
-		Difficulty:    "intermediate",
+		Name:                 "archive-test",
+		Title:                "Archive Test",
+		Description:          "Archive scenario",
+		Difficulty:           "intermediate",
 		EstimatedTimeMinutes: 30,
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian:12"}),
+		Machines:             models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian:12"}),
 		SourceType:           "seed",
 		FlagsEnabled:         true,
 		FlagSecret:           "secret",
@@ -219,21 +219,21 @@ func TestExportService_ExportMultiple_Success(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario1 := models.Scenario{
-		Name:         "multi-1",
-		Title:        "Multi 1",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		SourceType:   "seed",
-		CreatedByID:  "user-1",
+		Name:        "multi-1",
+		Title:       "Multi 1",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		SourceType:  "seed",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step A", TextContent: "Content A"},
 		},
 	}
 	scenario2 := models.Scenario{
-		Name:         "multi-2",
-		Title:        "Multi 2",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian:12"}),
-		SourceType:   "seed",
-		CreatedByID:  "user-1",
+		Name:        "multi-2",
+		Title:       "Multi 2",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian:12"}),
+		SourceType:  "seed",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step B", TextContent: "Content B"},
 			{Order: 1, Title: "Step C", TextContent: "Content C"},
@@ -422,11 +422,11 @@ func TestExportArchive_ContainsIndexJSON(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "index-check",
-		Title:        "Index Check",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		SourceType:   "seed",
-		CreatedByID:  "user-1",
+		Name:        "index-check",
+		Title:       "Index Check",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		SourceType:  "seed",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Only Step", TextContent: "Content"},
 		},
@@ -466,13 +466,13 @@ func TestExportArchive_ContainsStepFiles(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "step-files-check",
-		Title:        "Step Files Check",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "alpine"}),
-		SourceType:   "seed",
-		IntroText:    "# Intro",
-		FinishText:   "# Finish",
-		CreatedByID:  "user-1",
+		Name:        "step-files-check",
+		Title:       "Step Files Check",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "alpine"}),
+		SourceType:  "seed",
+		IntroText:   "# Intro",
+		FinishText:  "# Finish",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{
 				Order:            0,
