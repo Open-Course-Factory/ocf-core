@@ -3,6 +3,7 @@ package terminalTrainer_tests
 import (
 	"testing"
 
+	"soli/formations/src/payment/catalog"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
@@ -24,18 +25,18 @@ func TestNormalizeSizeKey(t *testing.T) {
 		input    string
 		expected string
 	}{
-		{"lowercase to uppercase", "xs", "XS"},
-		{"already uppercase", "XL", "XL"},
-		{"mixed case", "mEdIuM", "MEDIUM"},
-		{"leading spaces", "  s", "S"},
-		{"trailing spaces", "m  ", "M"},
-		{"leading and trailing spaces", "  l  ", "L"},
+		{"uppercase to lowercase, as tt-backend names sizes", "XS", "xs"},
+		{"already lowercase", "xl", "xl"},
+		{"mixed case", "mEdIuM", "medium"},
+		{"leading spaces", "  s", "s"},
+		{"trailing spaces", "m  ", "m"},
+		{"leading and trailing spaces", "  L  ", "l"},
 		{"empty string", "", ""},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			result := services.NormalizeSizeKey(tc.input)
+			result := catalog.NormalizeSizeKey(tc.input)
 			assert.Equal(t, tc.expected, result)
 		})
 	}
