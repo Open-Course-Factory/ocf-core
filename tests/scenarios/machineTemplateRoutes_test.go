@@ -827,3 +827,24 @@ func TestMachineTemplateEdit_SwitchOff_AdministratorToldTheSwitchIsOff(t *testin
 	assert.Equal(t, http.StatusForbidden, w.Code)
 	assert.Contains(t, w.Body.String(), "switched off")
 }
+
+// A lab's own template runs under that lab only: its teacher edits it under
+// the lab without freezing a copy.
+func TestMachineTemplateEdit_LabOwnedTemplateModeAll_ByItsTeacher_Edited(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "lab", teacher, &orgID, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+lab.MachineTemplateID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+
+	w = callTemplates(t, r, http.MethodGet, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
+	var out struct {
+		CanApplyToAll bool `json:"can_apply_to_all"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.True(t, out.CanApplyToAll)
+}
