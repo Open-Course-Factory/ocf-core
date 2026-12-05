@@ -266,6 +266,10 @@ func AutoMigrateAll(db *gorm.DB) {
 	// Scripts and texts live inline only; fold the ProjectFile copies back in
 	InlineFileBackedContent(db)
 
+	// After InlineFileBackedContent, which may still write the legacy
+	// scenarios.setup_script this copies into each lab's machine template.
+	MigrateScenarioMachineTemplates(db)
+
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines
 	// below: EnsureFreePlanExists keys on the current name and would otherwise
 	// create a second free plan beside the one being renamed, and MarkDefaultFreePlan
