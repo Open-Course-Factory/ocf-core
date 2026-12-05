@@ -38,11 +38,11 @@ func bulkStartFixture(t *testing.T, name string, membersByRole map[string][]stri
 	}).Error)
 
 	scenario := models.Scenario{
-		Name:            name,
-		Title:           name,
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"}),
-		CreatedByID:     ownerID,
-		OrganizationID:  &orgID,
+		Name:           name,
+		Title:          name,
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"}),
+		CreatedByID:    ownerID,
+		OrganizationID: &orgID,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i := range 2 {

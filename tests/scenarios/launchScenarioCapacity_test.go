@@ -256,11 +256,11 @@ func TestLaunchScenario_503sWhenHostCannotFitResolvedSize(t *testing.T) {
 	// instance type rows are needed because resolveDistribution falls
 	// through to OsType matching when CompatibleInstanceTypes is empty.
 	scenario := &models.Scenario{
-		Name:            "launch-503-test",
-		Title:           "Launch 503 Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "XL", OsType: "deb"}),
-		IsPublic:        true,
-		CreatedByID:     userID,
+		Name:        "launch-503-test",
+		Title:       "Launch 503 Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "XL", OsType: "deb"}),
+		IsPublic:    true,
+		CreatedByID: userID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
