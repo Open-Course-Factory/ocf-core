@@ -58,10 +58,10 @@ func TestRunLaunchBuild_StopsTerminalOnFailure(t *testing.T) {
 
 	// Create a scenario with a setup script
 	scenario := models.Scenario{
-		Name:            "stop-terminal-test",
-		Title:           "Stop Terminal Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"}),
-		CreatedByID:     "creator-stop-1",
+		Name:        "stop-terminal-test",
+		Title:       "Stop Terminal Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"}),
+		CreatedByID: "creator-stop-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -126,10 +126,10 @@ func TestAbandonSession_DestroysTerminal(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "abandon-destroy-test",
-		Title:        "Abandon Destroy Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-abandon-1",
+		Name:        "abandon-destroy-test",
+		Title:       "Abandon Destroy Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-abandon-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -216,10 +216,10 @@ func TestRunLaunchBuild_RecoversFromPanic_TransitionsToSetupFailed(t *testing.T)
 	// executeBackgroundScript branch and the panicking verification service
 	// is invoked.
 	scenario := models.Scenario{
-		Name:            "panic-recovery-test",
-		Title:           "Panic Recovery Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"}),
-		CreatedByID:     "creator-panic-1",
+		Name:        "panic-recovery-test",
+		Title:       "Panic Recovery Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"}),
+		CreatedByID: "creator-panic-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

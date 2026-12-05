@@ -235,12 +235,12 @@ func seedPersistenceUserKey(t *testing.T, db *gorm.DB, userID string) {
 func seedPersistenceScenario(t *testing.T, db *gorm.DB, userID string, crashTraps bool) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name:            "persistence-test-" + uuid.New().String(),
-		Title:           "Persistence Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
-		IsPublic:        true,
-		CreatedByID:     userID,
-		CrashTraps:      crashTraps,
+		Name:        "persistence-test-" + uuid.New().String(),
+		Title:       "Persistence Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
+		IsPublic:    true,
+		CreatedByID: userID,
+		CrashTraps:  crashTraps,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{

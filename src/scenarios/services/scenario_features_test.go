@@ -37,7 +37,7 @@ func TestResolveDistribution_ScenarioWithABanner_AsksForTheRenderer(t *testing.T
 func TestResolveDistribution_ScenarioWithoutBanners_AsksForNothingExtra(t *testing.T) {
 	scenario := models.Scenario{
 		Machines: models.MainMachineOn(&models.MachineTemplate{OsType: "deb", InstanceType: "M"}),
-		Steps:           []models.ScenarioStep{{Title: "plain step"}},
+		Steps:    []models.ScenarioStep{{Title: "plain step"}},
 	}
 	distributions := []terminalDto.TTDistribution{{Name: "debian", OsType: "deb", DefaultSizeKey: "S"}}
 	sizes := []terminalDto.TTSize{{Key: "M", SortOrder: 3}}

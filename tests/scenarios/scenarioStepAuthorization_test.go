@@ -45,11 +45,11 @@ func TestScenarioStep_CreateAsOrgManager_Allowed(t *testing.T) {
 	}).Error)
 
 	scenario := &models.Scenario{
-		Name:            "step-create-org-manager",
-		Title:           "Step Create Org Manager",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:     orgOwnerID,
-		OrganizationID:  &orgID,
+		Name:           "step-create-org-manager",
+		Title:          "Step Create Org Manager",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID:    orgOwnerID,
+		OrganizationID: &orgID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -97,11 +97,11 @@ func TestScenarioStep_CreateAsUnrelatedMember_Forbidden(t *testing.T) {
 	}).Error)
 
 	scenario := &models.Scenario{
-		Name:            "step-create-unrelated",
-		Title:           "Step Create Unrelated",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:     orgOwnerID,
-		OrganizationID:  &orgID,
+		Name:           "step-create-unrelated",
+		Title:          "Step Create Unrelated",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID:    orgOwnerID,
+		OrganizationID: &orgID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -156,10 +156,10 @@ func TestScenarioStep_CreateAsGroupManagerOfAssignedGroup_Refused(t *testing.T) 
 	// Scenario owned by someone else in the same organisation, assigned to the group.
 	scenario := &models.Scenario{
 		OrganizationID: &orgID,
-		Name:         "step-group-manager-assigned",
-		Title:        "Step Group Manager Assigned",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  scenarioCreatorID,
+		Name:           "step-group-manager-assigned",
+		Title:          "Step Group Manager Assigned",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID:    scenarioCreatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -197,10 +197,10 @@ func TestScenarioStep_CreateAsAdmin_AllowedWithoutScenarioRelationship(t *testin
 	hook := scenarioHooks.NewScenarioStepAuthorizationHook(db)
 
 	scenario := &models.Scenario{
-		Name:         "step-admin-bypass",
-		Title:        "Step Admin Bypass",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "some-other-user",
+		Name:        "step-admin-bypass",
+		Title:       "Step Admin Bypass",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "some-other-user",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -230,10 +230,10 @@ func TestScenarioStep_DeleteAsCreator_Allowed(t *testing.T) {
 	creatorID := "step-creator-delete-005"
 
 	scenario := &models.Scenario{
-		Name:         "step-creator-delete",
-		Title:        "Step Creator Delete",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  creatorID,
+		Name:        "step-creator-delete",
+		Title:       "Step Creator Delete",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: creatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -267,10 +267,10 @@ func TestScenarioStep_UpdateAsUnrelatedMember_Forbidden(t *testing.T) {
 	unrelatedID := "step-unrelated-update-006"
 
 	scenario := &models.Scenario{
-		Name:         "step-update-block",
-		Title:        "Step Update Block",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  creatorID,
+		Name:        "step-update-block",
+		Title:       "Step Update Block",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: creatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -327,11 +327,11 @@ func TestScenarioStepQuestion_CreateAsOrgManager_Allowed(t *testing.T) {
 	}).Error)
 
 	scenario := &models.Scenario{
-		Name:            "stepq-org-manager",
-		Title:           "StepQ Org Manager",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:     orgOwnerID,
-		OrganizationID:  &orgID,
+		Name:           "stepq-org-manager",
+		Title:          "StepQ Org Manager",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID:    orgOwnerID,
+		OrganizationID: &orgID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -373,10 +373,10 @@ func TestScenarioStepQuestion_CreateAsUnrelatedMember_Forbidden(t *testing.T) {
 	unrelatedID := "stepq-unrelated-002"
 
 	scenario := &models.Scenario{
-		Name:         "stepq-forbidden",
-		Title:        "StepQ Forbidden",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  creatorID,
+		Name:        "stepq-forbidden",
+		Title:       "StepQ Forbidden",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: creatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -440,10 +440,10 @@ func TestScenarioStepQuestion_DeleteAsGroupManagerOfAssignedGroup_Refused(t *tes
 
 	scenario := &models.Scenario{
 		OrganizationID: &orgID,
-		Name:         "stepq-group-manager-assigned",
-		Title:        "StepQ Group Manager Assigned",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  scenarioCreatorID,
+		Name:           "stepq-group-manager-assigned",
+		Title:          "StepQ Group Manager Assigned",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID:    scenarioCreatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 

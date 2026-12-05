@@ -180,16 +180,16 @@ func TestDuplicateScenario_PreservesExamMode(t *testing.T) {
 }
 
 var scenarioFieldsNotCopiedVerbatim = map[string]string{
-	"Name":              "a fresh unique slug",
-	"Title":             "marked as the copy",
-	"FlagSecret":        "the copy must not share the source's flags; minted at its first run",
-	"CreatedByID":       "the duplicating user",
-	"OrganizationID":    "the organisation the copy is made for",
-	"SetupScriptID":     "deprecated file pointer into the source's files; content is inline",
-	"IntroFileID":       "deprecated file pointer into the source's files; content is inline",
-	"FinishFileID":      "deprecated file pointer into the source's files; content is inline",
-	"Steps":             "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
-	"Machines":          "separate rows; the main machine's template is compared field by field below",
+	"Name":           "a fresh unique slug",
+	"Title":          "marked as the copy",
+	"FlagSecret":     "the copy must not share the source's flags; minted at its first run",
+	"CreatedByID":    "the duplicating user",
+	"OrganizationID": "the organisation the copy is made for",
+	"SetupScriptID":  "deprecated file pointer into the source's files; content is inline",
+	"IntroFileID":    "deprecated file pointer into the source's files; content is inline",
+	"FinishFileID":   "deprecated file pointer into the source's files; content is inline",
+	"Steps":          "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
+	"Machines":       "separate rows; the main machine's template is compared field by field below",
 }
 
 var machineTemplateFieldsNotCopiedVerbatim = map[string]string{

@@ -228,10 +228,10 @@ func seedPreviewableScenario(t *testing.T, name string) (*gorm.DB, string, *mode
 	seedPersistenceUserKey(t, db, authorID)
 
 	scenario := &models.Scenario{
-		Name:            name + "-" + uuid.New().String(),
-		Title:           "Preview From Step",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb", SetupScript: "echo scenario-setup"}),
-		CreatedByID:     authorID,
+		Name:        name + "-" + uuid.New().String(),
+		Title:       "Preview From Step",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb", SetupScript: "echo scenario-setup"}),
+		CreatedByID: authorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 	for order := 1; order <= previewStepCount; order++ {

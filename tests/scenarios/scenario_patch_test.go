@@ -98,12 +98,12 @@ func TestPATCHScenario_DescriptionExplicitEmptyIsApplied(t *testing.T) {
 
 	creatorID := "creator-user-2"
 	scenario := &models.Scenario{
-		Name:         "test-scenario-empty",
-		Title:        "Test Empty",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
-		SourceType:   "builtin",
-		CreatedByID:  creatorID,
-		Description:  "old description that should be cleared",
+		Name:        "test-scenario-empty",
+		Title:       "Test Empty",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: creatorID,
+		Description: "old description that should be cleared",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -136,11 +136,11 @@ func TestPATCHScenario_InstanceTypePersists(t *testing.T) {
 
 	creatorID := "creator-user-1"
 	scenario := &models.Scenario{
-		Name:         "test-scenario-patch",
-		Title:        "Test Scenario PATCH",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
-		SourceType:   "builtin",
-		CreatedByID:  creatorID,
+		Name:        "test-scenario-patch",
+		Title:       "Test Scenario PATCH",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: creatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -192,11 +192,11 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 
 	creatorID := "creator-user-3"
 	scenario := &models.Scenario{
-		Name:         "test-scenario-non-string",
-		Title:        "Test Non-String",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
-		SourceType:   "builtin",
-		CreatedByID:  creatorID,
+		Name:        "test-scenario-non-string",
+		Title:       "Test Non-String",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: creatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -252,11 +252,11 @@ func TestPATCHScenario_MachineNetworkPersists(t *testing.T) {
 func TestScenarioColumnUpdate_MachineColumn_IsRefused(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := &models.Scenario{
-		Name:            "test-scenario-no-hook",
-		Title:           "No Hook",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
-		SourceType:      "builtin",
-		CreatedByID:     "creator-user-4",
+		Name:        "test-scenario-no-hook",
+		Title:       "No Hook",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: "creator-user-4",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
