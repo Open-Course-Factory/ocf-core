@@ -118,3 +118,20 @@ func TestLabRunInternet_CutInAClassOfThisLab_NoInternetPort(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.NotContains(t, fmt.Sprint(f.routerRequest(t)["nics"]), "internet")
 }
+
+// A learner never plugs or unplugs a cable of the internet switch, even in a
+// lab that lets them rewire: the internet is the trainer's to cut.
+func TestLabRunInternet_LearnerCannotRewireTheInternetPort(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	f.cableRouterToInternet(t)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	w := f.setPort(t, run.ID, f.learner, "router", "wan", false)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "internet")
+	assert.Empty(t, f.tt.nics, "tt-backend is never asked")
+}
