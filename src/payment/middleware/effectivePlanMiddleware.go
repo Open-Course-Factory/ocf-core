@@ -74,6 +74,16 @@ func InjectOrgContext(checkers ...access.MembershipChecker) gin.HandlerFunc {
 	}
 }
 
+// OrgContextID is the organization InjectOrgContext put in the context, or
+// nil when there is none.
+func OrgContextID(ctx *gin.Context) *uuid.UUID {
+	orgID, err := uuid.Parse(ctx.GetString("org_context_id"))
+	if err != nil {
+		return nil
+	}
+	return &orgID
+}
+
 // resolveOrgID extracts the organization_id from the request. It first checks
 // the query parameter, then falls back to the JSON request body. It returns
 // the orgID string (empty if not found) and the raw body bytes (nil if the
