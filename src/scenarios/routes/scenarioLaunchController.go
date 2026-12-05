@@ -170,6 +170,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		}
 	}
 
+	scenarios = withMachines(scenarios)
 	switches := services.ReadMachineSwitches(sc.db)
 	scenarios = switches.LaunchableDisplays(scenarios)
 
@@ -839,10 +840,30 @@ func (sc *scenarioLaunchController) quotaService() paymentServices.QuotaService 
 	return paymentServices.NewQuotaService(sc.db, paymentServices.NewEffectivePlanService(sc.db))
 }
 
+// withMachines drops the labs read without their machine template, logging
+// each: every card reads the machine, and one broken lab must not take the
+// whole catalogue down.
+func withMachines(scenarios []models.Scenario) []models.Scenario {
+	kept := scenarios[:0]
+	for i := range scenarios {
+		if _, err := scenarios[i].Template(); err != nil {
+			slog.Error("scenario left out of the catalogue", "scenario_id", scenarios[i].ID, "err", err)
+			continue
+		}
+		kept = append(kept, scenarios[i])
+	}
+	return kept
+}
+
 // resolveProvisioning is how the run's machine is built: in the learner's
 // browser, or a container Resolve places on backend. On failure it has
 // answered the request, and reports false.
 func (sc *scenarioLaunchController) resolveProvisioning(ctx *gin.Context, scenario models.Scenario, machine string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (services.ScenarioProvisioning, bool) {
+	if _, err := scenario.Template(); err != nil {
+		slog.Error("cannot build the machine of a scenario read without it", "scenario_id", scenario.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load the scenario's machine")
+		return services.ScenarioProvisioning{}, false
+	}
 	if machine == models.ScenarioMachineLocal {
 		return services.LocalProvisioning(scenario), true
 	}
