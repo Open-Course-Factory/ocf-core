@@ -15,8 +15,19 @@ var instanceKinds = []string{InstanceKindContainer, InstanceKindVM}
 
 var portRoles = []string{"", "wan", "lan", "mgmt"}
 
-// portNamePattern is a Linux interface name: at most 15 characters.
-var portNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,15}$`)
+// portNamePattern is a Linux interface name as tt-backend's lab runs take it
+// (backend/lab_runs.go validLabPort, line 76): 2 to 15 lowercase letters and
+// digits, starting with a letter.
+var portNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,14}$`)
+
+// maxMachinePorts is the most ports tt-backend gives one lab machine
+// (backend/lab_runs.go maxLabPortsPerMachine, line 34).
+const maxMachinePorts = 8
+
+// reservedPortNames are the instance devices a port may not be named after,
+// as tt-backend refuses them (backend/lab_runs.go lines 150 and 577-578): the
+// root disk, the persistent volume, and the build NIC's device and name.
+var reservedPortNames = []string{"root", "data", "ocfbuild", "build0"}
 
 // diskNamePattern fits the name into tt-backend's storage volume name.
 var diskNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -108,13 +119,20 @@ func oneOfProblem(field, value string, allowed []string) string {
 	return fmt.Sprintf("%s: %q is not one of %s", field, value, strings.Join(allowed, ", "))
 }
 
-// PortsProblem refuses ports a machine cannot have: names that are no
-// interface name, a name given twice, an unknown role.
+// PortsProblem refuses ports a machine cannot have: more than tt-backend
+// runs, names that are no interface name or name a device, a name given
+// twice, an unknown role.
 func PortsProblem(ports []MachinePort) string {
+	if len(ports) > maxMachinePorts {
+		return fmt.Sprintf("ports: at most %d", maxMachinePorts)
+	}
 	seen := map[string]bool{}
 	for _, port := range ports {
 		if !portNamePattern.MatchString(port.Name) {
-			return fmt.Sprintf("ports: %q is not an interface name (1 to 15 letters, digits, - or _)", port.Name)
+			return fmt.Sprintf("ports: %q is not an interface name (2 to 15 lowercase letters and digits, starting with a letter)", port.Name)
+		}
+		if slices.Contains(reservedPortNames, port.Name) {
+			return fmt.Sprintf("ports: %q names a device of the machine (%s)", port.Name, strings.Join(reservedPortNames, ", "))
 		}
 		if seen[port.Name] {
 			return fmt.Sprintf("ports: %q is named twice", port.Name)

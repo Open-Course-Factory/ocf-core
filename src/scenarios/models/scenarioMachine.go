@@ -48,10 +48,14 @@ const MainMachineOrder = 0
 // a machine name may take.
 const DefaultMainMachineName = "main"
 
-var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+// labPartName is a lab machine's or switch's name: tt-backend's rule for both
+// (backend/lab_runs.go validLabName, line 74: a lowercase letter, then up to
+// 30 lowercase letters, digits or hyphens), without a trailing hyphen, as a
+// machine's name is its hostname.
+var labPartName = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,29}[a-z0-9])?$`)
 
 // LabMachineNameProblem says what is wrong with a machine name, "" when
-// nothing is: it is a hostname, so a lowercase DNS label.
+// nothing is (labPartName).
 func LabMachineNameProblem(name string) string {
 	return labPartNameProblem("machine", name)
 }
@@ -59,10 +63,10 @@ func LabMachineNameProblem(name string) string {
 // labPartNameProblem holds a lab machine's or switch's name to a lowercase
 // DNS label: both are names on the lab's network.
 func labPartNameProblem(part, name string) string {
-	if dnsLabel.MatchString(name) {
+	if labPartName.MatchString(name) {
 		return ""
 	}
-	return fmt.Sprintf("%q is not a %s name: 1 to 63 lowercase letters, digits or hyphens, not starting or ending with a hyphen", name, part)
+	return fmt.Sprintf("%q is not a %s name: 1 to 31 lowercase letters, digits or hyphens, starting with a letter, not ending with a hyphen", name, part)
 }
 
 // MainMachineName is the name a main machine takes from its template's
