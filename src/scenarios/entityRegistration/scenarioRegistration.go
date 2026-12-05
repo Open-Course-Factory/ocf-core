@@ -258,6 +258,7 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		CrashTraps:           model.CrashTraps,
 		PortExposureAllowed:  model.PortExposureAllowed,
 		AllowRewiring:        model.AllowRewiring,
+		MachineCount:         model.MachineCount(),
 		Machine:              model.Machine,
 		MachineApps:          machine.MachineApps,
 		MachineDisplay:       machine.MachineDisplay,

@@ -279,6 +279,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			CanManage:            manageable[s.ID],
 			CanRun:               runnable[s.ID],
 			MachineSetting:       s.MachineSetting(),
+			MachineCount:         s.MachineCount(),
 		}
 
 		// A scenario offered in more than one language says so here, so the card
@@ -826,8 +827,8 @@ func labRunRefusal(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID,
 	if !terminalServices.MultiMachineLabsEnabled(db) {
 		return blockReasonMultiMachineLabsOff, "Labs with several machines are not available on this platform."
 	}
-	if !terminalServices.MayHaveLabMachines(db, userID, roles, orgID, len(lab.Machines)) {
-		return blockReasonTooManyMachines, fmt.Sprintf("Your plan does not allow labs of %d machines.", len(lab.Machines))
+	if !terminalServices.MayHaveLabMachines(db, userID, roles, orgID, lab.MachineCount()) {
+		return blockReasonTooManyMachines, fmt.Sprintf("Your plan does not allow labs of %d machines.", lab.MachineCount())
 	}
 	return "", ""
 }

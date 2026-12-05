@@ -622,6 +622,8 @@ type AvailableScenarioOutput struct {
 	// or "by_account"): whether a browser that cannot run a machine blocks
 	// the card (local) or launches it in a container (by_account).
 	MachineSetting string `json:"machine_setting"`
+	// MachineCount is how many machines the lab has, its main one included.
+	MachineCount int  `json:"machine_count"`
 	IsPublic             bool   `json:"is_public"`
 	AdminOnly            bool   `json:"admin_only,omitempty"`
 	// CanManage says whether the caller may edit this scenario, by the rule
