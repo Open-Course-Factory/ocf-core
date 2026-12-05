@@ -41,9 +41,11 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.LabRunInput, error) {
 	internetAllowed := plan != nil && plan.NetworkAccessEnabled
 	switchNames := map[uuid.UUID]models.ScenarioSwitch{}
+	internetSwitches := map[string]bool{}
 	run := ttDto.LabRunInput{Switches: []ttDto.LabRunSwitch{}}
 	for _, sw := range lab.Switches {
 		switchNames[sw.ID] = sw
+		internetSwitches[sw.Name] = sw.Kind == models.SwitchKindInternet
 		if sw.Kind != models.SwitchKindInternet || internetAllowed {
 			run.Switches = append(run.Switches, ttDto.LabRunSwitch{Name: sw.Name, Kind: sw.Kind})
 		}
@@ -56,7 +58,7 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 			return ttDto.LabRunInput{}, err
 		}
 		nics := labMachineNICs(lab.Cables, machine.ID, switchNames, internetAllowed)
-		if slices.ContainsFunc(nics, func(nic ttDto.LabRunNIC) bool { return isInternetSwitch(lab.Switches, nic.Switch) }) {
+		if slices.ContainsFunc(nics, func(nic ttDto.LabRunNIC) bool { return internetSwitches[nic.Switch] }) {
 			input.Features = maps.Clone(input.Features)
 			if input.Features == nil {
 				input.Features = map[string]bool{}
@@ -127,12 +129,6 @@ func labMachineNICs(cables []models.ScenarioCable, machineID uuid.UUID, switches
 		nics = append(nics, ttDto.LabRunNIC{Port: cable.Port, Switch: sw.Name, Vlan: cable.Vlan, TaggedVlans: cable.TaggedVlans})
 	}
 	return nics
-}
-
-func isInternetSwitch(switches []models.ScenarioSwitch, name string) bool {
-	return slices.ContainsFunc(switches, func(sw models.ScenarioSwitch) bool {
-		return sw.Name == name && sw.Kind == models.SwitchKindInternet
-	})
 }
 
 // LabTopologyPreload loads what a lab run is built from: the machines with
