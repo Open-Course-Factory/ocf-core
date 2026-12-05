@@ -38,5 +38,10 @@ func DerivePlanEntitlements(plan *models.SubscriptionPlan) []string {
 	if plan.SessionSupervisionEnabled {
 		entitlements = append(entitlements, "session_supervision")
 	}
+	// A hint for menus ("available in organization X"); the right to author
+	// templates is CanAuthorMachineTemplates.
+	if plan.MachineTemplatesEnabled {
+		entitlements = append(entitlements, "machine_templates")
+	}
 	return entitlements
 }
