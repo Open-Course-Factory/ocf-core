@@ -3,6 +3,8 @@ package dto
 import (
 	"time"
 
+	"soli/formations/src/scenarios/models"
+
 	"github.com/google/uuid"
 )
 
@@ -13,6 +15,18 @@ type MachineTemplateNoWrite struct{}
 // MachineTemplateOutput - DTO for machine template responses
 type MachineTemplateOutput struct {
 	ID                      uuid.UUID                    `json:"id"`
+	Name                    string                       `json:"name"`
+	Title                   string                       `json:"title"`
+	Description             string                       `json:"description,omitempty"`
+	OrganizationID          *uuid.UUID                   `json:"organization_id,omitempty"`
+	CreatedByID             string                       `json:"created_by_id"`
+	IsPublic                bool                         `json:"is_public"`
+	Kind                    string                       `json:"kind"`
+	Ports                   []models.MachinePort         `json:"ports"`
+	InstanceKind            string                       `json:"instance_kind"`
+	BrowserReady            bool                         `json:"browser_ready"`
+	Disks                   []models.MachineDisk         `json:"disks"`
+	FrozenAt                *time.Time                   `json:"frozen_at,omitempty"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`

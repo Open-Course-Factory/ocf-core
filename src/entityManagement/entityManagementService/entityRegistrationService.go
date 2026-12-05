@@ -53,6 +53,7 @@ type EntityRegistrationService struct {
 	entityRoles         map[string]entityManagementInterfaces.EntityRoles
 	dtoRedactors        map[string]DtoRedactor
 	listScopes          map[string]ListScope
+	itemReadScoped      map[string]bool
 	entityActions       map[string][]entityManagementInterfaces.ActionConfig
 	archivable          map[string]bool
 }
@@ -71,6 +72,7 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 		entityRoles:         make(map[string]entityManagementInterfaces.EntityRoles),
 		dtoRedactors:        make(map[string]DtoRedactor),
 		listScopes:          make(map[string]ListScope),
+		itemReadScoped:      make(map[string]bool),
 		entityActions:       make(map[string][]entityManagementInterfaces.ActionConfig),
 		archivable:          make(map[string]bool),
 	}
@@ -91,6 +93,7 @@ func (s *EntityRegistrationService) Reset() {
 	s.entityRoles = make(map[string]entityManagementInterfaces.EntityRoles)
 	s.dtoRedactors = make(map[string]DtoRedactor)
 	s.listScopes = make(map[string]ListScope)
+	s.itemReadScoped = make(map[string]bool)
 	s.entityActions = make(map[string][]entityManagementInterfaces.ActionConfig)
 	s.archivable = make(map[string]bool)
 }
@@ -110,6 +113,7 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 	delete(s.entityRoles, name)
 	delete(s.dtoRedactors, name)
 	delete(s.listScopes, name)
+	delete(s.itemReadScoped, name)
 	delete(s.entityActions, name)
 	delete(s.archivable, name)
 }
@@ -539,6 +543,26 @@ func (s *EntityRegistrationService) RegisterListScope(name string, scope ListSco
 	}
 	s.listScopes[name] = scope
 	appUtils.Debug("List scope registered for entity: %s", name)
+}
+
+// RegisterReadScope registers scope as the list scope and also holds GET /:id
+// to it: a row outside the scope reads as missing. For an entity whose rows
+// are all-or-nothing, with nothing a redactor could strip down to.
+func (s *EntityRegistrationService) RegisterReadScope(name string, scope ListScope) {
+	if scope == nil {
+		return
+	}
+	s.RegisterListScope(name, scope)
+	s.itemReadScoped[name] = true
+}
+
+// ItemReadScope returns the scope GET /:id is held to, if any
+// (RegisterReadScope).
+func (s *EntityRegistrationService) ItemReadScope(name string) (ListScope, bool) {
+	if !s.itemReadScoped[name] {
+		return nil, false
+	}
+	return s.GetListScope(name)
 }
 
 // GetListScope returns the list scope for the named entity, if any.
