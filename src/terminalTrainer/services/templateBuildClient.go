@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
+	"net/url"
 	"strings"
 	"time"
 
@@ -49,60 +49,39 @@ var (
 // at once, the build itself runs in the background.
 const templateBuildCallTimeout = 10 * time.Second
 
-// TemplateBuildClient calls tt-backend's admin template-build routes with the
-// admin key: builds are platform operations, outside any user's key budget.
-type TemplateBuildClient struct {
-	baseURL    string
-	apiVersion string
-	adminKey   string
+// Template builds are platform operations: the calls carry the admin key,
+// outside any user's key budget.
+
+// RequestTemplateBuild asks backend to build the recipe; tt-backend answers
+// at once, building, ready or failed.
+func (p *terminalProxyClient) RequestTemplateBuild(backend string, request TemplateBuildRequest) (TemplateBuildStatus, error) {
+	return p.callTemplateBuilds(http.MethodPost, backend, "", request)
 }
 
-// NewTemplateBuildClient reads the same Terminal Trainer env vars as the
-// terminal service.
-func NewTemplateBuildClient() *TemplateBuildClient {
-	apiVersion := os.Getenv("TERMINAL_TRAINER_API_VERSION")
-	if apiVersion == "" {
-		apiVersion = "1.0"
-	}
-	return &TemplateBuildClient{
-		baseURL:    os.Getenv("TERMINAL_TRAINER_URL"),
-		apiVersion: apiVersion,
-		adminKey:   os.Getenv("TERMINAL_TRAINER_ADMIN_KEY"),
-	}
+// GetTemplateBuild reads backend's build of hash.
+func (p *terminalProxyClient) GetTemplateBuild(backend, hash string) (TemplateBuildStatus, error) {
+	return p.callTemplateBuilds(http.MethodGet, backend, hash, nil)
 }
 
-// Request asks backend to build the recipe; tt-backend answers at once,
-// building, ready or failed.
-func (c *TemplateBuildClient) Request(backend string, request TemplateBuildRequest) (TemplateBuildStatus, error) {
-	return c.call(http.MethodPost, backend, "", request)
-}
-
-// Status reads backend's build of hash.
-func (c *TemplateBuildClient) Status(backend, hash string) (TemplateBuildStatus, error) {
-	return c.call(http.MethodGet, backend, hash, nil)
-}
-
-// Delete deletes backend's build of hash; a build that is gone already is
-// deleted.
-func (c *TemplateBuildClient) Delete(backend, hash string) error {
-	_, err := c.call(http.MethodDelete, backend, hash, nil)
+// DeleteTemplateBuild deletes backend's build of hash; a build that is gone
+// already is deleted.
+func (p *terminalProxyClient) DeleteTemplateBuild(backend, hash string) error {
+	_, err := p.callTemplateBuilds(http.MethodDelete, backend, hash, nil)
 	if errors.Is(err, ErrTemplateBuildNotFound) {
 		return nil
 	}
 	return err
 }
 
-func (c *TemplateBuildClient) call(method, backend, hash string, body any) (TemplateBuildStatus, error) {
-	url := fmt.Sprintf("%s/%s/admin/template-builds", c.baseURL, c.apiVersion)
+func (p *terminalProxyClient) callTemplateBuilds(method, backend, hash string, body any) (TemplateBuildStatus, error) {
+	endpoint := fmt.Sprintf("%s/%s/admin/template-builds", p.baseURL, p.apiVersion)
 	if hash != "" {
-		url += "/" + hash
+		endpoint += "/" + hash
 	}
-	if backend != "" {
-		url += "?backend=" + backend
-	}
+	endpoint += "?backend=" + url.QueryEscape(backend)
 	opts := utils.DefaultHTTPClientOptions()
-	utils.ApplyOptions(&opts, utils.WithAPIKey(c.adminKey), utils.WithTimeout(templateBuildCallTimeout))
-	resp, err := utils.MakeExternalAPIRequest("Terminal Trainer", method, url, body, opts)
+	utils.ApplyOptions(&opts, utils.WithAPIKey(p.adminKey), utils.WithTimeout(templateBuildCallTimeout))
+	resp, err := utils.MakeExternalAPIRequest("Terminal Trainer", method, endpoint, body, opts)
 	if err != nil {
 		return TemplateBuildStatus{}, templateBuildError(resp, err)
 	}

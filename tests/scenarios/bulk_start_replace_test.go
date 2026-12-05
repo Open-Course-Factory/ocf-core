@@ -359,3 +359,11 @@ func (m *mockTTService) DeleteExposedPort(sessionID string, exposedPortID uuid.U
 func (m *mockTTService) GetActiveExposedPortsForTraefik() ([]ttModels.ExposedPort, error) {
 	return nil, nil
 }
+
+func (m *mockTTService) RequestTemplateBuild(backend string, request ttServices.TemplateBuildRequest) (ttServices.TemplateBuildStatus, error) {
+	panic("not implemented")
+}
+func (m *mockTTService) GetTemplateBuild(backend, hash string) (ttServices.TemplateBuildStatus, error) {
+	panic("not implemented")
+}
+func (m *mockTTService) DeleteTemplateBuild(backend, hash string) error { panic("not implemented") }

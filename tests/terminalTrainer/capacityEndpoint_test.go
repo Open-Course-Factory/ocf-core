@@ -365,3 +365,11 @@ func (m *metricsAwareMockService) DeleteExposedPort(sessionID string, exposedPor
 func (m *metricsAwareMockService) GetActiveExposedPortsForTraefik() ([]models.ExposedPort, error) {
 	return nil, nil
 }
+
+func (m *metricsAwareMockService) RequestTemplateBuild(backend string, request services.TemplateBuildRequest) (services.TemplateBuildStatus, error) {
+	panic("not implemented")
+}
+func (m *metricsAwareMockService) GetTemplateBuild(backend, hash string) (services.TemplateBuildStatus, error) {
+	panic("not implemented")
+}
+func (m *metricsAwareMockService) DeleteTemplateBuild(backend, hash string) error { panic("not implemented") }
