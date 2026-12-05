@@ -61,7 +61,7 @@ func (c *machineTemplateController) OrgCreate(ctx *gin.Context) {
 // createTemplate runs the create hooks (who may author it, its shape, its
 // author), saves the template and answers 201 with it.
 func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *models.MachineTemplate) {
-	if err := runMachineTemplateBeforeCreateHooks(ctx, template); err != nil {
+	if err := runMachineTemplateCreateHooks(ctx, hooks.BeforeCreate, template); err != nil {
 		entityManagementController.HandleEntityError(ctx, err)
 		return
 	}
@@ -69,7 +69,9 @@ func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *m
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to create the machine template")
 		return
 	}
-	runMachineTemplateAfterCreateHooks(ctx, template)
+	// An after-hook failure (asking for its builds) does not undo the save:
+	// the registry logs it.
+	_ = runMachineTemplateCreateHooks(ctx, hooks.AfterCreate, template)
 	output := scenarioRegistration.MachineTemplateToOutput(template)
 	output.CanManage = true // the hooks just checked the caller authors it
 	output.CanApplyToAll = scenarioHooks.CanApplyEditToAllLabs(c.db, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), template)
@@ -135,27 +137,13 @@ func (c *machineTemplateController) requireReadable(ctx *gin.Context, templateID
 	return true
 }
 
-// runMachineTemplateAfterCreateHooks runs what the generic POST runs once a
-// template is saved (asking for its builds). An after-hook failure does not
-// undo the save: it is logged by the registry.
-func runMachineTemplateAfterCreateHooks(ctx *gin.Context, template *models.MachineTemplate) {
-	_ = hooks.GlobalHookRegistry.ExecuteHooks(&hooks.HookContext{
-		EntityName: "MachineTemplate",
-		HookType:   hooks.AfterCreate,
-		EntityID:   template.ID,
-		NewEntity:  template,
-		UserID:     ctx.GetString("userId"),
-		UserRoles:  ctx.GetStringSlice("userRoles"),
-		Context:    ctx.Request.Context(),
-	})
-}
-
-// runMachineTemplateBeforeCreateHooks runs the checks the generic POST runs,
-// so a create route of its own cannot skip them.
-func runMachineTemplateBeforeCreateHooks(ctx *gin.Context, template *models.MachineTemplate) error {
+// runMachineTemplateCreateHooks runs the hooks of hookType the generic POST
+// runs, so a create route of its own cannot skip them.
+func runMachineTemplateCreateHooks(ctx *gin.Context, hookType hooks.HookType, template *models.MachineTemplate) error {
 	return hooks.GlobalHookRegistry.ExecuteHooks(&hooks.HookContext{
 		EntityName: "MachineTemplate",
-		HookType:   hooks.BeforeCreate,
+		HookType:   hookType,
+		EntityID:   template.ID,
 		NewEntity:  template,
 		UserID:     ctx.GetString("userId"),
 		UserRoles:  ctx.GetStringSlice("userRoles"),
