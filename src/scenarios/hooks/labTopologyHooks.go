@@ -2,7 +2,6 @@ package scenarioHooks
 
 import (
 	"fmt"
-	"slices"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
@@ -65,9 +64,10 @@ func (g labPartGuard) authorize(ctx *hooks.HookContext, labID uuid.UUID) (*model
 	return lab, nil
 }
 
-// edited is the part as the write leaves it: the new one on a create, the
-// stored one with the edit applied on an update, the stored one on a delete.
-func edited[T any](ctx *hooks.HookContext) (old, result *T, err error) {
+// edited is the part the write is about (as sent on a create, as stored
+// otherwise), and the part as the write leaves it: the stored one with the
+// edit applied on an update, the same part on a create or a delete.
+func edited[T any](ctx *hooks.HookContext) (subject, result *T, err error) {
 	switch ctx.HookType {
 	case hooks.BeforeCreate, hooks.BeforeDelete:
 		part, ok := ctx.NewEntity.(*T)
@@ -88,29 +88,38 @@ func edited[T any](ctx *hooks.HookContext) (old, result *T, err error) {
 	return stored, &applied, nil
 }
 
-// countLive counts the lab's live rows of model, leaving out the row
-// excludeID, matching the condition when one is given.
-func (g labPartGuard) countLive(model any, labID, excludeID uuid.UUID, condition ...any) (int64, error) {
-	query := g.db.Model(model).Where("scenario_id = ? AND id <> ?", labID, excludeID)
-	if len(condition) > 0 {
-		query = query.Where(condition[0], condition[1:]...)
+// requireSoundNetwork refuses a write that leaves the lab's network with a
+// problem (models.NetworkProblems), editedID being the part written.
+func requireSoundNetwork(network models.LabNetwork, editedID uuid.UUID) error {
+	problems := network.Problems()
+	if len(problems) == 0 {
+		return nil
 	}
-	var n int64
-	err := query.Count(&n).Error
-	return n, err
+	return networkEditError(problemAbout(problems, editedID), editedID)
 }
 
-// refuseTaken answers a conflict when another live row of the lab already
-// holds the value.
-func (g labPartGuard) refuseTaken(model any, labID, selfID uuid.UUID, field string, value any, message string) error {
-	taken, err := g.countLive(model, labID, selfID, map[string]any{field: value})
-	if err != nil {
-		return err
+// problemAbout is the first problem about the edited part, else the first.
+func problemAbout(problems []models.NetworkProblem, editedID uuid.UUID) models.NetworkProblem {
+	for _, problem := range problems {
+		if problem.Part == editedID {
+			return problem
+		}
 	}
-	if taken > 0 {
-		return entityErrors.NewConflictError(message)
+	return problems[0]
+}
+
+// networkEditError is how a network problem refuses the write: a wrong value
+// of the written part is the request's (400); a clash, or a problem a stored
+// part now has, is a conflict with what the lab holds (409); more parts than
+// a lab has is a limit (403).
+func networkEditError(problem models.NetworkProblem, editedID uuid.UUID) error {
+	if problem.Kind == models.NetworkOverLimit {
+		return entityErrors.NewForbiddenError(problem.Problem)
 	}
-	return nil
+	if problem.Kind == models.NetworkInvalid && problem.Part == editedID {
+		return entityErrors.NewValidationError(problem.Field, problem.Problem)
+	}
+	return entityErrors.NewConflictError(problem.Problem)
 }
 
 // deleteCables removes the cables plugged into a machine or a switch going away.
@@ -124,31 +133,77 @@ type labMachineHook struct {
 }
 
 func (h *labMachineHook) Execute(ctx *hooks.HookContext) error {
-	old, machine, err := edited[models.ScenarioMachine](ctx)
+	subject, machine, err := edited[models.ScenarioMachine](ctx)
 	if err != nil {
 		return err
 	}
-	lab, err := h.authorize(ctx, old.ScenarioID)
+	lab, err := h.authorize(ctx, subject.ScenarioID)
 	if err != nil {
 		return err
 	}
 	switch ctx.HookType {
 	case hooks.BeforeCreate:
-		if err := h.requireRoomForAMachine(ctx, lab); err != nil {
-			return err
-		}
-		return h.validateMachine(ctx, lab, nil, machine)
+		return h.validateNewMachine(ctx, lab, machine)
 	case hooks.BeforeUpdate:
-		if err := h.validateMachine(ctx, lab, old, machine); err != nil {
+		if err := h.validateMachineEdit(ctx, lab, subject, machine); err != nil {
 			return err
 		}
-		return h.renameStepsMachine(old, machine.Name)
+		return h.renameStepsMachine(subject, machine.Name)
 	case hooks.BeforeDelete:
-		if err := h.refuseRemovingAMachineInUse(old); err != nil {
+		if err := h.refuseRemovingAMachineInUse(subject); err != nil {
 			return err
 		}
-		return h.deleteCables("machine_id", old.ID)
+		return h.deleteCables("machine_id", subject.ID)
 	}
+	return nil
+}
+
+// validateNewMachine requires room for one machine more on the plan, a
+// template the lab may run on, and a sound network with the machine added.
+func (h *labMachineHook) validateNewMachine(ctx *hooks.HookContext, lab *models.Scenario, machine *models.ScenarioMachine) error {
+	network, err := models.LoadLabNetwork(h.db, lab.ID)
+	if err != nil {
+		return err
+	}
+	if err := h.requireRoomForMachines(ctx, lab, len(network.Machines)+1); err != nil {
+		return err
+	}
+	if err := h.takeTemplateTheLabMayRunOn(ctx, lab, machine); err != nil {
+		return err
+	}
+	return requireSoundNetwork(network.WithMachine(*machine), machine.ID)
+}
+
+// validateMachineEdit keeps the main machine first, requires a template the
+// lab may run on when the edit changes it, and a sound network after the edit:
+// a new template must still have the ports the machine's cables plug into.
+func (h *labMachineHook) validateMachineEdit(ctx *hooks.HookContext, lab *models.Scenario, stored, machine *models.ScenarioMachine) error {
+	if (stored.Order == models.MainMachineOrder) != (machine.Order == models.MainMachineOrder) {
+		return entityErrors.NewValidationError("order", "the main machine stays the main machine (order 0)")
+	}
+	network, err := models.LoadLabNetwork(h.db, lab.ID)
+	if err != nil {
+		return err
+	}
+	if stored.MachineTemplateID == machine.MachineTemplateID {
+		machine.MachineTemplate = network.MachineTemplateOf(machine.ID)
+	} else if err := h.takeTemplateTheLabMayRunOn(ctx, lab, machine); err != nil {
+		return err
+	}
+	return requireSoundNetwork(network.WithMachine(*machine), machine.ID)
+}
+
+// takeTemplateTheLabMayRunOn requires a template the lab may run on, the rule
+// of the lab PATCH (RequireTemplateTheLabMayRunOn), and loads it into machine.
+func (h *labMachineHook) takeTemplateTheLabMayRunOn(ctx *hooks.HookContext, lab *models.Scenario, machine *models.ScenarioMachine) error {
+	var template models.MachineTemplate
+	if err := h.db.First(&template, "id = ?", machine.MachineTemplateID).Error; err != nil {
+		return entityErrors.NewValidationError("machine_template_id", "no such machine template")
+	}
+	if err := RequireTemplateTheLabMayRunOn(h.db, ctx, lab, template.ID); err != nil {
+		return err
+	}
+	machine.MachineTemplate = &template
 	return nil
 }
 
@@ -179,65 +234,12 @@ func (h *labMachineHook) refuseRemovingAMachineInUse(machine *models.ScenarioMac
 	return nil
 }
 
-// requireRoomForAMachine asks the one owner of the cap (MayHaveLabMachines)
-// for the lab with one machine more, on the author's plan in the lab's
+// requireRoomForMachines asks the one owner of the cap (MayHaveLabMachines)
+// for the lab with count machines, on the author's plan in the lab's
 // organization.
-func (h *labMachineHook) requireRoomForAMachine(ctx *hooks.HookContext, lab *models.Scenario) error {
-	machines, err := h.countLive(&models.ScenarioMachine{}, lab.ID, uuid.Nil)
-	if err != nil {
-		return err
-	}
-	count := int(machines) + 1
+func (h *labMachineHook) requireRoomForMachines(ctx *hooks.HookContext, lab *models.Scenario, count int) error {
 	if !ttServices.MayHaveLabMachines(h.db, ctx.UserID, ctx.UserRoles, lab.OrganizationID, count) {
 		return entityErrors.NewForbiddenError(fmt.Sprintf("A lab may not have %d machines on your plan", count))
-	}
-	return nil
-}
-
-// validateMachine checks the machine as it will be saved; old is nil on a create.
-func (h *labMachineHook) validateMachine(ctx *hooks.HookContext, lab *models.Scenario, old, machine *models.ScenarioMachine) error {
-	if problem := models.LabMachineNameProblem(machine.Name); problem != "" {
-		return entityErrors.NewValidationError("name", problem)
-	}
-	if machine.Order < models.MainMachineOrder {
-		return entityErrors.NewValidationError("order", "must be 0 or more")
-	}
-	if old != nil && (old.Order == models.MainMachineOrder) != (machine.Order == models.MainMachineOrder) {
-		return entityErrors.NewValidationError("order", "the main machine stays the main machine (order 0)")
-	}
-	if err := h.refuseTaken(&models.ScenarioMachine{}, machine.ScenarioID, machine.ID, "name", machine.Name,
-		"Another machine of this lab has this name"); err != nil {
-		return err
-	}
-	if err := h.refuseTaken(&models.ScenarioMachine{}, machine.ScenarioID, machine.ID, "order", machine.Order,
-		"Another machine of this lab has this place"); err != nil {
-		return err
-	}
-	if old != nil && old.MachineTemplateID == machine.MachineTemplateID {
-		return nil
-	}
-	return h.validateMachineTemplate(ctx, lab, machine)
-}
-
-// validateMachineTemplate requires a template the lab may run on, the rule of
-// the lab PATCH (RequireTemplateTheLabMayRunOn), whose ports still take the
-// machine's cables.
-func (h *labMachineHook) validateMachineTemplate(ctx *hooks.HookContext, lab *models.Scenario, machine *models.ScenarioMachine) error {
-	var template models.MachineTemplate
-	if err := h.db.First(&template, "id = ?", machine.MachineTemplateID).Error; err != nil {
-		return entityErrors.NewValidationError("machine_template_id", "no such machine template")
-	}
-	if err := RequireTemplateTheLabMayRunOn(h.db, ctx, lab, template.ID); err != nil {
-		return err
-	}
-	var pluggedPorts []string
-	if err := h.db.Model(&models.ScenarioCable{}).Where("machine_id = ?", machine.ID).Pluck("port", &pluggedPorts).Error; err != nil {
-		return err
-	}
-	for _, port := range pluggedPorts {
-		if !slices.Contains(template.PortNames(), port) {
-			return entityErrors.NewConflictError(fmt.Sprintf("This template has no port %q: unplug its cable first", port))
-		}
 	}
 	return nil
 }
@@ -248,44 +250,21 @@ type labSwitchHook struct {
 }
 
 func (h *labSwitchHook) Execute(ctx *hooks.HookContext) error {
-	old, sw, err := edited[models.ScenarioSwitch](ctx)
+	subject, sw, err := edited[models.ScenarioSwitch](ctx)
 	if err != nil {
 		return err
 	}
-	if _, err := h.authorize(ctx, old.ScenarioID); err != nil {
+	if _, err := h.authorize(ctx, subject.ScenarioID); err != nil {
 		return err
 	}
-	switch ctx.HookType {
-	case hooks.BeforeCreate:
-		switches, err := h.countLive(&models.ScenarioSwitch{}, sw.ScenarioID, uuid.Nil)
-		if err != nil {
-			return err
-		}
-		if switches >= ttServices.LabSwitchesCeiling {
-			return entityErrors.NewForbiddenError(fmt.Sprintf("A lab has %d switches at most", ttServices.LabSwitchesCeiling))
-		}
-		return h.validateSwitch(sw)
-	case hooks.BeforeUpdate:
-		return h.validateSwitch(sw)
-	case hooks.BeforeDelete:
-		return h.deleteCables("switch_id", old.ID)
+	if ctx.HookType == hooks.BeforeDelete {
+		return h.deleteCables("switch_id", subject.ID)
 	}
-	return nil
-}
-
-func (h *labSwitchHook) validateSwitch(sw *models.ScenarioSwitch) error {
-	if problem := sw.ShapeProblem(); problem != "" {
-		return entityErrors.NewValidationError("switch", problem)
-	}
-	if err := h.refuseTaken(&models.ScenarioSwitch{}, sw.ScenarioID, sw.ID, "name", sw.Name,
-		"Another switch of this lab has this name"); err != nil {
+	network, err := models.LoadLabNetwork(h.db, sw.ScenarioID)
+	if err != nil {
 		return err
 	}
-	if sw.Kind != models.SwitchKindInternet {
-		return nil
-	}
-	return h.refuseTaken(&models.ScenarioSwitch{}, sw.ScenarioID, sw.ID, "kind", models.SwitchKindInternet,
-		"This lab already has its internet switch")
+	return requireSoundNetwork(network.WithSwitch(*sw), sw.ID)
 }
 
 type labCableHook struct {
@@ -294,42 +273,19 @@ type labCableHook struct {
 }
 
 func (h *labCableHook) Execute(ctx *hooks.HookContext) error {
-	old, cable, err := edited[models.ScenarioCable](ctx)
+	subject, cable, err := edited[models.ScenarioCable](ctx)
 	if err != nil {
 		return err
 	}
-	if _, err := h.authorize(ctx, old.ScenarioID); err != nil {
+	if _, err := h.authorize(ctx, subject.ScenarioID); err != nil {
 		return err
 	}
 	if ctx.HookType == hooks.BeforeDelete {
 		return nil
 	}
-	return h.validateCable(cable)
-}
-
-// validateCable checks the cable as it will be saved: its VLANs, both ends
-// in its lab, a port of the machine's template, and that port free.
-func (h *labCableHook) validateCable(cable *models.ScenarioCable) error {
-	if problem := cable.VlanProblem(); problem != "" {
-		return entityErrors.NewValidationError("vlan", problem)
-	}
-	var machine models.ScenarioMachine
-	if err := h.db.Preload("MachineTemplate").First(&machine, "id = ? AND scenario_id = ?", cable.MachineID, cable.ScenarioID).Error; err != nil {
-		return entityErrors.NewValidationError("machine_id", "no such machine in this lab")
-	}
-	var sw models.ScenarioSwitch
-	if err := h.db.First(&sw, "id = ? AND scenario_id = ?", cable.SwitchID, cable.ScenarioID).Error; err != nil {
-		return entityErrors.NewValidationError("switch_id", "no such switch in this lab")
-	}
-	if machine.MachineTemplate == nil || !slices.Contains(machine.MachineTemplate.PortNames(), cable.Port) {
-		return entityErrors.NewValidationError("port", fmt.Sprintf("machine %s has no port %q", machine.Name, cable.Port))
-	}
-	taken, err := h.countLive(&models.ScenarioCable{}, cable.ScenarioID, cable.ID, "machine_id = ? AND port = ?", cable.MachineID, cable.Port)
+	network, err := models.LoadLabNetwork(h.db, cable.ScenarioID)
 	if err != nil {
 		return err
 	}
-	if taken > 0 {
-		return entityErrors.NewConflictError(fmt.Sprintf("Port %s of machine %s already has a cable", cable.Port, machine.Name))
-	}
-	return nil
+	return requireSoundNetwork(network.WithCable(*cable), cable.ID)
 }

@@ -80,16 +80,17 @@ func requireTopologyAllowed(db *gorm.DB, userID string, roles []string, orgID *u
 	return nil
 }
 
-// topologyContentProblems checks the topology block and the machines the
-// steps name, in the file's own terms. Ports are checked once the machines'
-// templates are known (applyLabTopology).
+// topologyContentProblems checks what only the file's own terms show: how
+// each machine entry names its template, and the machines the steps name. The
+// network itself is checked as the lab will hold it (applyLabTopology).
 func topologyContentProblems(topology *dto.SeedTopologyInput, hostname string, steps []models.ScenarioStep) []string {
 	machines := map[string]bool{fileMainMachineName(topology, hostname): true}
 	var problems []string
 	if topology != nil {
-		problems = append(problems, machineEntryProblems(topology.Machines, machines)...)
-		problems = append(problems, switchEntryProblems(topology)...)
-		problems = append(problems, cableEntryProblems(topology, machines)...)
+		problems = append(problems, machineEntryProblems(topology.Machines)...)
+		for _, entry := range topology.Machines {
+			machines[entry.Name] = true
+		}
 	}
 	for i, step := range steps {
 		if step.Machine != "" && !machines[step.Machine] {
@@ -99,82 +100,20 @@ func topologyContentProblems(topology *dto.SeedTopologyInput, hostname string, s
 	return problems
 }
 
-// machineEntryProblems checks each machine entry and adds its name to names.
-func machineEntryProblems(entries []dto.SeedLabMachineInput, names map[string]bool) []string {
+// machineEntryProblems checks that the main machine entry names no template
+// (the scenario's own fields are its machine) and every other one names
+// either a public template or an inline machine.
+func machineEntryProblems(entries []dto.SeedLabMachineInput) []string {
 	var problems []string
-	orders := map[int]bool{}
 	for _, m := range entries {
 		where := fmt.Sprintf("topology machine %q", m.Name)
-		if problem := models.LabMachineNameProblem(m.Name); problem != "" {
-			problems = append(problems, where+": "+problem)
-		}
-		if m.Order < models.MainMachineOrder || orders[m.Order] {
-			problems = append(problems, fmt.Sprintf("%s: order %d is negative or taken", where, m.Order))
-		}
-		if m.Order != models.MainMachineOrder && names[m.Name] {
-			problems = append(problems, where+": another machine has this name")
-		}
 		inline, byName := m.Machine != nil, m.Template != ""
-		switch {
-		case m.Order == models.MainMachineOrder && (inline || byName):
+		if m.Order == models.MainMachineOrder && (inline || byName) {
 			problems = append(problems, where+": the main machine is the scenario's own fields, it takes no template or machine")
-		case m.Order != models.MainMachineOrder && inline == byName:
+		}
+		if m.Order != models.MainMachineOrder && inline == byName {
 			problems = append(problems, where+": give either template (a public template's name) or machine (inline)")
 		}
-		orders[m.Order], names[m.Name] = true, true
-	}
-	return problems
-}
-
-func switchEntryProblems(topology *dto.SeedTopologyInput) []string {
-	var problems []string
-	if len(topology.Switches) > terminalServices.LabSwitchesCeiling {
-		problems = append(problems, fmt.Sprintf("topology: a lab has %d switches at most", terminalServices.LabSwitchesCeiling))
-	}
-	names := map[string]bool{}
-	internet := 0
-	for _, entry := range topology.Switches {
-		sw := switchOf(entry)
-		where := fmt.Sprintf("topology switch %q", sw.Name)
-		if problem := sw.ShapeProblem(); problem != "" {
-			problems = append(problems, where+": "+problem)
-		}
-		if names[sw.Name] {
-			problems = append(problems, where+": another switch has this name")
-		}
-		if sw.Kind == models.SwitchKindInternet {
-			internet++
-		}
-		names[sw.Name] = true
-	}
-	if internet > 1 {
-		problems = append(problems, "topology: a lab has one internet switch at most")
-	}
-	return problems
-}
-
-func cableEntryProblems(topology *dto.SeedTopologyInput, machines map[string]bool) []string {
-	switches := map[string]bool{}
-	for _, sw := range topology.Switches {
-		switches[sw.Name] = true
-	}
-	var problems []string
-	plugged := map[string]bool{}
-	for _, c := range topology.Cables {
-		where := fmt.Sprintf("topology cable %s:%s", c.Machine, c.Port)
-		if !machines[c.Machine] {
-			problems = append(problems, where+": the lab has no such machine")
-		}
-		if !switches[c.Switch] {
-			problems = append(problems, fmt.Sprintf("%s: the lab has no switch %q", where, c.Switch))
-		}
-		if problem := (models.ScenarioCable{Vlan: c.Vlan, TaggedVlans: c.TaggedVlans}).VlanProblem(); problem != "" {
-			problems = append(problems, where+": "+problem)
-		}
-		if plugged[c.Machine+":"+c.Port] {
-			problems = append(problems, where+": this port already has a cable")
-		}
-		plugged[c.Machine+":"+c.Port] = true
 	}
 	return problems
 }
@@ -198,30 +137,24 @@ func applyFileTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopo
 
 // applyLabTopology makes the file's network the lab's: it replaces the lab's
 // other machines, its switches and its cables, and names and places its main
-// machine. The main machine and its template stay.
+// machine. The main machine and its template stay. The network is checked as
+// the lab will hold it (models.NetworkProblems) before anything of it is written.
 func applyLabTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyInput) error {
 	if err := removeLabNetwork(tx, lab.ID); err != nil {
 		return err
 	}
-	machines, err := placeMainMachine(tx, lab.ID, mainMachineEntry(topology))
+	network, err := fileNetwork(tx, lab, topology)
 	if err != nil {
 		return err
 	}
-	for _, entry := range topology.Machines {
-		if entry.Order == models.MainMachineOrder {
-			continue
+	if problems := network.Problems(); len(problems) > 0 {
+		texts := make([]string, len(problems))
+		for i, problem := range problems {
+			texts[i] = "topology: " + problem.Problem
 		}
-		machine, err := createLabMachine(tx, lab, entry)
-		if err != nil {
-			return err
-		}
-		machines[machine.Name] = machine
+		return &ScenarioContentError{Problems: texts}
 	}
-	switches, err := createLabSwitches(tx, lab.ID, topology.Switches)
-	if err != nil {
-		return err
-	}
-	return createLabCables(tx, lab.ID, topology.Cables, machines, switches)
+	return saveFileNetwork(tx, network)
 }
 
 // removeLabNetwork deletes the lab's machines but the main one, its switches
@@ -241,27 +174,88 @@ func removeLabNetwork(tx *gorm.DB, labID uuid.UUID) error {
 	return nil
 }
 
-// placeMainMachine names and places the main machine as the entry says
-// (nil leaves it), and returns it, with its template, by name.
-func placeMainMachine(tx *gorm.DB, labID uuid.UUID, entry *dto.SeedLabMachineInput) (map[string]models.ScenarioMachine, error) {
+// fileNetwork is the file's network as the lab will hold it, not written
+// yet: the stored main machine, named and placed as the file says, the other
+// machines on their templates, the switches, and the cables between them by
+// name (a name the lab lacks plugs into nothing, which NetworkProblems reports).
+func fileNetwork(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyInput) (models.LabNetwork, error) {
 	var main models.ScenarioMachine
-	if err := tx.Preload("MachineTemplate").Where(map[string]any{"scenario_id": labID, "order": models.MainMachineOrder}).
+	if err := tx.Preload("MachineTemplate").Where(map[string]any{"scenario_id": lab.ID, "order": models.MainMachineOrder}).
 		First(&main).Error; err != nil {
-		return nil, fmt.Errorf("load the lab's main machine: %w", err)
+		return models.LabNetwork{}, fmt.Errorf("load the lab's main machine: %w", err)
 	}
-	if entry != nil {
+	if entry := mainMachineEntry(topology); entry != nil {
 		main.Name, main.X, main.Y = entry.Name, entry.X, entry.Y
-		if err := tx.Model(&main).Select("name", "x", "y").Updates(&main).Error; err != nil {
-			return nil, fmt.Errorf("place the main machine: %w", err)
-		}
 	}
-	return map[string]models.ScenarioMachine{main.Name: main}, nil
+	network := models.LabNetwork{Machines: []models.ScenarioMachine{main}}
+	for _, entry := range topology.Machines {
+		if entry.Order == models.MainMachineOrder {
+			continue
+		}
+		machine, err := fileMachine(tx, lab, entry)
+		if err != nil {
+			return network, err
+		}
+		network.Machines = append(network.Machines, machine)
+	}
+	machineIDs := map[string]uuid.UUID{}
+	for _, machine := range network.Machines {
+		machineIDs[machine.Name] = machine.ID
+	}
+	switchIDs := map[string]uuid.UUID{}
+	for _, entry := range topology.Switches {
+		sw := switchOf(entry)
+		sw.ID, sw.ScenarioID = newLabPartID(), lab.ID
+		network.Switches = append(network.Switches, sw)
+		switchIDs[sw.Name] = sw.ID
+	}
+	for _, entry := range topology.Cables {
+		cable := models.ScenarioCable{ScenarioID: lab.ID, MachineID: machineIDs[entry.Machine], Port: entry.Port,
+			SwitchID: switchIDs[entry.Switch], Vlan: entry.Vlan, TaggedVlans: entry.TaggedVlans}
+		cable.ID = newLabPartID()
+		network.Cables = append(network.Cables, cable)
+	}
+	return network, nil
 }
 
-// createLabMachine adds a machine on the public template the entry names, or
-// on a template of its own built from its inline machine.
-func createLabMachine(tx *gorm.DB, lab *models.Scenario, entry dto.SeedLabMachineInput) (models.ScenarioMachine, error) {
+// newLabPartID is the id a machine, switch or cable of a file gets before it
+// is written, so that cables can name their ends: time-ordered, as
+// BaseModel's own.
+func newLabPartID() uuid.UUID {
+	return uuid.Must(uuid.NewV7())
+}
+
+// saveFileNetwork writes fileNetwork's result: the main machine's name and
+// place, the other machines (an inline one with its template), the switches
+// and the cables.
+func saveFileNetwork(tx *gorm.DB, network models.LabNetwork) error {
+	main := network.Machines[0]
+	if err := tx.Model(&main).Select("name", "x", "y").Updates(&main).Error; err != nil {
+		return fmt.Errorf("place the main machine: %w", err)
+	}
+	for _, machine := range network.Machines[1:] {
+		if err := tx.Create(&machine).Error; err != nil {
+			return fmt.Errorf("create machine %s: %w", machine.Name, err)
+		}
+	}
+	if len(network.Switches) > 0 {
+		if err := tx.Create(&network.Switches).Error; err != nil {
+			return fmt.Errorf("create the switches: %w", err)
+		}
+	}
+	if len(network.Cables) > 0 {
+		if err := tx.Create(&network.Cables).Error; err != nil {
+			return fmt.Errorf("create the cables: %w", err)
+		}
+	}
+	return nil
+}
+
+// fileMachine is a machine of the file on the public template the entry
+// names, or on a template of its own built from its inline machine.
+func fileMachine(tx *gorm.DB, lab *models.Scenario, entry dto.SeedLabMachineInput) (models.ScenarioMachine, error) {
 	machine := models.ScenarioMachine{ScenarioID: lab.ID, Name: entry.Name, Order: entry.Order, X: entry.X, Y: entry.Y}
+	machine.ID = newLabPartID()
 	var err error
 	if entry.Template != "" {
 		machine.MachineTemplate, err = publicTemplateNamed(tx, entry.Template)
@@ -271,9 +265,7 @@ func createLabMachine(tx *gorm.DB, lab *models.Scenario, entry dto.SeedLabMachin
 	if err != nil {
 		return machine, err
 	}
-	if err := tx.Create(&machine).Error; err != nil {
-		return machine, fmt.Errorf("create machine %s: %w", entry.Name, err)
-	}
+	machine.MachineTemplateID = machine.MachineTemplate.ID
 	return machine, nil
 }
 
@@ -305,38 +297,6 @@ func inlineLabTemplate(lab *models.Scenario, entry dto.SeedLabMachineInput) (*mo
 		template.CompatibleInstanceTypes[i].ScenarioID = lab.ID
 	}
 	return template, nil
-}
-
-func createLabSwitches(tx *gorm.DB, labID uuid.UUID, entries []dto.SeedLabSwitchInput) (map[string]uuid.UUID, error) {
-	ids := make(map[string]uuid.UUID, len(entries))
-	for _, entry := range entries {
-		sw := switchOf(entry)
-		sw.ScenarioID = labID
-		if err := tx.Create(&sw).Error; err != nil {
-			return nil, fmt.Errorf("create switch %s: %w", sw.Name, err)
-		}
-		ids[sw.Name] = sw.ID
-	}
-	return ids, nil
-}
-
-// createLabCables plugs each cable, into a port its machine's template has.
-func createLabCables(tx *gorm.DB, labID uuid.UUID, entries []dto.SeedLabCableInput,
-	machines map[string]models.ScenarioMachine, switches map[string]uuid.UUID) error {
-	var problems []string
-	for _, entry := range entries {
-		machine := machines[entry.Machine]
-		if machine.MachineTemplate == nil || !slices.Contains(machine.MachineTemplate.PortNames(), entry.Port) {
-			problems = append(problems, fmt.Sprintf("topology cable %s:%s: machine %s has no port %q", entry.Machine, entry.Port, entry.Machine, entry.Port))
-			continue
-		}
-		cable := models.ScenarioCable{ScenarioID: labID, MachineID: machine.ID, Port: entry.Port,
-			SwitchID: switches[entry.Switch], Vlan: entry.Vlan, TaggedVlans: entry.TaggedVlans}
-		if err := tx.Create(&cable).Error; err != nil {
-			return fmt.Errorf("create cable %s:%s: %w", entry.Machine, entry.Port, err)
-		}
-	}
-	return contentErrorOrNil(problems)
 }
 
 // exportLabTopology is the lab's network in the file's terms, nil for a lab
