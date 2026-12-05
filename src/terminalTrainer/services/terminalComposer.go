@@ -830,16 +830,26 @@ const reservationTTL = 3 * time.Minute
 // The key is refreshed and the request tried once more. A second refusal is a
 // budget refusal for the caller, not a server error.
 func (c *terminalComposer) createSession(userID, backend string, body map[string]any, userAPIKey string) (*dto.TerminalTrainerSessionResponse, error) {
-	created, err := c.host.createSession(backend, body, userAPIKey)
+	return withKeyBudgetRetry(c.syncKeyBudget, userID, func() (*dto.TerminalTrainerSessionResponse, error) {
+		return c.host.createSession(backend, body, userAPIKey)
+	})
+}
+
+// withKeyBudgetRetry runs create, and once more after refreshing userID's key
+// budget when tt-backend refused it for that budget. A second refusal is the
+// caller's budget refusal.
+func withKeyBudgetRetry[T any](syncKeyBudget func(userID string) error, userID string, create func() (T, error)) (T, error) {
+	created, err := create()
 	var refusal *BudgetRejection
 	if !errors.As(err, &refusal) {
 		return created, err
 	}
-	if syncErr := c.syncKeyBudget(userID); syncErr != nil {
+	if syncErr := syncKeyBudget(userID); syncErr != nil {
 		utils.Warn("terminal key budget refresh failed after a tt-backend refusal: user %s: %v", userID, syncErr)
-		return nil, refusal
+		var none T
+		return none, refusal
 	}
-	return c.host.createSession(backend, body, userAPIKey)
+	return create()
 }
 
 // activeUserKey is userID's terminal key, which every session row belongs to.

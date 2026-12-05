@@ -51,6 +51,7 @@ type labTTBackend struct {
 	otherCalls    []string
 	labStatus     int    // answer POST /1.0/labs with this status when set
 	labStatusBody string // and this body
+	labRefusals   int    // refuse that many lab runs for the key's budget first
 }
 
 type labExec struct {
@@ -157,6 +158,10 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 	tt.mu.Lock()
 	tt.labBodies = append(tt.labBodies, body)
 	status, statusBody := tt.labStatus, tt.labStatusBody
+	if tt.labRefusals > 0 {
+		tt.labRefusals--
+		status, statusBody = http.StatusTooManyRequests, `{"error":"budget_exhausted","axis":"cpu"}`
+	}
 	tt.mu.Unlock()
 	if status != 0 {
 		w.WriteHeader(status)
@@ -634,4 +639,19 @@ func TestLabRun_PendingForeground_TypedOnlyIntoItsMachinesConsole(t *testing.T) 
 
 	svc.DeliverPendingForeground(router)
 	assert.Equal(t, []string{router + ": echo router-fg"}, rec.writes)
+}
+
+// A key whose tt-backend budget fell behind the plan is refreshed and the lab
+// run asked once more, as a lone session is.
+func TestLaunchLab_KeyBudgetRefusal_RefreshedAndRetriedOnce(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	f.tt.labRefusals = 1
+	require.NoError(t, f.db.Model(&terminalModels.UserTerminalKey{}).Where("user_id = ?", f.learner).
+		Update("terminal_trainer_key_id", 7).Error)
+
+	w := f.launch(t)
+	f.waitForTheBuild(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Len(t, f.tt.labBodies, 2, "refused once, retried once")
 }

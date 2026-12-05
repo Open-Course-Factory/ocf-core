@@ -41,7 +41,10 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	if rejection != nil {
 		return nil, rejection
 	}
-	created, err := c.proxy.createLab(inputs[0].Backend, labRunBody(run, inputs, plan), userKey.APIKey)
+	body := labRunBody(run, inputs, plan)
+	created, err := withKeyBudgetRetry(c.syncKeyBudget, userID, func() (*dto.TTLabResponse, error) {
+		return c.proxy.createLab(inputs[0].Backend, body, userKey.APIKey)
+	})
 	if err != nil {
 		c.releaseReservations(reservations)
 		return nil, err
