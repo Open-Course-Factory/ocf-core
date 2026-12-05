@@ -21,6 +21,10 @@ import (
 // more exposed than to a root learner in a container.
 var ErrScenarioNeedsContainer = errors.New("this scenario must run in a container: its checks cannot be trusted on a machine in your browser")
 
+// ErrLabRunNeedsContainers refuses a lab of several machines a run in the
+// learner's browser, which holds one machine.
+var ErrLabRunNeedsContainers = errors.New("this lab has several machines: it runs in containers only, not in your browser")
+
 // ErrScenarioNeedsDesktop refuses a new run of a desktop scenario while the
 // platform's desktop switch is off.
 var ErrScenarioNeedsDesktop = errors.New("this scenario shows a desktop in your browser, which is not available yet")
@@ -79,6 +83,9 @@ type MachineContext struct {
 	Assigned bool
 	// What the learner could fake if they owned the machine.
 	Exam, CrashTraps bool
+	// LabRun: the lab has several machines (IsLabRun), which a browser
+	// cannot hold.
+	LabRun bool
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
 	LocalMachineUnavailable string
@@ -120,6 +127,9 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 
 // localRefusal says why a run that would go local cannot, nil when it can.
 func localRefusal(ctx MachineContext) error {
+	if ctx.LabRun {
+		return ErrLabRunNeedsContainers
+	}
 	if ctx.Exam || ctx.CrashTraps {
 		return ErrScenarioNeedsContainer
 	}
@@ -184,6 +194,7 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		ScenarioMachine: scenario.Machine,
 		Assigned:        req.Assigned,
 		CrashTraps:      scenario.CrashTraps,
+		LabRun:          IsLabRun(scenario),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
 	}
