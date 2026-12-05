@@ -23,6 +23,8 @@ import (
 // --- Mock for TerminalTrainerService (minimal: only methods used by BulkStartScenario) ---
 
 type mockTTService struct {
+	// The methods this test never calls panic on the nil interface.
+	ttServices.TerminalTrainerService
 	keys map[string]*ttModels.UserTerminalKey // pre-populated user keys
 
 	// Calls made against the learner's container, in order, so a test can
@@ -358,14 +360,4 @@ func (m *mockTTService) DeleteExposedPort(sessionID string, exposedPortID uuid.U
 }
 func (m *mockTTService) GetActiveExposedPortsForTraefik() ([]ttModels.ExposedPort, error) {
 	return nil, nil
-}
-
-func (m *mockTTService) RequestTemplateBuild(backend string, request ttServices.TemplateBuildRequest) (ttServices.TemplateBuildStatus, error) {
-	panic("not implemented")
-}
-func (m *mockTTService) GetTemplateBuild(backend, hash string) (ttServices.TemplateBuildStatus, error) {
-	panic("not implemented")
-}
-func (m *mockTTService) DeleteTemplateBuild(backend, hash string) error {
-	panic("not implemented")
 }
