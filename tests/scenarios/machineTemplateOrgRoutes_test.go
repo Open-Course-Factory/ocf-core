@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"soli/formations/src/entityManagement/hooks"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
@@ -23,12 +22,7 @@ import (
 
 func machineTemplateOrgRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
 	t.Helper()
-	for _, hook := range scenarioHooks.NewMachineTemplateHooks(db) {
-		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
-		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
-		name := hook.GetName()
-		t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook(name) })
-	}
+	registerMachineTemplateHooks(t, db)
 	controller := scenarioController.NewMachineTemplateController(db)
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

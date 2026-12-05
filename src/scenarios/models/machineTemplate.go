@@ -269,6 +269,13 @@ func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]
 	return tx.Model(&MachineTemplate{}).Where("id = ?", *scenario.MachineTemplateID).Updates(machine).Error
 }
 
+// LabsRunningOn are the labs running on the template, deleted ones included:
+// a restored lab runs on its template again. The one query behind every "who
+// runs on it": deleting it, editing it, freezing it, retiring it.
+func LabsRunningOn(db *gorm.DB, templateID uuid.UUID) *gorm.DB {
+	return db.Unscoped().Model(&Scenario{}).Where("scenarios.machine_template_id = ?", templateID)
+}
+
 // TemplateSharedBeyond says whether the template is more than lab's own:
 // public, frozen, or run by another lab, deleted labs included (a restored
 // lab must find its machine as it was). Such a template is never written
@@ -282,7 +289,7 @@ func TemplateSharedBeyond(db *gorm.DB, templateID, labID uuid.UUID) (bool, error
 		return true, nil
 	}
 	var otherLabs int64
-	err := db.Unscoped().Model(&Scenario{}).Where("machine_template_id = ? AND id <> ?", templateID, labID).Count(&otherLabs).Error
+	err := LabsRunningOn(db, templateID).Where("scenarios.id <> ?", labID).Count(&otherLabs).Error
 	return otherLabs > 0, err
 }
 
