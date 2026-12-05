@@ -23,11 +23,6 @@ type MachineTemplateUsage struct {
 	OtherCount int        `json:"other_count"`
 }
 
-// InUse says a lab runs on the template.
-func (u MachineTemplateUsage) InUse() bool {
-	return len(u.Labs) > 0 || u.OtherCount > 0
-}
-
 // MachineTemplateUsageFor lists the labs running on the template, split by
 // what the caller may see (CanSeeScenario, the rule of the lab list).
 func MachineTemplateUsageFor(db *gorm.DB, templateID uuid.UUID, userID string, roles []string) (MachineTemplateUsage, error) {

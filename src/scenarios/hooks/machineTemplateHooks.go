@@ -275,7 +275,7 @@ func (h *machineTemplateSaveHook) editChanges(old *models.MachineTemplate, updat
 		return false, nil
 	}
 	var stored []models.ScenarioInstanceType
-	if err := h.db.Where("machine_template_id = ?", old.ID).Order("priority").Find(&stored).Error; err != nil {
+	if err := h.db.Where("machine_template_id = ?", old.ID).Find(&stored).Error; err != nil {
 		return false, err
 	}
 	return !models.SameImages(stored, *newImages), nil
