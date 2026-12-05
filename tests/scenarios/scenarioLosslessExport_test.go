@@ -234,7 +234,7 @@ func TestScenarioArchiveExport_ImportedIntoAnotherOrg_KeepsWhatTheArchiveCarries
 	require.NoError(t, err)
 	archiveDir := extractArchiveForTest(t, zipBytes)
 
-	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(archiveDir, "author-b", &orgB, "upload")
+	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(archiveDir, "author-b", nil, &orgB, "upload")
 	require.NoError(t, err)
 
 	want := withoutJSONOnlyFields(original)
@@ -255,7 +255,7 @@ func TestScenarioArchiveExport_KeepsANoneDisplay(t *testing.T) {
 
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
 	require.NoError(t, err)
-	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author-b", &org, "upload")
+	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author-b", nil, &org, "upload")
 	require.NoError(t, err)
 
 	assert.Equal(t, models.ScenarioMachineDisplayNone, imported.MainTemplate().MachineDisplay)
@@ -305,7 +305,7 @@ func TestPlatformImport_SameTitleAsAnOrgScenario_CreatesASeparateOne(t *testing.
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(orgScenario.ID)
 	require.NoError(t, err)
 	db.Unscoped().Delete(&models.Scenario{}, "id = ?", platformJSON.ID)
-	platformArchive, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin", nil, "upload")
+	platformArchive, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin", nil, nil, "upload")
 	require.NoError(t, err)
 	assert.NotEqual(t, orgScenario.ID, platformArchive.ID)
 
@@ -337,7 +337,7 @@ func TestScenarioArchiveReimport_WithoutSessionUserOrExposure_KeepsThem(t *testi
 		"extensions": {"ocf": {"flags": false}}
 	}`), 0o644))
 
-	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", &org, "upload")
+	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", nil, &org, "upload")
 	require.NoError(t, err)
 	require.Equal(t, existing.ID, reimported.ID, "the archive replaces its namesake")
 

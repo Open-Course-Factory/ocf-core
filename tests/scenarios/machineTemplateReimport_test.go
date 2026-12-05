@@ -97,13 +97,13 @@ func TestReimport_LabOnAPublicTemplate_GetsItsOwnTemplate(t *testing.T) {
 	writeTestFile(t, dir, "index.json", `{"title": "Imported Lab", "details": {"steps": [{"title": "One", "text": "one.md"}]}, "backend": {"imageid": "s"}}`)
 	writeTestFile(t, dir, "one.md", "Do it")
 	writeTestFile(t, dir, "background.sh", "echo v1")
-	lab, err := importer.ImportFromDirectory(dir, "author", nil, "builtin")
+	lab, err := importer.ImportFromDirectory(dir, "author", nil, nil, "builtin")
 	require.NoError(t, err)
 	public := makeTemplate(t, db, "platform-debian", nil, true)
 	pointLabAt(t, db, lab, public.ID)
 
 	writeTestFile(t, dir, "index.json", `{"title": "Imported Lab", "details": {"steps": [{"title": "One", "text": "one.md"}]}, "backend": {"imageid": "m"}}`)
-	_, err = importer.ImportFromDirectory(dir, "author", nil, "builtin")
+	_, err = importer.ImportFromDirectory(dir, "author", nil, nil, "builtin")
 	require.NoError(t, err)
 
 	assert.Equal(t, "s", reloadTemplate(t, db, public.ID).InstanceType, "the public template is untouched")

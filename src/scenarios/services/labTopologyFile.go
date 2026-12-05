@@ -21,14 +21,13 @@ import (
 // importer's plan does not allow. Nothing of the file is written.
 var ErrLabTopologyRefused = errors.New("lab network refused")
 
-// mainMachineOf is the new lab's main machine on its template, named and
-// placed by the topology block when the file has one.
-func mainMachineOf(input dto.SeedScenarioInput, template *models.MachineTemplate) []models.ScenarioMachine {
-	machines := models.MainMachineOn(template)
-	if main := mainMachineEntry(input.Topology); main != nil {
-		machines[0].Name, machines[0].X, machines[0].Y = main.Name, main.X, main.Y
+// placeBuiltMainMachine names and places a built lab's main machine as the
+// file's topology block says, when it says.
+func placeBuiltMainMachine(lab *models.Scenario, topology *dto.SeedTopologyInput) {
+	entry, main := mainMachineEntry(topology), lab.MainMachine()
+	if entry != nil && main != nil {
+		main.Name, main.X, main.Y = entry.Name, entry.X, entry.Y
 	}
-	return machines
 }
 
 func mainMachineEntry(topology *dto.SeedTopologyInput) *dto.SeedLabMachineInput {
@@ -43,12 +42,13 @@ func mainMachineEntry(topology *dto.SeedTopologyInput) *dto.SeedLabMachineInput 
 	return nil
 }
 
-// mainMachineName is the name the file gives its main machine.
-func mainMachineName(input dto.SeedScenarioInput) string {
-	if main := mainMachineEntry(input.Topology); main != nil {
+// fileMainMachineName is the name the file gives its main machine: the
+// topology block's, else the one its hostname makes.
+func fileMainMachineName(topology *dto.SeedTopologyInput, hostname string) string {
+	if main := mainMachineEntry(topology); main != nil {
 		return main.Name
 	}
-	return models.MainMachineName(input.Hostname)
+	return models.MainMachineName(hostname)
 }
 
 // labMachineCount is how many machines the file's lab has, the main one included.
@@ -83,15 +83,15 @@ func requireTopologyAllowed(db *gorm.DB, userID string, roles []string, orgID *u
 // topologyContentProblems checks the topology block and the machines the
 // steps name, in the file's own terms. Ports are checked once the machines'
 // templates are known (applyLabTopology).
-func topologyContentProblems(input dto.SeedScenarioInput) []string {
-	machines := map[string]bool{mainMachineName(input): true}
+func topologyContentProblems(topology *dto.SeedTopologyInput, hostname string, steps []models.ScenarioStep) []string {
+	machines := map[string]bool{fileMainMachineName(topology, hostname): true}
 	var problems []string
-	if input.Topology != nil {
-		problems = append(problems, machineEntryProblems(input.Topology.Machines, machines)...)
-		problems = append(problems, switchEntryProblems(input.Topology)...)
-		problems = append(problems, cableEntryProblems(input.Topology, machines)...)
+	if topology != nil {
+		problems = append(problems, machineEntryProblems(topology.Machines, machines)...)
+		problems = append(problems, switchEntryProblems(topology)...)
+		problems = append(problems, cableEntryProblems(topology, machines)...)
 	}
-	for i, step := range input.Steps {
+	for i, step := range steps {
 		if step.Machine != "" && !machines[step.Machine] {
 			problems = append(problems, fmt.Sprintf("step %d (%s): the lab has no machine %q", i+1, step.Title, step.Machine))
 		}

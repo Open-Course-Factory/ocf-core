@@ -230,3 +230,43 @@ func TestLabTopology_Reimport_WithoutTheBlockKeeps_WithItReplaces(t *testing.T) 
 	assert.Len(t, got.Machines, 2, "the block replaces the network")
 	assert.Len(t, got.Cables, 2)
 }
+
+// The archive (index.json, extensions.ocf) carries the same block: the
+// challenges repository writes its labs in that format.
+func TestLabTopology_ArchiveExportThenImport_SameNetwork(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+	before := labNetwork(t, db, lab.ID)
+
+	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(lab.ID)
+	require.NoError(t, err)
+	org := uuid.New()
+	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin-1", administrator, &org, "upload")
+	require.NoError(t, err)
+
+	after := labNetwork(t, db, imported.ID)
+	assert.Equal(t, before.Machines[:2], after.Machines[:2])
+	assert.Equal(t, before.Machines[2].Machine.SetupScript, after.Machines[2].Machine.SetupScript)
+	assert.ElementsMatch(t, before.Switches, after.Switches)
+	assert.ElementsMatch(t, before.Cables, after.Cables)
+	exported, err := services.NewScenarioExportService(db).ExportAsJSON(imported.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "router", exported.Steps[1].Machine)
+}
+
+func TestLabTopology_ArchiveImport_SwitchOff_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(lab.ID)
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&configModels.Feature{}).Where("key = ?", terminalServices.MultiMachineLabsFeatureKey).Update("enabled", false).Error)
+
+	org := uuid.New()
+	_, err = services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin-1", administrator, &org, "upload")
+
+	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
+}

@@ -97,7 +97,7 @@ func TestImport_StoresContentInlineAndOnlyImagesAsFiles(t *testing.T) {
 	dir := t.TempDir()
 	writeInlineOnlyScenario(t, dir, "v1")
 
-	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "user-inline", nil, "builtin")
+	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "user-inline", nil, nil, "builtin")
 	require.NoError(t, err)
 
 	assertInlineOnly(t, db, scenario.ID, "v1")
@@ -108,11 +108,11 @@ func TestImport_Reimport_ReplacesContentAndImages(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 	dir := t.TempDir()
 	writeInlineOnlyScenario(t, dir, "v1")
-	first, err := importer.ImportFromDirectory(dir, "user-inline", nil, "builtin")
+	first, err := importer.ImportFromDirectory(dir, "user-inline", nil, nil, "builtin")
 	require.NoError(t, err)
 
 	writeInlineOnlyScenario(t, dir, "v2")
-	second, err := importer.ImportFromDirectory(dir, "user-inline", nil, "builtin")
+	second, err := importer.ImportFromDirectory(dir, "user-inline", nil, nil, "builtin")
 	require.NoError(t, err)
 
 	require.Equal(t, first.ID, second.ID)
