@@ -285,7 +285,7 @@ func sizeRanks() map[string]int {
 // the key at all. Keys are compared in the catalog's own lowercase form, so a
 // scenario storing "M" and a distribution storing "m" rank alike.
 func sizeRank(ranks map[string]int, key string) (int, bool) {
-	rank, ok := ranks[strings.ToLower(strings.TrimSpace(key))]
+	rank, ok := ranks[catalog.NormalizeSizeKey(key)]
 	return rank, ok
 }
 

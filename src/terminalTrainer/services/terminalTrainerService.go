@@ -9,7 +9,6 @@ import (
 	"os"
 	"slices"
 	entityManagementModels "soli/formations/src/entityManagement/models"
-	"strings"
 
 	authModels "soli/formations/src/auth/models"
 	configRepositories "soli/formations/src/configuration/repositories"
@@ -982,10 +981,10 @@ func (tts *terminalTrainerService) EnrichSessionOptionsBudget(
 	remainingBySize := tts.quotaService.ComputeRemainingBySize(plan, usedCPU, usedMem)
 	remByKey := make(map[string]int, len(remainingBySize))
 	for _, sr := range remainingBySize {
-		remByKey[strings.ToLower(strings.TrimSpace(sr.Key))] = sr.RemainingCount
+		remByKey[catalog.NormalizeSizeKey(sr.Key)] = sr.RemainingCount
 	}
 	for i := range opts.AllowedSizes {
-		key := strings.ToLower(strings.TrimSpace(opts.AllowedSizes[i].Key))
+		key := catalog.NormalizeSizeKey(opts.AllowedSizes[i].Key)
 		if rc, ok := remByKey[key]; ok {
 			opts.AllowedSizes[i].RemainingCount = rc
 		}
