@@ -2960,7 +2960,7 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 // under /root/ when too long to pass inline.
 func (s *ScenarioSessionService) runBuildScript(terminalSessionID, script string, order int, env map[string]string, timeout int) (int, string, string, error) {
 	tmpPath := fmt.Sprintf("/root/.ocf_bg_%d.sh", order)
-	return runScriptInContainer(s.verificationService, terminalSessionID, parseShebang(script), injectSetE(script), tmpPath, env, timeout)
+	return runScriptInContainer(s.verificationService, terminalSessionID, parseShebang(script), scriptAsRunExecutes(script), tmpPath, env, timeout)
 }
 
 // MachineSetupResult is what the machine's setup script did on a test boot:

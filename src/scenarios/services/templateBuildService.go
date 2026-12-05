@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"strings"
+
+	"github.com/google/uuid"
 
 	"gorm.io/gorm"
 
@@ -98,7 +101,8 @@ func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, bac
 		InstanceKind: sessionInstanceKind(template.InstanceKind),
 		Size:         size,
 		Features:     features,
-		Script:       template.SetupScript,
+		Script:       scriptAsRunExecutes(template.SetupScript),
+		Env:          provisioningEnv(&models.Scenario{MachineTemplate: &template}, ""),
 	}, nil
 }
 
@@ -162,8 +166,10 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 // TemplateBuildToUse is the build a run of template on backend copies its
 // container from: the template asks for builds and backend's build of its
 // recipe is ready; "" otherwise. Runs use a ready build whatever the platform
-// switch says: it is only a cache of the machine the run would build. One
-// owner for every run: a lab's machine, or each machine of a lab run.
+// switch says. A build is the machine with its setup script run as a run
+// runs it, without the run's lab context: a run that carries such context
+// never copies one (RunNeedsUncachedSetup, checked by StartMachineSession).
+// One owner for every run: a lab's machine, or each machine of a lab run.
 func TemplateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
 	if template == nil || !template.Prebuild || template.RecipeHash == "" || backend == "" {
 		return ""
@@ -177,6 +183,27 @@ func TemplateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend s
 	return template.RecipeHash
 }
 
+// RunNeedsUncachedSetup says a run of lab carries context a template build
+// cannot have, so it builds its machine rather than copy a build: crash
+// traps (its setup gets the flags), extra disks (empty per run, and the
+// setup may fill them), a setup script that reads the run's language, or a
+// lexicon for that language (written before the setup script). locale ""
+// is the lab's default, as for the run.
+func RunNeedsUncachedSetup(db *gorm.DB, lab *models.Scenario, locale string) bool {
+	machine := lab.MachineTemplate
+	if lab.CrashTraps || len(machine.Disks) > 0 || strings.Contains(machine.SetupScript, ocfLocaleEnv) {
+		return true
+	}
+	if locale == "" {
+		locale = lab.DefaultLocale
+	}
+	if locale == "" || lab.ID == uuid.Nil {
+		return false
+	}
+	lexicon, err := GenerateLexicon(db, lab.ID, locale)
+	return err != nil || lexicon != ""
+}
+
 // composedSessionStarter is the part of the terminal service that starts a
 // run's container.
 type composedSessionStarter interface {
@@ -184,11 +211,15 @@ type composedSessionStarter interface {
 }
 
 // StartMachineSession starts the container of a run of template: copied from
-// its build on the input's backend when one is ready (TemplateBuildToUse),
-// built from the distribution otherwise. A build tt-backend no longer holds
-// is forgotten, asked for again, and the run starts without it.
-func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID string, template *models.MachineTemplate, input ttDto.CreateComposedSessionInput, plan any) (*ttDto.TerminalSessionResponse, error) {
-	input.TemplateBuild = TemplateBuildToUse(db, template, input.Backend)
+// its build on the input's backend when one is ready (TemplateBuildToUse)
+// and the run carries nothing a build cannot have (uncachedSetup, from
+// RunNeedsUncachedSetup); built from the distribution otherwise. A build
+// tt-backend no longer holds is forgotten, asked for again, and the run
+// starts without it.
+func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID string, template *models.MachineTemplate, uncachedSetup bool, input ttDto.CreateComposedSessionInput, plan any) (*ttDto.TerminalSessionResponse, error) {
+	if !uncachedSetup {
+		input.TemplateBuild = TemplateBuildToUse(db, template, input.Backend)
+	}
 	session, err := starter.StartComposedSession(userID, input, plan)
 	if input.TemplateBuild == "" || !errors.Is(err, ttServices.ErrTemplateBuildMissing) {
 		return session, err
