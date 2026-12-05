@@ -115,7 +115,11 @@ func TestLaunch_TemplateBuildMissingOnTheBackend_RunsUncachedAndRebuilds(t *test
 	var terminal terminalModels.Terminal
 	require.NoError(t, db.Where("user_id LIKE ?", "learner-%").First(&terminal).Error)
 	assert.Empty(t, terminal.TemplateBuild, "the run runs the setup script")
-	require.Eventually(t, func() bool { return len(fake.requested()) == 1 }, 5*time.Second, 20*time.Millisecond, "a rebuild is asked for")
+	require.Eventually(t, func() bool {
+		builds := storedBuilds(db, template.RecipeHash)
+		return len(builds) == 1 && builds[0].Status == models.TemplateBuildBuilding
+	}, 5*time.Second, 20*time.Millisecond, "a rebuild is asked for, and its answer kept")
+	require.Len(t, fake.requested(), 1)
 	assert.Equal(t, template.RecipeHash, fake.requested()[0].Hash)
 }
 
