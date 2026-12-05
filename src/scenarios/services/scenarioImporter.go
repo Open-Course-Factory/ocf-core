@@ -151,7 +151,6 @@ type KillerCodaOCF struct {
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
 }
 
-
 // KillerCodaAssets describes files to copy into the environment
 type KillerCodaAssets struct {
 	Host01 []KillerCodaAsset `json:"host01,omitempty"`
