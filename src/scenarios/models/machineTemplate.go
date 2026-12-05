@@ -371,15 +371,20 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 }
 
 // GiveLabItsOwnTemplate repoints lab at a new template of its own, a copy of
-// the machine it runs on now, in lab's organization.
+// the machine it runs on now, images included, in lab's organization.
 func GiveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario) error {
 	var current MachineTemplate
 	if err := tx.First(&current, "id = ?", *lab.MachineTemplateID).Error; err != nil {
 		return err
 	}
+	images, err := imagesOf(tx, current.ID)
+	if err != nil {
+		return err
+	}
 	own := current.MachineCopy()
 	own.LabOwned = true
 	own.takeLabIdentity(lab)
+	own.CompatibleInstanceTypes = PreferenceOrderedImages(images)
 	if err := tx.Create(own).Error; err != nil {
 		return err
 	}
