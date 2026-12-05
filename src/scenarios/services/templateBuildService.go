@@ -424,7 +424,7 @@ const failedBuildRetryAfter = time.Hour
 
 // requestMissingBuilds asks each backend a needed recipe may be built on
 // (backendsToBuildOn) for it when it has no build of it, or one that failed
-// over failedBuildRetryAfter ago.
+// or was unsupported over failedBuildRetryAfter ago.
 func (s *TemplateBuildService) requestMissingBuilds(backends []ttDto.BackendInfo) {
 	var templates []models.MachineTemplate
 	if err := s.db.Preload("CompatibleInstanceTypes").Where(neededRecipe).Find(&templates).Error; err != nil {
@@ -451,7 +451,12 @@ func (s *TemplateBuildService) buildMissing(hash, backend string) bool {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return true
 	}
-	return err == nil && build.Status == models.TemplateBuildError && time.Since(build.UpdatedAt) > failedBuildRetryAfter
+	if err != nil || build.Status == models.TemplateBuildReady || build.Status == models.TemplateBuildBuilding {
+		return false
+	}
+	// A failed build, or a backend that could not build templates and may
+	// have been upgraded since.
+	return time.Since(build.UpdatedAt) > failedBuildRetryAfter
 }
 
 func (s *TemplateBuildService) deleteBuild(build models.TemplateBuild) {
