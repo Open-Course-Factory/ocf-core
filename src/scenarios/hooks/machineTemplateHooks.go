@@ -85,7 +85,7 @@ func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext,
 	if old.FrozenAt != nil {
 		return entityErrors.NewConflictError("This machine template is frozen: labs that ran on an older version keep it. Copy it to change it.")
 	}
-	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, old.OrganizationID) {
+	if !CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, old) {
 		return errMayNotAuthorTemplate
 	}
 	if public, sent := updates["is_public"].(bool); sent && public != old.IsPublic && !ctx.IsAdmin() {
@@ -97,7 +97,7 @@ func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext,
 // authorizeDelete refuses while a lab runs on the template, administrators
 // included: the lab would lose its machine.
 func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContext, template *models.MachineTemplate) error {
-	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, template.OrganizationID) {
+	if !CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template) {
 		return errMayNotAuthorTemplate
 	}
 	var labs int64

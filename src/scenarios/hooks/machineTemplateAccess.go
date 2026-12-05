@@ -3,6 +3,7 @@ package scenarioHooks
 import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/scenarios/models"
+	ttServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -35,4 +36,15 @@ func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, template
 	var count int64
 	err := readableMachineTemplates(db, userID).Where("machine_templates.id = ?", templateID).Count(&count).Error
 	return count > 0, err
+}
+
+// CanManageMachineTemplate is whether the caller may edit or delete the
+// template: CanAuthorMachineTemplates in its organization, and, for a public
+// template, which other organizations' labs run on, a platform administrator
+// only. Its own teachers copy it instead.
+func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
+	if template.IsPublic && !access.IsAdmin(roles) {
+		return false
+	}
+	return ttServices.CanAuthorMachineTemplates(db, userID, roles, template.OrganizationID)
 }

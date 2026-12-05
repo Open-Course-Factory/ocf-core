@@ -313,7 +313,7 @@ func sharedTemplateInUse(t *testing.T, db *gorm.DB) templateInUse {
 	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	_, otherOrg := seedTemplateAuthor(t, db, "teacher", true)
-	template := makeTemplate(t, db, "router", &orgID, true)
+	template := makeTemplate(t, db, "router", &orgID, false)
 	ownLab := makeScenario(t, db, "own-lab", teacher, &orgID, false)
 	foreignLab := makeScenario(t, db, "foreign-lab", "someone", &otherOrg, false)
 	pointLabAt(t, db, ownLab, template.ID)
@@ -386,7 +386,7 @@ func TestMachineTemplateEdit_InUseModeFreeze_LabsKeepTheOldVersion(t *testing.T)
 		assert.NotNil(t, frozen.FrozenAt)
 		assert.Contains(t, frozen.Name, "router-")
 		assert.Equal(t, f.template.OrganizationID, frozen.OrganizationID)
-		assert.False(t, frozen.IsPublic, "a frozen copy is not offered to new labs")
+		assert.False(t, frozen.IsPublic, "a private template's frozen copy stays private")
 		require.Len(t, frozen.CompatibleInstanceTypes, 1, "the images stay with the version the labs ran on")
 		assert.Equal(t, "debian-13", frozen.CompatibleInstanceTypes[0].InstanceType)
 	}
@@ -577,4 +577,39 @@ func TestMachineTemplateEdit_TeacherWithdrawingAPublicTemplate_Forbidden(t *test
 
 	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"is_public": false}).Code)
 	assert.True(t, reloadTemplate(t, db, template.ID).IsPublic)
+}
+
+// Only platform administrators change or delete a public template: other
+// organizations' labs run on it. Its own organization's teachers copy it.
+func TestMachineTemplate_PublicTemplate_OnlyAdministratorsChangeIt(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	public := makeTemplate(t, db, "router", &orgID, true)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+public.ID.String(), map[string]any{"title": "x"}).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+public.ID.String(), nil).Code)
+	var one struct {
+		CanManage bool `json:"can_manage"`
+	}
+	require.NoError(t, json.Unmarshal(callTemplates(t, r, http.MethodGet, "/machine-templates/"+public.ID.String(), nil).Body.Bytes(), &one))
+	assert.False(t, one.CanManage)
+
+	admin := machineTemplateRouter(t, db, "admin-1", []string{"administrator"})
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, admin, http.MethodPatch, "/machine-templates/"+public.ID.String(), map[string]any{"title": "Edge"}).Code)
+}
+
+// Freezing a public template keeps the frozen copy public: the labs of other
+// organizations that ran on it still read it, and may copy it.
+func TestMachineTemplateEdit_FreezeOfAPublicTemplate_FrozenCopyStaysPublic(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	public := makeTemplate(t, db, "platform-debian", nil, true)
+	lab := makeScenario(t, db, "lab", "someone", nil, false)
+	pointLabAt(t, db, lab, public.ID)
+	admin := machineTemplateRouter(t, db, "admin-1", []string{"administrator"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, admin, http.MethodPatch, "/machine-templates/"+public.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "freeze"}).Code)
+	assert.True(t, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).IsPublic)
 }

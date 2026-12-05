@@ -1,6 +1,7 @@
 package scenarioRegistration
 
 import (
+	"fmt"
 	"net/http"
 
 	"soli/formations/src/auth/access"
@@ -10,10 +11,8 @@ import (
 	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
-	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -56,9 +55,10 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
 }
 
-// settleMachineTemplateCanManage sets can_manage on each template read. The
-// answer depends on the organization only, so a list asks once per
-// organization (memo kept on the request).
+// settleMachineTemplateCanManage sets can_manage on each template read
+// (scenarioHooks.CanManageMachineTemplate). The answer depends on the
+// organization and the publication only, so a list asks once for each pair
+// (memo kept on the request).
 func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 	wrapper, ok := dtoPtr.(*any)
 	if !ok {
@@ -68,28 +68,29 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 	if !ok {
 		return nil
 	}
-	output.CanManage = canManageTemplatesOf(c, db, output.OrganizationID)
+	output.CanManage = canManageTemplatesLike(c, db, models.MachineTemplate{OrganizationID: output.OrganizationID, IsPublic: output.IsPublic})
 	*wrapper = output
 	return nil
 }
 
 const canManageMemoKey = "machine_template_can_manage"
 
-func canManageTemplatesOf(c *gin.Context, db *gorm.DB, orgID *uuid.UUID) bool {
+func canManageTemplatesLike(c *gin.Context, db *gorm.DB, template models.MachineTemplate) bool {
 	memo, _ := c.Get(canManageMemoKey)
 	answers, ok := memo.(map[string]bool)
 	if !ok {
 		answers = map[string]bool{}
 		c.Set(canManageMemoKey, answers)
 	}
-	key := ""
-	if orgID != nil {
-		key = orgID.String()
+	org := "platform"
+	if template.OrganizationID != nil {
+		org = template.OrganizationID.String()
 	}
+	key := fmt.Sprintf("%s|%t", org, template.IsPublic)
 	if answer, known := answers[key]; known {
 		return answer
 	}
-	answers[key] = terminalServices.CanAuthorMachineTemplates(db, c.GetString("userId"), readRoles(c), orgID)
+	answers[key] = scenarioHooks.CanManageMachineTemplate(db, c.GetString("userId"), readRoles(c), &template)
 	return answers[key]
 }
 
