@@ -3,7 +3,6 @@ package services
 import (
 	"soli/formations/src/auth/access"
 	configRepositories "soli/formations/src/configuration/repositories"
-	orgModels "soli/formations/src/organizations/models"
 	paymentServices "soli/formations/src/payment/services"
 
 	"github.com/google/uuid"
@@ -40,9 +39,8 @@ func CanAuthorMachineTemplates(db *gorm.DB, userID string, roles []string, orgID
 // authorsLabsIn says userID is an active member of orgID with the role that
 // creates labs there (the OrgRole rule of POST /organizations/:id/scenarios).
 func authorsLabsIn(db *gorm.DB, userID string, orgID uuid.UUID) bool {
-	var member orgModels.OrganizationMember
-	err := db.Where("organization_id = ? AND user_id = ? AND is_active = ?", orgID, userID, true).First(&member).Error
-	return err == nil && access.IsRoleAtLeast(string(member.Role), access.RoleMinimumForClassrooms)
+	allowed, err := access.NewGormMembershipChecker(db).CheckOrgRole(orgID.String(), userID, access.RoleMinimumForClassrooms)
+	return err == nil && allowed
 }
 
 func planAllowsMachineTemplates(db *gorm.DB, userID string, orgID uuid.UUID) bool {

@@ -77,12 +77,7 @@ func (c *GormMembershipChecker) CreatorKeepsAuthority(orgID *uuid.UUID) (bool, e
 // removed, or if the organization is deleted or missing.
 func (c *GormMembershipChecker) CheckOrgRole(orgID string, userID string, minRole string) (bool, error) {
 	var role string
-	// A deleted or missing organization grants no role (as in ManagesGroupViaOrg).
-	result := c.db.Table("organization_members om").
-		Select("om.role").
-		Joins("JOIN organizations o ON o.id = om.organization_id AND o.deleted_at IS NULL").
-		Where("om.organization_id = ? AND om.user_id = ? AND om.is_active = ? AND om.deleted_at IS NULL", orgID, userID, true).
-		Scan(&role)
+	result := liveOrgMemberships(c.db, userID).Select("om.role").Where("om.organization_id = ?", orgID).Scan(&role)
 
 	if result.Error != nil {
 		return false, result.Error
@@ -92,4 +87,21 @@ func (c *GormMembershipChecker) CheckOrgRole(orgID string, userID string, minRol
 	}
 
 	return IsRoleAtLeast(role, minRole), nil
+}
+
+// liveOrgMemberships are userID's organization memberships that grant a role:
+// active, not removed, in an organization neither deleted nor missing (as in
+// ManagesGroupViaOrg). The one definition CheckOrgRole and
+// OrganizationsWhereRoleAtLeast share.
+func liveOrgMemberships(db *gorm.DB, userID string) *gorm.DB {
+	return db.Table("organization_members om").
+		Joins("JOIN organizations o ON o.id = om.organization_id AND o.deleted_at IS NULL").
+		Where("om.user_id = ? AND om.is_active = ? AND om.deleted_at IS NULL", userID, true)
+}
+
+// OrganizationsWhereRoleAtLeast is, as a subquery, the ids of the
+// organizations where userID ranks minRole or above: CheckOrgRole for every
+// organization at once.
+func OrganizationsWhereRoleAtLeast(db *gorm.DB, userID string, minRole string) *gorm.DB {
+	return liveOrgMemberships(db, userID).Select("om.organization_id").Where("om.role IN ?", RolesAtLeast(minRole))
 }
