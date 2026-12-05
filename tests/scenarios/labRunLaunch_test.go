@@ -823,3 +823,13 @@ func TestLabRun_CrashTraps_ConfigOnEveryMachine(t *testing.T) {
 		assert.Contains(t, strings.Join(f.tt.scriptsOn(terminal.SessionID), "\n"), `"initial_password"`, "machine %s", machine)
 	}
 }
+
+// A run whose terminal row is gone has no lab to draw, and that is no error.
+func TestRunLabOf_TerminalRowGone_NoLab(t *testing.T) {
+	db := freshTestDB(t)
+
+	lab, err := services.RunLabOf(db, uuid.New(), "gone-terminal")
+
+	assert.NoError(t, err)
+	assert.Nil(t, lab)
+}
