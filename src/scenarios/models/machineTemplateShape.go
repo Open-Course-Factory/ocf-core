@@ -36,6 +36,7 @@ func (t MachineTemplate) ShapeProblems() []SettingProblem {
 		{"name", nameProblem(t.Name)},
 		{"name", tooLongProblem("name", t.Name, 255)},
 		{"title", tooLongProblem("title", t.Title, 500)},
+		{"category", tooLongProblem("category", t.Category, 40)},
 		{"hostname", hostnameProblem(t.Hostname)},
 		{"os_type", tooLongProblem("os_type", t.OsType, 50)},
 		{"instance_type", tooLongProblem("instance_type", t.InstanceType, 255)},

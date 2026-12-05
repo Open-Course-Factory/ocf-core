@@ -14,6 +14,7 @@ type CreateMachineTemplateInput struct {
 	Name             string               `json:"name" mapstructure:"name"`
 	Title            string               `json:"title" mapstructure:"title"`
 	Description      string               `json:"description" mapstructure:"description"`
+	Category         string               `json:"category" mapstructure:"category"`
 	OrganizationID   *uuid.UUID           `json:"organization_id" mapstructure:"organization_id"`
 	IsPublic         bool                 `json:"is_public" mapstructure:"is_public"`
 	Kind             string               `json:"kind" mapstructure:"kind"`
@@ -52,6 +53,7 @@ type EditMachineTemplateInput struct {
 	Name             *string               `json:"name" mapstructure:"name"`
 	Title            *string               `json:"title" mapstructure:"title"`
 	Description      *string               `json:"description" mapstructure:"description"`
+	Category         *string               `json:"category" mapstructure:"category"`
 	IsPublic         *bool                 `json:"is_public" mapstructure:"is_public"`
 	Kind             *string               `json:"kind" mapstructure:"kind"`
 	Ports            *[]models.MachinePort `json:"ports" mapstructure:"ports"`
@@ -81,6 +83,7 @@ type MachineTemplateOutput struct {
 	Name           string               `json:"name"`
 	Title          string               `json:"title"`
 	Description    string               `json:"description,omitempty"`
+	Category       string               `json:"category,omitempty"`
 	OrganizationID *uuid.UUID           `json:"organization_id,omitempty"`
 	CreatedByID    string               `json:"created_by_id"`
 	IsPublic       bool                 `json:"is_public"`
