@@ -98,10 +98,10 @@ func TestGetCurrentStep_Success(t *testing.T) {
 	router := setupTestRouter(db)
 
 	scenario := models.Scenario{
-		Name:         "get-step-ctrl",
-		Title:        "Get Step Controller",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "get-step-ctrl",
+		Title:       "Get Step Controller",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -164,10 +164,10 @@ func TestVerifyStep_NoTerminal(t *testing.T) {
 	router := setupTestRouter(db)
 
 	scenario := models.Scenario{
-		Name:         "verify-no-term",
-		Title:        "Verify No Terminal",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "verify-no-term",
+		Title:       "Verify No Terminal",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -208,7 +208,7 @@ func TestSubmitFlag_Success(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "flag-ctrl-test",
 		Title:        "Flag Controller Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -309,10 +309,10 @@ func TestAbandonSession_Success(t *testing.T) {
 	router := setupTestRouter(db)
 
 	scenario := models.Scenario{
-		Name:         "abandon-ctrl",
-		Title:        "Abandon Controller",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "abandon-ctrl",
+		Title:       "Abandon Controller",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -373,10 +373,10 @@ func TestGetSessionByTerminal_Success(t *testing.T) {
 	router := setupTestRouter(db)
 
 	scenario := models.Scenario{
-		Name:         "terminal-lookup",
-		Title:        "Terminal Lookup Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "terminal-lookup",
+		Title:       "Terminal Lookup Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -723,10 +723,10 @@ func TestGetSessionByTerminal_IDOR_Returns403(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "idor-test",
-		Title:        "IDOR Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "idor-test",
+		Title:       "IDOR Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -765,10 +765,10 @@ func TestGetSessionByTerminal_OtherUsersSession_Denied(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "by-terminal-selfscope",
-		Title:        "By-terminal self-scope guard",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "by-terminal-selfscope",
+		Title:       "By-terminal self-scope guard",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
