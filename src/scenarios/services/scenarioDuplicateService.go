@@ -97,21 +97,9 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			CreatedByID:         userID,
 			OrganizationID:      orgID,
 			IsPublic:            source.IsPublic,
-			// The copy gets a template of its own, a copy of the source's: two
-			// labs never share one yet.
-			MachineTemplate: &models.MachineTemplate{
-				InstanceType:     sourceMachine.InstanceType,
-				Hostname:         sourceMachine.Hostname,
-				ShellPrompt:      sourceMachine.ShellPrompt,
-				OsType:           sourceMachine.OsType,
-				MachineApps:      sourceMachine.MachineApps,
-				MachineDisplay:   sourceMachine.MachineDisplay,
-				MachineBoot:      sourceMachine.MachineBoot,
-				SetupScript:      sourceMachine.SetupScript,
-				RequiredFeatures: sourceMachine.RequiredFeatures,
-				BuildFeatures:    sourceMachine.BuildFeatures,
-				SessionUser:      sourceMachine.SessionUser,
-			},
+			// The copy runs on a machine of its own, copied from the source's,
+			// so editing one lab's machine leaves the other's alone.
+			MachineTemplate: sourceMachine.MachineCopy(),
 		}
 
 		if err := tx.Create(newScenario).Error; err != nil {

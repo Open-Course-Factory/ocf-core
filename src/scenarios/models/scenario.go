@@ -126,7 +126,22 @@ func (s *Scenario) BeforeCreate(tx *gorm.DB) error {
 		s.MachineTemplate = &MachineTemplate{}
 	}
 	s.MachineTemplate.markImagesAddedBy(s.ID)
+	s.MachineTemplate.takeLabIdentity(s)
 	return nil
+}
+
+// takeLabIdentity names a lab's own new template after the lab, with its
+// organization and author, so the template picker can list it. IsPublic stays
+// off: publishing a machine is an administrator's call, not the lab's.
+func (t *MachineTemplate) takeLabIdentity(lab *Scenario) {
+	if t.Name != "" {
+		return
+	}
+	t.Name = lab.Name
+	t.Title = lab.Title
+	t.Description = lab.Description
+	t.OrganizationID = lab.OrganizationID
+	t.CreatedByID = lab.CreatedByID
 }
 
 // ErrMachineColumnOnScenario refuses a scenario update that writes a machine
