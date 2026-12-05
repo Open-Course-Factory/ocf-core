@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
@@ -244,7 +245,7 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 		clear(updates)
 		return nil
 	}
-	freeze, err := h.freezeFirst(ctx, old, mode)
+	freeze, err := h.freezeIfLabsSeeIt(ctx, old, mode, updates, newImages)
 	if err != nil {
 		return err
 	}
@@ -273,6 +274,19 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 		return entityErrors.NewConflictError("Someone saved this machine template meanwhile: reload it and save again")
 	}
 	return err
+}
+
+// freezeIfLabsSeeIt is freezeFirst for an edit a lab would run differently.
+// Prebuild is not such a change: a build is the same machine, ready sooner,
+// so turning it on or off asks no mode and freezes nothing.
+func (h *machineTemplateSaveHook) freezeIfLabsSeeIt(ctx *hooks.HookContext, old *models.MachineTemplate, mode string, updates map[string]any, newImages *[]models.ScenarioInstanceType) (bool, error) {
+	machineEdit := maps.Clone(updates)
+	delete(machineEdit, "prebuild")
+	labsSeeIt, err := h.editChanges(old, machineEdit, newImages)
+	if err != nil || !labsSeeIt {
+		return false, err
+	}
+	return h.freezeFirst(ctx, old, mode)
 }
 
 // takeImages takes the new images out of the edit: nil when it names none,
