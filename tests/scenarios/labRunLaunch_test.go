@@ -872,3 +872,17 @@ func TestLaunchLab_AMachineNoImageFits_RefusedAsALoneSession(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	assert.Empty(t, f.tt.labBodies)
 }
+
+// The class start of a lab run says why, with a reason the page can name.
+func TestBulkStart_LabOfSeveralMachines_RefusedWithItsReason(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	group := groupModels.ClassGroup{Name: "lab-class-http", DisplayName: "Lab class", OwnerUserID: f.learner}
+	require.NoError(t, f.db.Omit("Metadata").Create(&group).Error)
+
+	w := httptest.NewRecorder()
+	setupBulkStartRouter(t, f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodPost,
+		"/api/v1/teacher/groups/"+group.ID.String()+"/scenarios/"+f.lab.ID.String()+"/bulk-start", nil))
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"reason":"lab_run_bulk_start"`)
+}
