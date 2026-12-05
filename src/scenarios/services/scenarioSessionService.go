@@ -710,7 +710,9 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
-	if job.scenario.MainTemplate().SetupScript != "" {
+	if slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool {
+		return m.MachineTemplate != nil && m.MachineTemplate.SetupScript != ""
+	}) {
 		return true
 	}
 	for i := range job.scenario.Steps {
@@ -737,23 +739,50 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
-	setupScript := install + job.scenario.MainTemplate().SetupScript
+	if err := s.runMachineSetup(job.terminalID, job.scenario, install+job.scenario.MainTemplate().SetupScript, job); err != nil {
+		return fmt.Errorf("scenario setup script: %w", err)
+	}
+	return s.runLabMachineSetups(job, install)
+}
+
+// runLabMachineSetups builds each machine of a lab run but the main one: the
+// vocabulary, then its template's setup script, on its own terminal.
+func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install string) error {
+	if len(job.scenario.Machines) <= 1 {
+		return nil
+	}
+	terminals, err := RunMachineTerminals(s.db, job.terminalID)
+	if err != nil {
+		return err
+	}
+	for _, machine := range job.scenario.Machines {
+		if machine.Order == models.MainMachineOrder {
+			continue
+		}
+		terminal, ok := terminals[machine.Name]
+		if !ok || machine.MachineTemplate == nil {
+			return fmt.Errorf("%w: %s", ErrRunMachineMissing, machine.Name)
+		}
+		view := labMachineView(job.scenario, machine)
+		if err := s.runMachineSetup(terminal, &view, install+machine.MachineTemplate.SetupScript, job); err != nil {
+			return fmt.Errorf("machine %s setup script: %w", machine.Name, err)
+		}
+	}
+	return nil
+}
+
+// runMachineSetup runs a machine's setup script on its terminal, with the
+// environment its template gives (lab is the lab seen from that machine).
+func (s *ScenarioSessionService) runMachineSetup(terminalID string, lab *models.Scenario, setupScript string, job buildJob) error {
 	if setupScript == "" {
 		return nil
 	}
-
 	slog.Info("executing scenario setup script", "session_id", job.sessionID, "script_len", len(setupScript))
-	// Create a temporary step-like structure for executeBackgroundScript
-	setupStep := &models.ScenarioStep{
-		Order:            scenarioSetupOrder,
-		BackgroundScript: setupScript,
-	}
 	// The scenario-level setup script is not a step and has no "current"
 	// flag; crash_traps scenarios hand it the whole set through config.json.
-	if _, err := s.executeBackgroundScript(job.terminalID, job.scenario, setupStep, provisioningEnv(job.scenario, job.locale)); err != nil {
-		return fmt.Errorf("scenario setup script: %w", err)
-	}
-	return nil
+	setupStep := &models.ScenarioStep{Order: scenarioSetupOrder, BackgroundScript: setupScript}
+	_, err := s.executeBackgroundScript(terminalID, lab, setupStep, provisioningEnv(lab, job.locale))
+	return err
 }
 
 // buildStep runs one step's background script and plants its flag.
@@ -787,7 +816,9 @@ func (s *ScenarioSessionService) buildStep(job buildJob, step *models.ScenarioSt
 	if current {
 		// The intro cannot be drawn now — no console has attached yet — so it
 		// is staged as the MOTD and rendered when the learner's shell starts.
-		s.stageIntroForLogin(job.terminalID, step, job.sessionID)
+		if terminalID, err := RunMachineTerminal(s.db, job.terminalID, step.Machine); err == nil {
+			s.stageIntroForLogin(terminalID, step, job.sessionID)
+		}
 		// The foreground script cannot be typed now either: it waits for the
 		// learner's own console (DeliverPendingForeground). A console already
 		// open may be a supervisor's, who must never be typed at.
@@ -1119,8 +1150,13 @@ func (s *ScenarioSessionService) runForegroundScript(sessionID uuid.UUID, termin
 	if script == "" {
 		return
 	}
+	terminalSessionID, err := RunMachineTerminal(s.db, terminalSessionID, step.Machine)
+	if err != nil {
+		slog.Error("foreground script not sent: its machine is missing", "step_order", step.Order, "err", err)
+		return
+	}
 
-	err := s.verificationService.WriteToConsole(terminalSessionID, script)
+	err = s.verificationService.WriteToConsole(terminalSessionID, script)
 	switch {
 	case err == nil:
 		slog.Info("foreground script sent to console", "step_order", step.Order)
@@ -1734,8 +1770,11 @@ func (s *ScenarioSessionService) VerifyCurrentStep(sessionID uuid.UUID) (*dto.Ve
 	if currentStep.VerifyScript == "" {
 		passed = true
 	} else {
-		var err error
-		passed, output, err = s.verificationService.VerifyStep(*session.TerminalSessionID, currentStep)
+		terminalSessionID, err := RunMachineTerminal(s.db, *session.TerminalSessionID, currentStep.Machine)
+		if err != nil {
+			return nil, fmt.Errorf("verification failed: %w", err)
+		}
+		passed, output, err = s.verificationService.VerifyStep(terminalSessionID, currentStep)
 		if err != nil {
 			return nil, fmt.Errorf("verification failed: %w", err)
 		}
@@ -2809,6 +2848,10 @@ func (s *ScenarioSessionService) deploySingleFlagToContainer(terminalSessionID s
 	if flagPath == "" {
 		return nil
 	}
+	terminalSessionID, err := RunMachineTerminal(s.db, terminalSessionID, step.Machine)
+	if err != nil {
+		return err
+	}
 
 	// Validate flag path - prevent path traversal
 	if strings.Contains(flagPath, "..") {
@@ -2937,6 +2980,10 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 	}
 	if s.verificationService == nil {
 		return "", fmt.Errorf("verification service not available")
+	}
+	terminalSessionID, err := RunMachineTerminal(s.db, terminalSessionID, step.Machine)
+	if err != nil {
+		return "", err
 	}
 
 	timeout := effectiveTimeout(scenario.Steps, step)

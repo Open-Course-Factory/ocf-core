@@ -27,6 +27,7 @@ import (
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
@@ -199,7 +200,7 @@ func newLabRunFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labR
 		require.NoError(t, db.Create(&models.ScenarioCable{ScenarioID: lab.ID, MachineID: machineID, Port: "eth0", SwitchID: lan.ID, Vlan: 10}).Error)
 	}
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: lab.ID, Order: 0, Title: "Route", StepType: "terminal",
-		Machine: "router", BackgroundScript: "echo router-step"}).Error)
+		Machine: "router", BackgroundScript: "echo router-step", VerifyScript: "echo router-verify"}).Error)
 	return labRunFixture{db: db, learner: learner, lab: lab, tt: newLabTTBackend(t)}
 }
 
@@ -340,4 +341,40 @@ func TestLabRun_DeletingTheMainTerminal_DeletesTheWholeRun(t *testing.T) {
 	for name, terminal := range f.labTerminals(t) {
 		assert.Equal(t, terminalModels.StateDeleted, terminal.State, name)
 	}
+}
+
+// Each machine is built by its own template's setup script; a step's scripts
+// run on the machine it names.
+func TestLaunchLab_SetupAndStepScriptsRunOnTheirMachine(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	terminals := f.labTerminals(t)
+	main, router := terminals[f.lab.MainMachine().Name].SessionID, terminals["router"].SessionID
+	require.Eventually(t, func() bool {
+		return strings.Contains(strings.Join(f.tt.scriptsOn(router), "\n"), "router-step")
+	}, 5*time.Second, 20*time.Millisecond, "the step's script runs on the router")
+	mainScripts, routerScripts := strings.Join(f.tt.scriptsOn(main), "\n"), strings.Join(f.tt.scriptsOn(router), "\n")
+	assert.Contains(t, mainScripts, "main-setup")
+	assert.NotContains(t, mainScripts, "router-setup")
+	assert.NotContains(t, mainScripts, "router-step")
+	assert.Contains(t, routerScripts, "router-setup")
+}
+
+func TestLabRun_VerifyRunsOnTheStepsMachine(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	require.Eventually(t, func() bool {
+		var reloaded models.ScenarioSession
+		return f.db.First(&reloaded, "id = ?", run.ID).Error == nil && reloaded.Status != "provisioning"
+	}, 5*time.Second, 20*time.Millisecond)
+
+	_, err := services.NewScenarioSessionService(f.db, services.NewFlagService(), services.NewVerificationService()).VerifyCurrentStep(run.ID)
+	require.NoError(t, err)
+
+	router := f.labTerminals(t)["router"].SessionID
+	assert.Contains(t, strings.Join(f.tt.scriptsOn(router), "\n"), "router-verify")
 }
