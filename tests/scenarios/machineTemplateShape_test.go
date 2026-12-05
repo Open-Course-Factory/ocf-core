@@ -48,15 +48,33 @@ func TestMachineTemplateShapeProblems_InvalidShapes_NameTheField(t *testing.T) {
 			m.Disks = []models.MachineDisk{{Name: "a", SizeGB: 1, Type: "filesystem", Path: "/a"}, {Name: "b", SizeGB: 1, Type: "filesystem", Path: "/b"},
 				{Name: "c", SizeGB: 1, Type: "filesystem", Path: "/c"}, {Name: "d", SizeGB: 1, Type: "filesystem", Path: "/d"}, {Name: "e", SizeGB: 1, Type: "filesystem", Path: "/e"}}
 		}, "disks"},
-		{"disk without a name", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{SizeGB: 1, Type: "filesystem", Path: "/a"}) }, "disks"},
-		{"disk name with a slash", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a/b", SizeGB: 1, Type: "filesystem", Path: "/a"}) }, "disks"},
-		{"empty disk", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 0, Type: "filesystem", Path: "/a"}) }, "disks"},
-		{"disk over 64 GB", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 65, Type: "filesystem", Path: "/a"}) }, "disks"},
-		{"unknown disk type", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "nfs", Path: "/a"}) }, "disks"},
-		{"filesystem without a path", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "filesystem"}) }, "disks"},
-		{"relative path", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "filesystem", Path: "srv"}) }, "disks"},
-		{"mounted over the root", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "filesystem", Path: "/"}) }, "disks"},
-		{"block disk on a container", func(m *models.MachineTemplate) { m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "block"}) }, "disks"},
+		{"disk without a name", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{SizeGB: 1, Type: "filesystem", Path: "/a"})
+		}, "disks"},
+		{"disk name with a slash", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a/b", SizeGB: 1, Type: "filesystem", Path: "/a"})
+		}, "disks"},
+		{"empty disk", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 0, Type: "filesystem", Path: "/a"})
+		}, "disks"},
+		{"disk over 64 GB", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 65, Type: "filesystem", Path: "/a"})
+		}, "disks"},
+		{"unknown disk type", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "nfs", Path: "/a"})
+		}, "disks"},
+		{"filesystem without a path", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "filesystem"})
+		}, "disks"},
+		{"relative path", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "filesystem", Path: "srv"})
+		}, "disks"},
+		{"mounted over the root", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "filesystem", Path: "/"})
+		}, "disks"},
+		{"block disk on a container", func(m *models.MachineTemplate) {
+			m.Disks = disk(models.MachineDisk{Name: "a", SizeGB: 1, Type: "block"})
+		}, "disks"},
 		{"same disk name twice", func(m *models.MachineTemplate) {
 			m.Disks = []models.MachineDisk{{Name: "a", SizeGB: 1, Type: "filesystem", Path: "/a"}, {Name: "a", SizeGB: 1, Type: "filesystem", Path: "/b"}}
 		}, "disks"},
