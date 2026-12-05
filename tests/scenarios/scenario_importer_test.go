@@ -280,7 +280,7 @@ func TestScenarioImporter_ImportFromDirectory(t *testing.T) {
 	writeTestFile(t, tmpDir, "step1.md", "Do step one")
 	writeTestFile(t, tmpDir, "verify1.sh", "#!/bin/bash\ntrue")
 
-	scenario, err := importer.ImportFromDirectory(tmpDir, "user-456", nil, "builtin")
+	scenario, err := importer.ImportFromDirectory(tmpDir, "user-456", nil, nil, "builtin")
 
 	require.NoError(t, err)
 	assert.NotEqual(t, uuid.Nil, scenario.ID)
@@ -552,7 +552,7 @@ func TestScenarioImporter_ImportFromDirectory_KillerCodaQuizFormat(t *testing.T)
 	}`
 	writeTestFile(t, tmpDir, "index.json", indexJSON)
 
-	scenario, err := importer.ImportFromDirectory(tmpDir, "user-quiz", nil, "upload")
+	scenario, err := importer.ImportFromDirectory(tmpDir, "user-quiz", nil, nil, "upload")
 
 	require.NoError(t, err)
 	assert.NotEqual(t, uuid.Nil, scenario.ID)
@@ -703,7 +703,7 @@ func TestScenarioImporter_ImportFromDirectory_WithImages(t *testing.T) {
 	}`
 	writeTestFile(t, tmpDir, "index.json", indexJSON)
 
-	scenario, err := importer.ImportFromDirectory(tmpDir, "user-img", nil, "upload")
+	scenario, err := importer.ImportFromDirectory(tmpDir, "user-img", nil, nil, "upload")
 
 	require.NoError(t, err)
 	require.Len(t, scenario.Steps, 1)
@@ -743,7 +743,7 @@ func TestScenarioImporter_ImportFromDirectory_UpsertCleansOldImages(t *testing.T
 	}`)
 
 	// First import
-	scenario1, err := importer.ImportFromDirectory(tmpDir, "user-1", nil, "upload")
+	scenario1, err := importer.ImportFromDirectory(tmpDir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 
 	var count1 int64
@@ -756,7 +756,7 @@ func TestScenarioImporter_ImportFromDirectory_UpsertCleansOldImages(t *testing.T
 	writeTestFile(t, tmpDir, "step1/text.md", "![New](./assets/new.png)")
 
 	// Second import (upsert)
-	scenario2, err := importer.ImportFromDirectory(tmpDir, "user-1", nil, "upload")
+	scenario2, err := importer.ImportFromDirectory(tmpDir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 	assert.Equal(t, scenario1.ID, scenario2.ID) // same scenario
 

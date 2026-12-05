@@ -60,20 +60,20 @@ func TestImportScenario_KindFromIndex(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
 
-	course, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, "")
+	course, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindCourse, kindOf(t, db, course.ID))
 
-	challenge, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "challenge"`), "kind-user", nil, "")
+	challenge, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "challenge"`), "kind-user", nil, nil, "")
 	require.NoError(t, err)
 	require.Equal(t, course.ID, challenge.ID, "the same lab, imported again")
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, challenge.ID))
 
-	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, "")
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, challenge.ID), "absent keeps")
 
-	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "exam"`), "kind-user", nil, "")
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "exam"`), "kind-user", nil, nil, "")
 	assert.Error(t, err, "an unknown kind is refused")
 }
 

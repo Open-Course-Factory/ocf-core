@@ -90,7 +90,7 @@ func TestImportFromDirectory_InvalidContent_IsAContentError(t *testing.T) {
 		"backend": {"imageid": "s"}
 	}`), 0o644))
 
-	_, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", nil, "upload")
+	_, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", nil, nil, "upload")
 
 	var contentErr *services.ScenarioContentError
 	require.True(t, errors.As(err, &contentErr), "expected a content error, got %v", err)
@@ -272,7 +272,7 @@ func TestImportFromDirectory_SurveySidecar_IsAccepted(t *testing.T) {
 		"backend": {"imageid": "s"}
 	}`), 0o644))
 
-	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", nil, "upload")
+	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", nil, nil, "upload")
 	require.NoError(t, err)
 
 	var step models.ScenarioStep

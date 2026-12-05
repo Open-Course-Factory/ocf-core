@@ -122,7 +122,7 @@ func TestImportScenario_StoresFlagStepsAsFlagType(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 
 	scenario, err := importer.ImportFromDirectory(
-		writeFlagScenarioDir(t, true), "importer-flag-user", nil, "")
+		writeFlagScenarioDir(t, true), "importer-flag-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var step models.ScenarioStep
@@ -139,7 +139,7 @@ func TestImportScenario_LeavesOrdinaryStepsAsTerminal(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 
 	scenario, err := importer.ImportFromDirectory(
-		writeFlagScenarioDir(t, false), "importer-plain-user", nil, "")
+		writeFlagScenarioDir(t, false), "importer-plain-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var step models.ScenarioStep

@@ -61,7 +61,7 @@ func TestImportScenario_CarriesRequiredFeatures(t *testing.T) {
 	dir := writeFeatureScenarioDir(t, "Needs The Network",
 		`, "extensions": {"ocf": {"required_features": ["network"]}}`)
 
-	scenario, err := importer.ImportFromDirectory(dir, "rf-import-user", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "rf-import-user", nil, nil, "")
 	require.NoError(t, err)
 
 	features, err := scenario.MainTemplate().GetRequiredFeatures()
@@ -77,7 +77,7 @@ func TestImportScenario_WithoutRequiredFeaturesAsksForNothing(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 
 	scenario, err := importer.ImportFromDirectory(
-		writeFeatureScenarioDir(t, "Needs Nothing", ""), "rf-import-plain", nil, "")
+		writeFeatureScenarioDir(t, "Needs Nothing", ""), "rf-import-plain", nil, nil, "")
 	require.NoError(t, err)
 
 	assert.Empty(t, scenario.MainTemplate().RequiredFeatures,
@@ -95,11 +95,11 @@ func TestImportScenario_ReimportWithdrawsRequiredFeatures(t *testing.T) {
 	_, err := importer.ImportFromDirectory(
 		writeFeatureScenarioDir(t, "Withdrawn Network",
 			`, "extensions": {"ocf": {"required_features": ["network"]}}`),
-		"rf-withdraw-user", nil, "")
+		"rf-withdraw-user", nil, nil, "")
 	require.NoError(t, err)
 
 	second, err := importer.ImportFromDirectory(
-		writeFeatureScenarioDir(t, "Withdrawn Network", ""), "rf-withdraw-user", nil, "")
+		writeFeatureScenarioDir(t, "Withdrawn Network", ""), "rf-withdraw-user", nil, nil, "")
 	require.NoError(t, err)
 
 	assert.Empty(t, second.MainTemplate().RequiredFeatures,
@@ -169,7 +169,7 @@ func TestImportScenario_CarriesBuildFeatures(t *testing.T) {
 	dir := writeFeatureScenarioDir(t, "Builds With The Network",
 		`, "extensions": {"ocf": {"build_features": ["network"]}}`)
 
-	scenario, err := importer.ImportFromDirectory(dir, "bf-import-user", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "bf-import-user", nil, nil, "")
 	require.NoError(t, err)
 
 	build, err := scenario.MainTemplate().GetBuildFeatures()
@@ -190,7 +190,7 @@ func TestImportScenario_BuildAndRequiredFeaturesAreIndependent(t *testing.T) {
 	dir := writeFeatureScenarioDir(t, "Both Kinds",
 		`, "extensions": {"ocf": {"required_features": ["persistence"], "build_features": ["network"]}}`)
 
-	scenario, err := importer.ImportFromDirectory(dir, "bf-import-both", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "bf-import-both", nil, nil, "")
 	require.NoError(t, err)
 
 	required, err := scenario.MainTemplate().GetRequiredFeatures()
@@ -207,7 +207,7 @@ func TestScenario_BuildFeaturesMapIsNilWhenNothingIsDeclared(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 
 	scenario, err := importer.ImportFromDirectory(
-		writeFeatureScenarioDir(t, "Builds Offline", ""), "bf-import-none", nil, "")
+		writeFeatureScenarioDir(t, "Builds Offline", ""), "bf-import-none", nil, nil, "")
 	require.NoError(t, err)
 
 	assert.Empty(t, scenario.MainTemplate().BuildFeatures,

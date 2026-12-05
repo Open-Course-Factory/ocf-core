@@ -94,13 +94,13 @@ func TestFlagSecret_ReimportAfterARun_KeepsTheSecret(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
 	dir := writeFlagScenarioDir(t, true)
-	scenario, err := importer.ImportFromDirectory(dir, "importer-author", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "importer-author", nil, nil, "")
 	require.NoError(t, err)
 	require.Len(t, startRunWithRealFlags(t, db, scenario.ID), 1)
 	minted := reloadScenario(t, db, scenario.ID).FlagSecret
 	require.Len(t, minted, 64)
 
-	_, err = importer.ImportFromDirectory(dir, "importer-author", nil, "")
+	_, err = importer.ImportFromDirectory(dir, "importer-author", nil, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, minted, reloadScenario(t, db, scenario.ID).FlagSecret)
 }

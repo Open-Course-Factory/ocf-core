@@ -497,7 +497,7 @@ func TestImportFromDirectory_ReadsExtensionsJsonForQuizSteps(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(stepDir, "extensions.json"), extJSON, 0o644))
 
 	importerService := services.NewScenarioImporterService(db)
-	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, "upload")
+	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 
 	var loaded models.Scenario
@@ -557,7 +557,7 @@ func TestImportFromDirectory_LegacyArchiveStillWorks(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(stepDir, "text.md"), []byte("plain content"), 0o644))
 
 	importerService := services.NewScenarioImporterService(db)
-	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, "upload")
+	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 
 	var loaded models.Scenario

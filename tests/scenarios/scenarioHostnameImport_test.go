@@ -45,7 +45,7 @@ func TestImportScenario_SetsHostnameFromIndex(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
 
-	scenario, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"hostname": "b3car-u1"`), "hostname-user", nil, "")
+	scenario, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"hostname": "b3car-u1"`), "hostname-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
@@ -66,7 +66,7 @@ func TestImportScenario_RejectsInvalidHostname(t *testing.T) {
 		`"hostname": ""`,                    // declared but empty
 		`"hostname": "` + longLabel() + `"`, // 64 characters
 	} {
-		_, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, bad), "hostname-user", nil, "")
+		_, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, bad), "hostname-user", nil, nil, "")
 		assert.Error(t, err, "import must be refused for %s", bad)
 		if err != nil {
 			assert.Contains(t, err.Error(), "extensions.ocf.hostname")
@@ -78,9 +78,9 @@ func TestImportScenario_ReimportReplacesDeclaredHostname(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
 
-	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"hostname": "old-name"`), "hostname-user", nil, "")
+	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"hostname": "old-name"`), "hostname-user", nil, nil, "")
 	require.NoError(t, err)
-	second, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"hostname": "new-name"`), "hostname-user", nil, "")
+	second, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"hostname": "new-name"`), "hostname-user", nil, nil, "")
 	require.NoError(t, err)
 	require.Equal(t, first.ID, second.ID, "the second import must upsert the same scenario")
 
@@ -95,11 +95,11 @@ func TestImportScenario_ReimportWithoutHostnameKeepsCurrentOne(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
 
-	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "hostname-user", nil, "")
+	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "hostname-user", nil, nil, "")
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", first.MainMachine().MachineTemplateID).Update("hostname", "set-by-patch").Error)
 
-	second, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "hostname-user", nil, "")
+	second, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "hostname-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var reloaded models.Scenario

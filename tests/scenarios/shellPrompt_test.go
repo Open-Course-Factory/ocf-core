@@ -144,7 +144,7 @@ func TestImportScenario_SetsShellPromptFromIndex(t *testing.T) {
 	db := freshTestDB(t)
 	dir := writeHostnameScenarioDir(t, `"shell_prompt": "\\u@\\h:\\w\\$ "`)
 
-	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "prompt-user", nil, "")
+	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "prompt-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
@@ -157,10 +157,10 @@ func TestImportScenario_SetsShellPromptFromIndex(t *testing.T) {
 func TestImportScenario_ReimportWithoutShellPrompt_KeepsCurrentOne(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
-	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"shell_prompt": "old$ "`), "prompt-user", nil, "")
+	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"shell_prompt": "old$ "`), "prompt-user", nil, nil, "")
 	require.NoError(t, err)
 
-	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "prompt-user", nil, "")
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "prompt-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var reloaded models.Scenario

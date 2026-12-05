@@ -91,7 +91,7 @@ func TestQuizScoring_ArchiveExportImport_KeepsScoringSettings(t *testing.T) {
 	}
 	require.NoError(t, sharedTestDB.Delete(&original).Error)
 
-	imported, err := services.NewScenarioImporterService(sharedTestDB).ImportFromDirectory(dir, "user-1", nil, "upload")
+	imported, err := services.NewScenarioImporterService(sharedTestDB).ImportFromDirectory(dir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 	require.Len(t, imported.Steps, 1)
 	assertPartialNoPenalty(t, imported.Steps[0])

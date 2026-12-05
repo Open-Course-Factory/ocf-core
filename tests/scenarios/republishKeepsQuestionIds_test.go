@@ -76,7 +76,7 @@ func TestRepublish_Archive_KeepsTheIdsOfUnchangedQuestions(t *testing.T) {
 
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
 	require.NoError(t, err)
-	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author", &org, "upload")
+	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author", nil, &org, "upload")
 	require.NoError(t, err)
 	require.Equal(t, seeded.ID, reimported.ID, "the archive must update the scenario it came from")
 
