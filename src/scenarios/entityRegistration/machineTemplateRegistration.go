@@ -55,15 +55,16 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope, "unused", "for_lab")
-	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
+	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateReadFields)
 }
 
-// settleMachineTemplateCanManage sets can_manage and can_apply_to_all on
-// each template read (scenarioHooks.CanManageMachineTemplate,
-// CanApplyEditToAllLabs). The answers depend on the organization and the
-// publication only, so a list asks once for each pair (memo kept on the
-// request); a lab's own template follows its lab, so it is asked alone.
-func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
+// settleMachineTemplateReadFields sets what depends on the caller and the
+// database on each template read: can_manage and can_apply_to_all
+// (scenarioHooks.CanManageMachineTemplate, CanApplyEditToAllLabs, which
+// depend on the organization and the publication only, so a list asks once
+// for each pair, memo kept on the request; a lab's own template follows its
+// lab, so it is asked alone), its use (settleTemplateUse) and its builds.
+func settleMachineTemplateReadFields(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 	wrapper, ok := dtoPtr.(*any)
 	if !ok {
 		return nil
@@ -78,6 +79,11 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 	if err := settleTemplateUse(db, &output); err != nil {
 		return err
 	}
+	builds, err := templateBuildsOutput(db, output.ID)
+	if err != nil {
+		return err
+	}
+	output.Builds = builds
 	*wrapper = output
 	return nil
 }
@@ -94,6 +100,21 @@ func settleTemplateUse(db *gorm.DB, output *dto.MachineTemplateOutput) error {
 	lastRun, err := models.LastRunOn(db, output.ID)
 	output.UsedByLabs, output.LastUsedAt = int(labs), lastRun
 	return err
+}
+
+// templateBuildsOutput are the builds of the template's recipe, by backend.
+// ponytail: one query per template read; a join in the list if lists grow.
+func templateBuildsOutput(db *gorm.DB, templateID uuid.UUID) ([]dto.TemplateBuildOutput, error) {
+	var hash string
+	if err := db.Model(&models.MachineTemplate{}).Where("id = ?", templateID).Pluck("recipe_hash", &hash).Error; err != nil {
+		return nil, err
+	}
+	builds, err := models.TemplateBuildsOf(db, hash)
+	out := make([]dto.TemplateBuildOutput, 0, len(builds))
+	for _, build := range builds {
+		out = append(out, dto.TemplateBuildOutput{Backend: build.Backend, Status: build.Status, Message: build.Message})
+	}
+	return out, err
 }
 
 const templateRightsMemoKey = "machine_template_rights"
@@ -220,6 +241,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		MachineDisplay:          model.MachineDisplay,
 		MachineBoot:             model.MachineBoot,
 		CompatibleInstanceTypes: InstanceTypesToOutput(model.CompatibleInstanceTypes),
+		Builds:                  []dto.TemplateBuildOutput{}, // settled on reads (settleMachineTemplateReadFields)
 		CreatedAt:               model.CreatedAt,
 		UpdatedAt:               model.UpdatedAt,
 	}
