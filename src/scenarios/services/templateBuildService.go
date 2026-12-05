@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"maps"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
@@ -245,14 +247,33 @@ func forgetLostBuild(db *gorm.DB, template models.MachineTemplate, backend strin
 // templates, and a frozen copy keeps its original's recipe and Prebuild, so
 // its labs keep the build too.
 func neededRecipes(db *gorm.DB) *gorm.DB {
-	return db.Model(&models.MachineTemplate{}).Select("recipe_hash").Where("prebuild = ? AND recipe_hash <> ''", true)
+	return db.Model(&models.MachineTemplate{}).Select("recipe_hash").Where(neededRecipe)
 }
 
-// SweepUnneededBuilds deletes the builds of recipes no live template asks
-// for: on the terminal server first, then their record. A build still
-// running waits for the next sweep; a backend that cannot be reached keeps
-// its build until it can.
-func (s *TemplateBuildService) SweepUnneededBuilds() {
+// neededRecipe is a live template that asks for builds of its recipe.
+var neededRecipe = clause.Expr{SQL: "prebuild = ? AND recipe_hash <> ''", Vars: []any{true}}
+
+// SweepBuilds keeps the builds in line with the templates that ask for them:
+// it deletes the builds no live template asks for (on the terminal server
+// first, then their record; a build still running waits for the next sweep),
+// then, while the platform switch is on, asks every connected backend for
+// each recipe a template asks for and it lacks, or failed more than an hour
+// ago. That catches what no save asked for: a lab-side edit, a re-import, a
+// backend connected later.
+func (s *TemplateBuildService) SweepBuilds() {
+	s.deleteUnneededBuilds()
+	if !ttServices.MachineTemplatesEnabled(s.db) {
+		return
+	}
+	backends, err := s.catalog.GetBackends()
+	if err != nil {
+		slog.Warn("template builds: cannot list the backends", "err", err)
+		return
+	}
+	s.requestMissingBuilds(backends)
+}
+
+func (s *TemplateBuildService) deleteUnneededBuilds() {
 	var unneeded []models.TemplateBuild
 	if err := s.db.Where("hash NOT IN (?)", neededRecipes(s.db)).Find(&unneeded).Error; err != nil {
 		slog.Error("template builds: cannot list the unneeded builds", "err", err)
@@ -261,6 +282,42 @@ func (s *TemplateBuildService) SweepUnneededBuilds() {
 	for _, build := range unneeded {
 		s.deleteBuild(build)
 	}
+}
+
+// failedBuildRetryAfter is how long a failed build waits before the sweep
+// asks for it again: long enough not to hammer a backend with a script that
+// fails, short enough that a backend outage heals by itself.
+const failedBuildRetryAfter = time.Hour
+
+// requestMissingBuilds asks each connected backend for each needed recipe it
+// has no build of, or whose build failed over failedBuildRetryAfter ago.
+func (s *TemplateBuildService) requestMissingBuilds(backends []ttDto.BackendInfo) {
+	var templates []models.MachineTemplate
+	if err := s.db.Preload("CompatibleInstanceTypes").Where(neededRecipe).Find(&templates).Error; err != nil {
+		slog.Error("template builds: cannot list the needed recipes", "err", err)
+		return
+	}
+	asked := map[string]bool{} // templates sharing a recipe bake the same machine
+	for _, template := range templates {
+		if asked[template.RecipeHash] {
+			continue
+		}
+		asked[template.RecipeHash] = true
+		for _, backend := range backends {
+			if backend.Connected && s.buildMissing(template.RecipeHash, backend.ID) {
+				s.RequestBuild(template, backend.ID)
+			}
+		}
+	}
+}
+
+func (s *TemplateBuildService) buildMissing(hash, backend string) bool {
+	var build models.TemplateBuild
+	err := s.db.Where("hash = ? AND backend = ?", hash, backend).First(&build).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return true
+	}
+	return err == nil && build.Status == models.TemplateBuildError && time.Since(build.UpdatedAt) > failedBuildRetryAfter
 }
 
 func (s *TemplateBuildService) deleteBuild(build models.TemplateBuild) {
