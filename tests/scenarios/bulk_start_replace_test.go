@@ -366,4 +366,6 @@ func (m *mockTTService) RequestTemplateBuild(backend string, request ttServices.
 func (m *mockTTService) GetTemplateBuild(backend, hash string) (ttServices.TemplateBuildStatus, error) {
 	panic("not implemented")
 }
-func (m *mockTTService) DeleteTemplateBuild(backend, hash string) error { panic("not implemented") }
+func (m *mockTTService) DeleteTemplateBuild(backend, hash string) error {
+	panic("not implemented")
+}

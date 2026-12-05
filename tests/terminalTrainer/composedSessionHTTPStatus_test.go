@@ -379,4 +379,6 @@ func (m *mockTerminalTrainerService) RequestTemplateBuild(backend string, reques
 func (m *mockTerminalTrainerService) GetTemplateBuild(backend, hash string) (services.TemplateBuildStatus, error) {
 	panic("not implemented")
 }
-func (m *mockTerminalTrainerService) DeleteTemplateBuild(backend, hash string) error { panic("not implemented") }
+func (m *mockTerminalTrainerService) DeleteTemplateBuild(backend, hash string) error {
+	panic("not implemented")
+}

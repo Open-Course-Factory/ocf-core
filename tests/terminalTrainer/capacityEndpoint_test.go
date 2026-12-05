@@ -372,4 +372,6 @@ func (m *metricsAwareMockService) RequestTemplateBuild(backend string, request s
 func (m *metricsAwareMockService) GetTemplateBuild(backend, hash string) (services.TemplateBuildStatus, error) {
 	panic("not implemented")
 }
-func (m *metricsAwareMockService) DeleteTemplateBuild(backend, hash string) error { panic("not implemented") }
+func (m *metricsAwareMockService) DeleteTemplateBuild(backend, hash string) error {
+	panic("not implemented")
+}

@@ -16,8 +16,8 @@ import (
 	"gorm.io/gorm"
 
 	"soli/formations/src/scenarios/models"
-	"soli/formations/src/scenarios/services"
 	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/scenarios/services"
 	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
