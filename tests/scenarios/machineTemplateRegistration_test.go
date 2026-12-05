@@ -12,13 +12,15 @@ import (
 )
 
 // Until teachers get templates of their own, only platform administrators
-// reach the entity: no Member route, so no Layer 2 hook is missing.
-func TestMachineTemplateRegistration_AdministratorsOnly(t *testing.T) {
+// reach the entity, and only to read it: no Member route, so no Layer 2 hook
+// is missing, and no write can bypass the lab (a PATCH unchecked by the
+// machine hooks, or a delete of a template a live lab runs on).
+func TestMachineTemplateRegistration_AdministratorsReadOnly(t *testing.T) {
 	service := ems.NewEntityRegistrationService()
 	scenarioRegistration.RegisterMachineTemplate(service)
 
 	roles, ok := service.GetAllEntityRoles()["MachineTemplate"]
 	require.True(t, ok, "MachineTemplate must be registered")
 	assert.NotContains(t, roles.Roles, string(authModels.Member))
-	assert.Equal(t, "(GET|POST|PATCH|DELETE)", roles.Roles[string(authModels.Admin)])
+	assert.Equal(t, "(GET)", roles.Roles[string(authModels.Admin)])
 }
