@@ -21,6 +21,7 @@ import (
 	"soli/formations/src/auth/casdoor"
 	authMocks "soli/formations/src/auth/mocks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
@@ -374,4 +375,50 @@ func TestLabMachines_CabledMachineMoved_Saved(t *testing.T) {
 	var machine models.ScenarioMachine
 	require.NoError(t, f.db.First(&machine, "id = ?", f.routerID).Error)
 	assert.Equal(t, 42.0, machine.X)
+}
+
+// cableTheMainMachine plugs the main machine's eth0 into a new switch.
+func (f labTopologyFixture) cableTheMainMachine(t *testing.T) {
+	t.Helper()
+	r := f.as(t, f.author)
+	code, sw := f.addSwitch(t, r, "lan", models.SwitchKindLab)
+	require.Equal(t, http.StatusCreated, code, sw)
+	w := callTemplates(t, r, http.MethodPost, ems.ResourceBasePath("ScenarioCable"), map[string]any{
+		"scenario_id": f.lab.ID, "machine_id": f.lab.MainMachine().ID, "port": "eth0", "switch_id": sw["id"],
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+}
+
+// The lab PATCH moves the main machine to another template under the machine
+// PATCH's rule: the new template has the ports its cables plug into.
+func TestLabTopology_LabPatchRepoint_TemplateWithoutACabledPort_Conflict(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	f.cableTheMainMachine(t)
+	before := labTemplateID(t, f.db, f.lab.ID)
+
+	err := scenarioHooks.NewScenarioMachineTemplateHook(f.db).Execute(&hooks.HookContext{
+		EntityName: "Scenario", HookType: hooks.BeforeUpdate, OldEntity: f.lab,
+		NewEntity: map[string]any{"machine_template_id": f.template.ID}, // ports wan, lan: no eth0
+		UserID:    f.author, UserRoles: []string{"member"},
+	})
+
+	var entityErr *entityErrors.EntityError
+	require.ErrorAs(t, err, &entityErr)
+	assert.Equal(t, http.StatusConflict, entityErr.HTTPStatus, entityErr.Message)
+	assert.Equal(t, before, labTemplateID(t, f.db, f.lab.ID), "the main machine stays on its template")
+}
+
+// A template edit that drops a port a lab's cable plugs into is refused: the
+// lab would no longer run.
+func TestMachineTemplateEdit_DroppingACabledPort_Conflict(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	f.cableTheMainMachine(t)
+	templateID := labTemplateID(t, f.db, f.lab.ID)
+	r := machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+templateID.String(),
+		map[string]any{"ports": []map[string]any{{"name": "ens3"}}, "mode": "all"})
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Equal(t, []string{models.DefaultPortName}, reloadTemplate(t, f.db, templateID).PortNames())
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
@@ -252,6 +253,11 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
+	if !freeze {
+		if err := h.requireLabsKeepTheirCables(old, updates); err != nil {
+			return err
+		}
+	}
 	err = h.db.Transaction(func(tx *gorm.DB) error {
 		if freeze {
 			if err := models.FreezeForItsLabs(tx, old, time.Now()); err != nil {
@@ -275,6 +281,22 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 		return entityErrors.NewConflictError("Someone saved this machine template meanwhile: reload it and save again")
 	}
 	return err
+}
+
+// requireLabsKeepTheirCables refuses an edit of the ports under the labs that
+// run on the template (RequireLabNetworksSoundAfter) when one of their cables
+// plugs into a port the edit drops.
+func (h *machineTemplateSaveHook) requireLabsKeepTheirCables(old *models.MachineTemplate, updates map[string]any) error {
+	edited, err := old.WithEdit(updates)
+	if err != nil || slices.Equal(old.PortNames(), edited.PortNames()) {
+		return err
+	}
+	var labIDs []uuid.UUID
+	if err := models.LabsRunningOn(h.db, old.ID).Pluck("scenarios.id", &labIDs).Error; err != nil {
+		return err
+	}
+	runsEdited := func(network models.LabNetwork) models.LabNetwork { return network.RunningTemplate(&edited) }
+	return RequireLabNetworksSoundAfter(h.db, labIDs, runsEdited)
 }
 
 // takeImages takes the new images out of the edit: nil when it names none,
