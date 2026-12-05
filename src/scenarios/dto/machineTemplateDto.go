@@ -105,7 +105,10 @@ type MachineTemplateOutput struct {
 	UsedByLabs int `json:"used_by_labs"`
 	// LastUsedAt is when the latest run of a lab on it started, deleted labs'
 	// runs included; null when none ran.
-	LastUsedAt              *time.Time                   `json:"last_used_at"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	// Builds are the backends' builds of the template's recipe, when it asks
+	// for them (Prebuild).
+	Builds                  []TemplateBuildOutput        `json:"builds"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`
@@ -142,4 +145,15 @@ type MachineTemplateTestBootOutput struct {
 	// SetupExitCode is the setup script's exit status: null when the
 	// template has no setup script, -1 when it could not be run.
 	SetupExitCode *int `json:"setup_exit_code"`
+}
+
+// TemplateBuildOutput is one backend's build of a template: building, ready,
+// error, or unsupported (a terminal server that does not build templates).
+type TemplateBuildOutput struct {
+	Backend string `json:"backend"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+	// Output is the end of what the setup script printed, only from GET
+	// /machine-templates/:id/builds, for those who may manage the template.
+	Output string `json:"output,omitempty"`
 }
