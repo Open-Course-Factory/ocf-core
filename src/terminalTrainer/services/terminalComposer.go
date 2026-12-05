@@ -670,7 +670,7 @@ func (c *terminalComposer) reserveBudget(
 		reservation := newTerminalRow(userID, orgID, userKey, input)
 		reservation.SessionID = models.TerminalReservationSessionIDPrefix + uuid.NewString()
 		reservation.State = models.StateStarting
-		reservation.ExpiresAt = time.Now().Add(reservationTTL)
+		reservation.ExpiresAt = time.Now().Add(reservationTTL + extraLabCreateTime(len(inputs)))
 		reservations = append(reservations, reservation)
 		cpu += input.SizeCPU
 		memoryMB += input.SizeMemoryMB
@@ -824,6 +824,38 @@ func (c *terminalComposer) releaseReservation(reservationID uuid.UUID) {
 // frees the budget quickly without a background sweeper.
 const reservationTTL = 3 * time.Minute
 
+// extraLabCreateTime is the time a lab run of machines machines takes beyond
+// a lone session's: tt-backend builds them labBuildBatch at a time, and each
+// batch past the first takes up to labBatchTime more. Its reservations live
+// as much longer.
+func extraLabCreateTime(machines int) time.Duration {
+	if machines <= labBuildBatch {
+		return 0
+	}
+	extraBatches := (machines - 1) / labBuildBatch
+	return time.Duration(extraBatches) * labBatchTime
+}
+
+const (
+	labBuildBatch = 4
+	labBatchTime  = 30 * time.Second
+)
+
+// warnIfFinalizedAfterTTL logs a reservation finalized after its TTL lapsed.
+// OccupiesSlotScope's `expires_at > NOW()` clause stopped counting the row
+// meanwhile, so a concurrent start may have claimed the freed budget —
+// finalizing now can transiently overshoot the cap until one session ends.
+// This is rare (provisioning slower than the TTL) and self-corrects, so it is
+// only logged for monitoring rather than failing the start.
+func warnIfFinalizedAfterTTL(reservation *models.Terminal) {
+	if time.Now().After(reservation.ExpiresAt) {
+		utils.Warn(
+			"composed session reservation %s (user %s) finalized after its TTL (expired at %s); concurrent starts may have caused a transient budget overshoot",
+			reservation.ID, reservation.UserID, reservation.ExpiresAt.Format(time.RFC3339),
+		)
+	}
+}
+
 // createSession asks the host for the session. ocf-core has already approved
 // the budget by now, so a refusal from tt-backend means the key's own budget
 // fell behind the plan: not every plan change reaches the key (#496, #531).
@@ -919,18 +951,7 @@ func (c *terminalComposer) startComposedSession(
 	// row carries them through unchanged.
 	expiresAt := time.Unix(sessionResp.ExpiresAt, 0)
 
-	// If the reservation TTL lapsed while tt-backend was provisioning, the
-	// OccupiesSlotScope `expires_at > NOW()` clause stopped counting this row,
-	// so a concurrent start may have claimed the freed budget — finalizing now
-	// can transiently overshoot the cap until one session ends. This is rare
-	// (provisioning slower than reservationTTL) and self-corrects, so we only
-	// log it for monitoring rather than failing the start.
-	if time.Now().After(reservation.ExpiresAt) {
-		utils.Warn(
-			"composed session reservation %s (user %s) finalized after its TTL (expired at %s); concurrent starts may have caused a transient budget overshoot",
-			reservation.ID, userID, reservation.ExpiresAt.Format(time.RFC3339),
-		)
-	}
+	warnIfFinalizedAfterTTL(reservation)
 
 	reservation.SessionID = sessionResp.SessionID
 	reservation.State = models.StateRunning
