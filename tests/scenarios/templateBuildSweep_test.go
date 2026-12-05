@@ -14,6 +14,7 @@ import (
 	configModels "soli/formations/src/configuration/models"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
 func templateWithRecipe(t *testing.T, db *gorm.DB, name, script string, prebuild bool) models.MachineTemplate {
@@ -212,4 +213,27 @@ func TestTemplateBuildSweep_Postgres(t *testing.T) {
 	require.Len(t, left, 1)
 	assert.Equal(t, template.RecipeHash+"/b1", left[0].Hash+"/"+left[0].Backend)
 	assert.Equal(t, []string{"b1/0123456789abcdef"}, fake.deleted)
+}
+
+// A build moves on without anyone opening the template: the sweep reads the
+// builds still running.
+func TestTemplateBuildSweep_RunningBuilds_Refreshed(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, true)
+	template := prebuiltTemplateWithoutBuilds(t, db)
+	other := prebuiltTemplateWithoutBuilds(t, db)
+	require.NoError(t, db.Model(&other).Update("setup_script", "apt-get install -y apache2").Error)
+	require.NoError(t, models.RefreshRecipeHash(db, other.ID))
+	other = reloadTemplate(t, db, other.ID)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildBuilding, ""))
+	require.NoError(t, models.RecordTemplateBuild(db, other.RecipeHash, "b1", models.TemplateBuildBuilding, ""))
+	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "ready", Message: "Template is ready"}
+	fake.status["b1/"+other.RecipeHash] = ttServices.TemplateBuildStatus{Hash: other.RecipeHash, Status: "error", Message: "Setup script failed", ErrorDetail: "exit status 100"}
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Equal(t, models.TemplateBuildReady, storedBuilds(db, template.RecipeHash)[0].Status)
+	assert.Equal(t, models.TemplateBuildError, storedBuilds(db, other.RecipeHash)[0].Status)
+	assert.Empty(t, fake.requested(), "a fresh failure waits for its retry")
 }
