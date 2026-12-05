@@ -47,8 +47,8 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones", Tags: []string{"machine-templates"}, Security: true},
 				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read", Tags: []string{"machine-templates"}, Security: true},
 				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Administrators only; teachers use POST /organizations/{id}/machine-templates", Tags: []string{"machine-templates"}, Security: true},
-				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates. A template labs run on needs mode: freeze or all (409 lists the labs otherwise). A frozen template is never edited.", Tags: []string{"machine-templates"}, Security: true},
-				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; refused while a lab runs on it", Tags: []string{"machine-templates"}, Security: true},
+				// No Update: PATCH is machineTemplateController.Edit, which answers a copy with 201.
+				Delete: &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; refused while a lab runs on it", Tags: []string{"machine-templates"}, Security: true},
 			},
 		},
 	)
