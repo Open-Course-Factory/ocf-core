@@ -25,15 +25,16 @@ func MachineTemplatesEnabled(db *gorm.DB) bool {
 // delete or test-boot machine templates in this organization": the platform
 // switch on, and either a platform administrator or a member ranking at least
 // the role that authors labs there whose plan in that organization allows it.
-// Every authoring path asks it; none restates a part of it.
-func CanAuthorMachineTemplates(db *gorm.DB, userID string, roles []string, orgID uuid.UUID) bool {
+// A nil organization is the platform's own: administrators only. Every
+// authoring path asks it; none restates a part of it.
+func CanAuthorMachineTemplates(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) bool {
 	if !MachineTemplatesEnabled(db) {
 		return false
 	}
 	if access.IsAdmin(roles) {
 		return true
 	}
-	return authorsLabsIn(db, userID, orgID) && planAllowsMachineTemplates(db, userID, orgID)
+	return orgID != nil && authorsLabsIn(db, userID, *orgID) && planAllowsMachineTemplates(db, userID, *orgID)
 }
 
 // authorsLabsIn says userID is an active member of orgID with the role that

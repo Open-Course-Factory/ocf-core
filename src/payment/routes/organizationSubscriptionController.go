@@ -281,7 +281,7 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 			CanRunClassrooms:        verdict.Allowed,
 			ClassroomDeniedReason:   verdict.Reason,
 			CanAuthorMachineTemplates: terminalServices.CanAuthorMachineTemplates(
-				osc.db, userID, ctx.GetStringSlice("userRoles"), orgID),
+				osc.db, userID, ctx.GetStringSlice("userRoles"), &orgID),
 		}
 		ctx.JSON(http.StatusOK, output)
 		return
