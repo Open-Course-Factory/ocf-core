@@ -9,10 +9,10 @@ import (
 )
 
 // StartTemplateBuildSweepJob deletes, every hour, the template builds no
-// live template asks for any more (TemplateBuildService.SweepUnneededBuilds).
+// live template asks for any more (TemplateBuildService.SweepBuilds).
 func StartTemplateBuildSweepJob(db *gorm.DB) {
 	builds := services.NewTemplateBuildService(db)
 	startPodJob("Template build sweep", time.Hour, func() {
-		onOnePod(db, "Template build sweep", builds.SweepUnneededBuilds)
+		onOnePod(db, "Template build sweep", builds.SweepBuilds)
 	})
 }
