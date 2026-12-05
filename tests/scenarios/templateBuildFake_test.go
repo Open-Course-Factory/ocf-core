@@ -31,6 +31,8 @@ type fakeTemplateBuildTT struct {
 	status   map[string]ttServices.TemplateBuildStatus
 	requests []recordedBuildRequest
 	deleted  []string // backend/hash
+	// running holds backend/hash of builds still running: DELETE answers 409.
+	running map[string]bool
 	// sessions are the bodies of POST /sessions; missingBuild answers the
 	// first one naming a template build with 409 template_build_missing.
 	sessions     []map[string]any
@@ -51,7 +53,7 @@ func (f *fakeTemplateBuildTT) sessionBodies() []map[string]any {
 
 func newFakeTemplateBuildTT(t *testing.T) *fakeTemplateBuildTT {
 	t.Helper()
-	fake := &fakeTemplateBuildTT{status: map[string]ttServices.TemplateBuildStatus{}}
+	fake := &fakeTemplateBuildTT{status: map[string]ttServices.TemplateBuildStatus{}, running: map[string]bool{}}
 	srv := httptest.NewServer(http.HandlerFunc(fake.serve))
 	t.Cleanup(srv.Close)
 	configureTTServerForPersistence(t, srv.URL)
@@ -114,6 +116,10 @@ func (f *fakeTemplateBuildTT) serveBuilds(w http.ResponseWriter, r *http.Request
 		}
 		writeJSON(w, 200, status)
 	case http.MethodDelete:
+		if f.running[backend+"/"+hash] {
+			http.Error(w, "template build is running", http.StatusConflict)
+			return
+		}
 		f.deleted = append(f.deleted, backend+"/"+hash)
 		writeJSON(w, 200, map[string]any{"success": true})
 	}
