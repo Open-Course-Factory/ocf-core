@@ -640,9 +640,13 @@ func (l *terminalLifecycleService) BuildComplete(sessionID string) error {
 // through, whatever organization the terminal names: starting it is resuming
 // that run. A terminal with no open run has nothing to refuse here.
 func (l *terminalLifecycleService) scenarioRunRefusal(terminal *models.Terminal) error {
+	runSessions, err := models.RunSessionIDs(l.db, terminal.SessionID)
+	if err != nil {
+		return fmt.Errorf("failed to read the terminal's lab run: %w", err)
+	}
 	var scenarioIDs []uuid.UUID
 	if err := l.db.Model(&scenarioModels.ScenarioSession{}).
-		Where("terminal_session_id = ? AND user_id = ? AND status IN ?", terminal.SessionID, terminal.UserID, scenarioModels.OpenSessionStatuses).
+		Where("terminal_session_id IN ? AND user_id = ? AND status IN ?", runSessions, terminal.UserID, scenarioModels.OpenSessionStatuses).
 		Pluck("scenario_id", &scenarioIDs).Error; err != nil {
 		return fmt.Errorf("failed to find the scenario run on the terminal: %w", err)
 	}

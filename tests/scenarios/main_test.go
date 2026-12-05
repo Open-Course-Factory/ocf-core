@@ -51,6 +51,7 @@ func TestMain(m *testing.M) {
 		&groupModels.GroupMember{},
 		&terminalModels.Terminal{},
 		&terminalModels.UserTerminalKey{},
+		&terminalModels.ExposedPort{},
 		&orgModels.Organization{},
 		&orgModels.OrganizationMember{},
 		&paymentModels.SubscriptionPlan{},
@@ -105,6 +106,7 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM class_groups")
 	sharedTestDB.Exec("DELETE FROM organization_members")
 	sharedTestDB.Exec("DELETE FROM organizations")
+	sharedTestDB.Exec("DELETE FROM exposed_ports")
 	sharedTestDB.Exec("DELETE FROM terminals")
 	sharedTestDB.Exec("DELETE FROM user_terminal_keys")
 	sharedTestDB.Exec("DELETE FROM blocked_accounts")
