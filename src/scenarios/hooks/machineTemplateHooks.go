@@ -170,9 +170,8 @@ func decodeJSONUpdate(updates map[string]any, column string, into any) error {
 // not an edit: it is a create with copy_of.
 // New images replace the template's last, after a freeze kept the old ones.
 //
-// The transaction commits before the template's own UPDATE: an UPDATE that
-// then fails leaves the labs on a copy identical to the template, which
-// changes nothing for them.
+// The template's columns are saved in the same transaction, so a freeze, the
+// new images and the edit land together or not at all.
 type machineTemplateSaveHook struct {
 	db *gorm.DB
 	hooks.BaseHook
@@ -202,17 +201,26 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	return h.db.Transaction(func(tx *gorm.DB) error {
+	err = h.db.Transaction(func(tx *gorm.DB) error {
 		if freeze {
 			if err := models.FreezeForItsLabs(tx, old, time.Now()); err != nil {
 				return err
 			}
 		}
-		if newImages == nil {
+		if newImages != nil {
+			if err := models.ReplaceTemplateImages(tx, old.ID, uuid.Nil, *newImages); err != nil {
+				return err
+			}
+		}
+		if len(updates) == 0 {
 			return nil
 		}
-		return models.ReplaceTemplateImages(tx, old.ID, uuid.Nil, *newImages)
+		return tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error
 	})
+	// Saved here, with the freeze and the images: the generic UPDATE that
+	// follows the hooks has nothing left to write.
+	clear(updates)
+	return err
 }
 
 // takeImages takes the new images out of the edit: nil when it names none,

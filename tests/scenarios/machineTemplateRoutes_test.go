@@ -7,6 +7,7 @@ package scenarios_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -524,4 +525,28 @@ func TestMachineTemplateEdit_Distributions_CleanedLikeALabs(t *testing.T) {
 	assert.Equal(t, 0, images[0].Priority)
 	assert.Equal(t, "alpine-3", images[1].InstanceType)
 	assert.Equal(t, 1, images[1].Priority)
+}
+
+// The freeze, the new images and the template's columns are one write: when
+// the columns cannot be saved, no frozen copy is left and no lab moved.
+func TestMachineTemplateEdit_ColumnsFailToSave_NothingFrozen(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+	const failing = "test:fail_machine_template_columns"
+	require.NoError(t, db.Callback().Update().Before("gorm:update").Register(failing, func(tx *gorm.DB) {
+		if tx.Statement.Table == "machine_templates" {
+			if updates, ok := tx.Statement.Dest.(map[string]any); ok && updates["setup_script"] != nil {
+				_ = tx.AddError(errors.New("column write refused"))
+			}
+		}
+	}))
+	t.Cleanup(func() { _ = db.Callback().Update().Remove(failing) })
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "freeze"})
+	require.NotEqual(t, http.StatusNoContent, w.Code)
+	var frozen int64
+	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
+	assert.Zero(t, frozen)
+	assert.Equal(t, f.template.ID, labTemplateID(t, db, f.ownLab.ID))
 }
