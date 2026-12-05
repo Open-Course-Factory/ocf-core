@@ -237,3 +237,18 @@ func TestTemplateBuildSweep_RunningBuilds_Refreshed(t *testing.T) {
 	assert.Equal(t, models.TemplateBuildError, storedBuilds(db, other.RecipeHash)[0].Status)
 	assert.Empty(t, fake.requested(), "a fresh failure waits for its retry")
 }
+
+// A backend upgraded to one that builds templates gets asked again.
+func TestTemplateBuildSweep_UnsupportedBuild_RetriedAfterAnHour(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, true)
+	template := prebuiltTemplateWithoutBuilds(t, db)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildUnsupported, ""))
+	require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", template.RecipeHash).
+		UpdateColumn("updated_at", time.Now().Add(-2*time.Hour)).Error)
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Len(t, fake.requested(), 1)
+}
