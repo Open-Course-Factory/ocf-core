@@ -35,6 +35,9 @@ type Scenario struct {
 	// the lab at a public URL, when their plan allows it too. Off by default:
 	// a lab is not a hosting account.
 	PortExposureAllowed bool  `gorm:"default:false" json:"port_exposure_allowed"`
+	// AllowRewiring lets the learner of a lab run unplug and plug back its
+	// machines' cables.
+	AllowRewiring bool `gorm:"default:false" json:"allow_rewiring" mapstructure:"allow_rewiring"`
 	// Machine says where a run of this scenario runs: one of the
 	// ScenarioMachine* values. The platform switch, the learner's plan and the
 	// run's assignment decide the rest at launch.

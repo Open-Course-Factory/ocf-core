@@ -702,3 +702,8 @@ type MySessionResponse struct {
 	OrganizationID *uuid.UUID `json:"organization_id,omitempty"`
 	Locale         string     `json:"locale,omitempty"`
 }
+
+// SetLabPortInput cuts (false) or restores (true) a lab cable.
+type SetLabPortInput struct {
+	Connected *bool `json:"connected"`
+}
