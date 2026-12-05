@@ -97,6 +97,10 @@ var (
 // WhyRunsCannotCopyABuild says why no run of the template can copy a build
 // of it, "" when runs can. A run's lab may add reasons of its own
 // (RunNeedsUncachedSetup).
+//
+// ocf-front's prebuild refusal mapping words these reasons by the one
+// keyword each holds ("disk", "OCF_LANG", "background", "/data"): keep the
+// two in step, one keyword per reason.
 func (t MachineTemplate) WhyRunsCannotCopyABuild() string {
 	script := t.SetupScript
 	if len(t.Disks) > 0 {
@@ -106,7 +110,7 @@ func (t MachineTemplate) WhyRunsCannotCopyABuild() string {
 		return "its setup script reads the run's language (" + RunLocaleEnv + ")"
 	}
 	if startsBackgroundWork.MatchString(script) {
-		return "its setup script starts background work, and a build keeps only the disk"
+		return "its setup script starts background work, which a build does not keep"
 	}
 	if usesDataMount.MatchString(script) {
 		return "its setup script uses /data, which persistent runs mount fresh"
