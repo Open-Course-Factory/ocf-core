@@ -237,6 +237,8 @@ func newLabRunFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labR
 	return labRunFixture{db: db, learner: learner, lab: lab, tt: newLabTTBackend(t)}
 }
 
+// launch launches the lab as the learner and waits for its build to settle,
+// so no background build outlives the test.
 func (f labRunFixture) launch(t *testing.T) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -254,6 +256,7 @@ func (f labRunFixture) launch(t *testing.T) *httptest.ResponseRecorder {
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	f.waitForTheBuild(t)
 	return w
 }
 
@@ -450,7 +453,6 @@ func (f labRunFixture) setPort(t *testing.T, runID uuid.UUID, userID, machine, p
 func TestLabRun_Rewiring_OnlyWhenTheLabAllowsIt(t *testing.T) {
 	f := newLabRunFixture(t, true, 2)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
 
@@ -616,7 +618,6 @@ func TestLabRun_PortExposure_RefusedOnEveryMachineOfALabThatForbidsIt(t *testing
 	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
 		Update("port_exposure_enabled", true).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ?", f.learner).
 		Update("composed_features", `{"network":true}`).Error)
 	svc := terminalServices.NewTerminalTrainerService(f.db)
@@ -648,7 +649,6 @@ func TestLabRun_PendingForeground_TypedOnlyIntoItsMachinesConsole(t *testing.T) 
 	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).
 		Update("foreground_script", "echo router-fg").Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 	rec := &consoleRecorder{}
 	svc := services.NewScenarioSessionService(f.db, services.NewFlagService(), rec)
 	terminals := f.labTerminals(t)
@@ -670,7 +670,6 @@ func TestLaunchLab_KeyBudgetRefusal_RefreshedAndRetriedOnce(t *testing.T) {
 		Update("terminal_trainer_key_id", 7).Error)
 
 	w := f.launch(t)
-	f.waitForTheBuild(t)
 
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Len(t, f.tt.labBodies, 2, "refused once, retried once")
@@ -683,7 +682,6 @@ func TestLabRun_StepActionsRunOnTheStepsMachineWithItsEnvironment(t *testing.T) 
 	routerUID := 1001
 	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("session_user", routerUID).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 	router := f.labTerminals(t)["router"].SessionID
 
 	f.tt.mu.Lock()
@@ -724,7 +722,6 @@ func TestLabRun_AbandonedDuringTheMainSetup_NoOtherMachineBuilt(t *testing.T) {
 		}
 	}
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 
 	assert.NotContains(t, strings.Join(f.tt.scriptsOn(f.labTerminals(t)["router"].SessionID), "\n"), "router-setup")
 }
@@ -748,7 +745,6 @@ func TestLabRun_ProvisioningTimeout_CoversTheOtherMachinesSetups(t *testing.T) {
 func TestLabRun_EveryMachineGoneOnTtBackend_RunOfferedARebuild(t *testing.T) {
 	f := newLabRunFixture(t, true, 2)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 
 	_, err := terminalServices.NewTerminalTrainerService(f.db).SyncUserSessions(f.learner)
 	require.NoError(t, err)
@@ -767,7 +763,6 @@ func TestLabRun_EveryMachineGoneOnTtBackend_RunOfferedARebuild(t *testing.T) {
 func TestLabRun_Rebuild_EndsTheOldLabFirst(t *testing.T) {
 	f := newLabRunFixture(t, true, 2)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 	old := f.labTerminals(t)
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", old["main"].SessionID).
 		Update("state", terminalModels.StateDeleted).Error)
@@ -823,7 +818,6 @@ func TestLabRun_CrashTraps_ConfigOnEveryMachine(t *testing.T) {
 		Updates(map[string]any{"crash_traps": true, "flags_enabled": true}).Error)
 	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("has_flag", true).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 
 	for machine, terminal := range f.labTerminals(t) {
 		assert.Contains(t, strings.Join(f.tt.scriptsOn(terminal.SessionID), "\n"), `"initial_password"`, "machine %s", machine)
@@ -846,7 +840,6 @@ func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
 	f := newLabRunFixture(t, true, 2)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
-	f.waitForTheBuild(t)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
 
