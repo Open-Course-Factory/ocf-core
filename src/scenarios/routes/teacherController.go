@@ -692,8 +692,11 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 
 	result, err := tc.dashboardService.BulkStartScenario(groupID, scenarioID, provisioning, req.SessionDurationMinutes, trainerID)
 	if err != nil {
-		if errors.Is(err, scenarioModels.ErrScenarioArchived) || errors.Is(err, groupModels.ErrClassArchived) ||
-			errors.Is(err, services.ErrBulkStartLabRun) {
+		if errors.Is(err, services.ErrBulkStartLabRun) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "reason": reasonLabRunBulkStart})
+			return
+		}
+		if errors.Is(err, scenarioModels.ErrScenarioArchived) || errors.Is(err, groupModels.ErrClassArchived) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
@@ -704,6 +707,10 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 
 	c.JSON(http.StatusOK, result)
 }
+
+// reasonLabRunBulkStart tells the class page a lab of several machines is
+// launched by each learner, never started for the class.
+const reasonLabRunBulkStart = "lab_run_bulk_start"
 
 // ResetGroupScenarioSessions godoc
 // @Summary Reset group scenario sessions
