@@ -104,6 +104,20 @@ const (
 	InstanceKindVM        = "vm"
 )
 
+// MachineTemplateEditModeKey is the edit field that says what happens to the
+// labs running on a template being edited: one of the MachineTemplateEditMode*
+// values. It is not a column.
+const MachineTemplateEditModeKey = "mode"
+
+// What an edit of a template labs run on does to those labs.
+const (
+	// MachineTemplateEditModeFreeze keeps the current version, frozen, for the
+	// labs running on it, and edits the template for the labs to come.
+	MachineTemplateEditModeFreeze = "freeze"
+	// MachineTemplateEditModeAll edits the template under every lab running on it.
+	MachineTemplateEditModeAll = "all"
+)
+
 // MachinePort is one network interface of a machine. Role says which side of
 // a router or firewall it faces: wan, lan, mgmt, or nothing.
 type MachinePort struct {
