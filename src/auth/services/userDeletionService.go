@@ -441,13 +441,21 @@ func (s *userDeletionService) deletePersonalOrganization(tx *gorm.DB, userID str
 	return nil
 }
 
-// anonymizeScenarioAuthorship empties created_by_id on scenarios and scenario
-// assignments so the content survives but no longer points at the deleted user.
+// anonymizeScenarioAuthorship empties created_by_id on scenarios, their machine
+// templates and scenario assignments so the content survives but no longer
+// points at the deleted user.
 func (s *userDeletionService) anonymizeScenarioAuthorship(tx *gorm.DB, userID string) error {
 	if err := tx.Model(&scenarioModels.Scenario{}).
 		Where("created_by_id = ?", userID).
 		Update("created_by_id", "").Error; err != nil {
 		return fmt.Errorf("failed to anonymize scenarios: %w", err)
+	}
+	// Unscoped: a deleted lab's template is soft-deleted, and still names its
+	// author until erased.
+	if err := tx.Unscoped().Model(&scenarioModels.MachineTemplate{}).
+		Where("created_by_id = ?", userID).
+		Update("created_by_id", "").Error; err != nil {
+		return fmt.Errorf("failed to anonymize machine templates: %w", err)
 	}
 	if err := tx.Model(&scenarioModels.ScenarioAssignment{}).
 		Where("created_by_id = ?", userID).

@@ -119,6 +119,7 @@ func setupDeleteMyAccountDB(t *testing.T) *gorm.DB {
 		&terminalModels.Terminal{},
 		&terminalModels.SessionBlock{},
 		&terminalModels.ParticipantNetworkCut{},
+		&scenarioModels.MachineTemplate{},
 		&scenarioModels.Scenario{},
 		&scenarioModels.ScenarioSession{},
 		&scenarioModels.ScenarioStepProgress{},
@@ -531,6 +532,29 @@ func TestDeleteMyAccount_AnonymizesScenarioAuthorship(t *testing.T) {
 	var scenario scenarioModels.Scenario
 	require.NoError(t, db.First(&scenario, "id = ?", scenarioID).Error)
 	assert.Equal(t, "", scenario.CreatedByID, "Scenario.CreatedByID must be emptied (authorship anonymized)")
+}
+
+// A machine template the user authored survives, without their id.
+func TestDeleteMyAccount_AnonymizesMachineTemplateAuthorship(t *testing.T) {
+	db := setupDeleteMyAccountDB(t)
+	userID := newUserID()
+	template := scenarioModels.MachineTemplate{Name: "router", CreatedByID: userID}
+	require.NoError(t, db.Create(&template).Error)
+	retired := scenarioModels.MachineTemplate{Name: "retired", CreatedByID: userID}
+	require.NoError(t, db.Create(&retired).Error)
+	require.NoError(t, db.Delete(&retired).Error) // a deleted lab's template is soft-deleted with it
+
+	casdoorMock, helperMock, _ := happyMocks(userID)
+	svc := composedUserDeletionService(db, casdoorMock, helperMock)
+
+	require.NoError(t, svc.DeleteMyAccount(userID))
+
+	var reloaded scenarioModels.MachineTemplate
+	require.NoError(t, db.First(&reloaded, "id = ?", template.ID).Error)
+	assert.Equal(t, "", reloaded.CreatedByID, "MachineTemplate.CreatedByID must be emptied (authorship anonymized)")
+	var reloadedRetired scenarioModels.MachineTemplate
+	require.NoError(t, db.Unscoped().First(&reloadedRetired, "id = ?", retired.ID).Error)
+	assert.Equal(t, "", reloadedRetired.CreatedByID, "a soft-deleted template still holds the id until erased")
 }
 
 // Test 8: owning a non-personal org blocks deletion (409 at handler level).
