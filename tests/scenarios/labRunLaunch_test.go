@@ -436,3 +436,50 @@ func TestLabRun_Rewiring_OnlyWhenTheLabAllowsIt(t *testing.T) {
 	require.Len(t, f.tt.nics, 1)
 	assert.Equal(t, "/1.0/labs/"+labRunID+"/machines/router/nics/eth0 {\"connected\":false}", f.tt.nics[0])
 }
+
+// The learner page draws the lab and opens one terminal per machine from the
+// run's info.
+func TestLabRun_SessionInfo_DescribesTheLabAndItsTerminals(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.ID.String()+"/info", nil)
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Lab *struct {
+			AllowRewiring bool `json:"allow_rewiring"`
+			Machines      []struct {
+				Name              string `json:"name"`
+				Order             int    `json:"order"`
+				TerminalSessionID string `json:"terminal_session_id"`
+			} `json:"machines"`
+			Switches []struct {
+				Name string `json:"name"`
+				Kind string `json:"kind"`
+			} `json:"switches"`
+			Cables []struct {
+				Machine string `json:"machine"`
+				Port    string `json:"port"`
+				Switch  string `json:"switch"`
+				Vlan    int    `json:"vlan"`
+			} `json:"cables"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	require.NotNil(t, info.Lab)
+	terminals := f.labTerminals(t)
+	require.Len(t, info.Lab.Machines, 2)
+	assert.Equal(t, f.lab.MainMachine().Name, info.Lab.Machines[0].Name)
+	assert.Equal(t, terminals[f.lab.MainMachine().Name].SessionID, info.Lab.Machines[0].TerminalSessionID)
+	assert.Equal(t, "router", info.Lab.Machines[1].Name)
+	assert.Equal(t, terminals["router"].SessionID, info.Lab.Machines[1].TerminalSessionID)
+	require.Len(t, info.Lab.Switches, 1)
+	assert.Equal(t, "lan", info.Lab.Switches[0].Name)
+	require.Len(t, info.Lab.Cables, 2)
+	assert.Equal(t, 10, info.Lab.Cables[0].Vlan)
+}

@@ -3,10 +3,12 @@ package services
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
@@ -75,4 +77,40 @@ func LabPortRewirable(db *gorm.DB, labID uuid.UUID, machine, port string) (allow
 		Where("scenario_cables.scenario_id = ? AND scenario_machines.name = ? AND scenario_cables.port = ?", labID, machine, port).
 		Count(&cables).Error
 	return lab.AllowRewiring, cables > 0, err
+}
+
+// RunLabOf is the network of the lab run whose terminal is runTerminalID, as
+// the learner page draws it; nil for a run that is no lab run.
+func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, error) {
+	terminals, err := RunMachineTerminals(db, runTerminalID)
+	if err != nil || terminals[""] != "" {
+		return nil, err
+	}
+	var lab models.Scenario
+	if err := LabTopologyPreload(db).First(&lab, "id = ?", labID).Error; err != nil {
+		return nil, err
+	}
+	machineNames := map[uuid.UUID]string{}
+	switchNames := map[uuid.UUID]string{}
+	out := &dto.RunLab{AllowRewiring: lab.AllowRewiring, Machines: []dto.RunLabMachine{}, Switches: []dto.RunLabSwitch{}, Cables: []dto.RunLabCable{}}
+	machines := slices.Clone(lab.Machines)
+	slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
+	for _, m := range machines {
+		machineNames[m.ID] = m.Name
+		kind := ""
+		if m.MachineTemplate != nil {
+			kind = m.MachineTemplate.Kind
+		}
+		out.Machines = append(out.Machines, dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
+			TerminalSessionID: terminals[m.Name]})
+	}
+	for _, sw := range lab.Switches {
+		switchNames[sw.ID] = sw.Name
+		out.Switches = append(out.Switches, dto.RunLabSwitch{Name: sw.Name, Kind: sw.Kind, X: sw.X, Y: sw.Y})
+	}
+	for _, c := range lab.Cables {
+		out.Cables = append(out.Cables, dto.RunLabCable{Machine: machineNames[c.MachineID], Port: c.Port,
+			Switch: switchNames[c.SwitchID], Vlan: c.Vlan, TaggedVlans: c.TaggedVlans})
+	}
+	return out, nil
 }
