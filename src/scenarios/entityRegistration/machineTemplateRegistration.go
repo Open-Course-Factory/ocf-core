@@ -117,6 +117,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		Ports:                   orEmpty(model.Ports),
 		InstanceKind:            model.InstanceKind,
 		BrowserReady:            model.BrowserReady,
+		Prebuild:                model.Prebuild,
 		Disks:                   orEmpty(model.Disks),
 		FrozenAt:                model.FrozenAt,
 		LabOwned:                model.LabOwned,
@@ -161,6 +162,7 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 		Ports:                   input.Ports,
 		InstanceKind:            input.InstanceKind,
 		BrowserReady:            input.BrowserReady,
+		Prebuild:                input.Prebuild,
 		Disks:                   input.Disks,
 		InstanceType:            input.InstanceType,
 		OsType:                  input.OsType,
@@ -206,6 +208,7 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, "ports", input.Ports)
 	setUpdate(updates, "instance_kind", input.InstanceKind)
 	setUpdate(updates, "browser_ready", input.BrowserReady)
+	setUpdate(updates, "prebuild", input.Prebuild)
 	setUpdate(updates, "disks", input.Disks)
 	setUpdate(updates, "instance_type", input.InstanceType)
 	setUpdate(updates, "os_type", input.OsType)

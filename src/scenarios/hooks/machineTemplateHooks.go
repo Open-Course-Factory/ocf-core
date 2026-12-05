@@ -228,10 +228,12 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 				return err
 			}
 		}
-		if len(updates) == 0 {
-			return nil
+		if len(updates) > 0 {
+			if err := tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error; err != nil {
+				return err
+			}
 		}
-		return tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error
+		return models.RefreshRecipeHash(tx, old.ID)
 	})
 	// Saved here, with the freeze and the images: the generic UPDATE that
 	// follows the hooks has nothing left to write.
