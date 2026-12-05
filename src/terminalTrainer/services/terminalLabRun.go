@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	paymentModels "soli/formations/src/payment/models"
 	scenarioModels "soli/formations/src/scenarios/models"
 	"soli/formations/src/terminalTrainer/dto"
@@ -22,7 +24,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	if len(run.Machines) == 0 {
 		return nil, fmt.Errorf("a lab run needs at least one machine")
 	}
-	inputs, err := c.prepareLabMachines(userID, run.Machines, plan)
+	inputs, orgID, err := c.prepareLabMachines(userID, run.Machines, plan)
 	if err != nil {
 		return nil, err
 	}
@@ -30,15 +32,11 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	if err := c.requireRoomForLabRun(plan, inputs); err != nil {
 		return nil, err
 	}
-	orgID, err := parseOrgID(inputs[0].OrganizationID)
-	if err != nil {
-		return nil, err
-	}
 	userKey, err := c.activeUserKey(userID)
 	if err != nil {
 		return nil, err
 	}
-	reservations, rejection, err := c.reserveBudget(userID, orgID, plan, userKey, inputs...)
+	reservations, rejection, err := c.reserveBudget(userID, orgID, plan, userKey, inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -64,22 +62,27 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 }
 
 // prepareLabMachines prepares every machine as a lone session, ephemeral, on
-// the host the first one lands on: a run lives on one host.
-func (c *terminalComposer) prepareLabMachines(userID string, machines []dto.LabRunMachine, plan *paymentModels.SubscriptionPlan) ([]dto.CreateComposedSessionInput, error) {
+// the host the first one lands on: a run lives on one host. It answers the
+// organization the run is launched in, the main machine's.
+func (c *terminalComposer) prepareLabMachines(userID string, machines []dto.LabRunMachine, plan *paymentModels.SubscriptionPlan) ([]dto.CreateComposedSessionInput, *uuid.UUID, error) {
 	inputs := make([]dto.CreateComposedSessionInput, 0, len(machines))
+	var mainOrgID *uuid.UUID
 	for i, machine := range machines {
 		input := machine.Session
 		input.PersistenceMode = PersistenceModeEphemeral
 		if i > 0 {
 			input.Backend = inputs[0].Backend
 		}
-		prepared, _, err := c.prepareComposedSession(userID, input, plan)
+		prepared, orgID, err := c.prepareComposedSession(userID, input, plan)
 		if err != nil {
-			return nil, fmt.Errorf("machine %s: %w", machine.Name, err)
+			return nil, nil, fmt.Errorf("machine %s: %w", machine.Name, err)
+		}
+		if i == 0 {
+			mainOrgID = orgID
 		}
 		inputs = append(inputs, prepared)
 	}
-	return inputs, nil
+	return inputs, mainOrgID, nil
 }
 
 // requireRoomForLabRun refuses a run whose machines, together, do not fit the
