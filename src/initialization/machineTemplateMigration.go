@@ -119,6 +119,7 @@ func giveScenarioItsTemplate(tx *gorm.DB, row legacyScenarioMachine) error {
 		MachineApps:      row.MachineApps,
 		MachineDisplay:   row.MachineDisplay,
 		MachineBoot:      row.MachineBoot,
+		LabOwned:         true,
 	}
 	if err := tx.Create(&template).Error; err != nil {
 		return err
@@ -190,4 +191,19 @@ func DropLabImageForeignKey(db *gorm.DB) error {
 		return nil
 	}
 	return db.Migrator().DropConstraint(&scenarioModels.ScenarioInstanceType{}, legacyLabImageForeignKey)
+}
+
+// MarkExistingTemplatesLabOwned runs before machine_templates is migrated:
+// when the table exists without lab_owned, every row in it was made for one
+// lab, so the column is added and set for all of them. Later templates say
+// for themselves. Idempotent: once the column exists it does nothing.
+func MarkExistingTemplatesLabOwned(db *gorm.DB) error {
+	migrator := db.Migrator()
+	if !migrator.HasTable("machine_templates") || migrator.HasColumn("machine_templates", "lab_owned") {
+		return nil
+	}
+	if err := migrator.AddColumn(&scenarioModels.MachineTemplate{}, "LabOwned"); err != nil {
+		return err
+	}
+	return db.Exec("UPDATE machine_templates SET lab_owned = ?", true).Error
 }

@@ -88,6 +88,7 @@ type MachineTemplateOutput struct {
 	BrowserReady   bool                 `json:"browser_ready"`
 	Disks          []models.MachineDisk `json:"disks"`
 	FrozenAt       *time.Time           `json:"frozen_at,omitempty"`
+	LabOwned       bool                 `json:"lab_owned"`
 	// CanManage is CanAuthorMachineTemplates for the caller in the
 	// template's organization: whether an edit or a delete would pass. A
 	// frozen template still refuses edits.
