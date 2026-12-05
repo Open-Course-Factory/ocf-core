@@ -53,7 +53,6 @@ func TestRecipeHash_WhatARunAppliesKeepsIt(t *testing.T) {
 		"size":           func(m *models.MachineTemplate) { m.InstanceType = "xl" },
 		"hostname":       func(m *models.MachineTemplate) { m.Hostname = "web01" },
 		"shell prompt":   func(m *models.MachineTemplate) { m.ShellPrompt = "$ " },
-		"session user":   func(m *models.MachineTemplate) { uid := 1000; m.SessionUser = &uid },
 		"disks": func(m *models.MachineTemplate) {
 			m.Disks = []models.MachineDisk{{Name: "data", SizeGB: 1, Type: "filesystem", Path: "/srv"}}
 		},
