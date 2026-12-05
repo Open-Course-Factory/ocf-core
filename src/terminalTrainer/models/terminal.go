@@ -444,6 +444,10 @@ type Terminal struct {
 	// lone session.
 	LabRunID   string `gorm:"type:varchar(64);default:'';index" json:"lab_run_id,omitempty"`
 	LabMachine string `gorm:"type:varchar(63);default:''" json:"lab_machine,omitempty"`
+	// MachineTemplateID is the machine template a lab's session was built
+	// from, nil for a session no lab composed: the record of which machine
+	// the learner had, kept with the row after the session ends.
+	MachineTemplateID *uuid.UUID `gorm:"type:uuid" json:"machine_template_id,omitempty"`
 	// The tab of a local session holds a socket on one ocf-core replica;
 	// what every replica must know of it lives here (scenarios/services
 	// LocalAgents). All are empty for a container.

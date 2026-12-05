@@ -725,6 +725,7 @@ func newTerminalRow(userID string, orgID *uuid.UUID, userKey *models.UserTermina
 		ComposedFeatures:     composedFeaturesJSON(input.Features),
 		SizeCPU:              input.SizeCPU,
 		SizeMemoryMB:         input.SizeMemoryMB,
+		MachineTemplateID:    input.MachineTemplateID,
 		// Only a session composed with the network feature has internet to
 		// cut; tt-backend ignores the flag on the others.
 		NetworkDisabled: input.NetworkDisabled && input.Features["network"],

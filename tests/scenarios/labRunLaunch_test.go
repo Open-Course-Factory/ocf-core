@@ -987,3 +987,18 @@ func TestLabRun_EndACompletedRun_StopsItsMachinesAndKeepsTheResult(t *testing.T)
 	require.NotNil(t, stored.Grade)
 	assert.Equal(t, 100.0, *stored.Grade)
 }
+
+// Each machine's terminal records the template it was built from: the
+// evidence of which machine the learner had.
+func TestLabRun_EachMachineRecordsItsTemplate(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var machines []models.ScenarioMachine
+	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Find(&machines).Error)
+
+	terminals := f.labTerminals(t)
+	for _, machine := range machines {
+		require.NotNil(t, terminals[machine.Name].MachineTemplateID, "machine %s", machine.Name)
+		assert.Equal(t, machine.MachineTemplateID, *terminals[machine.Name].MachineTemplateID, "machine %s", machine.Name)
+	}
+}
