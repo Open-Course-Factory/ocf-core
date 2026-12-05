@@ -735,3 +735,23 @@ func TestLabRun_ProvisioningTimeout_CoversTheOtherMachinesSetups(t *testing.T) {
 
 	assert.Equal(t, 2*lone, lab, "one more batch of setups, as long as the first")
 }
+
+// tt-backend ends the whole lab when any of its machines goes: once the sync
+// finds every machine gone, the run is offered a rebuild, as a lone run whose
+// container vanished.
+func TestLabRun_EveryMachineGoneOnTtBackend_RunOfferedARebuild(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+
+	_, err := terminalServices.NewTerminalTrainerService(f.db).SyncUserSessions(f.learner)
+	require.NoError(t, err)
+
+	for machine, terminal := range f.labTerminals(t) {
+		assert.Equal(t, terminalModels.StateDeleted, terminal.State, "machine %s", machine)
+	}
+	runs, err := services.NewScenarioSessionService(f.db, services.NewFlagService(), services.NewVerificationService()).
+		GetResumableRuns(f.learner, []uuid.UUID{f.lab.ID})
+	require.NoError(t, err)
+	assert.Equal(t, services.ResumeModeRebuild, runs[f.lab.ID].Mode)
+}
