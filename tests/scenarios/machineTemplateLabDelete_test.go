@@ -4,6 +4,7 @@ package scenarios_test
 // for its managers to keep, promote or delete.
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -93,4 +94,45 @@ func TestLabDelete_LastLabOnAFrozenCopy_CopyKept(t *testing.T) {
 	deleteLab(t, db, labB)
 	assert.True(t, templateLive(t, db, frozenID))
 	assert.True(t, templateLive(t, db, template.ID), "the live template was made on its own")
+}
+
+// A deleted lab takes its network with it: its machines, switches and cables
+// go, and the template one of its machines used may then be deleted (the
+// path a lab author hit, with a 409 "1 labs run on this machine template").
+func TestLabDelete_NetworkGoesWithIt_TemplateFreeToDelete(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	router := makeTemplate(t, db, "router", &orgID, false)
+	lab := makeScenario(t, db, "network-lab", teacher, &orgID, false)
+	machine := models.ScenarioMachine{ScenarioID: lab.ID, Name: "router", Order: 1, MachineTemplateID: router.ID}
+	require.NoError(t, db.Create(&machine).Error)
+	lan := models.ScenarioSwitch{ScenarioID: lab.ID, Name: "lan", Kind: models.SwitchKindLab}
+	require.NoError(t, db.Create(&lan).Error)
+	require.NoError(t, db.Create(&models.ScenarioCable{ScenarioID: lab.ID, MachineID: machine.ID, Port: "eth0", SwitchID: lan.ID}).Error)
+
+	deleteLab(t, db, lab)
+
+	for _, model := range []any{&models.ScenarioMachine{}, &models.ScenarioSwitch{}, &models.ScenarioCable{}} {
+		var left int64
+		require.NoError(t, db.Model(model).Where("scenario_id = ?", lab.ID).Count(&left).Error)
+		assert.Zero(t, left, "%T rows of the deleted lab", model)
+	}
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+router.ID.String(), nil).Code)
+}
+
+// Rows an older version left behind a deleted lab never count as a lab on
+// the template (LabsRunningOn counts live labs only).
+func TestMachineTemplateDelete_OrphanMachineOfADeletedLab_Deleted(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	router := makeTemplate(t, db, "router", &orgID, false)
+	lab := makeScenario(t, db, "old-lab", teacher, &orgID, false)
+	require.NoError(t, db.Create(&models.ScenarioMachine{ScenarioID: lab.ID, Name: "router", Order: 1, MachineTemplateID: router.ID}).Error)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error) // no cleanup: the older code's leftovers
+
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+router.ID.String(), nil).Code)
 }
