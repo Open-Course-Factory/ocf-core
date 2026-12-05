@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	ems "soli/formations/src/entityManagement/entityManagementService"
@@ -47,6 +48,7 @@ func TestRecipeHash_WhatABuildBakesChangesIt(t *testing.T) {
 		"build features":    func(m *models.MachineTemplate) { m.BuildFeatures = `["network","docker"]` },
 		"required features": func(m *models.MachineTemplate) { m.RequiredFeatures = `["docker"]` },
 		"size":              func(m *models.MachineTemplate) { m.InstanceType = "xl" },
+		"organization":      func(m *models.MachineTemplate) { org := uuid.New(); m.OrganizationID = &org },
 	} {
 		template := baseRecipe()
 		edit(&template)
