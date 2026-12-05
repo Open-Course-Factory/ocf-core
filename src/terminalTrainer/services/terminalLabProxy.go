@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 
 	"soli/formations/src/terminalTrainer/dto"
@@ -31,15 +32,15 @@ func (e *LabRunRefused) Error() string {
 const maxLabRefusalLength = 300
 
 // createLab asks tt-backend for a lab run (POST /1.0/labs): every machine a
-// session, all or nothing, within the timeout a lone session gets. A refusal
+// session, all or nothing, within timeout. A refusal
 // the learner can act on comes back as labRunRefusalIn reads it.
-func (p *terminalProxyClient) createLab(backend string, body map[string]any, userAPIKey string) (*dto.TTLabResponse, error) {
+func (p *terminalProxyClient) createLab(backend string, body map[string]any, userAPIKey string, timeout time.Duration) (*dto.TTLabResponse, error) {
 	endpoint := fmt.Sprintf("%s/%s/labs", p.baseURL, p.apiVersion)
 	if backend != "" {
 		endpoint += "?backend=" + url.QueryEscape(backend)
 	}
 	opts := utils.DefaultHTTPClientOptions()
-	utils.ApplyOptions(&opts, utils.WithAPIKey(userAPIKey), utils.WithTimeout(sessionCreateTimeout))
+	utils.ApplyOptions(&opts, utils.WithAPIKey(userAPIKey), utils.WithTimeout(timeout))
 
 	resp, err := utils.MakeExternalAPIRequest("Terminal Trainer", "POST", endpoint, body, opts)
 	if refusal := labRunRefusalIn(resp); refusal != nil {
