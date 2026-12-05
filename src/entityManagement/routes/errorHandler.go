@@ -3,8 +3,10 @@ package controller
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
 	entityErrors "soli/formations/src/entityManagement/errors"
 )
 
@@ -18,6 +20,11 @@ import (
 //	    return
 //	}
 func HandleEntityError(ctx *gin.Context, err error) {
+	if isUniqueViolation(err) {
+		// A hook checks the rule first; this is the write that lost a race
+		// against another passing the same check.
+		err = entityErrors.NewConflictError("Another entry already holds this value: reload and try again")
+	}
 
 	// Check if it's an EntityError
 	if entityErr, ok := errors.AsType[*entityErrors.EntityError](err); ok {
@@ -41,4 +48,13 @@ func HandleEntityError(ctx *gin.Context, err error) {
 			},
 		},
 	})
+}
+
+// isUniqueViolation says a unique index refused the write: PostgreSQL's
+// unique_violation, or SQLite's (the test database) refusal, which has no code.
+func isUniqueViolation(err error) bool {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pgErr.Code == "23505"
+	}
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
 }

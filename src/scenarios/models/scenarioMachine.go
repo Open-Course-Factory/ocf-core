@@ -16,14 +16,14 @@ import (
 // template is the lab's (Scenario.Template).
 type ScenarioMachine struct {
 	entityManagementModels.BaseModel
-	ScenarioID uuid.UUID `gorm:"type:uuid;not null;index" json:"scenario_id" mapstructure:"scenario_id"`
+	ScenarioID uuid.UUID `gorm:"type:uuid;not null;index;index:idx_lab_machine_name,unique,where:deleted_at IS NULL;index:idx_lab_machine_order,unique,where:deleted_at IS NULL" json:"scenario_id" mapstructure:"scenario_id"`
 	// Name is the machine's hostname and its terminal tab label: a DNS label,
 	// unique in the lab.
-	Name              string           `gorm:"type:varchar(63);not null" json:"name" mapstructure:"name"`
+	Name              string           `gorm:"type:varchar(63);not null;index:idx_lab_machine_name,unique,where:deleted_at IS NULL" json:"name" mapstructure:"name"`
 	MachineTemplateID uuid.UUID        `gorm:"type:uuid;not null;index" json:"machine_template_id" mapstructure:"machine_template_id"`
 	MachineTemplate   *MachineTemplate `gorm:"foreignKey:MachineTemplateID" json:"-"`
 	// Order is the machine's place in the lab, unique in it; 0 is the main machine.
-	Order int `gorm:"not null;default:0" json:"order" mapstructure:"order"`
+	Order int `gorm:"not null;default:0;index:idx_lab_machine_order,unique,where:deleted_at IS NULL" json:"order" mapstructure:"order"`
 	// X and Y place the machine on the lab's network drawing.
 	X float64 `gorm:"default:0" json:"x" mapstructure:"x"`
 	Y float64 `gorm:"default:0" json:"y" mapstructure:"y"`
