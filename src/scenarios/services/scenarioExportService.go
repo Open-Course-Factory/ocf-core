@@ -170,6 +170,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		AllowedFlagPaths:        scenario.AllowedFlagPaths,
 		CrashTraps:              scenario.CrashTraps,
 		PortExposureAllowed:     &portExposureAllowed,
+		AllowRewiring:           trueOrAbsent(scenario.AllowRewiring),
 		Machine:                 &runsOn,
 		MachineApps:             main.MachineApps,
 		MachineDisplay:          main.MachineDisplay,
@@ -224,6 +225,15 @@ func exportMachine(machine *models.MachineTemplate) (dto.SeedMachineInput, error
 		MachineBoot:             models.DecodeScenarioMachineBoot(machine.MachineBoot),
 		Ports:                   machine.Ports,
 	}, nil
+}
+
+// trueOrAbsent is a setting off by default as an optional field of an
+// export: absent when false, so the file of a lab without it reads as before.
+func trueOrAbsent(value bool) *bool {
+	if !value {
+		return nil
+	}
+	return &value
 }
 
 // nonEmpty is value as an optional field of an export: nil when empty, so the
@@ -533,6 +543,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, 
 	if scenario.PortExposureAllowed {
 		ocf.PortExposureAllowed = &scenario.PortExposureAllowed
 	}
+	ocf.AllowRewiring = trueOrAbsent(scenario.AllowRewiring)
 	// Only when it is not the default, so an Incus scenario's archive reads as before.
 	runsElsewhere := scenario.Machine != "" && scenario.Machine != models.ScenarioMachineIncus
 	if runsElsewhere {
@@ -562,7 +573,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, 
 	ocf.ShellPrompt = nonEmpty(machine.ShellPrompt)
 	ocf.Ports = machine.Ports
 	ocf.Topology = topology
-	if topology != nil || len(machine.Ports) > 0 || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere ||
+	if topology != nil || len(machine.Ports) > 0 || scenario.AllowRewiring || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere ||
 		machine.SessionUser != nil || machine.Hostname != "" || machine.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}

@@ -102,6 +102,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		AllowedFlagPaths:     input.AllowedFlagPaths,
 		CrashTraps:           input.CrashTraps,
 		PortExposureAllowed:  input.PortExposureAllowed != nil && *input.PortExposureAllowed,
+		AllowRewiring:        input.AllowRewiring != nil && *input.AllowRewiring,
 		Machine:              orDefault(input.Machine, models.ScenarioMachineIncus),
 		Objectives:           input.Objectives,
 		Prerequisites:        input.Prerequisites,
@@ -355,6 +356,9 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	}
 	if input.PortExposureAllowed != nil {
 		updates["port_exposure_allowed"] = built.PortExposureAllowed
+	}
+	if input.AllowRewiring != nil {
+		updates["allow_rewiring"] = built.AllowRewiring
 	}
 	if input.Machine != nil {
 		updates["machine"] = built.Machine
