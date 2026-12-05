@@ -195,6 +195,9 @@ func TestLabTopology_Import_ProblemsInTheFile_Refused(t *testing.T) {
 			in.Topology.Machines[1].Machine = &dto.SeedMachineInput{InstanceType: "s"}
 		},
 		"a machine named twice": func(in *dto.SeedScenarioInput) { in.Topology.Machines[2].Name = "router" },
+		"two main machines": func(in *dto.SeedScenarioInput) {
+			in.Topology.Machines = append(in.Topology.Machines, dto.SeedLabMachineInput{Name: "boss", Order: models.MainMachineOrder})
+		},
 	}
 	for name, spoil := range cases {
 		t.Run(name, func(t *testing.T) {
