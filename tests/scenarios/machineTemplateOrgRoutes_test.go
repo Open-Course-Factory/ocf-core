@@ -67,6 +67,11 @@ func TestMachineTemplateOrgCreate_Author_CreatedInThePathOrganization(t *testing
 	})
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 
+	var out struct {
+		CanManage bool `json:"can_manage"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.True(t, out.CanManage)
 	saved := createdTemplate(t, db, w.Body.Bytes())
 	require.NotNil(t, saved.OrganizationID)
 	assert.Equal(t, orgID, *saved.OrganizationID, "the path names the organization, never the body")

@@ -62,7 +62,9 @@ func (c *machineTemplateController) OrgCreate(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to create the machine template")
 		return
 	}
-	ctx.JSON(http.StatusCreated, scenarioRegistration.MachineTemplateToOutput(template))
+	output := scenarioRegistration.MachineTemplateToOutput(template)
+	output.CanManage = true // the hooks just checked the caller authors it
+	ctx.JSON(http.StatusCreated, output)
 }
 
 // takeImagesOf gives template copies of the images of the template sourceID,
