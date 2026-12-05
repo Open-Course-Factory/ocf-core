@@ -145,14 +145,14 @@ func isActiveSessionUniqueViolation(err error) bool {
 // pgUniqueViolation is PostgreSQL's SQLSTATE for unique_violation.
 const pgUniqueViolation = "23505"
 
-// requireActiveSession is the single owner of "may the learner act on this
+// RequireActiveSession is the single owner of "may the learner act on this
 // session right now". Provisioning is the case that matters: step setup can now
 // run mid-scenario, so a second browser tab could otherwise submit against a
 // container being rebuilt under it.
 // in_progress is accepted alongside active: it is the historical name for a
 // running session and still appears on rows created before the rename, so
 // rejecting it would lock those learners out of verify and submit entirely.
-func requireActiveSession(session *models.ScenarioSession) error {
+func RequireActiveSession(session *models.ScenarioSession) error {
 	if session.Status == statusActive || session.Status == statusInProgress {
 		return nil
 	}
@@ -1815,7 +1815,7 @@ func (s *ScenarioSessionService) VerifyCurrentStep(sessionID uuid.UUID) (*dto.Ve
 		return nil, fmt.Errorf("session not found: %w", err)
 	}
 
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	if currentStepCompleted(&session) {
@@ -1930,7 +1930,7 @@ func (s *ScenarioSessionService) SkipToStep(sessionID uuid.UUID, targetOrder int
 	}).Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
 	}
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	DropForeignTerminal(s.db, &session)
@@ -1990,7 +1990,7 @@ const testVerifyOutputLimit = 16 * 1024
 // completed — so an author can try a check on their preview as often as they
 // like without moving it.
 func (s *ScenarioSessionService) TestVerifyScript(session *models.ScenarioSession, script string) (*dto.TestVerifyScriptResponse, error) {
-	if err := requireActiveSession(session); err != nil {
+	if err := RequireActiveSession(session); err != nil {
 		return nil, err
 	}
 	if session.TerminalSessionID == nil {
@@ -2077,7 +2077,7 @@ func (s *ScenarioSessionService) SubmitQuiz(sessionID uuid.UUID, input dto.Submi
 		return nil, err
 	}
 
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	if currentStepCompleted(&session) {
@@ -2281,7 +2281,7 @@ func (s *ScenarioSessionService) SubmitFlag(sessionID uuid.UUID, submittedFlag s
 		return nil, err
 	}
 
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	if currentStepCompleted(&session) {
@@ -2697,7 +2697,7 @@ func (s *ScenarioSessionService) RevealHint(sessionID uuid.UUID, stepOrder int, 
 	if err := s.db.First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
 	}
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 
