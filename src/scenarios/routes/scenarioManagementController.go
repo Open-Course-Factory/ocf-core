@@ -435,7 +435,10 @@ func (sc *scenarioManagementController) GroupDuplicateScenario(ctx *gin.Context)
 	if !sc.mayCopyScenarioInto(ctx, scenarioID, group.OrganizationID) {
 		return
 	}
-	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, group.OrganizationID)
+	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, ctx.GetStringSlice("userRoles"), group.OrganizationID)
+	if respondNetworkRefused(ctx, err) {
+		return
+	}
 	if err != nil {
 		slog.Error("failed to duplicate scenario for group", "err", err, "group_id", groupID)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to duplicate scenario")
@@ -728,7 +731,10 @@ func (sc *scenarioManagementController) OrgDuplicateScenario(ctx *gin.Context) {
 
 	userID := ctx.GetString("userId")
 
-	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, &orgID)
+	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, ctx.GetStringSlice("userRoles"), &orgID)
+	if respondNetworkRefused(ctx, err) {
+		return
+	}
 	if err != nil {
 		slog.Error("failed to duplicate org scenario", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to duplicate scenario")

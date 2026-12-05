@@ -8,12 +8,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	configModels "soli/formations/src/configuration/models"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 func TestDuplicateScenario_CopiesTheLabNetwork(t *testing.T) {
 	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	switchMultiMachineLabs(t, db, true)
 	source := makeScenario(t, db, "network-source", "creator-1", nil, false)
 	shared := makeTemplate(t, db, "client-template", nil, true)
 	client := models.ScenarioMachine{ScenarioID: source.ID, Name: "client", Order: 1, MachineTemplateID: shared.ID, X: 10, Y: 20}
@@ -23,7 +27,7 @@ func TestDuplicateScenario_CopiesTheLabNetwork(t *testing.T) {
 	require.NoError(t, db.Create(&models.ScenarioCable{ScenarioID: source.ID, MachineID: client.ID, Port: "eth0",
 		SwitchID: lan.ID, TaggedVlans: []int{10, 20}}).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "admin-1", administrator, nil)
 	require.NoError(t, err)
 
 	var machines []models.ScenarioMachine
@@ -47,4 +51,54 @@ func TestDuplicateScenario_CopiesTheLabNetwork(t *testing.T) {
 	assert.Equal(t, machines[1].ID, cables[0].MachineID, "the cable plugs the copy's machine")
 	assert.Equal(t, switches[0].ID, cables[0].SwitchID, "into the copy's switch")
 	assert.Equal(t, []int{10, 20}, cables[0].TaggedVlans)
+}
+
+// A machine of the lab's own is copied with the lab, like the main machine:
+// editing one lab's machine never changes the other's.
+func TestDuplicateScenario_LabOwnedMachine_GetsACopyOfItsTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	source, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+	var sourceClient models.ScenarioMachine
+	require.NoError(t, db.First(&sourceClient, "scenario_id = ? AND name = ?", source.ID, "client").Error)
+
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	var client, router, sourceRouter models.ScenarioMachine
+	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&client, "scenario_id = ? AND name = ?", copied.ID, "client").Error)
+	require.NoError(t, db.First(&router, "scenario_id = ? AND name = ?", copied.ID, "router").Error)
+	require.NoError(t, db.First(&sourceRouter, "scenario_id = ? AND name = ?", source.ID, "router").Error)
+	assert.NotEqual(t, sourceClient.MachineTemplateID, client.MachineTemplateID, "the lab's own machine is copied")
+	assert.True(t, client.MachineTemplate.LabOwned)
+	assert.Equal(t, copied.Name+"-client", client.MachineTemplate.Name)
+	assert.Equal(t, "echo client", client.MachineTemplate.SetupScript)
+	require.Len(t, client.MachineTemplate.CompatibleInstanceTypes, 1)
+	assert.Equal(t, copied.ID, client.MachineTemplate.CompatibleInstanceTypes[0].ScenarioID)
+	assert.Equal(t, sourceRouter.MachineTemplateID, router.MachineTemplateID, "a public template stays shared")
+}
+
+// A copy is held to the import's rules, for the duplicating user in the
+// target organization: the platform switch for any network, the plan's cap
+// on machines. An administrator is bound by the switch, not by the plan.
+func TestDuplicateScenario_NetworkLab_HeldToTheSwitchAndThePlan(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	source, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil) // 3 machines
+	require.NoError(t, err)
+	author, orgID := seedLabAuthorWithMachineCap(t, db, 2)
+	duplicator := services.NewScenarioDuplicateService(db)
+
+	_, err = duplicator.DuplicateScenario(source.ID, author, []string{"member"}, &orgID)
+	require.ErrorIs(t, err, services.ErrLabTopologyRefused, "3 machines over a plan of 2")
+
+	_, err = duplicator.DuplicateScenario(source.ID, "admin-1", administrator, &orgID)
+	require.NoError(t, err, "an administrator is not bound by the plan")
+
+	require.NoError(t, db.Model(&configModels.Feature{}).Where("key = ?", terminalServices.MultiMachineLabsFeatureKey).Update("enabled", false).Error)
+	labs := countLabRows(t, db, &models.Scenario{})
+	_, err = duplicator.DuplicateScenario(source.ID, "admin-1", administrator, &orgID)
+	require.ErrorIs(t, err, services.ErrLabTopologyRefused, "the switch binds administrators too")
+	assert.Equal(t, labs, countLabRows(t, db, &models.Scenario{}), "nothing is written")
 }

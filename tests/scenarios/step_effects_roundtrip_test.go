@@ -140,7 +140,7 @@ func TestDuplicateScenario_CopiesStepBannerFields(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&source).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "creator-2", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "creator-2", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep

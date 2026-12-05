@@ -420,10 +420,19 @@ func respondImportError(ctx *gin.Context, err error) {
 		})
 		return
 	}
-	if stderrors.Is(err, services.ErrLabTopologyRefused) {
-		errors.Respond(ctx, http.StatusForbidden, err.Error())
+	if respondNetworkRefused(ctx, err) {
 		return
 	}
 	slog.Error("failed to import scenario", "err", err)
 	errors.Respond(ctx, http.StatusInternalServerError, "Failed to import scenario")
+}
+
+// respondNetworkRefused answers 403 to a lab network the platform switch or
+// the plan refuses (services.ErrLabTopologyRefused), and says it did.
+func respondNetworkRefused(ctx *gin.Context, err error) bool {
+	if !stderrors.Is(err, services.ErrLabTopologyRefused) {
+		return false
+	}
+	errors.Respond(ctx, http.StatusForbidden, err.Error())
+	return true
 }

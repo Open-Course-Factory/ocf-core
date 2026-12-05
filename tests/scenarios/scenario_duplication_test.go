@@ -129,7 +129,7 @@ func TestDuplicateScenario_Success(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "new-user", nil)
+	result, err := svc.DuplicateScenario(source.ID, "new-user", nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
@@ -169,7 +169,7 @@ func TestDuplicateScenario_NewIDs(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// Scenario ID is new
@@ -201,7 +201,7 @@ func TestDuplicateScenario_FlagSecretRegenerated(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// FlagSecret is not copied from the source; the copy gets its own at its
@@ -216,7 +216,7 @@ func TestDuplicateScenario_AssignmentsNotCopied(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// No assignments on the new scenario
@@ -234,7 +234,7 @@ func TestDuplicateScenario_NotFound(t *testing.T) {
 	db := freshTestDB(t)
 	svc := services.NewScenarioDuplicateService(db)
 
-	_, err := svc.DuplicateScenario(uuid.New(), "user1", nil)
+	_, err := svc.DuplicateScenario(uuid.New(), "user1", nil, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "scenario not found")
 }
@@ -244,7 +244,7 @@ func TestDuplicateScenario_ImageFilesCopied(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// Check that image files were copied and linked to the new scenario
@@ -261,7 +261,7 @@ func TestDuplicateScenario_OrgIDSetOnCopy(t *testing.T) {
 	source := createFullSourceScenario(t, db, &orgID)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "org-owner", &orgID)
+	result, err := svc.DuplicateScenario(source.ID, "org-owner", nil, &orgID)
 	require.NoError(t, err)
 	require.NotNil(t, result.OrganizationID)
 	assert.Equal(t, orgID, *result.OrganizationID)

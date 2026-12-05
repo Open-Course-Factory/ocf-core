@@ -59,7 +59,7 @@ func TestDuplicateScenario_StepsAreFieldCompleteAgainstSource(t *testing.T) {
 
 	sourceSteps := loadStepsWithRelations(t, db, source.ID)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 	copiedSteps := loadStepsWithRelations(t, db, copied.ID)
 
@@ -125,7 +125,7 @@ func TestDuplicateScenario_CopiesStepHintsAndQuestions(t *testing.T) {
 		Points:        2,
 	}).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 
 	sourceSteps := loadStepsWithRelations(t, db, source.ID)
@@ -169,7 +169,7 @@ func TestDuplicateScenario_PreservesExamMode(t *testing.T) {
 		Where("id = ?", source.Steps[0].ID).
 		Updates(map[string]any{"step_type": "quiz", "show_immediate_feedback": false}).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 
 	copiedSteps := loadStepsWithRelations(t, db, copied.ID)
@@ -237,7 +237,7 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 	var reloaded models.Scenario
 	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&reloaded, "id = ?", source.ID).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 	assertFieldsCopied(t, reloaded, *copied, scenarioFieldsNotCopiedVerbatim)
 	assertFieldsCopied(t, *reloaded.MainTemplate(), *copied.MainTemplate(), machineTemplateFieldsNotCopiedVerbatim)
@@ -283,7 +283,7 @@ func TestDuplicateScenario_CopiesTranslationsAndLexicon(t *testing.T) {
 		Names: []models.ScenarioLexiconName{{Locale: "en", Name: "cellar"}, {Locale: "fr", Name: "cave"}}}
 	require.NoError(t, db.Create(&cellar).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 
 	var translations []models.ScenarioTranslation
@@ -332,7 +332,7 @@ func TestDuplicateScenario_IntoAnOrganisation_IsNotPublic(t *testing.T) {
 	require.True(t, source.IsPublic)
 	orgID := createTestOrg(t, db, "dup-org-owner")
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", &orgID)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, &orgID)
 	require.NoError(t, err)
 
 	var stored models.Scenario

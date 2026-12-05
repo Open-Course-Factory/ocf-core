@@ -133,7 +133,7 @@ func TestDuplicateScenario_KeepsTheKind(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Update("kind", models.ScenarioKindChallenge).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "user1", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, copied.ID))
 }
