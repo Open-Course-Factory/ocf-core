@@ -1,14 +1,13 @@
 package scenarios_test
 
-// A fake tt-backend for template builds: two backends (b1 connected, b2 not),
-// one Debian distribution, and the admin template-build routes, recording
-// what ocf-core asks.
+// A fake tt-backend for template builds, on top of newPersistenceTTBackend:
+// two backends (b1 connected, b2 not), one Debian distribution, and the admin
+// template-build routes, recording what ocf-core asks.
 
 import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -59,8 +58,8 @@ func (f *fakeTemplateBuildTT) sessionBodies() []map[string]any {
 func newFakeTemplateBuildTT(t *testing.T) *fakeTemplateBuildTT {
 	t.Helper()
 	fake := &fakeTemplateBuildTT{status: map[string]ttServices.TemplateBuildStatus{}, running: map[string]bool{}}
-	srv := httptest.NewServer(http.HandlerFunc(fake.serve))
-	t.Cleanup(srv.Close)
+	srv, rec := newPersistenceTTBackend(t)
+	rec.intercept = fake.serve
 	configureTTServerForPersistence(t, srv.URL)
 	return fake
 }
@@ -71,10 +70,11 @@ func writeJSON(w http.ResponseWriter, code int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-func (f *fakeTemplateBuildTT) serve(w http.ResponseWriter, r *http.Request) {
+// serve answers what differs from newPersistenceTTBackend, and reports
+// whether it did.
+func (f *fakeTemplateBuildTT) serve(w http.ResponseWriter, r *http.Request) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	backend := r.URL.Query().Get("backend")
 	path := r.URL.Path
 	switch {
 	case path == "/1.0/backends":
@@ -82,24 +82,16 @@ func (f *fakeTemplateBuildTT) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/1.0/distributions":
 		writeJSON(w, 200, []map[string]any{{"name": "debian-12", "prefix": "deb", "os_type": "deb", "is_global": true,
 			"min_size_key": "xs", "default_size_key": "s", "supported_features": []string{"network"}}})
-	case path == "/1.0/sizes":
-		writeJSON(w, 200, []map[string]any{{"key": "xs", "cpu": 1, "memory": "256MiB", "sort_order": 0},
-			{"key": "s", "cpu": 1, "memory": "512MiB", "sort_order": 1}, {"key": "m", "cpu": 1, "memory": "1GiB", "sort_order": 2}})
 	case path == "/1.0/features":
 		writeJSON(w, 200, []map[string]any{{"key": "network", "name": "Network", "profile_name": "network"}})
-	case path == "/1.0/metrics":
-		writeJSON(w, 200, map[string]any{"ram_available_gb": 8.0, "ram_percent": 25.0})
-	case path == "/1.0/terms":
-		writeJSON(w, 200, map[string]any{"terms": "accepted", "hash": "deadbeef"})
 	case strings.HasPrefix(path, "/1.0/admin/template-builds"):
-		f.serveBuilds(w, r, backend, strings.TrimPrefix(strings.TrimPrefix(path, "/1.0/admin/template-builds"), "/"))
+		f.serveBuilds(w, r, r.URL.Query().Get("backend"), strings.TrimPrefix(strings.TrimPrefix(path, "/1.0/admin/template-builds"), "/"))
 	case path == "/1.0/sessions" && r.Method == http.MethodPost:
 		f.serveSession(w, r)
-	case strings.HasPrefix(path, "/1.0/sessions/") && r.Method == http.MethodDelete:
-		writeJSON(w, 200, map[string]any{})
 	default:
-		http.Error(w, "unexpected: "+r.Method+" "+path, http.StatusNotFound)
+		return false
 	}
+	return true
 }
 
 func (f *fakeTemplateBuildTT) serveBuilds(w http.ResponseWriter, r *http.Request, backend, hash string) {
