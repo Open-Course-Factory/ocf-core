@@ -292,6 +292,9 @@ func templateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend s
 // lexicon for that language (written before the setup script). locale ""
 // is the lab's default, as for the run.
 func RunNeedsUncachedSetup(db *gorm.DB, lab *models.Scenario, locale string) bool {
+	if lab == nil || lab.MachineTemplate == nil {
+		return true // nothing to find a build of
+	}
 	machine := lab.MachineTemplate
 	if lab.CrashTraps || len(machine.Disks) > 0 || strings.Contains(machine.SetupScript, ocfLocaleEnv) {
 		return true
@@ -309,21 +312,21 @@ type composedSessionStarter interface {
 	StartComposedSession(userID string, input ttDto.CreateComposedSessionInput, planInterface any) (*ttDto.TerminalSessionResponse, error)
 }
 
-// StartMachineSession starts the container of a run of template: copied from
-// its build on the input's backend when one is ready (templateBuildToUse)
-// and the run carries nothing a build cannot have (uncachedSetup, from
-// RunNeedsUncachedSetup); built from the distribution otherwise. A build
+// StartMachineSession starts the container of a run of lab in locale:
+// copied from its machine's build on the input's backend when one is ready
+// (templateBuildToUse) and the run carries nothing a build cannot have
+// (RunNeedsUncachedSetup); built from the distribution otherwise. A build
 // tt-backend no longer holds is forgotten, asked for again, and the run
 // starts without it.
-func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID string, template *models.MachineTemplate, uncachedSetup bool, input ttDto.CreateComposedSessionInput, plan any) (*ttDto.TerminalSessionResponse, error) {
-	if !uncachedSetup {
-		input.TemplateBuild = templateBuildToUse(db, template, input.Backend)
+func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID string, lab *models.Scenario, locale string, input ttDto.CreateComposedSessionInput, plan any) (*ttDto.TerminalSessionResponse, error) {
+	if !RunNeedsUncachedSetup(db, lab, locale) {
+		input.TemplateBuild = templateBuildToUse(db, lab.MachineTemplate, input.Backend)
 	}
 	session, err := starter.StartComposedSession(userID, input, plan)
 	if input.TemplateBuild == "" || !errors.Is(err, ttServices.ErrTemplateBuildMissing) {
 		return session, err
 	}
-	forgetLostBuild(db, *template, input.Backend)
+	forgetLostBuild(db, *lab.MachineTemplate, input.Backend)
 	input.TemplateBuild = ""
 	return starter.StartComposedSession(userID, input, plan)
 }

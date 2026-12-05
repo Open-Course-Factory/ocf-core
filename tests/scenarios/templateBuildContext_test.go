@@ -78,3 +78,9 @@ func TestLaunch_CrashTrapsLabWithAReadyBuild_BuildsItsMachine(t *testing.T) {
 	_, named := fake.sessionBodies()[0]["template_build"]
 	assert.False(t, named)
 }
+
+func TestRunNeedsUncachedSetup_NoLabOrNoMachine_BuildsItsMachine(t *testing.T) {
+	db := freshTestDB(t)
+	assert.True(t, services.RunNeedsUncachedSetup(db, nil, ""))
+	assert.True(t, services.RunNeedsUncachedSetup(db, &models.Scenario{}, ""))
+}
