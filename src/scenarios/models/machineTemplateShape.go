@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 var machineKinds = []string{MachineKindServer, MachineKindClient, MachineKindRouter, MachineKindSwitch, MachineKindStorage, MachineKindFirewall}
@@ -33,6 +34,11 @@ const (
 func (t MachineTemplate) ShapeProblems() []MachineFieldProblem {
 	return collectMachineProblems([]MachineFieldProblem{
 		{"name", nameProblem(t.Name)},
+		{"name", tooLongProblem("name", t.Name, 255)},
+		{"title", tooLongProblem("title", t.Title, 500)},
+		{"hostname", hostnameProblem(t.Hostname)},
+		{"os_type", tooLongProblem("os_type", t.OsType, 50)},
+		{"instance_type", tooLongProblem("instance_type", t.InstanceType, 255)},
 		{"kind", oneOfProblem("kind", t.Kind, machineKinds)},
 		{"instance_kind", oneOfProblem("instance_kind", t.InstanceKind, instanceKinds)},
 		{"ports", portsProblem(t.Ports)},
@@ -46,6 +52,26 @@ func (t MachineTemplate) ShapeProblems() []MachineFieldProblem {
 func nameProblem(name string) string {
 	if strings.TrimSpace(name) == "" {
 		return "name: a machine template needs a name"
+	}
+	return ""
+}
+
+// tooLongProblem refuses a value its column cannot hold, so that Postgres
+// never fails an edit halfway.
+func tooLongProblem(field, value string, max int) string {
+	if utf8.RuneCountInString(value) > max {
+		return fmt.Sprintf("%s: at most %d characters", field, max)
+	}
+	return ""
+}
+
+// hostnameProblem checks a hostname the template sets; none keeps the image's.
+func hostnameProblem(hostname string) string {
+	if hostname == "" {
+		return ""
+	}
+	if err := ValidateScenarioHostname(hostname); err != nil {
+		return err.Error()
 	}
 	return ""
 }
@@ -120,4 +146,17 @@ func diskProblem(disk MachineDisk, instanceKind string) string {
 		return fmt.Sprintf("disks: type of %q is not block or filesystem", disk.Name)
 	}
 	return ""
+}
+
+// hostnamePattern is an RFC 1123 host label: lowercase letters, digits and
+// hyphens, not starting or ending with a hyphen, at most 63 characters (the
+// column size and the DNS limit).
+var hostnamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// ValidateScenarioHostname checks a scenario's terminal hostname.
+func ValidateScenarioHostname(hostname string) error {
+	if !hostnamePattern.MatchString(hostname) {
+		return fmt.Errorf("hostname %q is invalid: use 1 to 63 lowercase letters, digits or hyphens, not starting or ending with a hyphen", hostname)
+	}
+	return nil
 }

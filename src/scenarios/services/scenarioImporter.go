@@ -158,18 +158,6 @@ type KillerCodaOCF struct {
 	MachineNetwork *bool `json:"machine_network,omitempty"`
 }
 
-// hostnamePattern is an RFC 1123 host label: lowercase letters, digits and
-// hyphens, not starting or ending with a hyphen, at most 63 characters (the
-// column size and the DNS limit).
-var hostnamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
-// ValidateScenarioHostname checks a scenario's terminal hostname.
-func ValidateScenarioHostname(hostname string) error {
-	if !hostnamePattern.MatchString(hostname) {
-		return fmt.Errorf("hostname %q is invalid: use 1 to 63 lowercase letters, digits or hyphens, not starting or ending with a hyphen", hostname)
-	}
-	return nil
-}
 
 // KillerCodaAssets describes files to copy into the environment
 type KillerCodaAssets struct {
@@ -386,7 +374,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		shellPrompt = orDefault(index.Extensions.OCF.ShellPrompt, "")
 		if index.Extensions.OCF.Hostname != nil {
 			hostname = *index.Extensions.OCF.Hostname
-			if err := ValidateScenarioHostname(hostname); err != nil {
+			if err := models.ValidateScenarioHostname(hostname); err != nil {
 				return nil, &ScenarioContentError{Problems: []string{"extensions.ocf.hostname: " + err.Error()}}
 			}
 		}
