@@ -700,7 +700,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 		return
 	}
 
-	terminalResp, ok := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, orgID, plan, "scenario-")
+	terminalResp, ok := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, orgID, plan)
 	if !ok {
 		return
 	}
@@ -740,15 +740,15 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 // capacity, the learner's terminal key, the terms, the composed session — so
 // the three cannot drift apart on any of it. On failure it has answered the
 // request, and reports false.
-func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (*terminalDto.TerminalSessionResponse, bool) {
+func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
 	if !sc.ensureTerminalKey(ctx, userID) {
 		return nil, false
 	}
 	if provisioning.IsLocal() {
-		return sc.provisionLocalTerminal(ctx, userID, scenario, provisioning, orgID, plan, namePrefix)
+		return sc.provisionLocalTerminal(ctx, userID, scenario, provisioning, orgID, plan)
 	}
 	if services.IsLabRun(scenario) {
-		return sc.provisionLabRun(ctx, userID, scenario, provisioning, orgID, plan, namePrefix)
+		return sc.provisionLabRun(ctx, userID, scenario, provisioning, orgID, plan)
 	}
 
 	// Fetch terms from tt-backend
@@ -759,7 +759,7 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 		return nil, false
 	}
 
-	composedInput, inputErr := provisioning.ComposedSessionInput(sc.db, userID, scenario, terms, orgID, plan, namePrefix)
+	composedInput, inputErr := provisioning.ComposedSessionInput(sc.db, userID, scenario, terms, orgID, plan)
 	if inputErr != nil {
 		slog.Error("failed to compose the scenario terminal", "scenario", scenario.Name, "userID", userID, "err", inputErr)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
@@ -781,7 +781,7 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 // on. The platform switch and the learner's plan, in the context the run is
 // launched in, must allow that many machines (MayHaveLabMachines). On failure
 // it has answered the request, and reports false.
-func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (*terminalDto.TerminalSessionResponse, bool) {
+func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
 	if reason, message := labRunRefusal(sc.db, userID, ctx.GetStringSlice("userRoles"), orgID, scenario); reason != "" {
 		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
 		return nil, false
@@ -798,7 +798,7 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
 		return nil, false
 	}
-	run, err := sc.provisioningService.LabRunInput(scenario, main, userID, terms, orgID, plan, namePrefix)
+	run, err := sc.provisioningService.LabRunInput(scenario, main, userID, terms, orgID, plan)
 	if err != nil {
 		respondProvisioningFailure(ctx, scenario.Name, err)
 		return nil, false
@@ -836,8 +836,8 @@ func labRunRefusal(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID,
 // provisionLocalTerminal starts the session of a machine in the learner's
 // browser: the same request as a container's, less the terms, which only
 // tt-backend asks for. On failure it has answered the request, and reports false.
-func (sc *scenarioLaunchController) provisionLocalTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (*terminalDto.TerminalSessionResponse, bool) {
-	input, err := provisioning.ComposedSessionInput(sc.db, userID, scenario, "", orgID, plan, namePrefix)
+func (sc *scenarioLaunchController) provisionLocalTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
+	input, err := provisioning.ComposedSessionInput(sc.db, userID, scenario, "", orgID, plan)
 	if err != nil {
 		slog.Error("failed to compose the scenario terminal", "scenario", scenario.Name, "userID", userID, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
@@ -1271,7 +1271,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 		}
 	}
 
-	terminalResp, provisioned := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, previewOrgID, planResult.Plan, "preview-")
+	terminalResp, provisioned := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, previewOrgID, planResult.Plan)
 	if !provisioned {
 		return
 	}
@@ -1491,7 +1491,7 @@ func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.Sce
 		return
 	}
 	sc.endRestOfLabRun(*run.TerminalSessionID)
-	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, &scenario, provisioning, orgID, planResult.Plan, "scenario-")
+	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, &scenario, provisioning, orgID, planResult.Plan)
 	if !ok {
 		return
 	}
