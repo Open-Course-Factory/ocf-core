@@ -153,3 +153,9 @@ func LabMachineNames(db *gorm.DB, labID uuid.UUID) (map[string]bool, error) {
 	}
 	return known, nil
 }
+
+// WithMainMachine preloads a lab's main machine alone, with its template and
+// images: for the lists that read only that one (the catalogues).
+func WithMainMachine(db *gorm.DB) *gorm.DB {
+	return db.Preload("Machines", `"order" = ?`, MainMachineOrder).Preload("Machines.MachineTemplate.CompatibleInstanceTypes")
+}

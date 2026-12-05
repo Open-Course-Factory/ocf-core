@@ -134,7 +134,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	var scenarios []models.Scenario
 
 	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
-		if err := sc.db.Scopes(models.NotArchived).Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Find(&scenarios).Error; err != nil {
+		if err := sc.db.Scopes(models.NotArchived, models.WithMainMachine).Find(&scenarios).Error; err != nil {
 			slog.Error("failed to fetch all scenarios", "err", err)
 			errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
 			return
@@ -146,8 +146,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			slog.Error("failed to get the user's assignments", "err", err)
 		}
 		if assignments != nil {
-			if err := sc.db.Scopes(models.NotArchived).
-				Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
+			if err := sc.db.Scopes(models.NotArchived, models.WithMainMachine).
 				Where("scenarios.id IN (?)", assignments.Select("scenario_id")).
 				Find(&scenarios).Error; err != nil {
 				slog.Error("failed to fetch available scenarios", "err", err)
@@ -158,7 +157,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 
 		// Also include public scenarios
 		var publicScenarios []models.Scenario
-		sc.db.Scopes(models.PublicCatalogue).Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Find(&publicScenarios)
+		sc.db.Scopes(models.PublicCatalogue, models.WithMainMachine).Find(&publicScenarios)
 		// Merge, avoiding duplicates
 		existingIDs := make(map[uuid.UUID]bool)
 		for _, s := range scenarios {
