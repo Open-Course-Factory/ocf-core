@@ -6,6 +6,7 @@ package scenarios_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -194,9 +195,9 @@ func newLabRunFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labR
 	seedPersistenceUserKey(t, db, learner)
 
 	lab := &models.Scenario{Name: "lab-run-" + uuid.NewString()[:8], Title: "Lab run", IsPublic: true, CreatedByID: "author",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", OsType: "deb", SetupScript: "echo main-setup"})}
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", OsType: "deb", SetupScript: "echo main-setup", ShellPrompt: "main$ "})}
 	require.NoError(t, db.Create(lab).Error)
-	router := models.MachineTemplate{Name: "router", InstanceType: "S", OsType: "deb", SetupScript: "echo router-setup", IsPublic: true}
+	router := models.MachineTemplate{Name: "router", InstanceType: "S", OsType: "deb", SetupScript: "echo router-setup", IsPublic: true, ShellPrompt: "router# "}
 	require.NoError(t, db.Create(&router).Error)
 	routerMachine := models.ScenarioMachine{ScenarioID: lab.ID, Name: "router", Order: 1, MachineTemplateID: router.ID}
 	require.NoError(t, db.Create(&routerMachine).Error)
@@ -532,4 +533,20 @@ func TestBulkStart_LabOfSeveralMachines_Refused(t *testing.T) {
 	_, err := dashSvc.BulkStartScenario(group.ID, f.lab.ID, services.ScenarioProvisioning{Distribution: "debian", Size: "s"}, 0, "trainer")
 
 	require.ErrorIs(t, err, services.ErrBulkStartLabRun)
+}
+
+// Each machine gets its own template's shell prompt, as the main machine does.
+func TestLaunchLab_EachMachineGetsItsTemplatesShellPrompt(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	prompt := func(ps1 string) string { return base64.StdEncoding.EncodeToString([]byte("PS1='" + ps1 + "'\n")) }
+	terminals := f.labTerminals(t)
+	main, router := terminals[f.lab.MainMachine().Name].SessionID, terminals["router"].SessionID
+	require.Eventually(t, func() bool {
+		return strings.Contains(strings.Join(f.tt.scriptsOn(router), "\n"), prompt("router# "))
+	}, 5*time.Second, 20*time.Millisecond, "the router gets its prompt")
+	assert.Contains(t, strings.Join(f.tt.scriptsOn(main), "\n"), prompt("main$ "))
+	assert.NotContains(t, strings.Join(f.tt.scriptsOn(main), "\n"), prompt("router# "))
 }

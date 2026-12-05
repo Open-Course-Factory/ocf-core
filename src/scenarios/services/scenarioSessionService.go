@@ -657,7 +657,7 @@ var errBuildAbandoned = errors.New("run no longer provisioning")
 // the run.
 func (s *ScenarioSessionService) buildWorld(job buildJob) error {
 	s.writeLocalHostname(job)
-	s.writeShellPrompt(job)
+	s.writeShellPrompt(job, job.terminalID, job.scenario.MainTemplate())
 	if err := s.runScenarioSetup(job); err != nil {
 		return err
 	}
@@ -758,8 +758,9 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	return s.runLabMachineSetups(job, install)
 }
 
-// runLabMachineSetups builds each machine of a lab run but the main one: the
-// vocabulary, then its template's setup script, on its own terminal.
+// runLabMachineSetups builds each machine of a lab run but the main one, on
+// its own terminal, as the main machine is built: its template's shell
+// prompt, the vocabulary, then its template's setup script.
 func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install string) error {
 	if len(job.scenario.Machines) <= 1 {
 		return nil
@@ -776,6 +777,7 @@ func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install strin
 		if !ok || machine.MachineTemplate == nil {
 			return fmt.Errorf("%w: %s", ErrRunMachineMissing, machine.Name)
 		}
+		s.writeShellPrompt(job, terminal, machine.MachineTemplate)
 		view := labMachineView(job.scenario, machine)
 		if err := s.runMachineSetup(terminal, &view, install+machine.MachineTemplate.SetupScript, job); err != nil {
 			return fmt.Errorf("machine %s setup script: %w", machine.Name, err)

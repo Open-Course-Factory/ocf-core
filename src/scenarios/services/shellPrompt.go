@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"soli/formations/src/scenarios/models"
 )
 
 // ShellPromptProfilePath is where a scenario's prompt is written. A login
@@ -47,12 +49,14 @@ func bashrcSourcesPrompt() string {
 // writeShellPrompt sets the learner's prompt before the scenario builds its
 // world. Best effort, like the quiz answers: a run must not fail over the look
 // of its prompt.
-func (s *ScenarioSessionService) writeShellPrompt(job buildJob) {
-	install := shellPromptInstall(job.scenario.MainTemplate().ShellPrompt)
+// writeShellPrompt writes machine's prompt on terminalID: the main machine's
+// on the run's terminal, each other machine's of a lab run on its own.
+func (s *ScenarioSessionService) writeShellPrompt(job buildJob, terminalID string, machine *models.MachineTemplate) {
+	install := shellPromptInstall(machine.ShellPrompt)
 	if install == "" || s.verificationService == nil {
 		return
 	}
-	exitCode, _, stderr, err := s.verificationService.ExecInContainer(job.terminalID, []string{"/bin/sh", "-c", install}, nil, shellPromptTimeoutSeconds)
+	exitCode, _, stderr, err := s.verificationService.ExecInContainer(terminalID, []string{"/bin/sh", "-c", install}, nil, shellPromptTimeoutSeconds)
 	if err != nil || exitCode != 0 {
 		slog.Warn("could not write the scenario's shell prompt", "session_id", job.sessionID, "exit_code", exitCode, "stderr", truncateLog(stderr), "err", err)
 	}
