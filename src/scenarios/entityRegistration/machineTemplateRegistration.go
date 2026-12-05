@@ -22,12 +22,6 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				ModelToDto: func(model *models.MachineTemplate) (dto.MachineTemplateOutput, error) {
 					return dto.MachineTemplateOutput{
 						ID:                      model.ID,
-						Name:                    model.Name,
-						Title:                   model.Title,
-						Description:             model.Description,
-						CreatedByID:             model.CreatedByID,
-						OrganizationID:          model.OrganizationID,
-						IsPublic:                model.IsPublic,
 						InstanceType:            model.InstanceType,
 						OsType:                  model.OsType,
 						Hostname:                model.Hostname,
@@ -46,11 +40,6 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				},
 				DtoToModel: func(input dto.CreateMachineTemplateInput) *models.MachineTemplate {
 					return &models.MachineTemplate{
-						Name:             input.Name,
-						Title:            input.Title,
-						Description:      input.Description,
-						OrganizationID:   input.OrganizationID,
-						IsPublic:         input.IsPublic,
 						InstanceType:     input.InstanceType,
 						OsType:           input.OsType,
 						Hostname:         input.Hostname,
@@ -87,10 +76,6 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 
 func machineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	updates := make(map[string]any)
-	setIfPresent(updates, "name", input.Name)
-	setIfPresent(updates, "title", input.Title)
-	setIfPresent(updates, "description", input.Description)
-	setIfPresent(updates, "is_public", input.IsPublic)
 	setIfPresent(updates, "instance_type", input.InstanceType)
 	setIfPresent(updates, "os_type", input.OsType)
 	setIfPresent(updates, "hostname", input.Hostname)
@@ -102,9 +87,6 @@ func machineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setIfPresent(updates, "machine_apps", input.MachineApps)
 	setIfPresent(updates, "machine_display", input.MachineDisplay)
 	setIfPresent(updates, "machine_boot", input.MachineBoot)
-	if input.OrganizationID != nil {
-		updates["organization_id"] = *input.OrganizationID
-	}
 	return updates
 }
 

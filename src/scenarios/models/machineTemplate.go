@@ -7,7 +7,6 @@ import (
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -16,13 +15,6 @@ import (
 // (Scenario) points at one; for now every lab owns its own.
 type MachineTemplate struct {
 	entityManagementModels.BaseModel
-	Name           string     `gorm:"type:varchar(255);not null;index" json:"name"`
-	Title          string     `gorm:"type:varchar(500)" json:"title"`
-	Description    string     `gorm:"type:text" json:"description,omitempty"`
-	CreatedByID    string     `gorm:"type:varchar(255)" json:"created_by_id"`
-	OrganizationID *uuid.UUID `gorm:"type:uuid;index" json:"organization_id,omitempty"`
-	IsPublic       bool       `gorm:"default:false" json:"is_public"`
-
 	InstanceType string `gorm:"type:varchar(255);not null" json:"instance_type"` // Incus image id
 	Hostname     string `gorm:"type:varchar(63)" json:"hostname,omitempty"`
 	// ShellPrompt is the PS1 the learner's login shell gets, written to

@@ -138,12 +138,6 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	assert.Equal(t, `["nvim"]`, machine.MachineApps)
 	assert.Equal(t, "desktop", machine.MachineDisplay)
 	assert.Equal(t, `{"memory_mib":512}`, machine.MachineBoot)
-	assert.Equal(t, "legacy-active", machine.Name)
-	assert.Equal(t, "Title of legacy-active", machine.Title)
-	assert.Equal(t, "author-1", machine.CreatedByID)
-	require.NotNil(t, machine.OrganizationID)
-	assert.Equal(t, orgID, *machine.OrganizationID)
-	assert.False(t, machine.IsPublic)
 	require.Len(t, machine.CompatibleInstanceTypes, 1, "the lab's images move with its machine")
 	assert.Equal(t, "debian-13", machine.CompatibleInstanceTypes[0].InstanceType)
 

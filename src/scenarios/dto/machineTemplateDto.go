@@ -8,11 +8,6 @@ import (
 
 // CreateMachineTemplateInput - DTO for creating a machine template
 type CreateMachineTemplateInput struct {
-	Name             string     `json:"name" mapstructure:"name" binding:"required"`
-	Title            string     `json:"title" mapstructure:"title"`
-	Description      string     `json:"description,omitempty" mapstructure:"description"`
-	OrganizationID   *uuid.UUID `json:"organization_id,omitempty" mapstructure:"organization_id"`
-	IsPublic         bool       `json:"is_public,omitempty" mapstructure:"is_public"`
 	InstanceType     string     `json:"instance_type" mapstructure:"instance_type" binding:"required"`
 	OsType           string     `json:"os_type,omitempty" mapstructure:"os_type"`
 	Hostname         string     `json:"hostname,omitempty" mapstructure:"hostname"`
@@ -28,11 +23,6 @@ type CreateMachineTemplateInput struct {
 
 // EditMachineTemplateInput - DTO for editing a machine template (partial updates)
 type EditMachineTemplateInput struct {
-	Name             *string    `json:"name,omitempty" mapstructure:"name"`
-	Title            *string    `json:"title,omitempty" mapstructure:"title"`
-	Description      *string    `json:"description,omitempty" mapstructure:"description"`
-	OrganizationID   *uuid.UUID `json:"organization_id,omitempty" mapstructure:"organization_id"`
-	IsPublic         *bool      `json:"is_public,omitempty" mapstructure:"is_public"`
 	InstanceType     *string    `json:"instance_type,omitempty" mapstructure:"instance_type"`
 	OsType           *string    `json:"os_type,omitempty" mapstructure:"os_type"`
 	Hostname         *string    `json:"hostname,omitempty" mapstructure:"hostname"`
@@ -49,12 +39,6 @@ type EditMachineTemplateInput struct {
 // MachineTemplateOutput - DTO for machine template responses
 type MachineTemplateOutput struct {
 	ID                      uuid.UUID                    `json:"id"`
-	Name                    string                       `json:"name"`
-	Title                   string                       `json:"title"`
-	Description             string                       `json:"description,omitempty"`
-	CreatedByID             string                       `json:"created_by_id"`
-	OrganizationID          *uuid.UUID                   `json:"organization_id,omitempty"`
-	IsPublic                bool                         `json:"is_public"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`

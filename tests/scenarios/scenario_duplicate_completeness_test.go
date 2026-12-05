@@ -194,12 +194,6 @@ var scenarioFieldsNotCopiedVerbatim = map[string]string{
 }
 
 var machineTemplateFieldsNotCopiedVerbatim = map[string]string{
-	"Name":                    "named after the copy",
-	"Title":                   "named after the copy",
-	"Description":             "named after the copy",
-	"CreatedByID":             "the duplicating user",
-	"OrganizationID":          "the organisation the copy is made for",
-	"IsPublic":                "a lab's own template is never public",
 	"CompatibleInstanceTypes": "separate rows with their own IDs",
 }
 
