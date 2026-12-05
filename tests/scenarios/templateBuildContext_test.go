@@ -54,10 +54,44 @@ func TestRunNeedsUncachedSetup_LabContextABuildCannotHave(t *testing.T) {
 			s.MachineTemplate.Disks = []models.MachineDisk{{Name: "data", SizeGB: 1, Type: "filesystem", Path: "/srv"}}
 		}),
 		"script reads the language": uncachedLab(func(s *models.Scenario) { s.MachineTemplate.SetupScript = `echo "$OCF_LANG"` }),
+		// A build keeps the disk as the script leaves it, not what it left running.
+		"script starts a service with systemd-run": withScript("systemd-run --unit=web python3 -m http.server"),
+		"script starts nohup work":                 withScript("nohup ./worker.sh >/dev/null 2>&1"),
+		"script starts setsid work":                withScript("setsid ./worker.sh"),
+		"script backgrounds a command":             withScript("./worker.sh &\necho done"),
+		// Persistent runs mount a fresh /data over what the build left there.
+		"script uses /data": withScript("mkdir -p /data/www"),
+		// A build runs as tpl-<hash>: state derived from it is wrong in a run.
+		"script reads the hostname": withScript(`echo "$(hostname)" > /etc/motd`),
 	} {
 		assert.True(t, services.RunNeedsUncachedSetup(db, lab, ""), name)
 	}
 	assert.False(t, services.RunNeedsUncachedSetup(db, uncachedLab(func(*models.Scenario) {}), ""), "a plain lab copies its build")
+	for name, script := range map[string]string{
+		"and-chain":         "apt-get update && apt-get install -y nginx",
+		"another data path": "mkdir -p /var/lib/data",
+		"sets the hostname": "hostnamectl set-hostname web",
+	} {
+		assert.False(t, services.RunNeedsUncachedSetup(db, withScript(script), ""), name)
+	}
+}
+
+func withScript(script string) *models.Scenario {
+	return uncachedLab(func(s *models.Scenario) { s.MachineTemplate.SetupScript = script })
+}
+
+// A template no run can copy a build of refuses prebuild: it would build for
+// nothing.
+func TestMachineTemplate_PrebuildOnAMachineRunsCannotCopy_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&template).Update("setup_script", "nohup ./worker.sh &").Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true})
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "prebuild")
+	assert.False(t, reloadTemplate(t, db, template.ID).Prebuild)
 }
 
 func TestRunNeedsUncachedSetup_LexiconForTheRunsLanguage(t *testing.T) {

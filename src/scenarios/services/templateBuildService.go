@@ -286,17 +286,15 @@ func templateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend s
 }
 
 // RunNeedsUncachedSetup says a run of lab carries context a template build
-// cannot have, so it builds its machine rather than copy a build: crash
-// traps (its setup gets the flags), extra disks (empty per run, and the
-// setup may fill them), a setup script that reads the run's language, or a
-// lexicon for that language (written before the setup script). locale ""
-// is the lab's default, as for the run.
+// cannot have, so it builds its machine rather than copy a build: what its
+// machine rules out for every run (WhyRunsCannotCopyABuild), crash traps
+// (its setup gets the flags), or a lexicon for the run's language (written
+// before the setup script). locale "" is the lab's default, as for the run.
 func RunNeedsUncachedSetup(db *gorm.DB, lab *models.Scenario, locale string) bool {
 	if lab == nil || lab.MachineTemplate == nil {
 		return true // nothing to find a build of
 	}
-	machine := lab.MachineTemplate
-	if lab.CrashTraps || len(machine.Disks) > 0 || strings.Contains(machine.SetupScript, ocfLocaleEnv) {
+	if lab.CrashTraps || lab.MachineTemplate.WhyRunsCannotCopyABuild() != "" {
 		return true
 	}
 	if lab.ID == uuid.Nil {
