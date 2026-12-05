@@ -1,6 +1,7 @@
 package cron
 
 import (
+	"fmt"
 	"os"
 	"testing"
 
@@ -23,15 +24,8 @@ func TestOnOnePod_RunsOnSQLite(t *testing.T) {
 
 // Several replicas on PostgreSQL: a tick is skipped while another replica
 // runs the same job, and runs once it is done; another job is not held up.
-//
-//	TEST_PG_DSN="host=127.0.0.1 port=5432 user=ocf password=... dbname=ocf sslmode=disable"
 func TestOnOnePod_SkipsATickWhileAnotherPodRunsTheJob(t *testing.T) {
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set: the guard is a PostgreSQL advisory lock")
-	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	require.NoError(t, err)
+	db := postgresForLocks(t)
 
 	ran := map[string]int{}
 	tick := func(name string) func() { return func() { ran[name]++ } }
@@ -59,12 +53,7 @@ func TestOnOnePodOutsideATransaction_RunsOnSQLite(t *testing.T) {
 // transaction: the job calls other servers, and no transaction stays open
 // while it waits on them.
 func TestOnOnePodOutsideATransaction_SkipsATickWhileAnotherPodRunsTheJob(t *testing.T) {
-	dsn := os.Getenv("TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("TEST_PG_DSN not set: the guard is a PostgreSQL advisory lock")
-	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	require.NoError(t, err)
+	db := postgresForLocks(t)
 
 	ran := 0
 	inTransaction := true
@@ -79,4 +68,31 @@ func TestOnOnePodOutsideATransaction_SkipsATickWhileAnotherPodRunsTheJob(t *test
 
 	onOnePodOutsideATransaction(db, "job C", func() { ran++ })
 	assert.Equal(t, 1, ran, "the lock is released after the tick")
+}
+
+// postgresForLocks connects to the test PostgreSQL the way the other
+// PostgreSQL tests do (POSTGRES_* variables, CI's defaults), and skips when
+// there is none: the guard is a PostgreSQL advisory lock.
+func postgresForLocks(t *testing.T) *gorm.DB {
+	t.Helper()
+	env := func(key, def string) string {
+		if v := os.Getenv(key); v != "" {
+			return v
+		}
+		return def
+	}
+	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable connect_timeout=5",
+		env("POSTGRES_HOST", "localhost"), env("POSTGRES_PORT", "5432"), env("POSTGRES_USER", "postgres"),
+		env("POSTGRES_PASSWORD", "postgres"), env("POSTGRES_DB", "ocf_test"))
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Skipf("PostgreSQL not available: %v", err)
+	}
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	if err := sqlDB.Ping(); err != nil {
+		t.Skipf("PostgreSQL ping failed: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return db
 }
