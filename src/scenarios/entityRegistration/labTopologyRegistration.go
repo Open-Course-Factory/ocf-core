@@ -13,6 +13,7 @@ import (
 	"soli/formations/src/scenarios/models"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -37,21 +38,42 @@ func labPartSwagger(tag, entity, label string) *entityManagementInterfaces.Entit
 	}
 }
 
-// labPartReadScope holds the list and GET /:id of a lab part to the parts of
-// the labs the caller may see (ListableScenarioIDs, the rule of the lab list).
+// labPartReadScope holds the list and GET /:id of a lab part (a machine,
+// switch, cable or step) to the parts of the labs the caller may see
+// (readableLabIDs).
 func labPartReadScope(model any) ems.ListScope {
 	return func(c *gin.Context, db *gorm.DB) ([]string, error) {
 		if access.IsAdmin(readRoles(c)) {
 			return nil, nil
 		}
-		scenarioIDs, err := scenarioHooks.ListableScenarioIDs(db, groupServices.NewGroupService(db), c.GetString("userId"))
-		if err != nil || len(scenarioIDs) == 0 {
+		labIDs, err := readableLabIDs(c, db)
+		if err != nil || len(labIDs) == 0 {
 			return []string{}, err
 		}
 		var ids []string
-		err = db.Model(model).Where("scenario_id IN ?", scenarioIDs).Pluck("id", &ids).Error
+		err = db.Model(model).Where("scenario_id IN ?", labIDs).Pluck("id", &ids).Error
 		return ids, err
 	}
+}
+
+// readableLabIDs are the labs the caller may see (CanSeeScenario, the rule of
+// the lab list): the one the request filters on when it names one, which
+// spares weighing every lab of the platform, else ListableScenarioIDs.
+func readableLabIDs(c *gin.Context, db *gorm.DB) ([]string, error) {
+	groupService, userID := groupServices.NewGroupService(db), c.GetString("userId")
+	labID, err := uuid.Parse(c.Query("scenario_id"))
+	if err != nil {
+		return scenarioHooks.ListableScenarioIDs(db, groupService, userID)
+	}
+	var lab models.Scenario
+	if err := db.Select("id", "created_by_id", "organization_id", "is_public", "archived_at").Limit(1).Find(&lab, "id = ?", labID).Error; err != nil || lab.ID == uuid.Nil {
+		return nil, err
+	}
+	visible, err := scenarioHooks.CanSeeScenario(db, groupService, &lab, userID)
+	if err != nil || !visible {
+		return nil, err
+	}
+	return []string{labID.String()}, nil
 }
 
 func RegisterScenarioMachine(service *ems.EntityRegistrationService) {
