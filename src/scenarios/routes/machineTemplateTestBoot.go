@@ -16,7 +16,7 @@ import (
 
 // TestBootMachineTemplate godoc
 // @Summary Test-boot a machine template
-// @Description Starts a terminal of the template for the caller, on the caller's own plan and budget, through the path every lab run takes, with no steps and no setup script: the machine as it boots. The same right as editing the template (CanAuthorMachineTemplates). Optional ?backend= picks the server, as for a launch.
+// @Description Starts a terminal of the template for the caller, on the caller's own plan and budget, through the path every lab run takes, with no steps and no setup script run: the machine as it boots, or a copy of the template's ready build when it has one, which shows what the build's script made. The same right as editing the template (CanAuthorMachineTemplates). Optional ?backend= picks the server, as for a launch.
 // @Tags machine-templates
 // @Produce json
 // @Param id path string true "Machine template ID"
