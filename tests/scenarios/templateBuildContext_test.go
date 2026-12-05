@@ -6,7 +6,6 @@ package scenarios_test
 import (
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,7 +26,8 @@ func TestTemplateBuild_ScriptAndEnvironmentAsARunHasThem(t *testing.T) {
 
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true}).Code)
 
-	require.Eventually(t, func() bool { return len(fake.requested()) == 1 }, 5*time.Second, 20*time.Millisecond)
+	waitForStoredBuilds(t, db, 1)
+	require.Len(t, fake.requested(), 1)
 	request := fake.requested()[0]
 	assert.Equal(t, "#!/bin/bash\nset -e\napt-get install -y nginx", request.Script)
 	assert.Equal(t, map[string]string{"OCF_SESSION_USER": "1000"}, request.Env)

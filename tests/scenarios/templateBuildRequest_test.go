@@ -47,13 +47,24 @@ func storedBuilds(db *gorm.DB, hash string) []models.TemplateBuild {
 	return builds
 }
 
+// waitForStoredBuilds waits for the background build requests to keep their
+// answers: n stored builds.
+func waitForStoredBuilds(t *testing.T, db *gorm.DB, n int64) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var stored int64
+		db.Model(&models.TemplateBuild{}).Count(&stored)
+		return stored == n
+	}, 5*time.Second, 20*time.Millisecond)
+}
+
 // turnPrebuildOn saves prebuild on through the template route, and waits
 // for the build answers to be kept.
 func turnPrebuildOn(t *testing.T, db *gorm.DB, teacher string, template models.MachineTemplate) *gin.Engine {
 	t.Helper()
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"prebuild": true}).Code)
-	require.Eventually(t, func() bool { return len(storedBuilds(db, template.RecipeHash)) == 1 }, 5*time.Second, 20*time.Millisecond)
+	waitForStoredBuilds(t, db, 1)
 	return r
 }
 
@@ -207,7 +218,8 @@ func TestTemplateBuild_PrebuildOnlyEditOfATemplateInUse_SavedWithoutAMode(t *tes
 	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
 	assert.Zero(t, frozen)
 	assert.True(t, reloadTemplate(t, db, template.ID).Prebuild)
-	require.Eventually(t, func() bool { return len(fake.requested()) == 1 }, 5*time.Second, 20*time.Millisecond)
+	waitForStoredBuilds(t, db, 1)
+	require.Len(t, fake.requested(), 1)
 }
 
 // B6: the state a template's readers see carries tt-backend's own words,
