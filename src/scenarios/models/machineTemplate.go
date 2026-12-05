@@ -5,17 +5,49 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 // MachineTemplate is the machine a lab runs on: the image, its size and
 // features, the setup script and what the learner's console looks like. A lab
-// (Scenario) points at one; for now every lab owns its own.
+// (Scenario) points at one; a lab created with a machine gets a template of its own, and labs may share one.
 type MachineTemplate struct {
 	entityManagementModels.BaseModel
+	// Name, Title and Description are what the template picker shows, in the
+	// one language the author wrote them in.
+	Name        string `gorm:"type:varchar(255)" json:"name"`
+	Title       string `gorm:"type:varchar(500)" json:"title"`
+	Description string `gorm:"type:text" json:"description,omitempty"`
+	// OrganizationID is the organization whose teachers edit the template; nil
+	// is a platform template only administrators edit.
+	OrganizationID *uuid.UUID `gorm:"type:uuid;index" json:"organization_id,omitempty"`
+	// CreatedByID is personal data: account erasure empties it
+	// (anonymizeScenarioAuthorship).
+	CreatedByID string `gorm:"type:varchar(255);index" json:"created_by_id"`
+	// IsPublic offers the template to every organization's labs. Only a
+	// platform administrator sets it.
+	IsPublic bool `gorm:"default:false" json:"is_public"`
+	// Kind is what the machine is in a lab's network drawing: one of the
+	// MachineKind* values.
+	Kind string `gorm:"type:varchar(20);default:'server'" json:"kind"`
+	// Ports are the machine's network interfaces. None means one, eth0.
+	Ports []MachinePort `gorm:"type:text;serializer:json" json:"ports"`
+	// InstanceKind is container or virtual machine: one of the InstanceKind*
+	// values, chosen by the author, never inferred.
+	InstanceKind string `gorm:"type:varchar(20);default:'container'" json:"instance_kind"`
+	// BrowserReady says the machine also runs in the learner's browser tab.
+	BrowserReady bool `gorm:"default:false" json:"browser_ready"`
+	// Disks are extra disks each run gets, empty, deleted with the run.
+	Disks []MachineDisk `gorm:"type:text;serializer:json" json:"disks"`
+	// FrozenAt is set on a copy kept for the labs that ran on a template
+	// before its author changed it. A frozen template is never edited, only
+	// copied.
+	FrozenAt *time.Time `json:"frozen_at,omitempty"`
 	InstanceType string `gorm:"type:varchar(255);not null" json:"instance_type"` // Incus image id
 	Hostname     string `gorm:"type:varchar(63)" json:"hostname,omitempty"`
 	// ShellPrompt is the PS1 the learner's login shell gets, written to
@@ -56,6 +88,38 @@ type MachineTemplate struct {
 	CompatibleInstanceTypes []ScenarioInstanceType `gorm:"foreignKey:MachineTemplateID" json:"compatible_instance_types,omitempty"`
 }
 
+// Machine kinds, as a lab's network drawing shows them.
+const (
+	MachineKindServer   = "server"
+	MachineKindClient   = "client"
+	MachineKindRouter   = "router"
+	MachineKindSwitch   = "switch"
+	MachineKindStorage  = "storage"
+	MachineKindFirewall = "firewall"
+)
+
+// Instance kinds, as tt-backend names them.
+const (
+	InstanceKindContainer = "container"
+	InstanceKindVM        = "vm"
+)
+
+// MachinePort is one network interface of a machine. Role says which side of
+// a router or firewall it faces: wan, lan, mgmt, or nothing.
+type MachinePort struct {
+	Name string `json:"name" mapstructure:"name"`
+	Role string `json:"role,omitempty" mapstructure:"role"`
+}
+
+// MachineDisk is an extra disk of a machine: a raw block device (VM only) or
+// a filesystem mounted at Path.
+type MachineDisk struct {
+	Name   string `json:"name" mapstructure:"name"`
+	SizeGB int    `json:"size_gb" mapstructure:"size_gb"`
+	Type   string `json:"type" mapstructure:"type"`
+	Path   string `json:"path,omitempty" mapstructure:"path"`
+}
+
 func (t MachineTemplate) GetBaseModel() entityManagementModels.BaseModel {
 	return t.BaseModel
 }
@@ -66,6 +130,30 @@ func (t MachineTemplate) GetReferenceObject() string {
 
 func (MachineTemplate) TableName() string {
 	return "machine_templates"
+}
+
+// MachineCopy is a new template with t's machine, everything a run is built
+// from, and none of its identity, publication, freeze or images: whoever
+// copies says what those are.
+func (t MachineTemplate) MachineCopy() *MachineTemplate {
+	return &MachineTemplate{
+		InstanceType:     t.InstanceType,
+		Hostname:         t.Hostname,
+		ShellPrompt:      t.ShellPrompt,
+		OsType:           t.OsType,
+		RequiredFeatures: t.RequiredFeatures,
+		BuildFeatures:    t.BuildFeatures,
+		SessionUser:      t.SessionUser,
+		SetupScript:      t.SetupScript,
+		MachineApps:      t.MachineApps,
+		MachineDisplay:   t.MachineDisplay,
+		MachineBoot:      t.MachineBoot,
+		Kind:             t.Kind,
+		Ports:            slices.Clone(t.Ports),
+		InstanceKind:     t.InstanceKind,
+		BrowserReady:     t.BrowserReady,
+		Disks:            slices.Clone(t.Disks),
+	}
 }
 
 // MachineTemplateColumns are the scenarios columns the machine template took
