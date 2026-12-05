@@ -191,6 +191,7 @@ func AutoMigrateAll(db *gorm.DB) {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] mark existing templates lab-owned: %v", err)
 	}
 	migrate(db, &scenarioModels.MachineTemplate{})
+	migrate(db, &scenarioModels.TemplateBuild{})
 	migrate(db, &scenarioModels.Scenario{})
 	// After the model, never before: the estimate is carried into a column that
 	// AutoMigrate has just created, and the prose one is dropped only once it
