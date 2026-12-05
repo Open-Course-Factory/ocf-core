@@ -44,7 +44,7 @@ func isolatedScenarioDB(t *testing.T, name string) *gorm.DB {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 
-	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioMachine{}))
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSwitch{}, &models.ScenarioCable{}))
 	return db
 }
 

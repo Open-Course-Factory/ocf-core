@@ -86,7 +86,7 @@ func classArchiveDB(t *testing.T) *gorm.DB {
 		&orgModels.OrganizationMember{},
 		&groupModels.ClassGroup{},
 		&groupModels.GroupMember{},
-		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{},
 		&scenarioModels.ScenarioStep{},
 		&scenarioModels.ScenarioInstanceType{},
 		&scenarioModels.ScenarioAssignment{},

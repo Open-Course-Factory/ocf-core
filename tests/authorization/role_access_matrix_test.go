@@ -687,7 +687,7 @@ var matrixTables = []string{
 func migrateMatrixDB(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	require.NoError(t, db.AutoMigrate(
-		&scenarioModels.ProjectFile{}, &scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioStep{},
+		&scenarioModels.ProjectFile{}, &scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{}, &scenarioModels.ScenarioStep{},
 		&scenarioModels.ScenarioStepHint{}, &scenarioModels.ScenarioStepQuestion{}, &scenarioModels.ScenarioSession{},
 		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{},
 		&scenarioModels.ScenarioInstanceType{}, &scenarioModels.ScenarioTranslation{}, &scenarioModels.ScenarioStepTranslation{},
