@@ -122,19 +122,19 @@ func (s *Scenario) Template() (*MachineTemplate, error) {
 }
 
 // BeforeCreate gives a new scenario a machine template of its own when it
-// comes without one, and names and owns it like the scenario. GORM saves the
+// comes without one. GORM saves the
 // template (a belongs-to) right after this hook, before the scenario row.
 func (s *Scenario) BeforeCreate(tx *gorm.DB) error {
 	if err := s.BaseModel.BeforeCreate(tx); err != nil {
 		return err
 	}
-	if s.MachineTemplateID != nil && s.MachineTemplate == nil {
-		return nil
-	}
 	if s.MachineTemplate == nil {
+		if s.MachineTemplateID != nil {
+			return nil // it runs on a template that already exists
+		}
 		s.MachineTemplate = &MachineTemplate{}
 	}
-	s.MachineTemplate.adoptScenario(s)
+	s.MachineTemplate.markImagesAddedBy(s.ID)
 	return nil
 }
 
@@ -158,28 +158,12 @@ func (s *Scenario) BeforeUpdate(tx *gorm.DB) error {
 	return nil
 }
 
-// adoptScenario fills what the template does not set from its scenario: the
-// name, title, description, creator and organisation, and the lab that added
-// each of its images (ScenarioID).
-func (t *MachineTemplate) adoptScenario(s *Scenario) {
-	if t.Name == "" {
-		t.Name = s.Name
-	}
-	if t.Title == "" {
-		t.Title = s.Title
-	}
-	if t.Description == "" {
-		t.Description = s.Description
-	}
-	if t.CreatedByID == "" {
-		t.CreatedByID = s.CreatedByID
-	}
-	if t.OrganizationID == nil {
-		t.OrganizationID = s.OrganizationID
-	}
+// markImagesAddedBy records scenarioID as the lab that added each of the
+// template's images that names none yet (ScenarioInstanceType.ScenarioID).
+func (t *MachineTemplate) markImagesAddedBy(scenarioID uuid.UUID) {
 	for i := range t.CompatibleInstanceTypes {
 		if t.CompatibleInstanceTypes[i].ScenarioID == uuid.Nil {
-			t.CompatibleInstanceTypes[i].ScenarioID = s.ID
+			t.CompatibleInstanceTypes[i].ScenarioID = scenarioID
 		}
 	}
 }
