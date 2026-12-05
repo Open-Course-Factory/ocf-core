@@ -74,3 +74,11 @@ func TestRoleHierarchy_RegisteredRoleIsVisibleEverywhere(t *testing.T) {
 	assert.True(t, IsRoleAtLeast(custom, RoleManager))
 	assert.False(t, IsRoleAtLeast(custom, RoleOwner))
 }
+
+// An unknown role ranks nothing: no role is at least it. Answering every role
+// would open the SQL IN clauses built from it to everyone.
+func TestRolesAtLeast_UnknownRole_None(t *testing.T) {
+	if roles := RolesAtLeast("no-such-role"); len(roles) != 0 {
+		t.Fatalf("RolesAtLeast(unknown) = %v, want none", roles)
+	}
+}
