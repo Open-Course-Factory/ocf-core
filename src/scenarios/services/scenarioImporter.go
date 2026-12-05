@@ -221,29 +221,29 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				"description":     scenario.Description,
 				"difficulty":      scenario.Difficulty,
 				"estimated_time_minutes": scenario.EstimatedTimeMinutes,
-				"instance_type":   scenario.InstanceType,
-				"required_features":  scenario.RequiredFeatures,
-				"flags_enabled":      scenario.FlagsEnabled,
-				"allowed_flag_paths": scenario.AllowedFlagPaths,
-				"flag_secret":        scenario.FlagSecret,
-				"crash_traps":     scenario.CrashTraps,
-				"build_features":  scenario.BuildFeatures,
-				"intro_text":      scenario.IntroText,
-				"finish_text":     scenario.FinishText,
-				"setup_script":    scenario.SetupScript,
+				"instance_type":          scenario.MachineTemplate.InstanceType,
+				"required_features":      scenario.MachineTemplate.RequiredFeatures,
+				"flags_enabled":          scenario.FlagsEnabled,
+				"allowed_flag_paths":     scenario.AllowedFlagPaths,
+				"flag_secret":            scenario.FlagSecret,
+				"crash_traps":            scenario.CrashTraps,
+				"build_features":         scenario.MachineTemplate.BuildFeatures,
+				"intro_text":             scenario.IntroText,
+				"finish_text":            scenario.FinishText,
+				"setup_script":           scenario.MachineTemplate.SetupScript,
 			}
 			// Only a declared hostname replaces the current one (see KillerCodaOCF.Hostname).
-			if scenario.Hostname != "" {
-				updates["hostname"] = scenario.Hostname
+			if scenario.MachineTemplate.Hostname != "" {
+				updates["hostname"] = scenario.MachineTemplate.Hostname
 			}
 			// Absent keeps, as for the hostname: an archive from KillerCoda, or
 			// exported before these existed, does not reset the console settings.
 			if ocf := index.Extensions; ocf != nil && ocf.OCF != nil {
 				if ocf.OCF.SessionUser != nil {
-					updates["session_user"] = scenario.SessionUser
+					updates["session_user"] = scenario.MachineTemplate.SessionUser
 				}
 				if ocf.OCF.ShellPrompt != nil {
-					updates["shell_prompt"] = scenario.ShellPrompt
+					updates["shell_prompt"] = scenario.MachineTemplate.ShellPrompt
 				}
 				if ocf.OCF.PortExposureAllowed != nil {
 					updates["port_exposure_allowed"] = scenario.PortExposureAllowed
@@ -252,14 +252,17 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 					updates["machine"] = scenario.Machine
 				}
 				if ocf.OCF.MachineApps != nil {
-					updates["machine_apps"] = scenario.MachineApps
+					updates["machine_apps"] = scenario.MachineTemplate.MachineApps
 				}
 				if ocf.OCF.MachineDisplay != nil {
-					updates["machine_display"] = scenario.MachineDisplay
+					updates["machine_display"] = scenario.MachineTemplate.MachineDisplay
 				}
 				if ocf.OCF.MachineBoot != nil {
-					updates["machine_boot"] = scenario.MachineBoot
+					updates["machine_boot"] = scenario.MachineTemplate.MachineBoot
 				}
+			}
+			if err := models.UpdateScenarioTemplate(tx, &existing, models.TakeMachineTemplateUpdates(updates)); err != nil {
+				return fmt.Errorf("failed to update scenario machine: %w", err)
 			}
 			if err := tx.Model(&existing).Updates(updates).Error; err != nil {
 				return fmt.Errorf("failed to update scenario: %w", err)
@@ -293,9 +296,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 			if err := tx.Where("scenario_id = ?", existing.ID).Delete(&models.ScenarioInstanceType{}).Error; err != nil {
 				return fmt.Errorf("failed to delete old compatible instance types: %w", err)
 			}
-			for i := range scenario.CompatibleInstanceTypes {
-				scenario.CompatibleInstanceTypes[i].ScenarioID = existing.ID
-				if err := tx.Create(&scenario.CompatibleInstanceTypes[i]).Error; err != nil {
+			for i := range scenario.MachineTemplate.CompatibleInstanceTypes {
+				scenario.MachineTemplate.CompatibleInstanceTypes[i].ScenarioID = existing.ID
+				if err := tx.Create(&scenario.MachineTemplate.CompatibleInstanceTypes[i]).Error; err != nil {
 					return fmt.Errorf("failed to create compatible instance type: %w", err)
 				}
 			}
@@ -320,7 +323,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 		}
 
 		// Reload
-		if err := s.db.Preload("Steps", func(db *gorm.DB) *gorm.DB {
+		if err := s.db.Preload("MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).Preload("Steps.Hints", func(db *gorm.DB) *gorm.DB {
 			return db.Order("level ASC")
@@ -438,31 +441,33 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	}
 
 	scenario := &models.Scenario{
-		Name:           utils.GenerateSlug(index.Title),
-		Title:          index.Title,
-		Description:    index.Description,
-		Difficulty:     index.Difficulty,
-		EstimatedTimeMinutes:  index.estimatedMinutes(),
-		InstanceType:   index.Backend.ImageID,
-		RequiredFeatures: requiredFeatures,
-		BuildFeatures:    buildFeatures,
-		SourceType:     sourceType,
-		FlagsEnabled:   flagsEnabled,
-		CrashTraps:     crashTraps,
-		PortExposureAllowed: portExposureAllowed,
-		Machine:        machine,
-		MachineApps:    machineApps,
-		MachineDisplay: machineDisplay,
-		MachineBoot:    machineBoot,
-		SessionUser:    sessionUser,
-		Hostname:       hostname,
-		ShellPrompt:    shellPrompt,
-		IntroText:      introText,
-		FinishText:     finishText,
-		SetupScript:    setupScript,
-		CreatedByID:    createdByID,
-		OrganizationID: orgID,
-		CompatibleInstanceTypes: compatibleInstanceTypes,
+		Name:                 utils.GenerateSlug(index.Title),
+		Title:                index.Title,
+		Description:          index.Description,
+		Difficulty:           index.Difficulty,
+		EstimatedTimeMinutes: index.estimatedMinutes(),
+		SourceType:           sourceType,
+		FlagsEnabled:         flagsEnabled,
+		CrashTraps:           crashTraps,
+		PortExposureAllowed:  portExposureAllowed,
+		Machine:              machine,
+		IntroText:            introText,
+		FinishText:           finishText,
+		CreatedByID:          createdByID,
+		OrganizationID:       orgID,
+		MachineTemplate: &models.MachineTemplate{
+			InstanceType:            index.Backend.ImageID,
+			RequiredFeatures:        requiredFeatures,
+			BuildFeatures:           buildFeatures,
+			MachineApps:             machineApps,
+			MachineDisplay:          machineDisplay,
+			MachineBoot:             machineBoot,
+			SessionUser:             sessionUser,
+			Hostname:                hostname,
+			ShellPrompt:             shellPrompt,
+			SetupScript:             setupScript,
+			CompatibleInstanceTypes: compatibleInstanceTypes,
+		},
 	}
 
 	// Build steps

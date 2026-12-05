@@ -69,13 +69,13 @@ const localMachineDefaultSize = "s"
 // mirror, MirrorOpen) — no host to place it on, no build features: the
 // machine has the mirror while its world is built.
 func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
-	size := strings.ToLower(scenario.InstanceType)
+	size := strings.ToLower(scenario.MachineTemplate.InstanceType)
 	if _, known := catalog.LookupSize(size); !known {
 		size = localMachineDefaultSize
 	}
 	provisioning := ScenarioProvisioning{Backend: terminalModels.LocalBackend, Distribution: localDistribution, Size: size}
 	// An unreadable declaration leaves the machine offline.
-	if features, err := scenario.GetFeaturesMap(); err == nil && features[networkFeatureKey] {
+	if features, err := scenario.MachineTemplate.GetFeaturesMap(); err == nil && features[networkFeatureKey] {
 		provisioning.Features = map[string]bool{networkFeatureKey: true}
 	}
 	return provisioning
@@ -101,6 +101,10 @@ func (p ScenarioProvisioning) CreatesTerminal() bool {
 func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, scenario *models.Scenario, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.CreateComposedSessionInput, error) {
 	// A trainer's internet cut reaches the scenario through the classes and
 	// organizations that assign it, whatever the run's organization context.
+	machine, err := scenario.Template()
+	if err != nil {
+		return ttDto.CreateComposedSessionInput{}, err
+	}
 	networkCut, err := terminalModels.ScenarioNetworkCut(db, userID, scenario.ID)
 	if err != nil {
 		return ttDto.CreateComposedSessionInput{}, fmt.Errorf("check network cuts: %w", err)
@@ -112,11 +116,11 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 		BuildFeatures: p.BuildFeatures,
 		Terms:         terms,
 		Name:          namePrefix + scenario.Title,
-		Hostname:      scenario.Hostname,
+		Hostname:      machine.Hostname,
 		Backend:       p.Backend,
 		// Recording is always on (RGPD Art. 6.1.f — legitimate interest).
 		RecordingEnabled: 1,
-		SessionUser:      scenario.SessionUser,
+		SessionUser:      machine.SessionUser,
 		NetworkDisabled:  networkCut,
 		PersistenceMode:  ttServices.ResolveScenarioPersistenceMode(plan),
 	}

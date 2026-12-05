@@ -181,6 +181,7 @@ func AutoMigrateAll(db *gorm.DB) {
 
 	// Scenario entities
 	migrate(db, &scenarioModels.ProjectFile{})
+	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.Scenario{})
 	// After the model, never before: the estimate is carried into a column that
 	// AutoMigrate has just created, and the prose one is dropped only once it
@@ -1187,6 +1188,11 @@ func forEachFileBackedColumn(fn func(table, pointer, inline string) error) error
 }
 
 func copyLiveFileContentInline(tx *gorm.DB, table, pointer, inline string) error {
+	// scenarios.setup_script exists only in databases older than machine
+	// templates; a newer one never had a pointer to copy into it.
+	if !tx.Migrator().HasColumn(table, inline) {
+		return nil
+	}
 	liveFile := "FROM project_files WHERE project_files.id = " + table + "." + pointer + " AND project_files.deleted_at IS NULL"
 	return tx.Exec("UPDATE " + table + " SET " + inline + " = (SELECT content " + liveFile + ") " +
 		"WHERE " + pointer + " IS NOT NULL AND EXISTS (SELECT 1 " + liveFile + ")").Error

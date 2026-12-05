@@ -13,7 +13,7 @@ func TestScenarioStepQuestion_DefaultPoints(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "question-default-pts", Title: "Default Points", InstanceType: "ubuntu:22.04", CreatedByID: "u1",
+		Name: "question-default-pts", Title: "Default Points", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "u1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

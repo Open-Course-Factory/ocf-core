@@ -18,7 +18,7 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 		entityManagementInterfaces.TypedEntityRegistration[models.Scenario, dto.CreateScenarioInput, dto.EditScenarioInput, dto.ScenarioOutput]{
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.Scenario, dto.CreateScenarioInput, dto.EditScenarioInput, dto.ScenarioOutput]{
 				ModelToDto: func(model *models.Scenario) (dto.ScenarioOutput, error) {
-					return ScenarioToOutput(model), nil
+					return ScenarioToOutput(model)
 				},
 				DtoToModel: ScenarioFromCreateInput,
 				DtoToMap: func(input dto.EditScenarioInput) map[string]any {
@@ -119,8 +119,8 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			SubEntities: []any{models.ScenarioStep{}, models.ScenarioInstanceType{}},
-			DefaultIncludes: []string{"Steps.Questions", "CompatibleInstanceTypes"},
+			SubEntities:     []any{models.ScenarioStep{}},
+			DefaultIncludes: []string{"Steps.Questions", "MachineTemplate.CompatibleInstanceTypes"},
 			// Archiving retires a scenario without deleting it; the
 			// ScenarioArchiveAuthorizationHook gates it on the same manage rule
 			// as PATCH and DELETE.
@@ -188,11 +188,6 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		Description:          input.Description,
 		Difficulty:           input.Difficulty,
 		EstimatedTimeMinutes: input.EstimatedTimeMinutes,
-		InstanceType:         input.InstanceType,
-		Hostname:             input.Hostname,
-		ShellPrompt:          input.ShellPrompt,
-		OsType:               input.OsType,
-		RequiredFeatures:     input.RequiredFeatures,
 		SourceType:           input.SourceType,
 		GitRepository:        input.GitRepository,
 		GitBranch:            input.GitBranch,
@@ -202,9 +197,6 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		CrashTraps:           input.CrashTraps,
 		PortExposureAllowed:  input.PortExposureAllowed,
 		Machine:              input.Machine,
-		MachineApps:          input.MachineApps,
-		MachineDisplay:       input.MachineDisplay,
-		MachineBoot:          input.MachineBoot,
 		DefaultLocale:        input.DefaultLocale,
 		Locales:              input.Locales,
 		Objectives:           input.Objectives,
@@ -213,53 +205,70 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		FinishText:           input.FinishText,
 		OrganizationID:       input.OrganizationID,
 		IsPublic:             input.IsPublic,
-		SetupScript:          input.SetupScript,
+		// Each lab gets a template of its own (Scenario.BeforeCreate names it).
+		MachineTemplate: &models.MachineTemplate{
+			InstanceType:     input.InstanceType,
+			Hostname:         input.Hostname,
+			ShellPrompt:      input.ShellPrompt,
+			OsType:           input.OsType,
+			RequiredFeatures: input.RequiredFeatures,
+			MachineApps:      input.MachineApps,
+			MachineDisplay:   input.MachineDisplay,
+			MachineBoot:      input.MachineBoot,
+			SetupScript:      input.SetupScript,
+		},
 	}
 }
 
 // ScenarioToOutput is the one Scenario -> ScenarioOutput mapper, shared by the
-// generic entity routes and the custom scenario handlers.
-func ScenarioToOutput(model *models.Scenario) dto.ScenarioOutput {
+// generic entity routes and the custom scenario handlers. The machine fields
+// come from the scenario's template, which must be loaded: an editor shown
+// empty ones would save them back.
+func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
+	machine, err := model.Template()
+	if err != nil {
+		return dto.ScenarioOutput{}, err
+	}
 	output := dto.ScenarioOutput{
-		ID:             model.ID,
-		Name:           model.Name,
-		Title:          model.Title,
-		Description:    model.Description,
-		Difficulty:     model.Difficulty,
-		EstimatedTimeMinutes:  model.EstimatedTimeMinutes,
-		InstanceType:   model.InstanceType,
-		Hostname:       model.Hostname,
-		ShellPrompt:    model.ShellPrompt,
-		OsType:           model.OsType,
-		RequiredFeatures: model.RequiredFeatures,
-		SourceType:       model.SourceType,
-		GitRepository:  model.GitRepository,
-		GitBranch:      model.GitBranch,
-		SourcePath:     model.SourcePath,
-		FlagsEnabled:     model.FlagsEnabled,
-		HasFlagSteps:     model.HasFlagSteps(),
-		AllowedFlagPaths: model.AllowedFlagPaths,
-		CrashTraps:     model.CrashTraps,
-		PortExposureAllowed: model.PortExposureAllowed,
-		Machine:        model.Machine,
-		MachineApps:    model.MachineApps,
-		MachineDisplay: model.MachineDisplay,
-		MachineBoot:    model.MachineBoot,
-		DefaultLocale:  model.DefaultLocale,
-		Locales:        model.Locales,
-		Objectives:     model.Objectives,
-		Prerequisites:  model.Prerequisites,
-		IntroText:      model.IntroText,
-		FinishText:     model.FinishText,
-		CreatedByID:    model.CreatedByID,
-		OrganizationID: model.OrganizationID,
-		IsPublic:       model.IsPublic,
-		CanManage:      true, // settled by scenarioRedactor and OrgListScenarios
-		CanRun:         true, // cleared by scenarioRedactor when it strips the row
-		SetupScript:    model.SetupScript,
-		ArchivedAt:     model.ArchivedAt,
-		CreatedAt:      model.CreatedAt,
-		UpdatedAt:      model.UpdatedAt,
+		ID:                   model.ID,
+		Name:                 model.Name,
+		Title:                model.Title,
+		Description:          model.Description,
+		Difficulty:           model.Difficulty,
+		EstimatedTimeMinutes: model.EstimatedTimeMinutes,
+		InstanceType:         machine.InstanceType,
+		Hostname:             machine.Hostname,
+		ShellPrompt:          machine.ShellPrompt,
+		OsType:               machine.OsType,
+		RequiredFeatures:     machine.RequiredFeatures,
+		SourceType:           model.SourceType,
+		GitRepository:        model.GitRepository,
+		GitBranch:            model.GitBranch,
+		SourcePath:           model.SourcePath,
+		FlagsEnabled:         model.FlagsEnabled,
+		HasFlagSteps:         model.HasFlagSteps(),
+		AllowedFlagPaths:     model.AllowedFlagPaths,
+		CrashTraps:           model.CrashTraps,
+		PortExposureAllowed:  model.PortExposureAllowed,
+		Machine:              model.Machine,
+		MachineApps:          machine.MachineApps,
+		MachineDisplay:       machine.MachineDisplay,
+		MachineBoot:          machine.MachineBoot,
+		DefaultLocale:        model.DefaultLocale,
+		Locales:              model.Locales,
+		Objectives:           model.Objectives,
+		Prerequisites:        model.Prerequisites,
+		IntroText:            model.IntroText,
+		FinishText:           model.FinishText,
+		CreatedByID:          model.CreatedByID,
+		OrganizationID:       model.OrganizationID,
+		IsPublic:             model.IsPublic,
+		CanManage:            true, // settled by scenarioRedactor and OrgListScenarios
+		CanRun:               true, // cleared by scenarioRedactor when it strips the row
+		SetupScript:          machine.SetupScript,
+		ArchivedAt:           model.ArchivedAt,
+		CreatedAt:            model.CreatedAt,
+		UpdatedAt:            model.UpdatedAt,
 	}
 
 	if len(model.Steps) > 0 {
@@ -315,21 +324,26 @@ func ScenarioToOutput(model *models.Scenario) dto.ScenarioOutput {
 		output.Steps = steps
 	}
 
-	if len(model.CompatibleInstanceTypes) > 0 {
-		types := make([]dto.ScenarioInstanceTypeOutput, 0, len(model.CompatibleInstanceTypes))
-		for _, t := range model.CompatibleInstanceTypes {
-			types = append(types, dto.ScenarioInstanceTypeOutput{
-				ID:           t.ID,
-				ScenarioID:   t.ScenarioID,
-				InstanceType: t.InstanceType,
-				OsType:       t.OsType,
-				Priority:     t.Priority,
-				CreatedAt:    t.CreatedAt,
-				UpdatedAt:    t.UpdatedAt,
-			})
-		}
-		output.CompatibleInstanceTypes = types
-	}
+	output.CompatibleInstanceTypes = instanceTypesToOutput(machine.CompatibleInstanceTypes)
 
-	return output
+	return output, nil
+}
+
+func instanceTypesToOutput(types []models.ScenarioInstanceType) []dto.ScenarioInstanceTypeOutput {
+	if len(types) == 0 {
+		return nil
+	}
+	out := make([]dto.ScenarioInstanceTypeOutput, 0, len(types))
+	for _, t := range types {
+		out = append(out, dto.ScenarioInstanceTypeOutput{
+			ID:           t.ID,
+			ScenarioID:   t.ScenarioID,
+			InstanceType: t.InstanceType,
+			OsType:       t.OsType,
+			Priority:     t.Priority,
+			CreatedAt:    t.CreatedAt,
+			UpdatedAt:    t.UpdatedAt,
+		})
+	}
+	return out
 }

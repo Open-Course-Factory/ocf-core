@@ -76,12 +76,11 @@ func TestLaunchScenario_402sWhenSubscriptionPastDueBeyondGrace(t *testing.T) {
 	seedPastDuePlan(t, db, userID)
 
 	scenario := &models.Scenario{
-		Name:         "launch-dunning-test",
-		Title:        "Launch Dunning Test",
-		InstanceType: "M",
-		OsType:       "deb",
-		IsPublic:     true,
-		CreatedByID:  userID,
+		Name:            "launch-dunning-test",
+		Title:           "Launch Dunning Test",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		IsPublic:        true,
+		CreatedByID:     userID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -136,12 +135,11 @@ func seedBudgetExhaustedUser(t *testing.T, db *gorm.DB, userID, scenarioName str
 	}).Error)
 
 	scenario := &models.Scenario{
-		Name:         scenarioName,
-		Title:        scenarioName,
-		InstanceType: "M",
-		OsType:       "deb",
-		IsPublic:     true,
-		CreatedByID:  userID,
+		Name:            scenarioName,
+		Title:           scenarioName,
+		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		IsPublic:        true,
+		CreatedByID:     userID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -223,12 +221,11 @@ func TestPreviewScenario_402sWhenSubscriptionPastDueBeyondGrace(t *testing.T) {
 	seedUserTTKey(t, db, userID)
 
 	scenario := &models.Scenario{
-		Name:         "preview-dunning-test",
-		Title:        "Preview Dunning Test",
-		InstanceType: "M",
-		OsType:       "deb",
-		IsPublic:     true,
-		CreatedByID:  userID,
+		Name:            "preview-dunning-test",
+		Title:           "Preview Dunning Test",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "M", OsType: "deb"},
+		IsPublic:        true,
+		CreatedByID:     userID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 

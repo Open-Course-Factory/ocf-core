@@ -26,7 +26,7 @@ import (
 func seedPositionScenario(t *testing.T, orders []int, currentOrder int) uuid.UUID {
 	t.Helper()
 	scenario := models.Scenario{
-		Name: "position-test", Title: "Position", InstanceType: "xs", CreatedByID: "c1",
+		Name: "position-test", Title: "Position", MachineTemplate: &models.MachineTemplate{InstanceType: "xs"}, CreatedByID: "c1",
 	}
 	require.NoError(t, sharedTestDB.Create(&scenario).Error)
 	for _, o := range orders {

@@ -22,7 +22,7 @@ import (
 func partialQuizScenario(t *testing.T, name string) models.Scenario {
 	t.Helper()
 	scenario := models.Scenario{
-		Name: name, Title: name, InstanceType: "ubuntu:22.04", SourceType: "seed", CreatedByID: "user-1",
+		Name: name, Title: name, MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, SourceType: "seed", CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{{
 			Order: 0, Title: "Quiz", StepType: "quiz",
 			QuizScoringMode: models.QuizScoringPartial, QuizWrongPenalty: penaltyOf(0),

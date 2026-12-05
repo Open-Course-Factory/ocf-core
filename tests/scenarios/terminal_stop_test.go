@@ -58,11 +58,10 @@ func TestRunLaunchBuild_StopsTerminalOnFailure(t *testing.T) {
 
 	// Create a scenario with a setup script
 	scenario := models.Scenario{
-		Name:         "stop-terminal-test",
-		Title:        "Stop Terminal Test",
-		InstanceType: "ubuntu:22.04",
-		CreatedByID:  "creator-stop-1",
-		SetupScript:  "#!/bin/bash\necho setup",
+		Name:            "stop-terminal-test",
+		Title:           "Stop Terminal Test",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"},
+		CreatedByID:     "creator-stop-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -129,7 +128,7 @@ func TestAbandonSession_DestroysTerminal(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "abandon-destroy-test",
 		Title:        "Abandon Destroy Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-abandon-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -217,11 +216,10 @@ func TestRunLaunchBuild_RecoversFromPanic_TransitionsToSetupFailed(t *testing.T)
 	// executeBackgroundScript branch and the panicking verification service
 	// is invoked.
 	scenario := models.Scenario{
-		Name:         "panic-recovery-test",
-		Title:        "Panic Recovery Test",
-		InstanceType: "ubuntu:22.04",
-		CreatedByID:  "creator-panic-1",
-		SetupScript:  "#!/bin/bash\necho setup",
+		Name:            "panic-recovery-test",
+		Title:           "Panic Recovery Test",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"},
+		CreatedByID:     "creator-panic-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

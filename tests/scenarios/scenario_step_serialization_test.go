@@ -32,7 +32,7 @@ func TestScenarioOutput_WithIncludeSteps_PreservesStepType(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "preserve-steptype", Title: "Preserve StepType", InstanceType: "ubuntu:22.04", CreatedByID: "u1",
+		Name: "preserve-steptype", Title: "Preserve StepType", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "u1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -43,7 +43,7 @@ func TestScenarioOutput_WithIncludeSteps_PreservesStepType(t *testing.T) {
 
 	// Reload scenario with preloaded steps (mirrors ?include=steps behavior)
 	var loaded models.Scenario
-	require.NoError(t, db.Preload("Steps").First(&loaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("MachineTemplate").Preload("Steps").First(&loaded, "id = ?", scenario.ID).Error)
 	require.Len(t, loaded.Steps, 1)
 
 	svc := setupScenarioRegistrationService(t)
@@ -68,7 +68,7 @@ func TestScenarioOutput_WithIncludeStepsQuestions_PreloadsQuestions(t *testing.T
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "preload-questions", Title: "Preload Questions", InstanceType: "ubuntu:22.04", CreatedByID: "u1",
+		Name: "preload-questions", Title: "Preload Questions", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "u1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -100,7 +100,7 @@ func TestScenarioOutput_WithIncludeStepsQuestions_PreloadsQuestions(t *testing.T
 
 	// Reload scenario with Steps.Questions preloaded (mirrors DefaultIncludes:["Steps.Questions"])
 	var loaded models.Scenario
-	require.NoError(t, db.Preload("Steps.Questions").First(&loaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("MachineTemplate").Preload("Steps.Questions").First(&loaded, "id = ?", scenario.ID).Error)
 	require.Len(t, loaded.Steps, 1)
 	require.Len(t, loaded.Steps[0].Questions, 2, "preloaded scenario must have 2 questions on the step")
 
@@ -142,7 +142,7 @@ func TestScenarioStepOutput_GetSingle_IncludesQuestions(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "step-single", Title: "Single Step", InstanceType: "ubuntu:22.04", CreatedByID: "u1",
+		Name: "step-single", Title: "Single Step", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "u1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -210,7 +210,7 @@ func TestScenarioStepOutput_PreservesShowImmediateFeedback(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "preserve-feedback", Title: "Preserve Feedback", InstanceType: "ubuntu:22.04", CreatedByID: "u1",
+		Name: "preserve-feedback", Title: "Preserve Feedback", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "u1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -240,7 +240,7 @@ func TestScenarioStepOutput_PreservesShowImmediateFeedback(t *testing.T) {
 
 	// Path 2: Scenario registration ModelToDto Steps loop (GET /scenarios/:id?include=steps).
 	var loadedScenario models.Scenario
-	require.NoError(t, db.Preload("Steps").First(&loadedScenario, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("MachineTemplate").Preload("Steps").First(&loadedScenario, "id = ?", scenario.ID).Error)
 	require.Len(t, loadedScenario.Steps, 1)
 
 	scenarioOps, ok := svc.GetEntityOps("Scenario")

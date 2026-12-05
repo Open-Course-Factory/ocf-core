@@ -49,9 +49,13 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		Preload("Steps.Questions", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).
-		Preload("CompatibleInstanceTypes").
+		Preload("MachineTemplate.CompatibleInstanceTypes").
 		First(&source, "id = ?", sourceID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
+	}
+	sourceMachine, err := source.Template()
+	if err != nil {
+		return nil, err
 	}
 
 	var sourceFiles []models.ProjectFile
@@ -60,7 +64,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 	}
 
 	var newScenario *models.Scenario
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
 		// 1. Create new scenario (copy fields, new ID)
 		// Generate a short random suffix to ensure unique slug on repeated duplication
 		suffixBytes := make([]byte, 3)
@@ -68,42 +72,46 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		slugSuffix := hex.EncodeToString(suffixBytes) // 6 hex chars
 
 		newScenario = &models.Scenario{
-			Name:           utils.GenerateSlug(source.Title+" Copy") + "-" + slugSuffix,
-			Title:          source.Title + " (Copy)",
-			Description:    source.Description,
-			Difficulty:     source.Difficulty,
-			EstimatedTimeMinutes:  source.EstimatedTimeMinutes,
-			InstanceType:   source.InstanceType,
-			Hostname:       source.Hostname,
-			ShellPrompt:    source.ShellPrompt,
-			OsType:         source.OsType,
-			SourceType:     source.SourceType,
-			GitRepository:  source.GitRepository,
-			GitBranch:      source.GitBranch,
-			SourcePath:     source.SourcePath,
-			FlagsEnabled:     source.FlagsEnabled,
-			AllowedFlagPaths: source.AllowedFlagPaths,
+			Name:                 utils.GenerateSlug(source.Title+" Copy") + "-" + slugSuffix,
+			Title:                source.Title + " (Copy)",
+			Description:          source.Description,
+			Difficulty:           source.Difficulty,
+			EstimatedTimeMinutes: source.EstimatedTimeMinutes,
+			SourceType:           source.SourceType,
+			GitRepository:        source.GitRepository,
+			GitBranch:            source.GitBranch,
+			SourcePath:           source.SourcePath,
+			FlagsEnabled:         source.FlagsEnabled,
+			AllowedFlagPaths:     source.AllowedFlagPaths,
 			// No FlagSecret: the copy must not share the source's flags; it
 			// gets its own at its first run (ensureFlagSecret).
 			CrashTraps:     source.CrashTraps,
 			PortExposureAllowed: source.PortExposureAllowed,
-			Machine:        source.Machine,
-			MachineApps:    source.MachineApps,
-			MachineDisplay: source.MachineDisplay,
-			MachineBoot:    source.MachineBoot,
-			Objectives:     source.Objectives,
-			Prerequisites:  source.Prerequisites,
-			IntroText:      source.IntroText,
-			FinishText:     source.FinishText,
-			SetupScript:    source.SetupScript,
-			RequiredFeatures: source.RequiredFeatures,
-			BuildFeatures:    source.BuildFeatures,
-			SessionUser:      source.SessionUser,
-			DefaultLocale:    source.DefaultLocale,
-			Locales:          source.Locales,
-			CreatedByID:    userID,
-			OrganizationID: orgID,
-			IsPublic:       source.IsPublic,
+			Machine:             source.Machine,
+			Objectives:          source.Objectives,
+			Prerequisites:       source.Prerequisites,
+			IntroText:           source.IntroText,
+			FinishText:          source.FinishText,
+			DefaultLocale:       source.DefaultLocale,
+			Locales:             source.Locales,
+			CreatedByID:         userID,
+			OrganizationID:      orgID,
+			IsPublic:            source.IsPublic,
+			// The copy gets a template of its own, a copy of the source's: two
+			// labs never share one yet.
+			MachineTemplate: &models.MachineTemplate{
+				InstanceType:     sourceMachine.InstanceType,
+				Hostname:         sourceMachine.Hostname,
+				ShellPrompt:      sourceMachine.ShellPrompt,
+				OsType:           sourceMachine.OsType,
+				MachineApps:      sourceMachine.MachineApps,
+				MachineDisplay:   sourceMachine.MachineDisplay,
+				MachineBoot:      sourceMachine.MachineBoot,
+				SetupScript:      sourceMachine.SetupScript,
+				RequiredFeatures: sourceMachine.RequiredFeatures,
+				BuildFeatures:    sourceMachine.BuildFeatures,
+				SessionUser:      sourceMachine.SessionUser,
+			},
 		}
 
 		if err := tx.Create(newScenario).Error; err != nil {
@@ -145,9 +153,10 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		}
 
 		// 6. Copy CompatibleInstanceTypes
-		for _, srcIT := range source.CompatibleInstanceTypes {
+		for _, srcIT := range sourceMachine.CompatibleInstanceTypes {
 			newIT := models.ScenarioInstanceType{
 				ScenarioID:   newScenario.ID,
+				MachineTemplateID: newScenario.MachineTemplateID,
 				InstanceType: srcIT.InstanceType,
 				OsType:       srcIT.OsType,
 				Priority:     srcIT.Priority,
@@ -175,7 +184,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		Preload("Steps.Questions", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).
-		Preload("CompatibleInstanceTypes").
+		Preload("MachineTemplate.CompatibleInstanceTypes").
 		First(&result, "id = ?", newScenario.ID).Error; err != nil {
 		return nil, fmt.Errorf("failed to reload duplicated scenario: %w", err)
 	}
