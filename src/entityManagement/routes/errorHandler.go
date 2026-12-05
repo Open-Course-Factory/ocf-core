@@ -20,9 +20,10 @@ import (
 //	    return
 //	}
 func HandleEntityError(ctx *gin.Context, err error) {
-	if isUniqueViolation(err) {
+	if _, explained := errors.AsType[*entityErrors.EntityError](err); !explained && isUniqueViolation(err) {
 		// A hook checks the rule first; this is the write that lost a race
-		// against another passing the same check.
+		// against another passing the same check. An EntityError keeps its
+		// own message.
 		err = entityErrors.NewConflictError("Another entry already holds this value: reload and try again")
 	}
 
