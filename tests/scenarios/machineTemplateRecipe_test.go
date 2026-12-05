@@ -8,6 +8,15 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
+	entityManagementController "soli/formations/src/entityManagement/routes"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -37,6 +46,7 @@ func TestRecipeHash_WhatABuildBakesChangesIt(t *testing.T) {
 		"instance kind":     func(m *models.MachineTemplate) { m.InstanceKind = models.InstanceKindVM },
 		"build features":    func(m *models.MachineTemplate) { m.BuildFeatures = `["network","docker"]` },
 		"required features": func(m *models.MachineTemplate) { m.RequiredFeatures = `["docker"]` },
+		"size":              func(m *models.MachineTemplate) { m.InstanceType = "xl" },
 	} {
 		template := baseRecipe()
 		edit(&template)
@@ -50,7 +60,6 @@ func TestRecipeHash_WhatARunAppliesKeepsIt(t *testing.T) {
 	base := recipeOf(baseRecipe())
 	for name, edit := range map[string]func(*models.MachineTemplate){
 		"name and title": func(m *models.MachineTemplate) { m.Name, m.Title = "other", "Other" },
-		"size":           func(m *models.MachineTemplate) { m.InstanceType = "xl" },
 		"hostname":       func(m *models.MachineTemplate) { m.Hostname = "web01" },
 		"shell prompt":   func(m *models.MachineTemplate) { m.ShellPrompt = "$ " },
 		"disks": func(m *models.MachineTemplate) {
@@ -58,6 +67,7 @@ func TestRecipeHash_WhatARunAppliesKeepsIt(t *testing.T) {
 		},
 		"ports":         func(m *models.MachineTemplate) { m.Ports = []models.MachinePort{{Name: "eth1"}} },
 		"feature order": func(m *models.MachineTemplate) { m.BuildFeatures = `[ "network" ]` },
+		"size key case": func(m *models.MachineTemplate) { m.InstanceType = "S" },
 		"blank extra image": func(m *models.MachineTemplate) {
 			m.CompatibleInstanceTypes = append(m.CompatibleInstanceTypes, models.ScenarioInstanceType{InstanceType: " ", Priority: 1})
 		},
@@ -113,4 +123,48 @@ func TestMachineTemplate_PrebuildSetOnCreateAndEdit(t *testing.T) {
 	edit := machineTemplateRouter(t, db, teacher, []string{"member"})
 	require.Equal(t, http.StatusNoContent, callTemplates(t, edit, http.MethodPatch, "/machine-templates/"+created.ID.String(), map[string]any{"prebuild": false}).Code)
 	assert.False(t, reloadTemplate(t, db, created.ID).Prebuild)
+}
+
+// Images added through the administrators' image routes change the recipe:
+// the stored hash follows.
+func TestRecipeHash_ImageAddedThroughTheImageRoutes_Refreshed(t *testing.T) {
+	db := freshTestDB(t)
+	lab := makeScenario(t, db, "lab", "author", nil, false)
+	before := reloadTemplate(t, db, *lab.MachineTemplateID).RecipeHash
+	registerScenarioImageHooks(t, db)
+
+	w := callTemplates(t, scenarioImageRouter(t, db), http.MethodPost, "/scenario-instance-types",
+		map[string]any{"scenario_id": lab.ID, "instance_type": "debian-12", "priority": 0})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+
+	after := reloadTemplate(t, db, *lab.MachineTemplateID)
+	assert.NotEqual(t, before, after.RecipeHash)
+	assert.Equal(t, recipeOf(withImages(t, after)), after.RecipeHash)
+}
+
+func registerScenarioImageHooks(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	hook := scenarioHooks.NewScenarioImageRecipeHook(db)
+	_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
+	t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName()) })
+}
+
+func scenarioImageRouter(t *testing.T, db *gorm.DB) *gin.Engine {
+	t.Helper()
+	originalSvc := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	scenarioRegistration.RegisterScenarioInstanceType(ems.GlobalEntityRegistrationService)
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService = originalSvc })
+	gen := entityManagementController.NewGenericController(db, nil)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	api := r.Group("/api/v1")
+	api.Use(func(c *gin.Context) {
+		c.Set("userId", "admin-1")
+		c.Set("userRoles", []string{"administrator"})
+		c.Next()
+	})
+	api.POST("/scenario-instance-types", gen.AddEntity)
+	return r
 }
