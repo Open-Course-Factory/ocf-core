@@ -746,3 +746,16 @@ func TestMachineTemplateEdit_ImageTooLong_Refused(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
+
+// NEW-4: with the switch off, an administrator is told the switch is off,
+// not that public templates are administrators' only.
+func TestMachineTemplateEdit_SwitchOff_AdministratorToldTheSwitchIsOff(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, false)
+	public := makeTemplate(t, db, "platform-debian", nil, true)
+	admin := machineTemplateRouter(t, db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, admin, http.MethodPatch, "/machine-templates/"+public.ID.String(), map[string]any{"title": "x"})
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Contains(t, w.Body.String(), "switched off")
+}
