@@ -118,8 +118,13 @@ var errAuthorsPlanRefuses = errors.New("the template author's plan does not allo
 
 // checkAuthorsPlanAllows refuses a build its author could not run as a
 // session in the template's organization: a build is a session on the
-// author's behalf, so the session path's plan checks hold for it too.
+// author's behalf, so the session path's plan checks hold for it too. A
+// public template is the platform's, authored by administrators: no plan
+// bounds it.
 func (s *TemplateBuildService) checkAuthorsPlanAllows(template models.MachineTemplate, distribution, backend, size string, features map[string]bool) error {
+	if template.IsPublic {
+		return nil
+	}
 	if template.CreatedByID == "" {
 		return fmt.Errorf("%w: it has no author left to build it for", errAuthorsPlanRefuses)
 	}
