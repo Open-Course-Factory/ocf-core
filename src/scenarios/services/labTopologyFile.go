@@ -225,8 +225,14 @@ func applyLabTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopol
 }
 
 // removeLabNetwork deletes the lab's machines but the main one, its switches
-// and its cables.
+// and its cables, and retires the templates of its own those machines leave
+// unused.
 func removeLabNetwork(tx *gorm.DB, labID uuid.UUID) error {
+	var templateIDs []uuid.UUID
+	if err := tx.Model(&models.ScenarioMachine{}).Where("scenario_id = ? AND \"order\" <> ?", labID, models.MainMachineOrder).
+		Distinct().Pluck("machine_template_id", &templateIDs).Error; err != nil {
+		return fmt.Errorf("load the lab's machines: %w", err)
+	}
 	if err := tx.Where("scenario_id = ?", labID).Delete(&models.ScenarioCable{}).Error; err != nil {
 		return fmt.Errorf("remove the lab's cables: %w", err)
 	}
@@ -236,6 +242,11 @@ func removeLabNetwork(tx *gorm.DB, labID uuid.UUID) error {
 	err := tx.Where("scenario_id = ? AND \"order\" <> ?", labID, models.MainMachineOrder).Delete(&models.ScenarioMachine{}).Error
 	if err != nil {
 		return fmt.Errorf("remove the lab's machines: %w", err)
+	}
+	for _, templateID := range templateIDs {
+		if err := retireUnusedLabTemplate(tx, templateID, uuid.Nil); err != nil {
+			return fmt.Errorf("retire a removed machine's template: %w", err)
+		}
 	}
 	return nil
 }
@@ -294,6 +305,7 @@ func inlineLabTemplate(lab *models.Scenario, entry dto.SeedLabMachineInput) (*mo
 	if err != nil {
 		return nil, err
 	}
+	template.LabOwned = true
 	template.Name = lab.Name + "-" + entry.Name
 	template.Title = lab.Title + " (" + entry.Name + ")"
 	template.OrganizationID = lab.OrganizationID
