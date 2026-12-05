@@ -170,3 +170,20 @@ func scenarioImageRouter(t *testing.T, db *gorm.DB) *gin.Engine {
 	api.POST("/scenario-instance-types", gen.AddEntity)
 	return r
 }
+
+// A lab given its own template keeps its images, and so its recipe.
+func TestGiveLabItsOwnTemplate_ImagesCopied(t *testing.T) {
+	db := freshTestDB(t)
+	lab := makeScenario(t, db, "lab", "author", nil, false)
+	require.NoError(t, models.ReplaceTemplateImages(db, *lab.MachineTemplateID, lab.ID,
+		[]models.ScenarioInstanceType{{InstanceType: "debian-12", OsType: "deb"}}))
+	shared := reloadTemplate(t, db, *lab.MachineTemplateID)
+
+	require.NoError(t, models.GiveLabItsOwnTemplate(db, lab))
+
+	own := withImages(t, reloadTemplate(t, db, *lab.MachineTemplateID))
+	require.NotEqual(t, shared.ID, own.ID)
+	require.Len(t, own.CompatibleInstanceTypes, 1)
+	assert.Equal(t, "debian-12", own.CompatibleInstanceTypes[0].InstanceType)
+	assert.Equal(t, shared.RecipeHash, own.RecipeHash)
+}

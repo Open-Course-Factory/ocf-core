@@ -20,8 +20,8 @@ var ErrNoLabToFreezeFor = errors.New("no lab runs on this machine template any m
 // template next. One transaction: no lab is left between the two.
 func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) error {
 	return db.Transaction(func(tx *gorm.DB) error {
-		var images []ScenarioInstanceType
-		if err := tx.Where("machine_template_id = ?", template.ID).Order("priority").Find(&images).Error; err != nil {
+		images, err := imagesOf(tx, template.ID)
+		if err != nil {
 			return err
 		}
 		frozen := frozenVersionOf(template, images, now)
@@ -56,6 +56,14 @@ func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, n
 	frozen.LabOwned = true // kept for its labs, managed through them
 	frozen.CompatibleInstanceTypes = PreferenceOrderedImages(images)
 	return frozen
+}
+
+// imagesOf is the template's images, for a copy of it to take
+// (PreferenceOrderedImages makes them new rows).
+func imagesOf(tx *gorm.DB, templateID uuid.UUID) ([]ScenarioInstanceType, error) {
+	var images []ScenarioInstanceType
+	err := tx.Where("machine_template_id = ?", templateID).Order("priority").Find(&images).Error
+	return images, err
 }
 
 // ReplaceTemplateImages makes images the template's images, cleaned like a
