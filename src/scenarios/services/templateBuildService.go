@@ -257,7 +257,8 @@ var neededRecipe = clause.Expr{SQL: "prebuild = ? AND recipe_hash <> ''", Vars: 
 // it deletes the builds no live template asks for (on the terminal server
 // first, then their record; a build still running waits for the next sweep),
 // then forgets the builds of removed backends and, while the platform switch
-// is on, asks every connected backend for
+// is on, rebuilds those older than buildMaxAge and asks every connected
+// backend for
 // each recipe a template asks for and it lacks, or failed more than an hour
 // ago. That catches what no save asked for: a lab-side edit, a re-import, a
 // backend connected later.
@@ -270,7 +271,26 @@ func (s *TemplateBuildService) SweepBuilds() {
 	}
 	s.dropBuildsOfRemovedBackends(backends)
 	if ttServices.MachineTemplatesEnabled(s.db) {
+		s.deleteOutdatedBuilds()
 		s.requestMissingBuilds(backends)
+	}
+}
+
+// buildMaxAge is how long a build serves runs before the sweep rebuilds it:
+// a build is a snapshot, and the security updates of its packages reach the
+// runs that copy it only through a new one.
+const buildMaxAge = 30 * 24 * time.Hour
+
+// deleteOutdatedBuilds deletes the ready builds older than buildMaxAge, for
+// requestMissingBuilds to ask for anew.
+func (s *TemplateBuildService) deleteOutdatedBuilds() {
+	var outdated []models.TemplateBuild
+	if err := s.db.Where("status = ? AND created_at < ?", models.TemplateBuildReady, time.Now().Add(-buildMaxAge)).Find(&outdated).Error; err != nil {
+		slog.Error("template builds: cannot list the outdated builds", "err", err)
+		return
+	}
+	for _, build := range outdated {
+		s.deleteBuild(build)
 	}
 }
 
