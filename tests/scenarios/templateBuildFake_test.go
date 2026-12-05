@@ -79,10 +79,10 @@ func (f *fakeTemplateBuildTT) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, []map[string]any{{"id": "b1", "connected": true, "is_default": true}, {"id": "b2", "connected": false}})
 	case path == "/1.0/distributions":
 		writeJSON(w, 200, []map[string]any{{"name": "debian-12", "prefix": "deb", "os_type": "deb", "is_global": true,
-			"min_size_key": "XS", "default_size_key": "S", "supported_features": []string{"network"}}})
+			"min_size_key": "xs", "default_size_key": "s", "supported_features": []string{"network"}}})
 	case path == "/1.0/sizes":
-		writeJSON(w, 200, []map[string]any{{"key": "XS", "cpu": 1, "memory": "256MiB", "sort_order": 0},
-			{"key": "S", "cpu": 1, "memory": "512MiB", "sort_order": 1}, {"key": "M", "cpu": 1, "memory": "1GiB", "sort_order": 2}})
+		writeJSON(w, 200, []map[string]any{{"key": "xs", "cpu": 1, "memory": "256MiB", "sort_order": 0},
+			{"key": "s", "cpu": 1, "memory": "512MiB", "sort_order": 1}, {"key": "m", "cpu": 1, "memory": "1GiB", "sort_order": 2}})
 	case path == "/1.0/features":
 		writeJSON(w, 200, []map[string]any{})
 	case path == "/1.0/metrics":

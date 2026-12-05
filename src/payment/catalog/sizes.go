@@ -108,11 +108,18 @@ func resetActiveForTesting() {
 	activeLargest = fallbackLargest
 }
 
+// NormalizeSizeKey is a size key as tt-backend and the catalog name it:
+// lowercase, trimmed. The one normalisation every caller uses — sessions,
+// template builds, lookups — so that "S" and "s" are never two sizes.
+func NormalizeSizeKey(key string) string {
+	return strings.ToLower(strings.TrimSpace(key))
+}
+
 // LookupSize returns the CPU/memory footprint for a size key
 // (case-insensitive), and whether the key matched an active catalog
 // entry.
 func LookupSize(key string) (MachineSize, bool) {
-	normalized := strings.ToLower(strings.TrimSpace(key))
+	normalized := NormalizeSizeKey(key)
 	mu.RLock()
 	defer mu.RUnlock()
 	size, ok := active[normalized]
@@ -182,7 +189,7 @@ func parseAll(sources []SourceSize) (map[string]MachineSize, map[string]SourceSi
 	drifts := make([]Drift, 0)
 
 	for _, src := range sources {
-		key := strings.ToLower(strings.TrimSpace(src.Key))
+		key := NormalizeSizeKey(src.Key)
 		if key == "" {
 			continue
 		}

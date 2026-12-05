@@ -796,7 +796,7 @@ func (c *terminalComposer) startComposedSession(
 	// Build POST body for tt-backend
 	ttReqBody := map[string]any{
 		"distribution":           input.Distribution,
-		"size":                   strings.ToLower(input.Size),
+		"size":                   catalog.NormalizeSizeKey(input.Size),
 		"features":               input.Features,
 		"terms":                  termsHash,
 		"expiry":                 input.Expiry,
