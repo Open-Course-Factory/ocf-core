@@ -81,10 +81,15 @@ func (c ScenarioCable) VlanProblem() string {
 	if c.Vlan != 0 && !validVlan(c.Vlan) {
 		return vlanRangeProblem(c.Vlan)
 	}
+	tagged := map[int]bool{}
 	for _, vlan := range c.TaggedVlans {
 		if !validVlan(vlan) {
 			return vlanRangeProblem(vlan)
 		}
+		if tagged[vlan] {
+			return fmt.Sprintf("VLAN %d is tagged twice", vlan)
+		}
+		tagged[vlan] = true
 	}
 	return ""
 }
