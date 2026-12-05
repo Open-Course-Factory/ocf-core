@@ -145,7 +145,8 @@ type labIdentity struct {
 }
 
 // BackfillMachineTemplateIdentity names each template step 1 made
-// (unnamedStepOneTemplate) after the lab running on it, with the lab's
+// (unnamedStepOneTemplate) after the lab whose main machine runs on it (so it
+// runs after MigrateLabMainMachines), with the lab's
 // organization and author: the templates the move above made, and those labs
 // got while a template held only the machine. Soft-deleted ones too, so that
 // a restore finds them named.
@@ -154,8 +155,9 @@ type labIdentity struct {
 func BackfillMachineTemplateIdentity(db *gorm.DB) error {
 	var labs []labIdentity
 	err := db.Table("scenarios").
-		Select("scenarios.machine_template_id, scenarios.name, scenarios.title, scenarios.description, scenarios.organization_id, scenarios.created_by_id").
-		Joins("JOIN machine_templates ON machine_templates.id = scenarios.machine_template_id").
+		Select("scenario_machines.machine_template_id, scenarios.name, scenarios.title, scenarios.description, scenarios.organization_id, scenarios.created_by_id").
+		Joins(`JOIN scenario_machines ON scenario_machines.scenario_id = scenarios.id AND scenario_machines."order" = ?`, scenarioModels.MainMachineOrder).
+		Joins("JOIN machine_templates ON machine_templates.id = scenario_machines.machine_template_id").
 		Where(unnamedStepOneTemplate).
 		Order("scenarios.created_at").
 		Scan(&labs).Error

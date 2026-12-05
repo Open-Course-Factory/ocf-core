@@ -273,7 +273,7 @@ func TestMachineTemplateDelete_TemplateALabRunsOn_Conflict(t *testing.T) {
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+lab.MachineTemplateID.String(), nil).Code)
+	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+lab.MainMachine().MachineTemplateID.String(), nil).Code)
 }
 
 func TestMachineTemplateCreate_AdministratorPlatformTemplate_AuthoredByThem(t *testing.T) {
@@ -299,13 +299,13 @@ func TestMachineTemplateCreate_AdministratorPlatformTemplate_AuthoredByThem(t *t
 	assert.Equal(t, models.InstanceKindContainer, out.InstanceKind)
 }
 
-// pointLabAt makes lab run on the template, as a lab sharing it does. Not
-// through Model(lab): GORM would save lab's loaded template and put its id
-// back.
+// pointLabAt makes lab's main machine run on the template, as a lab sharing
+// it does.
 func pointLabAt(t *testing.T, db *gorm.DB, lab *models.Scenario, templateID uuid.UUID) {
 	t.Helper()
-	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", lab.ID).Update("machine_template_id", templateID).Error)
-	lab.MachineTemplateID = &templateID
+	require.NoError(t, db.Model(&models.ScenarioMachine{}).Where("id = ?", lab.MainMachine().ID).Update("machine_template_id", templateID).Error)
+	lab.MainMachine().MachineTemplateID = templateID
+	lab.MainMachine().MachineTemplate = nil
 }
 
 type templateInUse struct {
@@ -386,8 +386,8 @@ func TestMachineTemplateEdit_InUseModeFreeze_LabsKeepTheOldVersion(t *testing.T)
 	assert.Equal(t, "echo v2", reloadTemplate(t, db, f.template.ID).SetupScript)
 	for _, lab := range []*models.Scenario{f.ownLab, f.foreignLab} {
 		var reloaded models.Scenario
-		require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", lab.ID).Error)
-		frozen := reloaded.MachineTemplate
+		require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", lab.ID).Error)
+		frozen := reloaded.MainTemplate()
 		require.NotNil(t, frozen)
 		assert.NotEqual(t, f.template.ID, frozen.ID, "%s runs on the frozen copy", lab.Name)
 		assert.Equal(t, "echo router", frozen.SetupScript)
@@ -637,10 +637,7 @@ func TestMachineTemplate_DeletedLabStillCountsAsRunningOnIt(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil).Code)
 	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2"}).Code)
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "freeze"}).Code)
-	var restored models.Scenario
-	require.NoError(t, db.Unscoped().First(&restored, "id = ?", lab.ID).Error)
-	require.NotNil(t, restored.MachineTemplateID)
-	assert.NotEqual(t, template.ID, *restored.MachineTemplateID, "the deleted lab keeps the version it ran on")
+	assert.NotEqual(t, template.ID, labTemplateID(t, db, lab.ID), "the deleted lab keeps the version it ran on")
 }
 
 // Two freezes of one template at once: the second finds no lab left to move

@@ -57,7 +57,7 @@ func TestExportAsJSON_CarriesStepProvisioningFields(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "export-provisioning",
 		Title:        "Export provisioning",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step 1", BackgroundScript: "echo one"},
@@ -97,7 +97,7 @@ func TestExportAsArchive_WritesProvisioningFieldsIntoIndexJSON(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "archive-provisioning",
 		Title:        "Archive provisioning",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{
 			{
@@ -232,7 +232,7 @@ func TestDuplicateScenario_CopiesStepProvisioningFields(t *testing.T) {
 	source := models.Scenario{
 		Name:         "duplicate-provisioning",
 		Title:        "Duplicate provisioning",
-		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{
 			{

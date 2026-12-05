@@ -255,24 +255,28 @@ func TakeMachineTemplateUpdates(updates map[string]any) map[string]any {
 	return machine
 }
 
-// UpdateScenarioTemplate writes machine column updates to the scenario's
-// template. An update with machine columns for a scenario without a template
-// fails: dropping it would leave the lab running the old machine.
+// UpdateScenarioTemplate writes machine column updates to the template of the
+// scenario's main machine. An update with machine columns for a scenario
+// without one fails: dropping it would leave the lab running the old machine.
 func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]any) error {
 	if len(machine) == 0 {
 		return nil
 	}
-	if scenario.MachineTemplateID == nil {
-		return fmt.Errorf("scenario %s: %w", scenario.ID, ErrMachineTemplateNotLoaded)
+	templateID, err := MainMachineTemplateID(tx, scenario.ID)
+	if err != nil {
+		return err
 	}
-	return tx.Model(&MachineTemplate{}).Where("id = ?", *scenario.MachineTemplateID).Updates(machine).Error
+	return tx.Model(&MachineTemplate{}).Where("id = ?", templateID).Updates(machine).Error
 }
 
-// LabsRunningOn are the labs running on the template, deleted ones included:
-// a restored lab runs on its template again. The one query behind every "who
-// runs on it": deleting it, editing it, freezing it, retiring it.
+// LabsRunningOn are the labs one of whose machines, of any order, runs on the
+// template, deleted labs included: a restored lab runs on its template again.
+// The one query behind every "who runs on it": deleting it, editing it,
+// freezing it, retiring it. A machine removed from its lab no longer runs.
 func LabsRunningOn(db *gorm.DB, templateID uuid.UUID) *gorm.DB {
-	return db.Unscoped().Model(&Scenario{}).Where("scenarios.machine_template_id = ?", templateID)
+	machines := db.Session(&gorm.Session{NewDB: true}).Model(&ScenarioMachine{}).
+		Select("scenario_id").Where("machine_template_id = ?", templateID)
+	return db.Unscoped().Model(&Scenario{}).Where("scenarios.id IN (?)", machines)
 }
 
 // TemplateSharedBeyond says whether the template is more than lab's own:
@@ -297,42 +301,41 @@ func TemplateSharedBeyond(db *gorm.DB, templateID, labID uuid.UUID) (bool, error
 // (TemplateSharedBeyond), on a new template of the lab's own, the shared one
 // untouched.
 func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, images []ScenarioInstanceType) error {
-	if lab.MachineTemplateID == nil {
-		return fmt.Errorf("scenario %s: %w", lab.ID, ErrMachineTemplateNotLoaded)
+	templateID, err := MainMachineTemplateID(tx, lab.ID)
+	if err != nil {
+		return err
 	}
-	shared, err := TemplateSharedBeyond(tx, *lab.MachineTemplateID, lab.ID)
+	shared, err := TemplateSharedBeyond(tx, templateID, lab.ID)
 	if err != nil {
 		return err
 	}
 	if shared {
-		if err := giveLabItsOwnTemplate(tx, lab); err != nil {
+		if templateID, err = giveLabItsOwnTemplate(tx, lab, templateID); err != nil {
 			return err
 		}
 	}
 	if err := UpdateScenarioTemplate(tx, lab, machine); err != nil {
 		return err
 	}
-	return ReplaceTemplateImages(tx, *lab.MachineTemplateID, lab.ID, images)
+	return ReplaceTemplateImages(tx, templateID, lab.ID, images)
 }
 
-// giveLabItsOwnTemplate repoints lab at a new template of its own, a copy of
-// the machine it runs on now.
-func giveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario) error {
+// giveLabItsOwnTemplate moves lab's main machine to a new template of the
+// lab's own, a copy of the one it runs on now, and returns the copy's id.
+func giveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario, currentID uuid.UUID) (uuid.UUID, error) {
 	var current MachineTemplate
-	if err := tx.First(&current, "id = ?", *lab.MachineTemplateID).Error; err != nil {
-		return err
+	if err := tx.First(&current, "id = ?", currentID).Error; err != nil {
+		return uuid.Nil, err
 	}
 	own := current.MachineCopy()
 	own.LabOwned = true
 	own.takeLabIdentity(lab)
 	if err := tx.Create(own).Error; err != nil {
-		return err
+		return uuid.Nil, err
 	}
-	if err := tx.Model(&Scenario{}).Where("id = ?", lab.ID).Update("machine_template_id", own.ID).Error; err != nil {
-		return err
-	}
-	lab.MachineTemplateID = &own.ID
-	return nil
+	err := tx.Model(&ScenarioMachine{}).Where(map[string]any{"scenario_id": lab.ID, "order": MainMachineOrder}).
+		Update("machine_template_id", own.ID).Error
+	return own.ID, err
 }
 
 // GetRequiredFeatures parses the RequiredFeatures JSON array field

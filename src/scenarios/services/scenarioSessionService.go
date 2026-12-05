@@ -280,7 +280,7 @@ func (s *ScenarioSessionService) StartScenario(userID string, scenarioID uuid.UU
 // with no step to start on.
 func (s *ScenarioSessionService) loadScenarioWithSteps(scenarioID uuid.UUID) (*models.Scenario, error) {
 	var scenario models.Scenario
-	if err := s.db.Preload("MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Machines.MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
@@ -710,7 +710,7 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
-	if job.scenario.MachineTemplate.SetupScript != "" {
+	if job.scenario.MainTemplate().SetupScript != "" {
 		return true
 	}
 	for i := range job.scenario.Steps {
@@ -737,7 +737,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
-	setupScript := install + job.scenario.MachineTemplate.SetupScript
+	setupScript := install + job.scenario.MainTemplate().SetupScript
 	if setupScript == "" {
 		return nil
 	}
@@ -993,7 +993,7 @@ func provisioningEnv(scenario *models.Scenario, locale string) map[string]string
 	// their own world and every mission fails on a permission error.
 	// The caller checked scenario.Template(): a template missing here is a
 	// bug to surface, not a root build to run quietly.
-	if sessionUser := scenario.MachineTemplate.SessionUser; sessionUser != nil {
+	if sessionUser := scenario.MainTemplate().SessionUser; sessionUser != nil {
 		env[ocfSessionUserEnv] = strconv.Itoa(*sessionUser)
 	}
 	if len(env) == 0 {
@@ -1371,7 +1371,7 @@ func (s *ScenarioSessionService) setSessionRunState(sessionID uuid.UUID, status 
 // a goroutine on the job; a completed or abandoned one has no run to repair.
 func (s *ScenarioSessionService) loadReprovisionableSession(sessionID uuid.UUID) (*models.ScenarioSession, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1683,7 +1683,7 @@ func (s *ScenarioSessionService) buildStepResponse(session *models.ScenarioSessi
 // VerifyCurrentStep runs the verify script for the current step.
 func (s *ScenarioSessionService) VerifyCurrentStep(sessionID uuid.UUID) (*dto.VerifyStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1796,7 +1796,7 @@ var ErrSkipRaced = errors.New("the session moved to another step meanwhile, relo
 // in — the same contract pause/resume already relies on.
 func (s *ScenarioSessionService) SkipToStep(sessionID uuid.UUID, targetOrder int) (*dto.SkipToStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1928,7 +1928,7 @@ func (s *ScenarioSessionService) passCurrentStep(session *models.ScenarioSession
 // answers with no score, and the response never carries a correction.
 func (s *ScenarioSessionService) SubmitQuiz(sessionID uuid.UUID, input dto.SubmitQuizInput) (*dto.SubmitQuizResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -2132,7 +2132,7 @@ func quizQuestionResults(questions []models.ScenarioStepQuestion, graded QuizGra
 // SubmitFlag validates a flag submission for the current step.
 func (s *ScenarioSessionService) SubmitFlag(sessionID uuid.UUID, submittedFlag string) (*dto.SubmitFlagResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -2312,7 +2312,7 @@ func (s *ScenarioSessionService) AbandonOwnRun(session *models.ScenarioSession) 
 
 // CleanUpDeletedScenario abandons every open run of a scenario and deletes its
 // assignments, so no learner keeps a run or a class card on a deleted lab, and
-// retires the machine template the lab owned once no other lab runs on it. It
+// retires the machine templates the lab owned once no other lab runs on them. It
 // takes the db so callers can run it inside their delete transaction, before
 // or after the scenario row is deleted, and returns the abandoned runs for
 // ReleaseTerminals after the commit.
@@ -2324,24 +2324,35 @@ func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.Scenari
 	if err := db.Where("scenario_id = ?", scenarioID).Delete(&models.ScenarioAssignment{}).Error; err != nil {
 		return nil, fmt.Errorf("delete assignments: %w", err)
 	}
-	if err := retireLabTemplate(db, scenarioID); err != nil {
+	if err := retireLabTemplates(db, scenarioID); err != nil {
 		return nil, fmt.Errorf("delete machine template: %w", err)
 	}
 	return runs, nil
 }
 
-// retireLabTemplate soft-deletes the deleted lab's template when it was made
-// for a lab (LabOwned), is not public, and no other lab runs on it. Deleted
-// labs count as running on it: a restored lab must find its machine. The lab
-// itself is left out by id, so the scenario row may be deleted before or
-// after.
-func retireLabTemplate(db *gorm.DB, scenarioID uuid.UUID) error {
-	var lab models.Scenario
-	if err := db.Unscoped().Select("machine_template_id").First(&lab, "id = ?", scenarioID).Error; err != nil || lab.MachineTemplateID == nil {
+// retireLabTemplates retires the templates of the deleted lab's machines
+// (retireUnusedLabTemplate). The lab itself is left out by id, so the
+// scenario row may be deleted before or after.
+func retireLabTemplates(db *gorm.DB, scenarioID uuid.UUID) error {
+	var templateIDs []uuid.UUID
+	if err := db.Model(&models.ScenarioMachine{}).Where("scenario_id = ?", scenarioID).
+		Distinct().Pluck("machine_template_id", &templateIDs).Error; err != nil {
 		return err
 	}
+	for _, templateID := range templateIDs {
+		if err := retireUnusedLabTemplate(db, templateID, scenarioID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// retireUnusedLabTemplate soft-deletes a template made for a lab (LabOwned),
+// not public, that no lab but exceptLab runs on. Deleted labs count as
+// running on it: a restored lab must find its machine.
+func retireUnusedLabTemplate(db *gorm.DB, templateID, exceptLab uuid.UUID) error {
 	var template models.MachineTemplate
-	err := db.Select("id", "lab_owned", "is_public").First(&template, "id = ?", *lab.MachineTemplateID).Error
+	err := db.Select("id", "lab_owned", "is_public").First(&template, "id = ?", templateID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil // already retired
 	}
@@ -2352,7 +2363,7 @@ func retireLabTemplate(db *gorm.DB, scenarioID uuid.UUID) error {
 		return nil
 	}
 	var otherLabs int64
-	if err := models.LabsRunningOn(db, template.ID).Where("scenarios.id <> ?", scenarioID).Count(&otherLabs).Error; err != nil || otherLabs > 0 {
+	if err := models.LabsRunningOn(db, template.ID).Where("scenarios.id <> ?", exceptLab).Count(&otherLabs).Error; err != nil || otherLabs > 0 {
 		return err
 	}
 	return db.Delete(&template).Error

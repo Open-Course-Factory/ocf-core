@@ -2,7 +2,6 @@ package models
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -34,16 +33,11 @@ func (s *ScenarioInstanceType) BeforeCreate(tx *gorm.DB) error {
 	if s.MachineTemplateID != nil {
 		return nil
 	}
-	var templateIDs []uuid.UUID
-	if err := tx.Session(&gorm.Session{NewDB: true}).Model(&Scenario{}).
-		Where("id = ? AND machine_template_id IS NOT NULL", s.ScenarioID).
-		Pluck("machine_template_id", &templateIDs).Error; err != nil {
+	templateID, err := MainMachineTemplateID(tx, s.ScenarioID)
+	if err != nil {
 		return err
 	}
-	if len(templateIDs) == 0 {
-		return fmt.Errorf("scenario %s: %w", s.ScenarioID, ErrMachineTemplateNotLoaded)
-	}
-	s.MachineTemplateID = &templateIDs[0]
+	s.MachineTemplateID = &templateID
 	return nil
 }
 

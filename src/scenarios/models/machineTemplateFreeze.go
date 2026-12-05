@@ -15,8 +15,8 @@ var ErrNoLabToFreezeFor = errors.New("no lab runs on this machine template any m
 
 // FreezeForItsLabs keeps template's current version for the labs running on
 // it, in every organization, deleted labs included: a frozen copy, with the
-// template's images, that each of those labs now runs on. They keep their machine whoever edits the
-// template next. One transaction: no lab is left between the two.
+// template's images, that each of their machines on it now runs on. They keep
+// their machine whoever edits the template next. One transaction: no lab is left between the two.
 func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		var images []ScenarioInstanceType
@@ -27,7 +27,7 @@ func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) err
 		if err := tx.Create(frozen).Error; err != nil {
 			return err
 		}
-		moved := LabsRunningOn(tx, template.ID).Update("machine_template_id", frozen.ID)
+		moved := tx.Model(&ScenarioMachine{}).Where("machine_template_id = ?", template.ID).Update("machine_template_id", frozen.ID)
 		if moved.Error != nil {
 			return moved.Error
 		}

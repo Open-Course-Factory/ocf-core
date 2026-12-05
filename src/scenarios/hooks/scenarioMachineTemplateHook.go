@@ -46,7 +46,8 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 		return nil
 	}
 	machine := models.TakeMachineTemplateUpdates(updates)
-	templateID, repointed := updates["machine_template_id"]
+	templateID, repointed := updates[mainMachineTemplateKey]
+	delete(updates, mainMachineTemplateKey)
 	if !repointed && len(machine) == 0 {
 		return nil
 	}
@@ -56,10 +57,10 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 	}
 	if repointed {
 		if len(machine) > 0 {
-			return entityErrors.NewValidationError("machine_template_id",
+			return entityErrors.NewValidationError(mainMachineTemplateKey,
 				"Pick another machine template or change this one's machine, not both at once")
 		}
-		return h.requireTemplateTheLabMayRunOn(ctx, scenario, templateID)
+		return h.repointMainMachine(ctx, scenario, templateID)
 	}
 	if err := h.refuseSharedTemplate(scenario); err != nil {
 		return err
@@ -67,25 +68,41 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 	return models.UpdateScenarioTemplate(h.db, scenario, machine)
 }
 
-// requireTemplateTheLabMayRunOn lets a lab move to another template only
+// mainMachineTemplateKey is the lab edit field naming its main machine's
+// template. It is not a scenarios column: the main machine holds it.
+const mainMachineTemplateKey = "machine_template_id"
+
+// repointMainMachine runs the lab's main machine on another template, one the
+// lab may run on (RequireTemplateTheLabMayRunOn).
+func (h *ScenarioMachineTemplateHook) repointMainMachine(ctx *hooks.HookContext, lab *models.Scenario, value any) error {
+	templateID, ok := value.(uuid.UUID)
+	if !ok {
+		return entityErrors.NewValidationError(mainMachineTemplateKey, fmt.Sprintf("%v is not a machine template id", value))
+	}
+	if err := RequireTemplateTheLabMayRunOn(h.db, ctx, lab, templateID); err != nil {
+		return err
+	}
+	return h.db.Model(&models.ScenarioMachine{}).
+		Where(map[string]any{"scenario_id": lab.ID, "order": models.MainMachineOrder}).
+		Update("machine_template_id", templateID).Error
+}
+
+// RequireTemplateTheLabMayRunOn lets a machine of the lab (its main one through
+// the lab PATCH, any through the machine routes) move to another template only
 // while the platform switch is on, to a template its editor can read, of the
 // lab's organization or public, and not frozen: a frozen version is only
 // reached by freezing.
-func (h *ScenarioMachineTemplateHook) requireTemplateTheLabMayRunOn(ctx *hooks.HookContext, lab *models.Scenario, value any) error {
-	templateID, ok := value.(uuid.UUID)
-	if !ok {
-		return entityErrors.NewValidationError("machine_template_id", fmt.Sprintf("%v is not a machine template id", value))
-	}
-	if !ttServices.MachineTemplatesEnabled(h.db) {
+func RequireTemplateTheLabMayRunOn(db *gorm.DB, ctx *hooks.HookContext, lab *models.Scenario, templateID uuid.UUID) error {
+	if !ttServices.MachineTemplatesEnabled(db) {
 		return entityErrors.NewForbiddenError("Machine templates are switched off on this platform")
 	}
-	readable, err := CanReadMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, templateID)
+	readable, err := CanReadMachineTemplate(db, ctx.UserID, ctx.UserRoles, templateID)
 	if err != nil {
 		return err
 	}
 	var template models.MachineTemplate
 	if readable {
-		if err := h.db.Select("id", "organization_id", "is_public", "frozen_at").First(&template, "id = ?", templateID).Error; err != nil {
+		if err := db.Select("id", "organization_id", "is_public", "frozen_at").First(&template, "id = ?", templateID).Error; err != nil {
 			return err
 		}
 	}
@@ -94,7 +111,7 @@ func (h *ScenarioMachineTemplateHook) requireTemplateTheLabMayRunOn(ctx *hooks.H
 		return entityErrors.NewForbiddenError("This lab may only run on a machine template of its organization, or a public one")
 	}
 	if template.FrozenAt != nil {
-		return entityErrors.NewValidationError("machine_template_id", "A frozen machine template keeps the labs that ran on it: pick a live one")
+		return entityErrors.NewValidationError(mainMachineTemplateKey, "A frozen machine template keeps the labs that ran on it: pick a live one")
 	}
 	return nil
 }
@@ -112,10 +129,11 @@ func sameOrganization(a, b *uuid.UUID) bool {
 // template is shared (models.TemplateSharedBeyond): their authors would get
 // the change without the warning the template editor shows.
 func (h *ScenarioMachineTemplateHook) refuseSharedTemplate(scenario *models.Scenario) error {
-	if scenario.MachineTemplateID == nil {
-		return nil // UpdateScenarioTemplate reports it
+	templateID, err := models.MainMachineTemplateID(h.db, scenario.ID)
+	if err != nil {
+		return err
 	}
-	shared, err := models.TemplateSharedBeyond(h.db, *scenario.MachineTemplateID, scenario.ID)
+	shared, err := models.TemplateSharedBeyond(h.db, templateID, scenario.ID)
 	if err != nil {
 		return err
 	}

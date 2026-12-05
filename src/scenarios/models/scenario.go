@@ -67,12 +67,10 @@ type Scenario struct {
 	// Relations
 	Steps                  []ScenarioStep         `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"steps,omitempty"`
 
-	// MachineTemplateID points at the machine the scenario runs on. A path
-	// that loads a scenario to run, render or export it checks Template(),
-	// which fails when the template was not loaded; code behind that check
-	// reads MachineTemplate directly.
-	MachineTemplateID *uuid.UUID       `gorm:"type:uuid;index" json:"-" mapstructure:"machine_template_id"`
-	MachineTemplate   *MachineTemplate `gorm:"foreignKey:MachineTemplateID" json:"-"`
+	// Machines are the lab's machines. The main one (order 0) is the lab's
+	// machine template: a path that loads a scenario to run, render or export
+	// it checks Template(), which fails when the machines were not loaded.
+	Machines []ScenarioMachine `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
 }
 
 // Implement interfaces for entity management system
@@ -103,34 +101,48 @@ func (s Scenario) GetLocales() ([]string, error) {
 // empty machine: an empty setup script or no features would run a broken lab.
 var ErrMachineTemplateNotLoaded = errors.New("scenario machine template missing or not loaded")
 
-// Template is the scenario's machine. It fails when the template was not
-// loaded (or the scenario has none) instead of answering with an empty one.
+// Template is the scenario's machine: its main machine's template. It fails
+// when the machines were not loaded with their templates (or the scenario has
+// no main machine) instead of answering with an empty one.
 func (s *Scenario) Template() (*MachineTemplate, error) {
-	if s.MachineTemplate == nil {
+	main := s.MainMachine()
+	if main == nil || main.MachineTemplate == nil {
 		return nil, fmt.Errorf("scenario %s: %w", s.ID, ErrMachineTemplateNotLoaded)
 	}
-	return s.MachineTemplate, nil
+	return main.MachineTemplate, nil
 }
 
-// BeforeCreate gives a new scenario a machine template of its own when it
-// comes without one. GORM saves the
-// template (a belongs-to) right after this hook, before the scenario row.
+// BeforeCreate gives a new scenario its main machine when it comes without
+// one, on a machine template of its own (LabOwned) when the machine names
+// none. GORM saves the machines (a has-many) after the scenario row, each
+// template (a belongs-to of the machine) before its machine.
 func (s *Scenario) BeforeCreate(tx *gorm.DB) error {
 	if err := s.BaseModel.BeforeCreate(tx); err != nil {
 		return err
 	}
-	if s.MachineTemplate == nil {
-		if s.MachineTemplateID != nil {
-			return nil // it runs on a template that already exists
+	main := s.ensureMainMachine()
+	if template := main.MachineTemplate; template != nil {
+		template.markImagesAddedBy(s.ID)
+		if template.ID == uuid.Nil {
+			template.LabOwned = true // made here, for this lab
 		}
-		s.MachineTemplate = &MachineTemplate{}
+		template.takeLabIdentity(s)
 	}
-	s.MachineTemplate.markImagesAddedBy(s.ID)
-	if s.MachineTemplate.ID == uuid.Nil {
-		s.MachineTemplate.LabOwned = true // made here, for this lab
+	return main.takeTemplateHostname(tx)
+}
+
+// ensureMainMachine returns the lab's main machine, adding one when it has
+// none, with a new template when the machine names none.
+func (s *Scenario) ensureMainMachine() *ScenarioMachine {
+	main := s.MainMachine()
+	if main == nil {
+		s.Machines = append(s.Machines, ScenarioMachine{Order: MainMachineOrder})
+		main = &s.Machines[len(s.Machines)-1]
 	}
-	s.MachineTemplate.takeLabIdentity(s)
-	return nil
+	if main.MachineTemplate == nil && main.MachineTemplateID == uuid.Nil {
+		main.MachineTemplate = &MachineTemplate{}
+	}
+	return main
 }
 
 // takeLabIdentity names a lab's own new template after the lab, with its
@@ -257,8 +269,8 @@ type MachineFieldProblem struct {
 // carries one.
 func (s Scenario) MachineProblems() []MachineFieldProblem {
 	problems := collectMachineProblems([]MachineFieldProblem{{"machine", ScenarioMachineProblem(s.Machine)}})
-	if s.MachineTemplate != nil {
-		problems = append(problems, s.MachineTemplate.MachineProblems()...)
+	if machine, err := s.Template(); err == nil {
+		problems = append(problems, machine.MachineProblems()...)
 	}
 	return problems
 }

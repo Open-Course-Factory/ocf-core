@@ -43,7 +43,7 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 		return
 	}
 	// A run of no lab: the template's machine under the template's name.
-	run := models.Scenario{Name: template.Name, Title: template.Title, OrganizationID: orgID, MachineTemplate: template}
+	run := models.Scenario{Name: template.Name, Title: template.Title, OrganizationID: orgID, Machines: models.MainMachineOn(template)}
 	provisioning, ok := sc.resolveProvisioning(ctx, run, models.ScenarioMachineIncus, orgID, planResult.Plan, ctx.Query("backend"))
 	if !ok {
 		return

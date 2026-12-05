@@ -118,7 +118,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		IntroText:            input.IntroText,
 		FinishText:           input.FinishText,
 		Steps:                steps,
-		MachineTemplate: &models.MachineTemplate{
+		Machines: models.MainMachineOn(&models.MachineTemplate{
 			InstanceType:            input.InstanceType,
 			Hostname:                input.Hostname,
 			ShellPrompt:             orDefault(input.ShellPrompt, ""),
@@ -131,7 +131,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 			SessionUser:             input.SessionUser,
 			SetupScript:             input.SetupScript,
 			CompatibleInstanceTypes: BuildCompatibleInstanceTypes(input.CompatibleInstanceTypes),
-		},
+		}),
 	}, nil
 }
 
@@ -213,7 +213,7 @@ func (s *ScenarioSeedService) createSeededScenario(scenario *models.Scenario, in
 
 func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, built *models.Scenario, input dto.SeedScenarioInput) (*models.Scenario, error) {
 	newSteps := built.Steps
-	compatibleInstanceTypes := built.MachineTemplate.CompatibleInstanceTypes
+	compatibleInstanceTypes := built.MainTemplate().CompatibleInstanceTypes
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		updates := seedScenarioUpdates(built, input)
@@ -290,7 +290,7 @@ func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, bui
 	}
 
 	var scenario models.Scenario
-	if err := s.db.Preload("MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Machines.MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Steps.Hints", func(db *gorm.DB) *gorm.DB {
 		return db.Order("level ASC")
@@ -305,27 +305,28 @@ func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, bui
 // the challenges seeder do not send them, and a re-seed must not wipe what the
 // editor set.
 func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) map[string]any {
+	machine := built.MainTemplate()
 	updates := map[string]any{
 		"title":                  built.Title,
 		"description":            built.Description,
 		"difficulty":             built.Difficulty,
 		"estimated_time_minutes": built.EstimatedTimeMinutes,
-		"instance_type":          built.MachineTemplate.InstanceType,
-		"os_type":                built.MachineTemplate.OsType,
+		"instance_type":          machine.InstanceType,
+		"os_type":                machine.OsType,
 		"flags_enabled":          built.FlagsEnabled,
 		"allowed_flag_paths":     built.AllowedFlagPaths,
-		"required_features":      built.MachineTemplate.RequiredFeatures,
-		"build_features":         built.MachineTemplate.BuildFeatures,
+		"required_features":      machine.RequiredFeatures,
+		"build_features":         machine.BuildFeatures,
 		"crash_traps":            built.CrashTraps,
 		"intro_text":             built.IntroText,
 		"finish_text":            built.FinishText,
-		"setup_script":           built.MachineTemplate.SetupScript,
+		"setup_script":           machine.SetupScript,
 	}
 	if input.Hostname != "" {
-		updates["hostname"] = built.MachineTemplate.Hostname
+		updates["hostname"] = machine.Hostname
 	}
 	if input.ShellPrompt != nil {
-		updates["shell_prompt"] = built.MachineTemplate.ShellPrompt
+		updates["shell_prompt"] = machine.ShellPrompt
 	}
 	if input.IsPublic != nil {
 		updates["is_public"] = built.IsPublic
@@ -337,16 +338,16 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 		updates["machine"] = built.Machine
 	}
 	if input.MachineApps != nil {
-		updates["machine_apps"] = built.MachineTemplate.MachineApps
+		updates["machine_apps"] = machine.MachineApps
 	}
 	if input.MachineDisplay != nil {
-		updates["machine_display"] = built.MachineTemplate.MachineDisplay
+		updates["machine_display"] = machine.MachineDisplay
 	}
 	if input.MachineBoot != nil {
-		updates["machine_boot"] = built.MachineTemplate.MachineBoot
+		updates["machine_boot"] = machine.MachineBoot
 	}
 	if input.SessionUser != nil {
-		updates["session_user"] = built.MachineTemplate.SessionUser
+		updates["session_user"] = machine.SessionUser
 	}
 	if input.Objectives != "" {
 		updates["objectives"] = built.Objectives

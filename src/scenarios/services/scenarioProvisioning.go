@@ -89,13 +89,13 @@ const localMachineDefaultSize = "s"
 // mirror, MirrorOpen) — no host to place it on, no build features: the
 // machine has the mirror while its world is built.
 func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
-	size := strings.ToLower(scenario.MachineTemplate.InstanceType)
+	size := strings.ToLower(scenario.MainTemplate().InstanceType)
 	if _, known := catalog.LookupSize(size); !known {
 		size = localMachineDefaultSize
 	}
 	provisioning := ScenarioProvisioning{Backend: terminalModels.LocalBackend, Distribution: localDistribution, Size: size}
 	// An unreadable declaration leaves the machine offline.
-	if features, err := scenario.MachineTemplate.GetFeaturesMap(); err == nil && features[networkFeatureKey] {
+	if features, err := scenario.MainTemplate().GetFeaturesMap(); err == nil && features[networkFeatureKey] {
 		provisioning.Features = map[string]bool{networkFeatureKey: true}
 	}
 	return provisioning

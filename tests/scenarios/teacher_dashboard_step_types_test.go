@@ -25,7 +25,7 @@ func TestGetSessionDetail_QuizStep_IncludesScore(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "quiz-detail", Title: "Quiz Detail", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "quiz-detail", Title: "Quiz Detail", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -77,7 +77,7 @@ func TestGetSessionDetail_TerminalStep_DefaultsStepTypeWhenLegacy(t *testing.T) 
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "legacy-step", Title: "Legacy Step", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "c1",
+		Name: "legacy-step", Title: "Legacy Step", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

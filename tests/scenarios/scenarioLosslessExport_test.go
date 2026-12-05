@@ -142,7 +142,7 @@ func TestScenarioJSONExport_ImportedIntoAnotherOrg_ExportsIdentically(t *testing
 	assert.Equal(t, exportedFromA, exportedJSON(t, db, second.ID))
 
 	var stored models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", second.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", second.ID).Error)
 	assert.Equal(t, &orgB, stored.OrganizationID, "ownership comes from the importing route, never the file")
 	assert.Equal(t, "author-b", stored.CreatedByID)
 }
@@ -192,8 +192,8 @@ func TestScenarioJSONImport_AppliesHostname(t *testing.T) {
 	require.NoError(t, err)
 
 	var stored models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
-	assert.Equal(t, "dungeon", stored.MachineTemplate.Hostname)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
+	assert.Equal(t, "dungeon", stored.MainTemplate().Hostname)
 }
 
 // Re-seeding with a file that predates a field must not wipe what the editor
@@ -258,7 +258,7 @@ func TestScenarioArchiveExport_KeepsANoneDisplay(t *testing.T) {
 	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author-b", &org, "upload")
 	require.NoError(t, err)
 
-	assert.Equal(t, models.ScenarioMachineDisplayNone, imported.MachineTemplate.MachineDisplay)
+	assert.Equal(t, models.ScenarioMachineDisplayNone, imported.MainTemplate().MachineDisplay)
 }
 
 func withoutJSONOnlyFields(in dto.SeedScenarioInput) dto.SeedScenarioInput {
@@ -310,7 +310,7 @@ func TestPlatformImport_SameTitleAsAnOrgScenario_CreatesASeparateOne(t *testing.
 	assert.NotEqual(t, orgScenario.ID, platformArchive.ID)
 
 	var stored models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", orgScenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", orgScenario.ID).Error)
 	assert.Equal(t, &org, stored.OrganizationID)
 	assert.Equal(t, "org-author", stored.CreatedByID)
 	assert.Nil(t, platformArchive.OrganizationID)
@@ -323,7 +323,7 @@ func TestScenarioArchiveReimport_WithoutSessionUserOrExposure_KeepsThem(t *testi
 	db := freshTestDB(t)
 	org := uuid.New()
 	sessionUser := 1000
-	existing := models.Scenario{Name: "keeps-console-settings", Title: "Keeps Console Settings", MachineTemplate: &models.MachineTemplate{InstanceType: "debian", SessionUser: &sessionUser, MachineApps: `["nvim"]`, MachineDisplay: models.ScenarioMachineDisplayDesktop, MachineBoot: `{"sound":false}`},
+	existing := models.Scenario{Name: "keeps-console-settings", Title: "Keeps Console Settings", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", SessionUser: &sessionUser, MachineApps: `["nvim"]`, MachineDisplay: models.ScenarioMachineDisplayDesktop, MachineBoot: `{"sound":false}`}),
 		CreatedByID: "author", OrganizationID: &org, PortExposureAllowed: true,
 		Machine: models.ScenarioMachineByAccount}
 	require.NoError(t, db.Create(&existing).Error)
@@ -342,12 +342,12 @@ func TestScenarioArchiveReimport_WithoutSessionUserOrExposure_KeepsThem(t *testi
 	require.Equal(t, existing.ID, reimported.ID, "the archive replaces its namesake")
 
 	var stored models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", existing.ID).Error)
-	require.NotNil(t, stored.MachineTemplate.SessionUser)
-	assert.Equal(t, 1000, *stored.MachineTemplate.SessionUser)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", existing.ID).Error)
+	require.NotNil(t, stored.MainTemplate().SessionUser)
+	assert.Equal(t, 1000, *stored.MainTemplate().SessionUser)
 	assert.True(t, stored.PortExposureAllowed)
 	assert.Equal(t, models.ScenarioMachineByAccount, stored.Machine)
-	assert.JSONEq(t, `["nvim"]`, stored.MachineTemplate.MachineApps)
-	assert.Equal(t, models.ScenarioMachineDisplayDesktop, stored.MachineTemplate.MachineDisplay)
-	assert.JSONEq(t, `{"sound":false}`, stored.MachineTemplate.MachineBoot)
+	assert.JSONEq(t, `["nvim"]`, stored.MainTemplate().MachineApps)
+	assert.Equal(t, models.ScenarioMachineDisplayDesktop, stored.MainTemplate().MachineDisplay)
+	assert.JSONEq(t, `{"sound":false}`, stored.MainTemplate().MachineBoot)
 }

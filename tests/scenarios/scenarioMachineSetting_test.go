@@ -48,7 +48,7 @@ func TestScenarioMachine_ImportRefusesUnknownAndDefaultsToIncus(t *testing.T) {
 	seeded, _, err := seeder.SeedScenario(input, "author", &org)
 	require.NoError(t, err)
 	var stored models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
 	assert.Equal(t, models.ScenarioMachineIncus, stored.Machine, "a scenario that says nothing runs on Incus")
 
 	cloud := "cloud"
@@ -72,8 +72,8 @@ func TestScenarioMachineHook_RefusesAppsOutsideTheList(t *testing.T) {
 	run := func(hookType hooks.HookType, entity any) error {
 		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
 	}
-	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{MachineApps: `["nvim"]`}}))
-	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{MachineApps: `["doom"]`}}))
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineApps: `["nvim"]`})}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineApps: `["doom"]`})}))
 
 	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"machine_apps": `["nvim"]`}))
 	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"machine_apps": `["doom"]`}))
@@ -93,8 +93,8 @@ func TestScenarioMachineApps_SeedKeepsWhenAbsentAndRefusesUnknown(t *testing.T) 
 	_, _, err = seeder.SeedScenario(input, "author", &org)
 	require.NoError(t, err)
 	var stored models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
-	assert.JSONEq(t, `["python"]`, stored.MachineTemplate.MachineApps, "a re-seed that says nothing keeps the list")
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
+	assert.JSONEq(t, `["python"]`, stored.MainTemplate().MachineApps, "a re-seed that says nothing keeps the list")
 
 	input.Title, input.MachineApps = "With a game", []string{"doom"}
 	_, _, err = seeder.SeedScenario(input, "author", &org)
@@ -113,8 +113,8 @@ func TestScenarioMachineHook_RefusesUnknownDisplay(t *testing.T) {
 	run := func(hookType hooks.HookType, entity any) error {
 		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
 	}
-	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{MachineDisplay: models.ScenarioMachineDisplayDesktop}}))
-	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{MachineDisplay: "fullscreen"}}))
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineDisplay: models.ScenarioMachineDisplayDesktop})}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineDisplay: "fullscreen"})}))
 
 	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"machine_display": models.ScenarioMachineDisplayDesktop}))
 	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"machine_display": "fullscreen"}))
@@ -126,8 +126,8 @@ func TestScenarioMachineDisplay_SeedDefaultsToTerminalKeepsWhenAbsentAndRefusesU
 	org := uuid.New()
 	stored := func(id uuid.UUID) string {
 		var s models.Scenario
-		require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&s, "id = ?", id).Error)
-		return s.MachineTemplate.MachineDisplay
+		require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&s, "id = ?", id).Error)
+		return s.MainTemplate().MachineDisplay
 	}
 
 	input := fullyPopulatedScenarioInput()
@@ -168,9 +168,9 @@ func TestScenarioMachineHook_RefusesABadMachineBoot(t *testing.T) {
 	run := func(hookType hooks.HookType, entity any) error {
 		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
 	}
-	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{MachineBoot: `{"sound":false}`}}))
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineBoot: `{"sound":false}`})}))
 	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{}))
-	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{MachineBoot: `{"append":"quiet"}`}}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineBoot: `{"append":"quiet"}`})}))
 
 	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"machine_boot": `{"sound":false}`}))
 	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"machine_boot": `{"turbo":true}`}))

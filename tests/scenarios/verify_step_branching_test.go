@@ -34,7 +34,7 @@ func TestVerifyStep_TerminalStep_CallsVerifyScript(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "verify-terminal", Title: "Verify Terminal", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "creator-1",
+		Name: "verify-terminal", Title: "Verify Terminal", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -84,7 +84,7 @@ func TestVerifyStep_FlagStep_RejectsVerifyAndPointsToSubmitFlag(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "verify-flag", Title: "Verify Flag Step", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
+		Name: "verify-flag", Title: "Verify Flag Step", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true, FlagSecret: "secret", CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -126,7 +126,7 @@ func TestVerifyStep_InfoStep_AutoCompletesAndAdvances(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "verify-info", Title: "Verify Info Step", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "creator-1",
+		Name: "verify-info", Title: "Verify Info Step", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -179,7 +179,7 @@ func TestVerifyStep_QuizStep_RejectsVerifyAndPointsToSubmitQuiz(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "verify-quiz", Title: "Verify Quiz Step", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "creator-1",
+		Name: "verify-quiz", Title: "Verify Quiz Step", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -220,7 +220,7 @@ func TestVerifyCurrentStep_SurveyStep_ReturnsErrVerifyQuizStep(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "verify-survey", Title: "Verify Survey Step", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "creator-1",
+		Name: "verify-survey", Title: "Verify Survey Step", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	step0 := models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Survey step", StepType: "survey"}

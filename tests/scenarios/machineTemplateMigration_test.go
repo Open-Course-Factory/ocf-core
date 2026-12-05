@@ -60,7 +60,23 @@ func (legacyScenarioWithoutRecentColumns) TableName() string { return "scenarios
 func upgradeFrom(t *testing.T, db *gorm.DB, legacy any) {
 	t.Helper()
 	require.NoError(t, db.AutoMigrate(legacy))
-	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
+	migrateCurrentModels(t, db)
+}
+
+// migrateCurrentModels migrates the models as startup does: the legacy
+// scenarios.machine_template_id kept for the migrations that read it.
+func migrateCurrentModels(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioInstanceType{}))
+	require.NoError(t, initialization.KeepLegacyScenarioTemplateColumn(db))
+}
+
+// moveMachines runs the startup moves in their order: the legacy machine
+// columns into a template, then the template into the lab's main machine.
+func moveMachines(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
+	require.NoError(t, initialization.MigrateLabMainMachines(db))
 }
 
 func memorySQLite(t *testing.T) *gorm.DB {
@@ -136,10 +152,10 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Exec("INSERT INTO scenario_instance_types (id, scenario_id, instance_type, priority) VALUES (?, ?, ?, ?)",
 		uuid.New(), image.ScenarioID, image.InstanceType, image.Priority).Error)
 
-	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
+	moveMachines(t, db)
 
 	var scenario models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", active).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", active).Error)
 	machine, err := scenario.Template()
 	require.NoError(t, err)
 	assert.Equal(t, "m", machine.InstanceType)
@@ -158,7 +174,7 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	assert.Equal(t, "debian-13", machine.CompatibleInstanceTypes[0].InstanceType)
 
 	var archivedScenario models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate").First(&archivedScenario, "id = ?", archived).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&archivedScenario, "id = ?", archived).Error)
 	_, err = archivedScenario.Template()
 	assert.NoError(t, err, "an archived lab gets its template too")
 
@@ -166,18 +182,18 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Model(&models.MachineTemplate{}).Count(&templates).Error)
 	assert.Equal(t, int64(2), templates)
 
-	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
+	moveMachines(t, db)
 
 	var again int64
 	require.NoError(t, db.Model(&models.MachineTemplate{}).Count(&again).Error)
 	assert.Equal(t, templates, again, "a second run creates nothing")
-	var reread models.Scenario
-	require.NoError(t, db.First(&reread, "id = ?", active).Error)
-	assert.Equal(t, scenario.MachineTemplateID, reread.MachineTemplateID, "a second run moves nothing")
+	rereadID, err := models.MainMachineTemplateID(db, active)
+	require.NoError(t, err)
+	assert.Equal(t, machine.ID, rereadID, "a second run moves nothing")
 
 	// The old instance_type column is NOT NULL and the code no longer writes
 	// it: a lab created after the upgrade must still save.
-	created := models.Scenario{Name: "after-upgrade", Title: "After upgrade", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}
+	created := models.Scenario{Name: "after-upgrade", Title: "After upgrade", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"})}
 	require.NoError(t, db.Create(&created).Error, "a lab created after the upgrade must save")
 }
 
@@ -197,7 +213,7 @@ func TestMigrateScenarioMachineTemplates_Postgres(t *testing.T) {
 // and the migration must not fail on their absence.
 func TestMigrateScenarioMachineTemplates_FreshDatabaseIsANoOp(t *testing.T) {
 	db := memorySQLite(t)
-	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
+	migrateCurrentModels(t, db)
 
 	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
 
@@ -214,10 +230,10 @@ func TestMigrateScenarioMachineTemplates_MissingLegacyColumnReadsAsEmpty(t *test
 	id := uuid.New()
 	require.NoError(t, db.Exec("INSERT INTO scenarios (id, name, title, instance_type) VALUES (?, 'old-lab', 'Old lab', 'xl')", id).Error)
 
-	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
+	moveMachines(t, db)
 
 	var scenario models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate").First(&scenario, "id = ?", id).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&scenario, "id = ?", id).Error)
 	machine, err := scenario.Template()
 	require.NoError(t, err)
 	assert.Equal(t, "xl", machine.InstanceType)
@@ -249,6 +265,7 @@ func runMachineTemplateIdentityBackfillContract(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Exec(`INSERT INTO scenarios (id, name, title, source_type, machine_template_id, instance_type)
 		VALUES (?, 'other-lab', 'Other lab', 'seed', ?, '')`, uuid.New(), named.ID).Error)
 
+	require.NoError(t, initialization.MigrateLabMainMachines(db))
 	require.NoError(t, initialization.BackfillMachineTemplateIdentity(db))
 	require.NoError(t, initialization.BackfillMachineTemplateIdentity(db), "a second run is harmless")
 
@@ -301,7 +318,7 @@ func TestDropLabImageForeignKey_Postgres(t *testing.T) {
 
 func TestDropLabImageForeignKey_FreshDatabaseIsANoOp(t *testing.T) {
 	db := memorySQLite(t)
-	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
+	migrateCurrentModels(t, db)
 	assert.NoError(t, initialization.DropLabImageForeignKey(db))
 }
 

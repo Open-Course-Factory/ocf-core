@@ -33,10 +33,10 @@ func templateLive(t *testing.T, db *gorm.DB, id uuid.UUID) bool {
 func TestLabDelete_OwnTemplateRunByNoOtherLab_Retired(t *testing.T) {
 	db := freshTestDB(t)
 	lab := makeScenario(t, db, "lab", "author", nil, false)
-	assert.True(t, reloadTemplate(t, db, *lab.MachineTemplateID).LabOwned, "a lab's own template is lab-owned")
+	assert.True(t, reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).LabOwned, "a lab's own template is lab-owned")
 
 	deleteLab(t, db, lab)
-	assert.False(t, templateLive(t, db, *lab.MachineTemplateID))
+	assert.False(t, templateLive(t, db, lab.MainMachine().MachineTemplateID))
 }
 
 func TestLabDelete_PublicTemplate_Kept(t *testing.T) {
@@ -50,8 +50,8 @@ func TestLabDelete_PublicTemplate_Kept(t *testing.T) {
 	deleteLab(t, db, labB)
 	assert.True(t, templateLive(t, db, public.ID))
 	var survivor models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate").First(&survivor, "id = ?", labA.ID).Error)
-	assert.NotNil(t, survivor.MachineTemplate, "the other lab keeps its machine")
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&survivor, "id = ?", labA.ID).Error)
+	assert.NotNil(t, survivor.MainTemplate(), "the other lab keeps its machine")
 }
 
 func TestLabDelete_OrganizationTemplate_Kept(t *testing.T) {
@@ -70,10 +70,10 @@ func TestLabDelete_OwnTemplateAnotherLabRunsOn_KeptEvenIfThatLabIsDeleted(t *tes
 	db := freshTestDB(t)
 	labA := makeScenario(t, db, "lab-a", "a", nil, false)
 	labB := makeScenario(t, db, "lab-b", "b", nil, false)
-	pointLabAt(t, db, labB, *labA.MachineTemplateID)
+	pointLabAt(t, db, labB, labA.MainMachine().MachineTemplateID)
 
 	deleteLab(t, db, labA)
-	assert.True(t, templateLive(t, db, *labA.MachineTemplateID))
+	assert.True(t, templateLive(t, db, labA.MainMachine().MachineTemplateID))
 	deleteLab(t, db, labB)
-	assert.True(t, templateLive(t, db, *labA.MachineTemplateID), "lab A, deleted, may still be restored")
+	assert.True(t, templateLive(t, db, labA.MainMachine().MachineTemplateID), "lab A, deleted, may still be restored")
 }

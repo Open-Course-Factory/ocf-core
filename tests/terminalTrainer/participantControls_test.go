@@ -722,7 +722,7 @@ func TestParticipantControls_ScenarioFieldsOnlyForAnOpenRun(t *testing.T) {
 	c := newPCClass(t)
 	finished := pcTerminal(t, c.db, pcLearner, &c.orgID, models.StateStopped, "")
 
-	scenario := scenarioModels.Scenario{Name: "pc-scn-" + uuid.NewString()[:8], Title: "Linux basics", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}, CreatedByID: pcOwner}
+	scenario := scenarioModels.Scenario{Name: "pc-scn-" + uuid.NewString()[:8], Title: "Linux basics", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}), CreatedByID: pcOwner}
 	require.NoError(t, c.db.Create(&scenario).Error)
 	openTerminal := c.sessions["learner"]
 	openRun := scenarioModels.ScenarioSession{ScenarioID: scenario.ID, UserID: pcLearner, TerminalSessionID: &openTerminal, Status: "active", StartedAt: time.Now()}
@@ -748,7 +748,7 @@ func TestParticipantControls_ScenarioFieldsOnlyForAnOpenRun(t *testing.T) {
 // terminal's run: the learner's own run is reported.
 func TestParticipantControls_AnotherUsersRunOnTheTerminal_NotReported(t *testing.T) {
 	c := newPCClass(t)
-	scenario := scenarioModels.Scenario{Name: "pc-scn-" + uuid.NewString()[:8], Title: "Linux basics", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}, CreatedByID: pcOwner}
+	scenario := scenarioModels.Scenario{Name: "pc-scn-" + uuid.NewString()[:8], Title: "Linux basics", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}), CreatedByID: pcOwner}
 	require.NoError(t, c.db.Create(&scenario).Error)
 	terminal := c.sessions["learner"]
 	ownRun := scenarioModels.ScenarioSession{ScenarioID: scenario.ID, UserID: pcLearner, TerminalSessionID: &terminal, Status: "active", StartedAt: time.Now().Add(-time.Hour)}
@@ -811,7 +811,7 @@ func TestParticipantControls_QueryCountDoesNotGrowWithTheClass(t *testing.T) {
 		session := pcTerminal(t, c.db, learner, &c.orgID, models.StateRunning, `{"network":true}`)
 		pcTerminal(t, c.db, learner, &c.orgID, models.StateStopped, "")
 		blockSessions(t, c.db, learner, models.SessionBlockScopeGroup, &c.group.ID, "r")
-		scenario := scenarioModels.Scenario{Name: "pc-q-" + uuid.NewString()[:8], Title: "T", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}, CreatedByID: pcOwner}
+		scenario := scenarioModels.Scenario{Name: "pc-q-" + uuid.NewString()[:8], Title: "T", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}), CreatedByID: pcOwner}
 		require.NoError(t, c.db.Create(&scenario).Error)
 		require.NoError(t, c.db.Create(&scenarioModels.ScenarioSession{ScenarioID: scenario.ID, UserID: learner, TerminalSessionID: &session, Status: "active", StartedAt: time.Now()}).Error)
 	}

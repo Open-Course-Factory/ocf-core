@@ -196,7 +196,7 @@ func (sc *scenarioManagementController) OrgListScenarios(ctx *gin.Context) {
 	}
 
 	var scenarios []models.Scenario
-	if err := sc.db.Where("organization_id = ?", orgID).Preload("Steps").Preload("MachineTemplate.CompatibleInstanceTypes").Find(&scenarios).Error; err != nil {
+	if err := sc.db.Where("organization_id = ?", orgID).Preload("Steps").Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Find(&scenarios).Error; err != nil {
 		slog.Error("failed to list org scenarios", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list scenarios")
 		return
@@ -606,7 +606,7 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 		var orgScenarios []models.Scenario
 		if err := sc.db.Scopes(models.NotArchived).
 			Where("organization_id = ?", group.OrganizationID).
-			Preload("Steps").Preload("MachineTemplate").
+			Preload("Steps").Preload("Machines.MachineTemplate").
 			Find(&orgScenarios).Error; err != nil {
 			slog.Error("failed to fetch org scenarios", "err", err)
 			errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
@@ -624,7 +624,7 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 	var groupAssignments []models.ScenarioAssignment
 	if err := sc.db.Where("group_id = ? AND scope = ? AND is_active = true",
 		groupID, "group").
-		Preload("Scenario", models.NotArchived).Preload("Scenario.Steps").Preload("Scenario.MachineTemplate").
+		Preload("Scenario", models.NotArchived).Preload("Scenario.Steps").Preload("Scenario.Machines.MachineTemplate").
 		Find(&groupAssignments).Error; err != nil {
 		slog.Error("failed to fetch group scenario assignments", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
@@ -644,7 +644,7 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 	// reached the picker as org-owned or assigned — those sources take precedence
 	var publicScenarios []models.Scenario
 	if err := sc.db.Scopes(models.PublicCatalogue).
-		Preload("Steps").Preload("MachineTemplate").
+		Preload("Steps").Preload("Machines.MachineTemplate").
 		Find(&publicScenarios).Error; err != nil {
 		slog.Error("failed to fetch public scenarios", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")

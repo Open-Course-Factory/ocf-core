@@ -18,10 +18,9 @@ import (
 
 func labTemplateID(t *testing.T, db *gorm.DB, labID uuid.UUID) uuid.UUID {
 	t.Helper()
-	var lab models.Scenario
-	require.NoError(t, db.First(&lab, "id = ?", labID).Error)
-	require.NotNil(t, lab.MachineTemplateID)
-	return *lab.MachineTemplateID
+	templateID, err := models.MainMachineTemplateID(db, labID)
+	require.NoError(t, err)
+	return templateID
 }
 
 func TestScenarioPatch_PointAtAReadableTemplate_RunsOnIt(t *testing.T) {
@@ -48,7 +47,7 @@ func TestScenarioPatch_PointAtAnUnreadableTemplate_Refused(t *testing.T) {
 
 	w := callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": secret.ID})
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
+	assert.Equal(t, lab.MainMachine().MachineTemplateID, labTemplateID(t, db, lab.ID))
 }
 
 func TestScenarioPatch_PointAtATemplateAndEditTheMachine_Refused(t *testing.T) {
@@ -85,7 +84,7 @@ func TestScenarioPatch_MachineFieldOnTheLabsOwnTemplate_Written(t *testing.T) {
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
 
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"setup_script": "echo mine"}).Code)
-	assert.Equal(t, "echo mine", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+	assert.Equal(t, "echo mine", reloadTemplate(t, db, lab.MainMachine().MachineTemplateID).SetupScript)
 }
 
 func TestScenarioPatch_PointAtATemplateWhileTheSwitchIsOff_Refused(t *testing.T) {
@@ -97,7 +96,7 @@ func TestScenarioPatch_PointAtATemplateWhileTheSwitchIsOff_Refused(t *testing.T)
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
 
 	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": public.ID}).Code)
-	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
+	assert.Equal(t, lab.MainMachine().MachineTemplateID, labTemplateID(t, db, lab.ID))
 }
 
 // An administrator reads every template, but a lab still runs only on one
@@ -125,5 +124,5 @@ func TestScenarioPatch_PointAtAFrozenTemplate_Refused(t *testing.T) {
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
 
 	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": frozen.ID}).Code)
-	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
+	assert.Equal(t, lab.MainMachine().MachineTemplateID, labTemplateID(t, db, lab.ID))
 }

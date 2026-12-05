@@ -18,11 +18,11 @@ func TestScenarioCreate_OwnTemplate_TakesTheLabIdentity(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := uuid.New()
 	lab := models.Scenario{Name: "web-lab", Title: "Web lab", Description: "A web server", CreatedByID: "author-1",
-		OrganizationID: &orgID, IsPublic: true, MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}
+		OrganizationID: &orgID, IsPublic: true, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"})}
 	require.NoError(t, db.Create(&lab).Error)
 
 	var template models.MachineTemplate
-	require.NoError(t, db.First(&template, "id = ?", *lab.MachineTemplateID).Error)
+	require.NoError(t, db.First(&template, "id = ?", lab.MainMachine().MachineTemplateID).Error)
 	assert.Equal(t, "web-lab", template.Name)
 	assert.Equal(t, "Web lab", template.Title)
 	assert.Equal(t, "A web server", template.Description)

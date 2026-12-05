@@ -21,7 +21,7 @@ func TestBulkStartScenario_SendsTheScenariosSessionUser(t *testing.T) {
 	dashSvc, ttMock, scenario, groupID := bulkStartFixture(t, "bulkuid", map[string][]string{
 		"member": {"bulkuid-learner"},
 	})
-	require.NoError(t, sharedTestDB.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MachineTemplateID).Update("session_user", 1000).Error)
+	require.NoError(t, sharedTestDB.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).Update("session_user", 1000).Error)
 
 	result, err := dashSvc.BulkStartScenario(groupID, scenario.ID, services.ScenarioProvisioning{Distribution: "Debian", Size: "xs"}, 0, "trainer")
 	require.NoError(t, err)
