@@ -4,71 +4,49 @@ import (
 	"net/http"
 
 	"soli/formations/src/auth/access"
-	scenarioHooks "soli/formations/src/scenarios/hooks"
-
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
-
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // RegisterMachineTemplate lets members read the machine templates the read
-// scope gives them, and nobody write them yet: a lab's machine is still
-// edited through the lab. No write route, so no create or edit converter.
+// scope gives them and edit or delete those the template hooks let them
+// author. Members create templates through POST
+// /organizations/:id/machine-templates, which names the organization; the
+// generic POST is for administrators.
 func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
-	ems.RegisterTypedEntity[models.MachineTemplate, dto.MachineTemplateNoWrite, dto.MachineTemplateNoWrite, dto.MachineTemplateOutput](
+	ems.RegisterTypedEntity[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput](
 		service,
 		"MachineTemplate",
-		entityManagementInterfaces.TypedEntityRegistration[models.MachineTemplate, dto.MachineTemplateNoWrite, dto.MachineTemplateNoWrite, dto.MachineTemplateOutput]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[models.MachineTemplate, dto.MachineTemplateNoWrite, dto.MachineTemplateNoWrite, dto.MachineTemplateOutput]{
+		entityManagementInterfaces.TypedEntityRegistration[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput]{
 				ModelToDto: func(model *models.MachineTemplate) (dto.MachineTemplateOutput, error) {
-					return dto.MachineTemplateOutput{
-						ID:                      model.ID,
-						Name:                    model.Name,
-						Title:                   model.Title,
-						Description:             model.Description,
-						OrganizationID:          model.OrganizationID,
-						CreatedByID:             model.CreatedByID,
-						IsPublic:                model.IsPublic,
-						Kind:                    model.Kind,
-						Ports:                   model.Ports,
-						InstanceKind:            model.InstanceKind,
-						BrowserReady:            model.BrowserReady,
-						Disks:                   model.Disks,
-						FrozenAt:                model.FrozenAt,
-						InstanceType:            model.InstanceType,
-						OsType:                  model.OsType,
-						Hostname:                model.Hostname,
-						ShellPrompt:             model.ShellPrompt,
-						SessionUser:             model.SessionUser,
-						RequiredFeatures:        model.RequiredFeatures,
-						BuildFeatures:           model.BuildFeatures,
-						SetupScript:             model.SetupScript,
-						MachineApps:             model.MachineApps,
-						MachineDisplay:          model.MachineDisplay,
-						MachineBoot:             model.MachineBoot,
-						CompatibleInstanceTypes: InstanceTypesToOutput(model.CompatibleInstanceTypes),
-						CreatedAt:               model.CreatedAt,
-						UpdatedAt:               model.UpdatedAt,
-					}, nil
+					return MachineTemplateToOutput(model), nil
 				},
+				DtoToModel: MachineTemplateFromCreateInput,
+				DtoToMap:   MachineTemplateUpdates,
 			},
 			DefaultIncludes: []string{"CompatibleInstanceTypes"},
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + ")",
+					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
 				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "machine-templates",
 				EntityName: "MachineTemplate",
-				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "Retrieve every machine template (administrators only)", Tags: []string{"machine-templates"}, Security: true},
-				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "Retrieve one machine template by ID (administrators only)", Tags: []string{"machine-templates"}, Security: true},
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones", Tags: []string{"machine-templates"}, Security: true},
+				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read", Tags: []string{"machine-templates"}, Security: true},
+				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Administrators only; teachers use POST /organizations/{id}/machine-templates", Tags: []string{"machine-templates"}, Security: true},
+				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates. A template labs run on needs mode: freeze or all (409 lists the labs otherwise). A frozen template is never edited.", Tags: []string{"machine-templates"}, Security: true},
+				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; refused while a lab runs on it", Tags: []string{"machine-templates"}, Security: true},
 			},
 		},
 	)
@@ -82,4 +60,108 @@ func machineTemplateReadScope(c *gin.Context, db *gorm.DB) ([]string, error) {
 		return nil, nil
 	}
 	return scenarioHooks.ReadableMachineTemplateIDs(db, c.GetString("userId"))
+}
+
+// MachineTemplateToOutput is the one MachineTemplate -> output mapper.
+func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateOutput {
+	return dto.MachineTemplateOutput{
+		ID:                      model.ID,
+		Name:                    model.Name,
+		Title:                   model.Title,
+		Description:             model.Description,
+		OrganizationID:          model.OrganizationID,
+		CreatedByID:             model.CreatedByID,
+		IsPublic:                model.IsPublic,
+		Kind:                    model.Kind,
+		Ports:                   model.Ports,
+		InstanceKind:            model.InstanceKind,
+		BrowserReady:            model.BrowserReady,
+		Disks:                   model.Disks,
+		FrozenAt:                model.FrozenAt,
+		InstanceType:            model.InstanceType,
+		OsType:                  model.OsType,
+		Hostname:                model.Hostname,
+		ShellPrompt:             model.ShellPrompt,
+		SessionUser:             model.SessionUser,
+		RequiredFeatures:        model.RequiredFeatures,
+		BuildFeatures:           model.BuildFeatures,
+		SetupScript:             model.SetupScript,
+		MachineApps:             model.MachineApps,
+		MachineDisplay:          model.MachineDisplay,
+		MachineBoot:             model.MachineBoot,
+		CompatibleInstanceTypes: InstanceTypesToOutput(model.CompatibleInstanceTypes),
+		CreatedAt:               model.CreatedAt,
+		UpdatedAt:               model.UpdatedAt,
+	}
+}
+
+// MachineTemplateFromCreateInput is the one create input -> MachineTemplate
+// mapping, shared by the generic POST and the organization route. An unnamed
+// kind is a server and an unnamed instance kind a container: the defaults,
+// not a guess from the rest.
+func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *models.MachineTemplate {
+	template := &models.MachineTemplate{
+		Name:             input.Name,
+		Title:            input.Title,
+		Description:      input.Description,
+		OrganizationID:   input.OrganizationID,
+		IsPublic:         input.IsPublic,
+		Kind:             input.Kind,
+		Ports:            input.Ports,
+		InstanceKind:     input.InstanceKind,
+		BrowserReady:     input.BrowserReady,
+		Disks:            input.Disks,
+		InstanceType:     input.InstanceType,
+		OsType:           input.OsType,
+		Hostname:         input.Hostname,
+		ShellPrompt:      input.ShellPrompt,
+		SessionUser:      input.SessionUser,
+		RequiredFeatures: input.RequiredFeatures,
+		BuildFeatures:    input.BuildFeatures,
+		SetupScript:      input.SetupScript,
+		MachineApps:      input.MachineApps,
+		MachineDisplay:   input.MachineDisplay,
+		MachineBoot:      input.MachineBoot,
+	}
+	if template.Kind == "" {
+		template.Kind = models.MachineKindServer
+	}
+	if template.InstanceKind == "" {
+		template.InstanceKind = models.InstanceKindContainer
+	}
+	return template
+}
+
+// MachineTemplateUpdates is the column update of an edit: only the fields it
+// names, plus its mode, which the template hooks take out.
+func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
+	updates := map[string]any{}
+	setUpdate(updates, "name", input.Name)
+	setUpdate(updates, "title", input.Title)
+	setUpdate(updates, "description", input.Description)
+	setUpdate(updates, "is_public", input.IsPublic)
+	setUpdate(updates, "kind", input.Kind)
+	setUpdate(updates, "ports", input.Ports)
+	setUpdate(updates, "instance_kind", input.InstanceKind)
+	setUpdate(updates, "browser_ready", input.BrowserReady)
+	setUpdate(updates, "disks", input.Disks)
+	setUpdate(updates, "instance_type", input.InstanceType)
+	setUpdate(updates, "os_type", input.OsType)
+	setUpdate(updates, "hostname", input.Hostname)
+	setUpdate(updates, "shell_prompt", input.ShellPrompt)
+	setUpdate(updates, "session_user", input.SessionUser)
+	setUpdate(updates, "required_features", input.RequiredFeatures)
+	setUpdate(updates, "build_features", input.BuildFeatures)
+	setUpdate(updates, "setup_script", input.SetupScript)
+	setUpdate(updates, "machine_apps", input.MachineApps)
+	setUpdate(updates, "machine_display", input.MachineDisplay)
+	setUpdate(updates, "machine_boot", input.MachineBoot)
+	setUpdate(updates, models.MachineTemplateEditModeKey, input.Mode)
+	return updates
+}
+
+func setUpdate[T any](updates map[string]any, column string, value *T) {
+	if value != nil {
+		updates[column] = *value
+	}
 }
