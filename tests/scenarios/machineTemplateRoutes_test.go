@@ -289,3 +289,120 @@ func TestMachineTemplateCreate_AdministratorPlatformTemplate_AuthoredByThem(t *t
 	assert.Equal(t, models.MachineKindServer, out.Kind)
 	assert.Equal(t, models.InstanceKindContainer, out.InstanceKind)
 }
+
+// pointLabAt makes lab run on the template, as a lab sharing it does. Not
+// through Model(lab): GORM would save lab's loaded template and put its id
+// back.
+func pointLabAt(t *testing.T, db *gorm.DB, lab *models.Scenario, templateID uuid.UUID) {
+	t.Helper()
+	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", lab.ID).Update("machine_template_id", templateID).Error)
+	lab.MachineTemplateID = &templateID
+}
+
+type templateInUse struct {
+	teacher            string
+	template           models.MachineTemplate
+	ownLab, foreignLab *models.Scenario
+}
+
+// sharedTemplateInUse is a template of the teacher's organization that one of
+// their labs and one lab of another organization run on.
+func sharedTemplateInUse(t *testing.T, db *gorm.DB) templateInUse {
+	t.Helper()
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "router", &orgID, true)
+	ownLab := makeScenario(t, db, "own-lab", teacher, &orgID, false)
+	foreignLab := makeScenario(t, db, "foreign-lab", "someone", &otherOrg, false)
+	pointLabAt(t, db, ownLab, template.ID)
+	pointLabAt(t, db, foreignLab, template.ID)
+	return templateInUse{teacher: teacher, template: template, ownLab: ownLab, foreignLab: foreignLab}
+}
+
+func TestMachineTemplateEdit_InUseWithoutMode_ConflictListsTheLabs(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2"})
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	var body struct {
+		Error struct {
+			Details struct {
+				Labs []struct {
+					ID   uuid.UUID `json:"id"`
+					Name string    `json:"name"`
+				} `json:"labs"`
+				OtherLabs int `json:"other_labs"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.Len(t, body.Error.Details.Labs, 1, "only the labs the editor can see are named")
+	assert.Equal(t, f.ownLab.ID, body.Error.Details.Labs[0].ID)
+	assert.Equal(t, 1, body.Error.Details.OtherLabs)
+	assert.Equal(t, "echo router", reloadTemplate(t, db, f.template.ID).SetupScript)
+}
+
+func TestMachineTemplateEdit_InUseModeAll_EditsUnderEveryLab(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, f.template.ID).SetupScript)
+}
+
+func TestMachineTemplateEdit_UnknownMode_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "x", "mode": "sometimes"}).Code)
+}
+
+// Freeze keeps the version every lab ran on, for those labs, in every
+// organization, and edits the template for the labs to come.
+func TestMachineTemplateEdit_InUseModeFreeze_LabsKeepTheOldVersion(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	require.NoError(t, db.Create(&models.ScenarioInstanceType{ScenarioID: f.ownLab.ID, MachineTemplateID: &f.template.ID, InstanceType: "debian-13", Priority: 1}).Error)
+	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "freeze"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, f.template.ID).SetupScript)
+	for _, lab := range []*models.Scenario{f.ownLab, f.foreignLab} {
+		var reloaded models.Scenario
+		require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", lab.ID).Error)
+		frozen := reloaded.MachineTemplate
+		require.NotNil(t, frozen)
+		assert.NotEqual(t, f.template.ID, frozen.ID, "%s runs on the frozen copy", lab.Name)
+		assert.Equal(t, "echo router", frozen.SetupScript)
+		assert.NotNil(t, frozen.FrozenAt)
+		assert.Contains(t, frozen.Name, "router-")
+		assert.Equal(t, f.template.OrganizationID, frozen.OrganizationID)
+		assert.False(t, frozen.IsPublic, "a frozen copy is not offered to new labs")
+		require.Len(t, frozen.CompatibleInstanceTypes, 1, "the images stay with the version the labs ran on")
+		assert.Equal(t, "debian-13", frozen.CompatibleInstanceTypes[0].InstanceType)
+	}
+	var copies int64
+	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&copies)
+	assert.Equal(t, int64(1), copies, "one frozen copy for every lab")
+}
+
+func TestMachineTemplateEdit_UnusedTemplateWithAMode_Saved(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x", "mode": "freeze"}).Code)
+	var copies int64
+	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&copies)
+	assert.Zero(t, copies, "nothing to freeze for")
+}
