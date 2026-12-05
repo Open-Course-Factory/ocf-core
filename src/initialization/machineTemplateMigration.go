@@ -57,15 +57,37 @@ func MigrateScenarioMachineTemplates(db *gorm.DB) error {
 			}
 		}
 		migrated = len(rows)
-		return tx.Exec(`UPDATE scenario_instance_types SET machine_template_id =
+		if err := tx.Exec(`UPDATE scenario_instance_types SET machine_template_id =
 			(SELECT machine_template_id FROM scenarios WHERE scenarios.id = scenario_instance_types.scenario_id)
-			WHERE machine_template_id IS NULL`).Error
+			WHERE machine_template_id IS NULL`).Error; err != nil {
+			return err
+		}
+		return refreshMovedRecipes(tx, rows)
 	})
 	if err != nil {
 		return fmt.Errorf("give scenarios their machine templates: %w", err)
 	}
 	if migrated > 0 {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] %d scenarios got a machine template", migrated)
+	}
+	return nil
+}
+
+// refreshMovedRecipes recomputes the recipe hash of the templates the move
+// made: each got its hash when created, before its images were moved to it.
+func refreshMovedRecipes(tx *gorm.DB, rows []legacyScenarioMachine) error {
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	var templateIDs []uuid.UUID
+	if err := tx.Table("scenarios").Where("id IN ?", ids).Pluck("machine_template_id", &templateIDs).Error; err != nil {
+		return err
+	}
+	for _, templateID := range templateIDs {
+		if err := scenarioModels.RefreshRecipeHash(tx, templateID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"slices"
 
+	"soli/formations/src/payment/catalog"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -14,9 +16,9 @@ import (
 // distribution it starts from (the images, in preference order, and the OS
 // type that picks one when none is named), container or VM, the features
 // attached while it is built, the setup script and the console user it is
-// told about. Everything else a run applies itself on the copied machine: its
-// size, hostname, prompt, the learner's browser settings, interfaces, and the
-// extra disks, which every run gets empty.
+// told about, and its size. Everything else a run applies itself on the
+// copied machine: its hostname, prompt, the learner's browser settings,
+// interfaces, and the extra disks, which every run gets empty.
 type machineRecipe struct {
 	Images           []recipeImage `json:"images"`
 	OsType           string        `json:"os_type"`
@@ -26,6 +28,9 @@ type machineRecipe struct {
 	SetupScript      string        `json:"setup_script"`
 	// SessionUser is in the setup script's environment (OCF_SESSION_USER).
 	SessionUser *int `json:"session_user"`
+	// Size is the build's: tt-backend rebuilds when a session asks for a
+	// recipe built at another size.
+	Size string `json:"size"`
 }
 
 type recipeImage struct {
@@ -42,6 +47,7 @@ func (t MachineTemplate) ComputeRecipeHash() string {
 		InstanceKind: t.InstanceKind,
 		SetupScript:  t.SetupScript,
 		SessionUser:  t.SessionUser,
+		Size:         catalog.NormalizeSizeKey(t.InstanceType),
 	}
 	for _, image := range PreferenceOrderedImages(t.CompatibleInstanceTypes) {
 		recipe.Images = append(recipe.Images, recipeImage{InstanceType: image.InstanceType, OsType: image.OsType})
