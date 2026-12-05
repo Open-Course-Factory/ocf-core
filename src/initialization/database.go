@@ -277,8 +277,10 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := MigrateScenarioMachineTemplates(db); err != nil {
 		log.Fatalf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
 	}
+	// Left in place, the key only refuses a template's own images: logged,
+	// and startup goes on.
 	if err := DropLabImageForeignKey(db); err != nil {
-		log.Fatalf("[MACHINE-TEMPLATE-MIGRATION] drop the images' lab foreign key: %v", err)
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] drop the images' lab foreign key: %v", err)
 	}
 	// Labs run without a template's name; only the template picker misses it,
 	// so a failure is logged and startup goes on.
