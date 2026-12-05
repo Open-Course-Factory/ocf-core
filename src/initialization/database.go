@@ -181,6 +181,12 @@ func AutoMigrateAll(db *gorm.DB) {
 
 	// Scenario entities
 	migrate(db, &scenarioModels.ProjectFile{})
+	// Before the model: tells the templates made before lab_owned from the
+	// ones made after. A failure only keeps old lab templates past their lab's
+	// deletion, so it is logged and startup goes on.
+	if err := MarkExistingTemplatesLabOwned(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] mark existing templates lab-owned: %v", err)
+	}
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.Scenario{})
 	// After the model, never before: the estimate is carried into a column that

@@ -304,3 +304,39 @@ func TestDropLabImageForeignKey_FreshDatabaseIsANoOp(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
 	assert.NoError(t, initialization.DropLabImageForeignKey(db))
 }
+
+// legacyMachineTemplate is machine_templates before LabOwned: every row in it
+// was made for one lab.
+type legacyMachineTemplate struct {
+	entityManagementModels.BaseModel
+	InstanceType string `gorm:"type:varchar(255);not null"`
+}
+
+func (legacyMachineTemplate) TableName() string { return "machine_templates" }
+
+func runMarkExistingTemplatesLabOwnedContract(t *testing.T, db *gorm.DB) {
+	require.NoError(t, db.AutoMigrate(&legacyMachineTemplate{}))
+	existing := legacyMachineTemplate{InstanceType: "s"}
+	require.NoError(t, db.Create(&existing).Error)
+
+	require.NoError(t, initialization.MarkExistingTemplatesLabOwned(db))
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}))
+	standalone := models.MachineTemplate{Name: "org-router", InstanceType: "s"}
+	require.NoError(t, db.Create(&standalone).Error)
+	require.NoError(t, initialization.MarkExistingTemplatesLabOwned(db), "a second run is harmless")
+
+	assert.True(t, reloadTemplate(t, db, existing.ID).LabOwned, "every template before LabOwned was a lab's own")
+	assert.False(t, reloadTemplate(t, db, standalone.ID).LabOwned, "a later template keeps its own answer")
+}
+
+func TestMarkExistingTemplatesLabOwned_SQLite(t *testing.T) {
+	runMarkExistingTemplatesLabOwnedContract(t, memorySQLite(t))
+}
+
+func TestMarkExistingTemplatesLabOwned_Postgres(t *testing.T) {
+	runMarkExistingTemplatesLabOwnedContract(t, postgresSchema(t))
+}
+
+func TestMarkExistingTemplatesLabOwned_NoTableYetIsANoOp(t *testing.T) {
+	assert.NoError(t, initialization.MarkExistingTemplatesLabOwned(memorySQLite(t)))
+}

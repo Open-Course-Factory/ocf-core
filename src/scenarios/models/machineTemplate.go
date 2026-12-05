@@ -17,7 +17,8 @@ import (
 
 // MachineTemplate is the machine a lab runs on: the image, its size and
 // features, the setup script and what the learner's console looks like. A lab
-// (Scenario) points at one; a lab created with a machine gets a template of its own, and labs may share one.
+// (Scenario) points at one. A lab created with a machine gets a template of
+// its own (LabOwned); labs may also share one.
 type MachineTemplate struct {
 	entityManagementModels.BaseModel
 	// Name, Title and Description are what the template picker shows, in the
@@ -46,6 +47,12 @@ type MachineTemplate struct {
 	BrowserReady bool `gorm:"default:false" json:"browser_ready"`
 	// Disks are extra disks each run gets, empty, deleted with the run.
 	Disks []MachineDisk `gorm:"type:text;serializer:json" json:"disks"`
+	// LabOwned marks a template made for one lab, implicitly: when the lab was
+	// created with its machine, imported, seeded or duplicated, or as the
+	// frozen copy its labs keep. Deleting a lab retires such a template once
+	// no other lab runs on it (CleanUpDeletedScenario). A template made on its
+	// own, from the organization route, outlives its labs.
+	LabOwned bool `gorm:"default:false" json:"lab_owned"`
 	// FrozenAt is set on a copy kept for the labs that ran on a template
 	// before its author changed it. A frozen template is never edited, only
 	// copied.
