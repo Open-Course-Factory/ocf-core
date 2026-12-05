@@ -782,6 +782,12 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
 		return nil, false
 	}
+	// Before every machine is resolved on the host: a blocked learner costs
+	// no lookup per machine.
+	if err := terminalModels.SessionStartRefusal(sc.db, userID, orgID); err != nil {
+		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
+		return nil, false
+	}
 	terms, err := sc.terminalService.GetTerms()
 	if err != nil {
 		slog.Error("failed to fetch terminal terms", "err", err)
