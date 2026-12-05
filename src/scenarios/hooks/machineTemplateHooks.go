@@ -313,10 +313,12 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 
 // freezeIfLabsSeeIt is freezeFirst for an edit a lab would run differently.
 // Prebuild is not such a change: a build is the same machine, ready sooner,
-// so turning it on or off asks no mode and freezes nothing.
+// so turning it on or off asks no mode and freezes nothing. Nor is the
+// category, which only files the template in the library.
 func (h *machineTemplateSaveHook) freezeIfLabsSeeIt(ctx *hooks.HookContext, old *models.MachineTemplate, mode string, updates map[string]any, newImages *[]models.ScenarioInstanceType) (bool, error) {
 	machineEdit := maps.Clone(updates)
 	delete(machineEdit, "prebuild")
+	delete(machineEdit, "category")
 	labsSeeIt, err := h.editChanges(old, machineEdit, newImages)
 	if err != nil || !labsSeeIt {
 		return false, err
