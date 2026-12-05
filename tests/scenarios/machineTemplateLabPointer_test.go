@@ -27,7 +27,7 @@ func labTemplateID(t *testing.T, db *gorm.DB, labID uuid.UUID) uuid.UUID {
 func TestScenarioPatch_PointAtAReadableTemplate_RunsOnIt(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	public := makeTemplate(t, db, "shared-debian", nil, true)
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
@@ -40,8 +40,8 @@ func TestScenarioPatch_PointAtAReadableTemplate_RunsOnIt(t *testing.T) {
 func TestScenarioPatch_PointAtAnUnreadableTemplate_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
-	_, otherOrg := seedTemplateAuthor(t, db, "teacher", false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	secret := makeTemplate(t, db, "secret", &otherOrg, false)
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
@@ -53,7 +53,7 @@ func TestScenarioPatch_PointAtAnUnreadableTemplate_Refused(t *testing.T) {
 
 func TestScenarioPatch_PointAtATemplateAndEditTheMachine_Refused(t *testing.T) {
 	db := freshTestDB(t)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	public := makeTemplate(t, db, "shared-debian", nil, true)
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
@@ -67,7 +67,7 @@ func TestScenarioPatch_PointAtATemplateAndEditTheMachine_Refused(t *testing.T) {
 // without the warning the template editor shows.
 func TestScenarioPatch_MachineFieldOnASharedTemplate_Conflict(t *testing.T) {
 	db := freshTestDB(t)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	public := makeTemplate(t, db, "shared-debian", nil, true)
 	pointLabAt(t, db, lab, public.ID)
@@ -80,7 +80,7 @@ func TestScenarioPatch_MachineFieldOnASharedTemplate_Conflict(t *testing.T) {
 
 func TestScenarioPatch_MachineFieldOnTheLabsOwnTemplate_Written(t *testing.T) {
 	db := freshTestDB(t)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
 
@@ -91,7 +91,7 @@ func TestScenarioPatch_MachineFieldOnTheLabsOwnTemplate_Written(t *testing.T) {
 func TestScenarioPatch_PointAtATemplateWhileTheSwitchIsOff_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, false)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	public := makeTemplate(t, db, "shared-debian", nil, true)
 	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
@@ -105,8 +105,8 @@ func TestScenarioPatch_PointAtATemplateWhileTheSwitchIsOff_Refused(t *testing.T)
 func TestScenarioPatch_AdministratorPointingAtAnotherOrganizationsTemplate_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	_, orgID := seedTemplateAuthor(t, db, "teacher", false)
-	_, otherOrg := seedTemplateAuthor(t, db, "teacher", false)
+	_, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", "someone", &orgID, false)
 	foreign := makeTemplate(t, db, "foreign", &otherOrg, false)
 	r := setupScenarioPatchRouter(t, db, "admin-1", []string{"administrator"})
@@ -118,7 +118,7 @@ func TestScenarioPatch_AdministratorPointingAtAnotherOrganizationsTemplate_Refus
 func TestScenarioPatch_PointAtAFrozenTemplate_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
 	frozen := makeTemplate(t, db, "router-2026-12-05", &orgID, false)
 	require.NoError(t, db.Model(&frozen).Update("frozen_at", time.Now()).Error)
@@ -185,4 +185,18 @@ func TestScenarioPatch_MoveAndPointAtTheNewOrganizationsTemplate_Allowed(t *test
 	w := callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"organization_id": orgB, "machine_template_id": target.ID})
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	assert.Equal(t, target.ID, labTemplateID(t, db, lab.ID))
+}
+
+// Picking a template takes the right to author them in the lab's
+// organization: the same gate as the front's picker.
+func TestScenarioPatch_PointAtATemplateWithoutTheRightToAuthor_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	public := makeTemplate(t, db, "shared-debian", nil, true)
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": public.ID}).Code)
+	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
 }
