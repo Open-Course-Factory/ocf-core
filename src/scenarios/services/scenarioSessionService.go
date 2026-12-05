@@ -2947,16 +2947,7 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 	}
 
 	timeout := effectiveTimeout(scenario.Steps, step)
-
-	interpreter := parseShebang(bgScript)
-
-	// Inject "set -e" so any failing command stops the script immediately.
-	// Without this, scripts without explicit error handling silently continue
-	// after failures (e.g., failed downloads) and exit 0.
-	bgScript = injectSetE(bgScript)
-
-	tmpPath := fmt.Sprintf("/root/.ocf_bg_%d.sh", step.Order)
-	exitCode, stdout, stderr, err := runScriptInContainer(s.verificationService, terminalSessionID, interpreter, bgScript, tmpPath, env, timeout)
+	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, bgScript, step.Order, env, timeout)
 
 	if err != nil {
 		slog.Error("background script failed to execute", "step_order", step.Order, "err", err, "stdout", truncateLog(stdout), "stderr", truncateLog(stderr))
@@ -2968,6 +2959,34 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 	}
 	slog.Info("background script completed", "step_order", step.Order, "exit_code", 0)
 	return stdout, nil
+}
+
+// runBuildScript runs a script that builds a run's machine — the machine's
+// setup script or a step's background script — as every run does: through
+// its shebang's interpreter, with set -e injected so any failing command
+// stops it rather than leave a broken environment behind, pushed to a file
+// under /root/ when too long to pass inline.
+func (s *ScenarioSessionService) runBuildScript(terminalSessionID, script string, order int, env map[string]string, timeout int) (int, string, string, error) {
+	tmpPath := fmt.Sprintf("/root/.ocf_bg_%d.sh", order)
+	return runScriptInContainer(s.verificationService, terminalSessionID, parseShebang(script), injectSetE(script), tmpPath, env, timeout)
+}
+
+// MachineSetupResult is what the machine's setup script did on a test boot:
+// what it printed and its exit status.
+type MachineSetupResult struct {
+	Output   string
+	ExitCode int
+}
+
+// RunMachineSetup runs the setup script of run's machine on terminalSessionID
+// as a lab run's setup runs it (runBuildScript, the run's environment and its
+// initial-setup timeout), then closes the build window whatever the script
+// did. For a test boot: a run of no lab, so no lexicon and no flags.
+func (s *ScenarioSessionService) RunMachineSetup(terminalSessionID string, run *models.Scenario) (MachineSetupResult, error) {
+	defer s.finishBuild(uuid.Nil, terminalSessionID)
+	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, run.MachineTemplate.SetupScript, scenarioSetupOrder,
+		provisioningEnv(run, ""), bgScriptTimeoutInitial)
+	return MachineSetupResult{Output: combinedOutput(stdout, stderr), ExitCode: exitCode}, err
 }
 
 // findExistingSession reports the session that stands between this learner and a
