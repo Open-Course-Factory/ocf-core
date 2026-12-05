@@ -321,10 +321,11 @@ func inlineLabTemplate(lab *models.Scenario, entry dto.SeedLabMachineInput) (*mo
 }
 
 // exportLabTopology is the lab's network in the file's terms, nil for a lab
-// of one machine on no switch: its file stays as it was before topologies.
+// whose main machine is alone on no switch, as created (mainMachineAsCreated):
+// its file stays as it was before topologies.
 // Machines, switches and cables must be loaded, the machines' templates too.
 func exportLabTopology(lab *models.Scenario) (*dto.SeedTopologyInput, error) {
-	if len(lab.Machines) <= 1 && len(lab.Switches) == 0 {
+	if len(lab.Machines) <= 1 && len(lab.Switches) == 0 && mainMachineAsCreated(lab.MainMachine()) {
 		return nil, nil
 	}
 	machines := slices.Clone(lab.Machines)
@@ -349,6 +350,16 @@ func exportLabTopology(lab *models.Scenario) (*dto.SeedTopologyInput, error) {
 			Switch: switches[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: cable.TaggedVlans})
 	}
 	return topology, nil
+}
+
+// mainMachineAsCreated says the main machine still has the name its
+// template's hostname gave it and no place on the drawing: the file's
+// scenario fields say all of it. A missing one says nothing more either.
+func mainMachineAsCreated(main *models.ScenarioMachine) bool {
+	if main == nil || main.MachineTemplate == nil {
+		return true
+	}
+	return main.Name == models.MainMachineName(main.MachineTemplate.Hostname) && main.X == 0 && main.Y == 0
 }
 
 // exportLabMachine writes a machine by its public template's name when it has
