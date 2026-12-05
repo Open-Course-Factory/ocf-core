@@ -41,6 +41,10 @@ func (m *mockTerminalTrainerService) SetLabPort(string, string, string, bool) er
 	return errors.New("this stub rewires no lab")
 }
 
+func (m *mockTerminalTrainerService) LabPortStates(string) ([]dto.LabPortState, error) {
+	return nil, errors.New("this stub reads no lab")
+}
+
 func (m *mockTerminalTrainerService) StartLocalSession(string, dto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	return nil, nil
 }

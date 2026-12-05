@@ -9,6 +9,7 @@ import (
 	"time"
 
 	scenarioModels "soli/formations/src/scenarios/models"
+	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/terminalTrainer/repositories"
 	"soli/formations/src/utils"
@@ -407,19 +408,21 @@ func (l *terminalLifecycleService) SetLabPort(sessionID, machine, port string, c
 	if terminal.LabRunID == "" {
 		return ErrNotALabRun
 	}
-	if err := l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey); err != nil {
-		return err
-	}
-	return l.recordLabPort(terminal.LabRunID, machine, port, connected)
+	return l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey)
 }
 
-// recordLabPort records the state a port of a lab machine was left in.
-func (l *terminalLifecycleService) recordLabPort(labRunID, machine, port string, connected bool) error {
-	var row models.Terminal
-	if err := l.db.Where("lab_run_id = ? AND lab_machine = ?", labRunID, machine).First(&row).Error; err != nil {
-		return fmt.Errorf("record the port's state: %w", err)
+// LabPortStates is, for the lab run terminal is a machine of, whether each
+// port of each machine is connected, as tt-backend reads it from Incus: a
+// port the learner unplugged and an internet port a trainer cut are not.
+func (l *terminalLifecycleService) LabPortStates(sessionID string) ([]dto.LabPortState, error) {
+	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("session not found: %w", err)
 	}
-	return l.db.Model(&row).Update("unplugged_ports", row.WithPort(port, connected)).Error
+	if terminal.LabRunID == "" {
+		return nil, ErrNotALabRun
+	}
+	return l.proxy.labPortStates(terminal.LabRunID, terminal.UserTerminalKey.APIKey)
 }
 
 // ErrNotALabRun is a lab operation on a session that is no lab run's machine.

@@ -188,6 +188,10 @@ func (m *metricsAwareMockService) SetLabPort(string, string, string, bool) error
 	return errors.New("this stub rewires no lab")
 }
 
+func (m *metricsAwareMockService) LabPortStates(string) ([]dto.LabPortState, error) {
+	return nil, errors.New("this stub reads no lab")
+}
+
 func (m *metricsAwareMockService) StartLocalSession(string, dto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	return nil, nil
 }
