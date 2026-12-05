@@ -98,3 +98,12 @@ type CreateOrgMachineTemplateInput struct {
 	CreateMachineTemplateInput
 	CopyOf *uuid.UUID `json:"copy_of"`
 }
+
+// MachineTemplateTestBootOutput is the terminal a test boot started; the
+// front opens it by its session id. No setup script runs on a test boot, so
+// there is no setup output to report.
+type MachineTemplateTestBootOutput struct {
+	TerminalSessionID string    `json:"terminal_session_id"`
+	ExpiresAt         time.Time `json:"expires_at"`
+	Backend           string    `json:"backend,omitempty"`
+}

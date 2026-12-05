@@ -52,7 +52,7 @@ func TestMachineTemplateTestBoot_Author_StartsTheMachine(t *testing.T) {
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 
 	var out struct {
-		SessionID string `json:"session_id"`
+		SessionID string `json:"terminal_session_id"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
 	assert.Equal(t, rec.created, out.SessionID, "the front opens this terminal")
