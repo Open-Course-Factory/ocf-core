@@ -20,6 +20,7 @@ type CreateMachineTemplateInput struct {
 	Ports            []models.MachinePort `json:"ports" mapstructure:"ports"`
 	InstanceKind     string               `json:"instance_kind" mapstructure:"instance_kind"`
 	BrowserReady     bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Prebuild         bool                 `json:"prebuild" mapstructure:"prebuild"`
 	Disks            []models.MachineDisk `json:"disks" mapstructure:"disks"`
 	InstanceType     string               `json:"instance_type" mapstructure:"instance_type"`
 	OsType           string               `json:"os_type" mapstructure:"os_type"`
@@ -56,6 +57,7 @@ type EditMachineTemplateInput struct {
 	Ports            *[]models.MachinePort `json:"ports" mapstructure:"ports"`
 	InstanceKind     *string               `json:"instance_kind" mapstructure:"instance_kind"`
 	BrowserReady     *bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Prebuild         *bool                 `json:"prebuild" mapstructure:"prebuild"`
 	Disks            *[]models.MachineDisk `json:"disks" mapstructure:"disks"`
 	InstanceType     *string               `json:"instance_type" mapstructure:"instance_type"`
 	OsType           *string               `json:"os_type" mapstructure:"os_type"`
@@ -86,6 +88,7 @@ type MachineTemplateOutput struct {
 	Ports          []models.MachinePort `json:"ports"`
 	InstanceKind   string               `json:"instance_kind"`
 	BrowserReady   bool                 `json:"browser_ready"`
+	Prebuild       bool                 `json:"prebuild"`
 	Disks          []models.MachineDisk `json:"disks"`
 	FrozenAt       *time.Time           `json:"frozen_at,omitempty"`
 	LabOwned       bool                 `json:"lab_owned"`
