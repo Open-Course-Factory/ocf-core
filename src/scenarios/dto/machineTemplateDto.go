@@ -92,7 +92,11 @@ type MachineTemplateOutput struct {
 	// CanManage is scenarioHooks.CanManageMachineTemplate for the caller:
 	// whether an edit or a delete would pass (a public template is
 	// administrators' only). A frozen template still refuses edits.
-	CanManage               bool                         `json:"can_manage"`
+	CanManage bool `json:"can_manage"`
+	// CanApplyToAll is scenarioHooks.CanApplyEditToAllLabs for the caller:
+	// whether an edit in mode "all" would pass. A front greys that choice
+	// when false.
+	CanApplyToAll           bool                         `json:"can_apply_to_all"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`
