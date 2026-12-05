@@ -159,6 +159,13 @@ type MachineTemplateTestBootOutput struct {
 
 // TemplateBuildOutput is one backend's build of a template: building, ready,
 // error, or unsupported (a terminal server that does not build templates).
+// StartMachineTemplateSessionInput names the terminal (the template's title
+// when empty) and the organization it is started in.
+type StartMachineTemplateSessionInput struct {
+	Name           string `json:"name"`
+	OrganizationID string `json:"organization_id"`
+}
+
 type TemplateBuildOutput struct {
 	Backend string `json:"backend"`
 	Status  string `json:"status"`
