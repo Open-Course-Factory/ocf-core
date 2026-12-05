@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -226,7 +225,11 @@ func (s *ScenarioSessionService) finishBuild(sessionID uuid.UUID, terminalSessio
 	if s.buildComplete == nil || terminalSessionID == "" {
 		return
 	}
-	for _, terminal := range s.runTerminalsOrItself(terminalSessionID) {
+	terminals, err := terminalModels.RunSessionIDs(s.db, terminalSessionID)
+	if err != nil {
+		terminals = []string{terminalSessionID}
+	}
+	for _, terminal := range terminals {
 		if err := s.buildComplete(terminal); err != nil {
 			slog.Error("scenario build window left open — session still holds its build-time features",
 				"session_id", sessionID, "terminal_session_id", terminal, "err", err)
@@ -234,15 +237,6 @@ func (s *ScenarioSessionService) finishBuild(sessionID uuid.UUID, terminalSessio
 	}
 }
 
-// runTerminalsOrItself are the terminals of every machine of the run whose
-// terminal this is; the terminal alone when they cannot be read.
-func (s *ScenarioSessionService) runTerminalsOrItself(terminalSessionID string) []string {
-	terminals, err := RunMachineTerminals(s.db, terminalSessionID)
-	if err != nil {
-		return []string{terminalSessionID}
-	}
-	return slices.Collect(maps.Values(terminals))
-}
 
 // tryStopTerminal stops the linked terminal session (best-effort, logs on failure)
 func (s *ScenarioSessionService) tryStopTerminal(terminalSessionID string, sessionID uuid.UUID) {
@@ -2514,9 +2508,12 @@ func (s *ScenarioSessionService) AbandonSession(sessionID uuid.UUID) error {
 func (s *ScenarioSessionService) FindSessionByTerminal(terminalSessionID string) (*models.ScenarioSession, error) {
 	var session models.ScenarioSession
 	// A lab run's machine leads to the run, which names its main machine.
-	terminals := s.runTerminalsOrItself(terminalSessionID)
+	terminals, err := terminalModels.RunSessionIDs(s.db, terminalSessionID)
+	if err != nil {
+		return nil, err
+	}
 	// A run whose user is not the terminal's owner never shadows the owner's run.
-	err := s.db.Where("terminal_session_id IN ?", terminals).
+	err = s.db.Where("terminal_session_id IN ?", terminals).
 		Where("NOT EXISTS (SELECT 1 FROM terminals t WHERE t.session_id = ? AND t.user_id <> scenario_sessions.user_id)", terminalSessionID).
 		Order("created_at DESC").
 		First(&session).Error

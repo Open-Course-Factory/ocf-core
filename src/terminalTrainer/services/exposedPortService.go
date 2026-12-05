@@ -336,11 +336,15 @@ func (s *exposedPortService) checkExposureAllowed(terminal *models.Terminal) err
 // belongs to the scenarios package (OpenSessionStatuses), as in
 // terminalLifecycleService.
 func (s *exposedPortService) checkScenarioAllowsExposure(terminal *models.Terminal) error {
+	runSessions, err := models.RunSessionIDs(s.db, terminal.SessionID)
+	if err != nil {
+		return fmt.Errorf("failed to read the terminal's lab run: %w", err)
+	}
 	var disallowed int64
-	err := s.db.Table("scenario_sessions").
+	err = s.db.Table("scenario_sessions").
 		Joins("JOIN scenarios ON scenarios.id = scenario_sessions.scenario_id").
-		Where("scenario_sessions.terminal_session_id = ? AND scenario_sessions.user_id = ? AND scenario_sessions.status IN ? AND scenarios.port_exposure_allowed = ?",
-			terminal.SessionID, terminal.UserID, scenarioModels.OpenSessionStatuses, false).
+		Where("scenario_sessions.terminal_session_id IN ? AND scenario_sessions.user_id = ? AND scenario_sessions.status IN ? AND scenarios.port_exposure_allowed = ?",
+			runSessions, terminal.UserID, scenarioModels.OpenSessionStatuses, false).
 		Count(&disallowed).Error
 	if err != nil {
 		return fmt.Errorf("failed to check scenario exposure policy: %w", err)
