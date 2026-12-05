@@ -52,6 +52,7 @@ type labTTBackend struct {
 	labStatus     int    // answer POST /1.0/labs with this status when set
 	labStatusBody string // and this body
 	labRefusals   int    // refuse that many lab runs for the key's budget first
+	ramAvailableGB float64 // the host's free RAM, 16 GB when unset
 }
 
 type labExec struct {
@@ -79,7 +80,13 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/metrics":
-			_ = json.NewEncoder(w).Encode(map[string]any{"ram_available_gb": 16.0, "ram_percent": 10.0})
+			tt.mu.Lock()
+			available := tt.ramAvailableGB
+			tt.mu.Unlock()
+			if available == 0 {
+				available = 16
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ram_available_gb": available, "ram_total_gb": 32.0, "ram_percent": 10.0})
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/distributions":
 			_ = json.NewEncoder(w).Encode([]map[string]any{{
 				"name": "debian", "prefix": "deb", "os_type": "deb", "is_global": true,
@@ -684,4 +691,15 @@ func TestLabRun_StepActionsRunOnTheStepsMachineWithItsEnvironment(t *testing.T) 
 	_, err := svc.TestVerifyScript(&run, "echo author-test")
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(f.tt.scriptsOn(router), "\n"), "author-test", "the author's test runs on the current step's machine")
+}
+
+// The run's machines land on one host together: their summed RAM must fit it.
+func TestLaunchLab_HostWithRoomForOneMachineOnly_Refused(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	f.tt.ramAvailableGB = 2.2 // spare 2.2 - 5% of 32 GB = 0.6 GB: one S (512 MiB), not two
+
+	w := f.launch(t)
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
+	assert.Empty(t, f.tt.labBodies, "tt-backend is never asked")
 }
