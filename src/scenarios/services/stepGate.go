@@ -141,7 +141,7 @@ func (s *ScenarioSessionService) loadRunForAdvance(sessionID uuid.UUID) (*models
 	if err := DropForeignTerminal(s.db, &session); err != nil {
 		return nil, err
 	}
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	return &session, nil

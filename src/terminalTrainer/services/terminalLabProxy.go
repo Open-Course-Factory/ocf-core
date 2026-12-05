@@ -18,6 +18,9 @@ import (
 // same key is being created: the learner retries once it is done.
 var ErrLabRunStarting = errors.New("a lab is already starting for you: retry in a moment")
 
+// ErrLabGone is tt-backend no longer having the lab, its machine or its port.
+var ErrLabGone = errors.New("this lab is no longer running")
+
 // LabRunRefused is tt-backend refusing a lab run it cannot build (its 400):
 // Reason is its own words, safe to show the learner.
 type LabRunRefused struct {
@@ -111,6 +114,9 @@ func (p *terminalProxyClient) setLabPort(labRunID, machine, port string, connect
 		url.PathEscape(labRunID), url.PathEscape(machine), url.PathEscape(port))
 	opts := utils.DefaultHTTPClientOptions()
 	utils.ApplyOptions(&opts, utils.WithAPIKey(userAPIKey))
-	_, err := utils.MakeExternalAPIRequest("Terminal Trainer", "POST", endpoint, map[string]any{"connected": connected}, opts)
+	resp, err := utils.MakeExternalAPIRequest("Terminal Trainer", "POST", endpoint, map[string]any{"connected": connected}, opts)
+	if resp != nil && resp.StatusCode == http.StatusNotFound {
+		return ErrLabGone
+	}
 	return err
 }

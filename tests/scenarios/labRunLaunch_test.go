@@ -54,6 +54,7 @@ type labTTBackend struct {
 	labRefusals    int                 // refuse that many lab runs for the key's budget first
 	ramAvailableGB float64             // the host's free RAM, 16 GB when unset
 	onExec         func(script string) // called on each command run, when set
+	nicStatus      int                 // answer a port's rewiring with this status when set
 }
 
 type labExec struct {
@@ -140,7 +141,11 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 			tt.mu.Lock()
 			body, _ := io.ReadAll(r.Body)
 			tt.nics = append(tt.nics, r.URL.Path+" "+string(body))
+			status := tt.nicStatus
 			tt.mu.Unlock()
+			if status != 0 {
+				w.WriteHeader(status)
+			}
 			_, _ = w.Write([]byte(`{}`))
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/1.0/labs/"):
 			tt.mu.Lock()
@@ -445,6 +450,7 @@ func (f labRunFixture) setPort(t *testing.T, runID uuid.UUID, userID, machine, p
 func TestLabRun_Rewiring_OnlyWhenTheLabAllowsIt(t *testing.T) {
 	f := newLabRunFixture(t, true, 2)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
 
@@ -832,4 +838,25 @@ func TestRunLabOf_TerminalRowGone_NoLab(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Nil(t, lab)
+}
+
+// A cable is rewired only on a run whose machines are built and running, on a
+// lab tt-backend still has.
+func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	for _, status := range []string{"provisioning", "setup_failed"} {
+		require.NoError(t, f.db.Model(&run).Update("status", status).Error)
+		assert.Equal(t, http.StatusConflict, f.setPort(t, run.ID, f.learner, "router", "eth0", false).Code, status)
+	}
+	assert.Empty(t, f.tt.nics, "tt-backend is never asked while the run is not running")
+
+	require.NoError(t, f.db.Model(&run).Update("status", "active").Error)
+	f.tt.nicStatus = http.StatusNotFound
+	assert.Equal(t, http.StatusNotFound, f.setPort(t, run.ID, f.learner, "router", "eth0", false).Code, "the lab is gone on tt-backend")
 }
