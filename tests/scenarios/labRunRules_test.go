@@ -71,3 +71,8 @@ func TestLabSwitchName_TtBackendRule(t *testing.T) {
 	_, problem := sw.ShapeProblem()
 	assert.Contains(t, problem, "switch name")
 }
+
+func TestCableVlans_TaggedTwice_Refused(t *testing.T) {
+	assert.NotEmpty(t, models.ScenarioCable{TaggedVlans: []int{10, 20, 10}}.VlanProblem())
+	assert.Empty(t, models.ScenarioCable{TaggedVlans: []int{10, 20}}.VlanProblem())
+}
