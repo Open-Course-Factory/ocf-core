@@ -22,6 +22,11 @@ import (
 
 func testBoot(t *testing.T, db *gorm.DB, userID string, templateID string) *httptest.ResponseRecorder {
 	t.Helper()
+	return testBootOn(t, db, userID, templateID, "")
+}
+
+func testBootOn(t *testing.T, db *gorm.DB, userID, templateID, backend string) *httptest.ResponseRecorder {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -30,7 +35,11 @@ func testBoot(t *testing.T, db *gorm.DB, userID string, templateID string) *http
 		c.Next()
 	})
 	router.POST("/api/v1/machine-templates/:id/test-boot", scenarioController.NewScenarioLaunchController(db).TestBootMachineTemplate)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/machine-templates/"+templateID+"/test-boot", bytes.NewReader(nil))
+	target := "/api/v1/machine-templates/" + templateID + "/test-boot"
+	if backend != "" {
+		target += "?backend=" + backend
+	}
+	req := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(nil))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	return w
@@ -155,4 +164,21 @@ func TestMachineTemplateTestBoot_NoSetupScript_NothingRun(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
 	assert.Nil(t, out.SetupExitCode)
 	assert.Empty(t, rec.execs)
+}
+
+// A backend outside the caller's policy gets the launch's answer: 403, and
+// no machine.
+func TestMachineTemplateTestBoot_BackendNotAllowed_ForbiddenAndNoMachine(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	seedPersistenceUserKey(t, db, teacher)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := testBootOn(t, db, teacher, template.ID.String(), "no-such-backend")
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "backend not allowed")
+	assert.Zero(t, rec.calls)
 }
