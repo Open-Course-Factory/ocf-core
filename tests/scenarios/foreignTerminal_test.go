@@ -269,7 +269,7 @@ func TestGetSessionCommands_RunOnAnotherUsersTerminal_ReadsNothing(t *testing.T)
 	sessionSvc := services.NewScenarioSessionService(db, &mockFlagService{}, &mockVerificationService{})
 	dashSvc := services.NewTeacherDashboardService(db, tt, sessionSvc)
 
-	_, _, err := dashSvc.GetSessionCommands(groupID, session.ID, 50, 0)
+	_, _, err := dashSvc.GetSessionCommands(groupID, session.ID, "", 50, 0)
 
 	assert.Error(t, err)
 	assert.Empty(t, tt.lastSessionUUID, "another user's terminal history must not be read")

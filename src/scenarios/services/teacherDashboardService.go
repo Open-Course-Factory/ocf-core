@@ -1426,10 +1426,13 @@ func surveyQuestionDetails(questions []models.ScenarioStepQuestion, answers map[
 // invariant as GetSessionDetail (the session's user must belong to the group) so
 // trainers cannot read commands from sessions outside their group.
 //
+// machine names the machine of a lab run to read, "" for the main one; a
+// name the run does not have is ErrRunMachineMissing.
+//
 // Returns sentinel errors (ErrSessionNotFound, ErrSessionNotInGroup,
 // ErrSessionHasNoTerminal) so the controller can map them to 404 responses
 // without leaking session existence.
-func (s *TeacherDashboardService) GetSessionCommands(groupID, sessionID uuid.UUID, limit, offset int) ([]byte, string, error) {
+func (s *TeacherDashboardService) GetSessionCommands(groupID, sessionID uuid.UUID, machine string, limit, offset int) ([]byte, string, error) {
 	var session models.ScenarioSession
 	if err := s.db.First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, "", ErrSessionNotFound
@@ -1461,7 +1464,11 @@ func (s *TeacherDashboardService) GetSessionCommands(groupID, sessionID uuid.UUI
 		return nil, "", ErrScenarioNotAssignedToGroup
 	}
 
-	body, contentType, err := s.terminalService.GetSessionCommandHistoryAdmin(*session.TerminalSessionID, limit, offset)
+	terminalID, err := RunMachineTerminal(s.db, *session.TerminalSessionID, machine)
+	if err != nil {
+		return nil, "", err
+	}
+	body, contentType, err := s.terminalService.GetSessionCommandHistoryAdmin(terminalID, limit, offset)
 	if err != nil {
 		return nil, "", err
 	}
