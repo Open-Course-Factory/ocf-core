@@ -43,12 +43,41 @@ type labWithoutMainMachine struct {
 // Idempotent: a lab with a main machine is never touched again. An error
 // leaves labs without their machine, so the caller stops startup on it.
 func MigrateLabMainMachines(db *gorm.DB) error {
+	if err := giveLabsTheirMainMachine(db); err != nil {
+		return err
+	}
+	logLabsLeftWithoutMainMachine(db)
+	return nil
+}
+
+// labsWithoutMainMachine are the scenarios rows, deleted ones included, with
+// no main machine.
+func labsWithoutMainMachine(db *gorm.DB) *gorm.DB {
+	return db.Table("scenarios").
+		Where(`NOT EXISTS (SELECT 1 FROM scenario_machines WHERE scenario_machines.scenario_id = scenarios.id AND scenario_machines."order" = ?)`,
+			scenarioModels.MainMachineOrder)
+}
+
+// logLabsLeftWithoutMainMachine reports the labs the move could not give a
+// machine (their legacy template is missing): they no longer run.
+func logLabsLeftWithoutMainMachine(db *gorm.DB) {
+	var left int64
+	if err := labsWithoutMainMachine(db).Count(&left).Error; err != nil {
+		log.Printf("[LAB-MACHINE-MIGRATION] could not count the labs left without a main machine: %v", err)
+		return
+	}
+	if left > 0 {
+		log.Printf("[LAB-MACHINE-MIGRATION] %d labs are left without a main machine: their machine template is missing", left)
+	}
+}
+
+// giveLabsTheirMainMachine creates the main machines MigrateLabMainMachines
+// describes.
+func giveLabsTheirMainMachine(db *gorm.DB) error {
 	var labs []labWithoutMainMachine
-	err := db.Table("scenarios").
+	err := labsWithoutMainMachine(db).
 		Select("scenarios.id, scenarios.machine_template_id, machine_templates.hostname").
 		Joins("JOIN machine_templates ON machine_templates.id = scenarios.machine_template_id").
-		Where(`NOT EXISTS (SELECT 1 FROM scenario_machines WHERE scenario_machines.scenario_id = scenarios.id AND scenario_machines."order" = ?)`,
-			scenarioModels.MainMachineOrder).
 		Scan(&labs).Error
 	if err != nil {
 		return fmt.Errorf("read the labs without a main machine: %w", err)
