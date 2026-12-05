@@ -766,7 +766,7 @@ func (s *TeacherDashboardService) createRunContainer(run bulkStartRun, userID st
 		return "", "failed to resolve subscription plan"
 	}
 
-	composedInput, inputErr := run.provisioning.ComposedSessionInput(s.db, userID, &run.scenario, run.terms, run.orgID, planResult.Plan, "scenario-")
+	composedInput, inputErr := run.provisioning.ComposedSessionInput(s.db, userID, &run.scenario, run.terms, run.orgID, planResult.Plan)
 	if inputErr != nil {
 		utils.Warn("BulkStartScenario - Failed to compose the terminal for user %s: %v", userID, inputErr)
 		return "", "failed to create terminal session"

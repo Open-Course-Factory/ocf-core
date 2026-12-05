@@ -1002,3 +1002,14 @@ func TestLabRun_EachMachineRecordsItsTemplate(t *testing.T) {
 		assert.Equal(t, machine.MachineTemplateID, *terminals[machine.Name].MachineTemplateID, "machine %s", machine.Name)
 	}
 }
+
+// A learner reads a session's name: the lab's title, and the machine's for a
+// lab of several, never an internal prefix.
+func TestLabRun_SessionsAreNamedAfterTheLabAndTheirMachine(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	terminals := f.labTerminals(t)
+	assert.Equal(t, "Lab run · main", terminals["main"].Name)
+	assert.Equal(t, "Lab run · router", terminals["router"].Name)
+}

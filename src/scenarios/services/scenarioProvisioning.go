@@ -121,7 +121,7 @@ func (p ScenarioProvisioning) CreatesTerminal() bool {
 // the learner's own launch and the class bulk-start so the two cannot diverge
 // (the console uid and the internet cut once reached only the solo launch).
 // The caller may still set what only it knows: Expiry, or another Backend.
-func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, scenario *models.Scenario, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.CreateComposedSessionInput, error) {
+func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, scenario *models.Scenario, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.CreateComposedSessionInput, error) {
 	// A trainer's internet cut reaches the scenario through the classes and
 	// organizations that assign it, whatever the run's organization context.
 	machine, err := scenario.Template()
@@ -138,7 +138,7 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 		Features:      p.Features,
 		BuildFeatures: p.BuildFeatures,
 		Terms:         terms,
-		Name:          namePrefix + scenario.Title,
+		Name:          scenario.Title,
 		Hostname:      machine.Hostname,
 		Backend:       p.Backend,
 		// Recording is always on (RGPD Art. 6.1.f — legitimate interest).

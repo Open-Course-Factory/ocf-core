@@ -38,7 +38,7 @@ func labMachineView(lab *models.Scenario, machine models.ScenarioMachine) models
 // applied when each machine is prepared (StartLabRun), where it is known.
 // The lab's machines (with their templates), switches and cables must be loaded.
 func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main ScenarioProvisioning, userID, terms string,
-	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.LabRunInput, error) {
+	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.LabRunInput, error) {
 	internetAllowed := plan != nil && plan.NetworkAccessEnabled
 	switchNames := map[uuid.UUID]models.ScenarioSwitch{}
 	internetSwitches := map[string]bool{}
@@ -53,7 +53,7 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 	machines := slices.Clone(lab.Machines)
 	slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
 	for _, machine := range machines {
-		input, err := s.labMachineSession(lab, machine, main, userID, terms, orgID, plan, namePrefix)
+		input, err := s.labMachineSession(lab, machine, main, userID, terms, orgID, plan)
 		if err != nil {
 			return ttDto.LabRunInput{}, err
 		}
@@ -74,13 +74,13 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 // provisioning for the main one, the machine's own resolution on main's host
 // for the others.
 func (s *ScenarioProvisioningService) labMachineSession(lab *models.Scenario, machine models.ScenarioMachine, main ScenarioProvisioning,
-	userID, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.CreateComposedSessionInput, error) {
+	userID, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.CreateComposedSessionInput, error) {
 	view := labMachineView(lab, machine)
 	provisioning, err := s.labMachineProvisioning(lab, machine, main, orgID, plan)
 	if err != nil {
 		return ttDto.CreateComposedSessionInput{}, err
 	}
-	input, err := provisioning.ComposedSessionInput(s.db, userID, &view, terms, orgID, plan, namePrefix)
+	input, err := provisioning.ComposedSessionInput(s.db, userID, &view, terms, orgID, plan)
 	if err != nil {
 		return input, err
 	}
