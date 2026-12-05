@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 
 	"soli/formations/src/auth/access"
-	authModels "soli/formations/src/auth/models"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
+	authModels "soli/formations/src/auth/models"
 	courseHooks "soli/formations/src/courses/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
