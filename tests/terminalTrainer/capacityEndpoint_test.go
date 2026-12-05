@@ -27,6 +27,8 @@ import (
 // programmable ServerMetricsResponse. Used to drive the capacity-check
 // endpoint in unit tests without standing up a fake tt-backend.
 type metricsAwareMockService struct {
+	// The methods this test never calls panic on the nil interface.
+	services.TerminalTrainerService
 	metrics    *dto.ServerMetricsResponse
 	metricsErr error
 	// policy, when set, replaces the single-default-host policy.
@@ -364,14 +366,4 @@ func (m *metricsAwareMockService) DeleteExposedPort(sessionID string, exposedPor
 }
 func (m *metricsAwareMockService) GetActiveExposedPortsForTraefik() ([]models.ExposedPort, error) {
 	return nil, nil
-}
-
-func (m *metricsAwareMockService) RequestTemplateBuild(backend string, request services.TemplateBuildRequest) (services.TemplateBuildStatus, error) {
-	panic("not implemented")
-}
-func (m *metricsAwareMockService) GetTemplateBuild(backend, hash string) (services.TemplateBuildStatus, error) {
-	panic("not implemented")
-}
-func (m *metricsAwareMockService) DeleteTemplateBuild(backend, hash string) error {
-	panic("not implemented")
 }
