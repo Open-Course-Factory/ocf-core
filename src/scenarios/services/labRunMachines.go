@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -58,4 +60,19 @@ func RunMachineTerminals(db *gorm.DB, runTerminalID string) (map[string]string, 
 		terminals[machine.LabMachine] = machine.SessionID
 	}
 	return terminals, nil
+}
+
+// LabPortRewirable says whether the lab lets its learners rewire, and whether
+// it has a cable on that port of that machine.
+func LabPortRewirable(db *gorm.DB, labID uuid.UUID, machine, port string) (allowed, cabled bool, err error) {
+	var lab models.Scenario
+	if err := db.Select("id", "allow_rewiring").First(&lab, "id = ?", labID).Error; err != nil {
+		return false, false, err
+	}
+	var cables int64
+	err = db.Model(&models.ScenarioCable{}).
+		Joins("JOIN scenario_machines ON scenario_machines.id = scenario_cables.machine_id AND scenario_machines.deleted_at IS NULL").
+		Where("scenario_cables.scenario_id = ? AND scenario_machines.name = ? AND scenario_cables.port = ?", labID, machine, port).
+		Count(&cables).Error
+	return lab.AllowRewiring, cables > 0, err
 }

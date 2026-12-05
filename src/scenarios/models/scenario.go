@@ -39,6 +39,9 @@ type Scenario struct {
 	// of the catalogue and of classes; ScenarioKindChallenge, a lab a public
 	// challenge runs. Where it runs is Machine's business, not this one's.
 	Kind string `gorm:"type:varchar(20);not null;default:'course'" json:"kind" mapstructure:"kind"`
+	// AllowRewiring lets the learner of a lab run unplug and plug back its
+	// machines' cables.
+	AllowRewiring bool `gorm:"default:false" json:"allow_rewiring" mapstructure:"allow_rewiring"`
 	// Machine says where a run of this scenario runs: one of the
 	// ScenarioMachine* values. The platform switch, the learner's plan and the
 	// run's assignment decide the rest at launch.
