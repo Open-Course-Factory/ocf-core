@@ -30,6 +30,7 @@ func RegisterScenarioStep(service *ems.EntityRegistrationService) {
 						Order:              input.Order,
 						Title:              input.Title,
 						StepType:           stepType,
+						Machine:            input.Machine,
 						ShowImmediateFeedback: input.ShowImmediateFeedback,
 						Ungraded:           input.Ungraded,
 						ShowTerminal:       input.ShowTerminal,
@@ -61,6 +62,9 @@ func RegisterScenarioStep(service *ems.EntityRegistrationService) {
 					}
 					if input.StepType != nil {
 						updates["step_type"] = *input.StepType
+					}
+					if input.Machine != nil {
+						updates["machine"] = *input.Machine
 					}
 					if input.ShowImmediateFeedback != nil {
 						updates["show_immediate_feedback"] = *input.ShowImmediateFeedback
@@ -184,6 +188,7 @@ func ScenarioStepToOutput(model *models.ScenarioStep) dto.ScenarioStepOutput {
 		Order:              model.Order,
 		Title:              model.Title,
 		StepType:           model.StepType,
+		Machine:            model.Machine,
 		ShowImmediateFeedback: model.ShowImmediateFeedback,
 		Ungraded:           model.Ungraded,
 		ShowTerminal:       model.ShowTerminal,

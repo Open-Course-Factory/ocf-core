@@ -139,12 +139,42 @@ func (h *labMachineHook) Execute(ctx *hooks.HookContext) error {
 		}
 		return h.validateMachine(ctx, nil, machine)
 	case hooks.BeforeUpdate:
-		return h.validateMachine(ctx, old, machine)
+		if err := h.validateMachine(ctx, old, machine); err != nil {
+			return err
+		}
+		return h.renameStepsMachine(old, machine.Name)
 	case hooks.BeforeDelete:
-		if old.Order == models.MainMachineOrder {
-			return entityErrors.NewConflictError("The main machine goes only with its lab")
+		if err := h.refuseRemovingAMachineInUse(old); err != nil {
+			return err
 		}
 		return h.deleteCables("machine_id", old.ID)
+	}
+	return nil
+}
+
+// renameStepsMachine carries the lab's steps along when their machine is
+// renamed: a step names its machine (ScenarioStep.Machine).
+func (h *labMachineHook) renameStepsMachine(old *models.ScenarioMachine, name string) error {
+	if old.Name == name {
+		return nil
+	}
+	return h.db.Model(&models.ScenarioStep{}).Where("scenario_id = ? AND machine = ?", old.ScenarioID, old.Name).
+		Update("machine", name).Error
+}
+
+// refuseRemovingAMachineInUse keeps the main machine, which goes only with its
+// lab, and a machine steps still run on.
+func (h *labMachineHook) refuseRemovingAMachineInUse(machine *models.ScenarioMachine) error {
+	if machine.Order == models.MainMachineOrder {
+		return entityErrors.NewConflictError("The main machine goes only with its lab")
+	}
+	var steps int64
+	if err := h.db.Model(&models.ScenarioStep{}).Where("scenario_id = ? AND machine = ?", machine.ScenarioID, machine.Name).
+		Count(&steps).Error; err != nil {
+		return err
+	}
+	if steps > 0 {
+		return entityErrors.NewConflictError(fmt.Sprintf("%d steps run on machine %s: move them to another machine first", steps, machine.Name))
 	}
 	return nil
 }
