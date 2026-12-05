@@ -5,9 +5,9 @@ import (
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
+	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
-	terminalDto "soli/formations/src/terminalTrainer/dto"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
@@ -21,7 +21,7 @@ import (
 // @Produce json
 // @Param id path string true "Machine template ID"
 // @Param backend query string false "Backend to start the terminal on"
-// @Success 201 {object} terminalDto.TerminalSessionResponse
+// @Success 201 {object} dto.MachineTemplateTestBootOutput
 // @Failure 403 {object} errors.APIError
 // @Failure 404 {object} errors.APIError
 // @Security Bearer
@@ -50,11 +50,13 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 	}
 	// No setup script runs, so nothing would ever take the build features back.
 	provisioning.BuildFeatures = nil
-	var session *terminalDto.TerminalSessionResponse
-	if session, ok = sc.provisionScenarioTerminal(ctx, userID, &run, provisioning, orgID, planResult.Plan, "template-test-"); !ok {
+	session, ok := sc.provisionScenarioTerminal(ctx, userID, &run, provisioning, orgID, planResult.Plan, "template-test-")
+	if !ok {
 		return
 	}
-	ctx.JSON(http.StatusCreated, session)
+	ctx.JSON(http.StatusCreated, dto.MachineTemplateTestBootOutput{
+		TerminalSessionID: session.SessionID, ExpiresAt: session.ExpiresAt, Backend: session.Backend,
+	})
 }
 
 // loadAuthorableTemplate answers 404 for a template the caller may not read
