@@ -1,7 +1,10 @@
 package models
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
+	"strings"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
@@ -55,4 +58,32 @@ func (s ScenarioInstanceType) GetReferenceObject() string {
 // TableName specifies the table name
 func (ScenarioInstanceType) TableName() string {
 	return "scenario_instance_types"
+}
+
+// PreferenceOrderedImages are images as a machine keeps them, as new rows:
+// in priority order, names trimmed, blank names dropped (an empty name never
+// matches a distribution), the position as the priority. The one rule for
+// images, whether a lab's import or a template's author wrote them
+// (services.BuildCompatibleInstanceTypes). Each row still names the lab that
+// added it, if any.
+func PreferenceOrderedImages(images []ScenarioInstanceType) []ScenarioInstanceType {
+	sorted := slices.Clone(images)
+	slices.SortStableFunc(sorted, func(a, b ScenarioInstanceType) int { return cmp.Compare(a.Priority, b.Priority) })
+	out := make([]ScenarioInstanceType, 0, len(sorted))
+	for _, image := range sorted {
+		name := strings.TrimSpace(image.InstanceType)
+		if name == "" {
+			continue
+		}
+		out = append(out, ScenarioInstanceType{ScenarioID: image.ScenarioID, InstanceType: name,
+			OsType: strings.TrimSpace(image.OsType), Priority: len(out)})
+	}
+	return out
+}
+
+// SameImages says a and b are the same distributions in the same order.
+func SameImages(a, b []ScenarioInstanceType) bool {
+	return slices.EqualFunc(PreferenceOrderedImages(a), PreferenceOrderedImages(b), func(x, y ScenarioInstanceType) bool {
+		return x.InstanceType == y.InstanceType && x.OsType == y.OsType
+	})
 }
