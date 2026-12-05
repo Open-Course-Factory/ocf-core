@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -797,6 +798,9 @@ func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install strin
 	if err != nil {
 		return err
 	}
+	// The machines are independent: their setups run side by side.
+	var setups errgroup.Group
+	setups.SetLimit(labSetupConcurrency)
 	for _, machine := range job.scenario.Machines {
 		if machine.Order == models.MainMachineOrder {
 			continue
@@ -805,13 +809,38 @@ func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install strin
 		if !ok || machine.MachineTemplate == nil {
 			return fmt.Errorf("%w: %s", ErrRunMachineMissing, machine.Name)
 		}
-		s.writeShellPrompt(job, terminal, machine.MachineTemplate)
-		view := labMachineView(job.scenario, machine)
-		if err := s.runMachineSetup(terminal, &view, install+machine.MachineTemplate.SetupScript, job); err != nil {
-			return fmt.Errorf("machine %s setup script: %w", machine.Name, err)
-		}
+		setups.Go(func() error { return s.setUpLabMachine(job, machine, terminal, install) })
+	}
+	return setups.Wait()
+}
+
+// labSetupConcurrency is how many machines of a lab run are set up at once.
+const labSetupConcurrency = 4
+
+// setUpLabMachine writes a machine's shell prompt and runs its template's
+// setup script, unless the run was abandoned meanwhile.
+func (s *ScenarioSessionService) setUpLabMachine(job buildJob, machine models.ScenarioMachine, terminal, install string) error {
+	if !s.heartbeat(job.sessionID, job.phase) {
+		return errBuildAbandoned
+	}
+	s.writeShellPrompt(job, terminal, machine.MachineTemplate)
+	view := labMachineView(job.scenario, machine)
+	if err := s.runMachineSetup(terminal, &view, install+machine.MachineTemplate.SetupScript, job); err != nil {
+		return fmt.Errorf("machine %s setup script: %w", machine.Name, err)
 	}
 	return nil
+}
+
+// labSetupsTimeout is the wait the setups of a lab's machines other than the
+// main one add to a build: labSetupConcurrency at a time, each under the
+// setup script's timeout.
+func (s *ScenarioSessionService) labSetupsTimeout(scenarioID uuid.UUID, steps []models.ScenarioStep) int {
+	var machines int64
+	if err := s.db.Model(&models.ScenarioMachine{}).Where("scenario_id = ?", scenarioID).Count(&machines).Error; err != nil || machines <= 1 {
+		return 0
+	}
+	batches := (int(machines) - 1 + labSetupConcurrency - 1) / labSetupConcurrency
+	return batches * effectiveTimeout(steps, &models.ScenarioStep{Order: scenarioSetupOrder})
 }
 
 // runMachineSetup runs a machine's setup script on its terminal, with the
@@ -1518,7 +1547,10 @@ func (s *ScenarioSessionService) CurrentStepProvisioningTimeout(session *models.
 	}
 	replaysEarlierSteps := session.IsPreview && !isInitialSetup(steps, step)
 	if session.ProvisioningPhase == provisioningPhaseReplay || replaysEarlierSteps {
-		return replayProvisioningTimeout(steps, session.CurrentStep)
+		return replayProvisioningTimeout(steps, session.CurrentStep) + s.labSetupsTimeout(session.ScenarioID, steps)
+	}
+	if isInitialSetup(steps, step) {
+		return effectiveTimeout(steps, step) + s.labSetupsTimeout(session.ScenarioID, steps)
 	}
 	return effectiveTimeout(steps, step)
 }

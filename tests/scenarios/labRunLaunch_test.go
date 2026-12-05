@@ -41,18 +41,19 @@ import (
 // requests, the single sessions, the commands run per session and the
 // deletions.
 type labTTBackend struct {
-	mu            sync.Mutex
-	labBodies     []map[string]any
-	sessionCalls  int
-	execs         []labExec
-	deletedLabs   []string
-	deletedSess   []string
-	nics          []string
-	otherCalls    []string
-	labStatus     int    // answer POST /1.0/labs with this status when set
-	labStatusBody string // and this body
-	labRefusals   int    // refuse that many lab runs for the key's budget first
-	ramAvailableGB float64 // the host's free RAM, 16 GB when unset
+	mu             sync.Mutex
+	labBodies      []map[string]any
+	sessionCalls   int
+	execs          []labExec
+	deletedLabs    []string
+	deletedSess    []string
+	nics           []string
+	otherCalls     []string
+	labStatus      int                 // answer POST /1.0/labs with this status when set
+	labStatusBody  string              // and this body
+	labRefusals    int                 // refuse that many lab runs for the key's budget first
+	ramAvailableGB float64             // the host's free RAM, 16 GB when unset
+	onExec         func(script string) // called on each command run, when set
 }
 
 type labExec struct {
@@ -119,7 +120,11 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			tt.mu.Lock()
 			tt.execs = append(tt.execs, labExec{sessionID: body.SessionID, script: strings.Join(body.Command, " "), env: body.Env})
+			onExec := tt.onExec
 			tt.mu.Unlock()
+			if onExec != nil {
+				onExec(strings.Join(body.Command, " "))
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"exit_code": 0, "stdout": "", "stderr": ""})
 		case r.Method == http.MethodPost && r.URL.Path == "/1.0/file-push":
 			var body struct {
@@ -702,4 +707,31 @@ func TestLaunchLab_HostWithRoomForOneMachineOnly_Refused(t *testing.T) {
 
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 	assert.Empty(t, f.tt.labBodies, "tt-backend is never asked")
+}
+
+// A run abandoned while its main machine is set up builds no other machine.
+func TestLabRun_AbandonedDuringTheMainSetup_NoOtherMachineBuilt(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	f.tt.onExec = func(script string) {
+		if strings.Contains(script, "main-setup") {
+			f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Update("status", "abandoned")
+		}
+	}
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	f.waitForTheBuild(t)
+
+	assert.NotContains(t, strings.Join(f.tt.scriptsOn(f.labTerminals(t)["router"].SessionID), "\n"), "router-setup")
+}
+
+// The wait the learner is told covers every machine's setup.
+func TestLabRun_ProvisioningTimeout_CoversTheOtherMachinesSetups(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	svc := services.NewScenarioSessionService(f.db, services.NewFlagService(), services.NewVerificationService())
+	run := models.ScenarioSession{ScenarioID: f.lab.ID, UserID: f.learner, Status: "provisioning", CurrentStep: 0}
+	lab := svc.CurrentStepProvisioningTimeout(&run)
+
+	require.NoError(t, f.db.Where("scenario_id = ? AND name = ?", f.lab.ID, "router").Delete(&models.ScenarioMachine{}).Error)
+	lone := svc.CurrentStepProvisioningTimeout(&run)
+
+	assert.Equal(t, 2*lone, lab, "one more batch of setups, as long as the first")
 }
