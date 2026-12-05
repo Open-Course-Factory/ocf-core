@@ -340,3 +340,16 @@ func TestTemplateBuild_BuildFeaturesTheAuthorsPlanLacks_StillRequested(t *testin
 	require.Len(t, fake.requested(), 1)
 	assert.Equal(t, map[string]bool{"network": true}, fake.requested()[0].Features)
 }
+
+// A public template is the platform's: administrators author it, so no
+// author's plan bounds its build.
+func TestTemplateBuild_PublicTemplate_NoAuthorPlanChecked(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	template.IsPublic, template.CreatedByID, template.OrganizationID = true, "", nil
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	assert.Len(t, fake.requested(), 1)
+}
