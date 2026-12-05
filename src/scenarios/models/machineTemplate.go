@@ -192,14 +192,21 @@ func (t MachineTemplate) WithEdit(updates map[string]any) (MachineTemplate, erro
 	columns := maps.Clone(updates)
 	delete(columns, MachineTemplateImagesKey)
 	delete(columns, MachineTemplateEditModeKey)
-	edited := t
+	return ApplyEdit(t, columns)
+}
+
+// ApplyEdit is v with an edit's column updates applied, keyed by json name:
+// what the edit would save. A list may arrive JSON-encoded (the generic PATCH
+// encodes serializer:json fields before the hooks run).
+func ApplyEdit[T any](v T, updates map[string]any) (T, error) {
+	edited := v
 	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		TagName: "json", Result: &edited, DecodeHook: jsonStringToSlice,
 	})
 	if err != nil {
-		return t, err
+		return v, err
 	}
-	return edited, decoder.Decode(columns)
+	return edited, decoder.Decode(updates)
 }
 
 // jsonStringToSlice decodes a JSON-encoded list into a slice field.

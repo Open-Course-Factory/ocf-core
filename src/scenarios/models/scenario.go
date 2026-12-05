@@ -71,6 +71,9 @@ type Scenario struct {
 	// machine template: a path that loads a scenario to run, render or export
 	// it checks Template(), which fails when the machines were not loaded.
 	Machines []ScenarioMachine `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
+	// Switches and Cables are the rest of the lab's network.
+	Switches []ScenarioSwitch `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
+	Cables   []ScenarioCable  `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
 }
 
 // Implement interfaces for entity management system

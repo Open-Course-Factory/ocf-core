@@ -67,7 +67,7 @@ func upgradeFrom(t *testing.T, db *gorm.DB, legacy any) {
 // scenarios.machine_template_id kept for the migrations that read it.
 func migrateCurrentModels(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioInstanceType{}))
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSwitch{}, &models.ScenarioCable{}, &models.ScenarioInstanceType{}))
 	require.NoError(t, initialization.KeepLegacyScenarioTemplateColumn(db))
 }
 

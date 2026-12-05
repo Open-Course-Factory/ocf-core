@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 
 	err = db.AutoMigrate(
 		&models.ProjectFile{},
-		&models.Scenario{}, &models.ScenarioMachine{},
+		&models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSwitch{}, &models.ScenarioCable{},
 		&models.ScenarioStep{},
 		&models.ScenarioStepHint{},
 		&models.ScenarioStepQuestion{},
@@ -95,6 +95,8 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM scenario_step_translations")
 	sharedTestDB.Exec("DELETE FROM scenario_translations")
 	sharedTestDB.Exec("DELETE FROM scenario_steps")
+	sharedTestDB.Exec("DELETE FROM scenario_cables")
+	sharedTestDB.Exec("DELETE FROM scenario_switches")
 	sharedTestDB.Exec("DELETE FROM scenario_machines")
 	sharedTestDB.Exec("DELETE FROM scenarios")
 	sharedTestDB.Exec("DELETE FROM machine_templates")

@@ -106,6 +106,14 @@ func InitScenarioHooks(db *gorm.DB) {
 		}
 	}
 
+	// Lab machines, switches and cables are Member-writable: every write goes
+	// through these.
+	for _, hook := range NewLabTopologyHooks(db) {
+		if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
+			log.Printf("Failed to register %s hook: %v", hook.GetName(), err)
+		}
+	}
+
 	hintSyncHook := NewScenarioStepHintSyncHook(db)
 	if err := hooks.GlobalHookRegistry.RegisterHook(hintSyncHook); err != nil {
 		log.Printf("Failed to register scenario step hint sync hook: %v", err)
