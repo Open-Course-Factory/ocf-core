@@ -1,0 +1,232 @@
+package scenarios_test
+
+// A lab's network travels in its JSON file: the topology block lists its
+// machines, switches and cables by name, and the steps name their machine.
+// Export then import gives the same network; a file without the block is a
+// single-machine lab, as before.
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	configModels "soli/formations/src/configuration/models"
+	"soli/formations/src/scenarios/dto"
+	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+	terminalServices "soli/formations/src/terminalTrainer/services"
+)
+
+var administrator = []string{"administrator"}
+
+// networkLabInput is a router lab: the main machine, a router on a public
+// template, an inline client with two ports, a LAN switch with VLANs, the
+// internet switch, and a step on the router.
+func networkLabInput() dto.SeedScenarioInput {
+	return dto.SeedScenarioInput{
+		Title: "Router lab", InstanceType: "s", Hostname: "admin",
+		Topology: &dto.SeedTopologyInput{
+			Machines: []dto.SeedLabMachineInput{
+				{Name: "admin", Order: 0, X: 10, Y: 20},
+				{Name: "router", Order: 1, X: 100, Template: "public-router"},
+				{Name: "client", Order: 2, X: 200, Y: 50, Machine: &dto.SeedMachineInput{
+					InstanceType: "m", SetupScript: "echo client", RequiredFeatures: []string{"network"},
+					CompatibleInstanceTypes: []string{"debian-13"},
+					Ports:                   []models.MachinePort{{Name: "eth0"}, {Name: "eth1", Role: "lan"}},
+				}},
+			},
+			Switches: []dto.SeedLabSwitchInput{
+				{Name: "lan", Kind: models.SwitchKindLab, X: 150},
+				{Name: "wan", Kind: models.SwitchKindInternet},
+			},
+			Cables: []dto.SeedLabCableInput{
+				{Machine: "router", Port: "lan", Switch: "lan", TaggedVlans: []int{10, 20}},
+				{Machine: "router", Port: "wan", Switch: "wan"},
+				{Machine: "client", Port: "eth1", Switch: "lan", Vlan: 10},
+				{Machine: "admin", Port: "eth0", Switch: "lan", Vlan: 20},
+			},
+		},
+		Steps: []dto.SeedStepInput{
+			{Title: "Look around"},
+			{Title: "Configure the router", Machine: "router", VerifyScript: "ip a"},
+		},
+	}
+}
+
+// enableNetworkLabs turns both platform switches on and adds the public
+// router template the lab references.
+func enableNetworkLabs(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	for _, key := range []string{terminalServices.MachineTemplatesFeatureKey, terminalServices.MultiMachineLabsFeatureKey} {
+		require.NoError(t, db.Create(&configModels.Feature{Key: key, Name: key, Enabled: true}).Error)
+	}
+	require.NoError(t, db.Create(&models.MachineTemplate{Name: "public-router", Title: "Router", IsPublic: true, InstanceType: "s",
+		Ports: []models.MachinePort{{Name: "wan", Role: "wan"}, {Name: "lan", Role: "lan"}}}).Error)
+}
+
+// labNetwork is a lab's network in the file's terms, for comparing two labs.
+func labNetwork(t *testing.T, db *gorm.DB, labID uuid.UUID) *dto.SeedTopologyInput {
+	t.Helper()
+	exported, err := services.NewScenarioExportService(db).ExportAsJSON(labID)
+	require.NoError(t, err)
+	require.NotNil(t, exported.Topology, "a multi-machine lab exports its network")
+	return exported.Topology
+}
+
+func runLabTopologyRoundTripContract(t *testing.T, db *gorm.DB) {
+	enableNetworkLabs(t, db)
+	seeder := services.NewScenarioSeedService(db)
+	lab, _, err := seeder.SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	exported, err := services.NewScenarioExportService(db).ExportAsJSON(lab.ID)
+	require.NoError(t, err)
+	raw, err := json.Marshal(exported)
+	require.NoError(t, err)
+	var reimport dto.SeedScenarioInput
+	require.NoError(t, json.Unmarshal(raw, &reimport))
+	reimport.Title = "Router lab again"
+	copied, _, err := seeder.SeedScenario(reimport, "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	want := networkLabInput().Topology
+	got := labNetwork(t, db, copied.ID)
+	require.Len(t, got.Machines, 3)
+	assert.Equal(t, want.Machines[0], got.Machines[0], "the main machine: its name and place")
+	assert.Equal(t, want.Machines[1], got.Machines[1], "a public template travels by name")
+	assert.Equal(t, "client", got.Machines[2].Name)
+	require.NotNil(t, got.Machines[2].Machine, "a lab's own machine travels inline")
+	assert.Equal(t, "echo client", got.Machines[2].Machine.SetupScript)
+	assert.Equal(t, []string{"network"}, got.Machines[2].Machine.RequiredFeatures)
+	assert.Equal(t, []string{"debian-13"}, got.Machines[2].Machine.CompatibleInstanceTypes)
+	assert.Equal(t, want.Machines[2].Machine.Ports, got.Machines[2].Machine.Ports)
+	assert.ElementsMatch(t, want.Switches, got.Switches)
+	assert.ElementsMatch(t, want.Cables, got.Cables)
+
+	exportedSteps, err := services.NewScenarioExportService(db).ExportAsJSON(copied.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "", exportedSteps.Steps[0].Machine)
+	assert.Equal(t, "router", exportedSteps.Steps[1].Machine)
+}
+
+func TestLabTopology_ExportThenImport_SameNetwork(t *testing.T) {
+	runLabTopologyRoundTripContract(t, freshTestDB(t))
+}
+
+func TestLabTopology_ExportThenImport_SameNetwork_Postgres(t *testing.T) {
+	db := postgresSchema(t)
+	require.NoError(t, db.AutoMigrate(&models.ProjectFile{}, &models.MachineTemplate{}, &models.Scenario{},
+		&models.ScenarioMachine{}, &models.ScenarioSwitch{}, &models.ScenarioCable{}, &models.ScenarioStep{},
+		&models.ScenarioStepHint{}, &models.ScenarioStepQuestion{}, &models.ScenarioInstanceType{},
+		&models.ScenarioTranslation{}, &models.ScenarioStepTranslation{}, &models.ScenarioLexiconEntry{},
+		&models.ScenarioLexiconName{}, &configModels.Feature{}))
+	runLabTopologyRoundTripContract(t, db)
+}
+
+func countLabRows(t *testing.T, db *gorm.DB, model any) int64 {
+	t.Helper()
+	var n int64
+	require.NoError(t, db.Model(model).Count(&n).Error)
+	return n
+}
+
+func TestLabTopology_Import_SwitchOff_RefusedAndNothingWritten(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	switchMultiMachineLabs(t, db, false)
+
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+
+	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
+	assert.Contains(t, err.Error(), "not available on this platform")
+	assert.Zero(t, countLabRows(t, db, &models.Scenario{}), "nothing of the file is written")
+}
+
+func TestLabTopology_Import_OverThePlanCap_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	author, orgID := seedLabAuthorWithMachineCap(t, db, 2)
+
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), author, []string{"member"}, &orgID)
+
+	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
+	assert.Contains(t, err.Error(), "may not have 3 machines")
+}
+
+func TestLabTopology_OrgImportJSON_SwitchOff_Answers403(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedLabAuthorWithMachineCap(t, db, 4)
+	body, err := json.Marshal(networkLabInput())
+	require.NoError(t, err)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPost, "/organizations/"+orgID.String()+"/scenarios/import-json", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	setupImportHardeningRouter(db, author).ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "not available on this platform")
+}
+
+func TestLabTopology_Import_ProblemsInTheFile_Refused(t *testing.T) {
+	cases := map[string]func(*dto.SeedScenarioInput){
+		"a step on a machine the lab lacks": func(in *dto.SeedScenarioInput) { in.Steps[1].Machine = "printer" },
+		"an unknown public template":        func(in *dto.SeedScenarioInput) { in.Topology.Machines[1].Template = "nowhere" },
+		"a port the template lacks":         func(in *dto.SeedScenarioInput) { in.Topology.Cables[0].Port = "eth9" },
+		"a cable to an unknown switch":      func(in *dto.SeedScenarioInput) { in.Topology.Cables[0].Switch = "dmz" },
+		"two internet switches": func(in *dto.SeedScenarioInput) {
+			in.Topology.Switches = append(in.Topology.Switches, dto.SeedLabSwitchInput{Name: "wan2", Kind: models.SwitchKindInternet})
+		},
+		"a machine with both a template and an inline machine": func(in *dto.SeedScenarioInput) {
+			in.Topology.Machines[1].Machine = &dto.SeedMachineInput{InstanceType: "s"}
+		},
+		"a machine named twice": func(in *dto.SeedScenarioInput) { in.Topology.Machines[2].Name = "router" },
+	}
+	for name, spoil := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := freshTestDB(t)
+			enableNetworkLabs(t, db)
+			input := networkLabInput()
+			spoil(&input)
+
+			_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+
+			var contentErr *services.ScenarioContentError
+			require.ErrorAs(t, err, &contentErr)
+			assert.Zero(t, countLabRows(t, db, &models.Scenario{}), "nothing of the file is written")
+		})
+	}
+}
+
+func TestLabTopology_Reimport_WithoutTheBlockKeeps_WithItReplaces(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	seeder := services.NewScenarioSeedService(db)
+	lab, _, err := seeder.SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	plain := networkLabInput()
+	plain.Topology = nil
+	plain.Steps[1].Machine = ""
+	_, isUpdate, err := seeder.SeedScenario(plain, "admin-1", administrator, nil)
+	require.NoError(t, err)
+	require.True(t, isUpdate)
+	assert.Len(t, labNetwork(t, db, lab.ID).Machines, 3, "a file without the block keeps the lab's network")
+
+	smaller := networkLabInput()
+	smaller.Topology.Machines = smaller.Topology.Machines[:2]
+	smaller.Topology.Cables = smaller.Topology.Cables[:2]
+	_, _, err = seeder.SeedScenario(smaller, "admin-1", administrator, nil)
+	require.NoError(t, err)
+	got := labNetwork(t, db, lab.ID)
+	assert.Len(t, got.Machines, 2, "the block replaces the network")
+	assert.Len(t, got.Cables, 2)
+}

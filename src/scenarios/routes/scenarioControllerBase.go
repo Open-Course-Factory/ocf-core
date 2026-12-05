@@ -358,7 +358,7 @@ func (b *scenarioControllerBase) importScenarioJSON(ctx *gin.Context, orgID *uui
 
 	userID := ctx.GetString("userId")
 
-	scenario, isUpdate, err := b.seedService.SeedScenario(input, userID, orgID)
+	scenario, isUpdate, err := b.seedService.SeedScenario(input, userID, ctx.GetStringSlice("userRoles"), orgID)
 	if err != nil {
 		respondImportError(ctx, err)
 		return
@@ -418,6 +418,10 @@ func respondImportError(ctx *gin.Context, err error) {
 			ErrorMessage: fmt.Sprintf("The scenario has %d problem(s) to fix before it can be imported", len(contentErr.Problems)),
 			Details:      contentErr.Problems,
 		})
+		return
+	}
+	if stderrors.Is(err, services.ErrLabTopologyRefused) {
+		errors.Respond(ctx, http.StatusForbidden, err.Error())
 		return
 	}
 	slog.Error("failed to import scenario", "err", err)

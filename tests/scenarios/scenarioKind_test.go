@@ -105,7 +105,7 @@ func TestExportImport_KeepsTheKind(t *testing.T) {
 	assert.Equal(t, models.ScenarioKindChallenge, *exported.Kind)
 	exported.Title = "Kind Export Again"
 	org := uuid.New()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(*exported, "user-1", &org)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(*exported, "user-1", nil, &org)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, seeded.ID))
 }

@@ -45,7 +45,7 @@ func TestScenarioMachine_ImportRefusesUnknownAndDefaultsToIncus(t *testing.T) {
 
 	input := fullyPopulatedScenarioInput()
 	input.Machine = nil
-	seeded, _, err := seeder.SeedScenario(input, "author", &org)
+	seeded, _, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	var stored models.Scenario
 	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
@@ -53,7 +53,7 @@ func TestScenarioMachine_ImportRefusesUnknownAndDefaultsToIncus(t *testing.T) {
 
 	cloud := "cloud"
 	input.Title, input.Machine = "Elsewhere", &cloud
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.Error(t, err, "an unknown machine is refused at import")
 }
 
@@ -86,18 +86,18 @@ func TestScenarioMachineApps_SeedKeepsWhenAbsentAndRefusesUnknown(t *testing.T) 
 
 	input := fullyPopulatedScenarioInput()
 	input.MachineApps = []string{"python"}
-	seeded, _, err := seeder.SeedScenario(input, "author", &org)
+	seeded, _, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 
 	input.MachineApps = nil
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	var stored models.Scenario
 	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
 	assert.JSONEq(t, `["python"]`, stored.MainTemplate().MachineApps, "a re-seed that says nothing keeps the list")
 
 	input.Title, input.MachineApps = "With a game", []string{"doom"}
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.Error(t, err, "an app outside the platform's list is refused at import")
 }
 
@@ -132,22 +132,22 @@ func TestScenarioMachineDisplay_SeedDefaultsToTerminalKeepsWhenAbsentAndRefusesU
 
 	input := fullyPopulatedScenarioInput()
 	input.MachineDisplay = nil
-	seeded, _, err := seeder.SeedScenario(input, "author", &org)
+	seeded, _, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioMachineDisplayTerminal, stored(seeded.ID), "a scenario that says nothing shows a terminal")
 
 	desktop := models.ScenarioMachineDisplayDesktop
 	input.MachineDisplay = &desktop
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	input.MachineDisplay = nil
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioMachineDisplayDesktop, stored(seeded.ID), "a re-seed that says nothing keeps the display")
 
 	fullscreen := "fullscreen"
 	input.Title, input.MachineDisplay = "Fullscreen", &fullscreen
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.Error(t, err, "an unknown display is refused at import")
 }
 
@@ -182,7 +182,7 @@ func TestScenarioMachineBoot_ImportRefusesAppend(t *testing.T) {
 	input := fullyPopulatedScenarioInput()
 	kernel := "init=/bin/sh"
 	input.MachineBoot = &models.LocalMachineBoot{Append: &kernel}
-	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil)
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil, nil)
 	require.ErrorContains(t, err, "append")
 }
 

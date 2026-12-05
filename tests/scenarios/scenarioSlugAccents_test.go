@@ -26,11 +26,11 @@ func TestSeedScenario_ReplacesALabStoredUnderTheOldSlug(t *testing.T) {
 	input := fullyPopulatedScenarioInput()
 	input.Title = "Défi #1 - Le disque est plein"
 	seeder := services.NewScenarioSeedService(db)
-	first, _, err := seeder.SeedScenario(input, "author", &org)
+	first, _, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", first.ID).Update("name", "dfi-1-le-disque-est-plein").Error)
 
-	again, isUpdate, err := seeder.SeedScenario(input, "author", &org)
+	again, isUpdate, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	assert.True(t, isUpdate)
 	assert.Equal(t, first.ID, again.ID)

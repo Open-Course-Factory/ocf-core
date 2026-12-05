@@ -195,7 +195,7 @@ func TestSeedScenario_CarriesCompatibleInstanceTypes(t *testing.T) {
 		OsType:                  "deb",
 		CompatibleInstanceTypes: []string{"rogueLite"},
 		Steps:                   []dto.SeedStepInput{{Title: "Level 0"}},
-	}, "cit-seed-user", nil)
+	}, "cit-seed-user", nil, nil)
 	require.NoError(t, err)
 
 	types := loadInstanceTypes(t, scenario.ID)
@@ -216,11 +216,11 @@ func TestSeedScenario_ReplacesCompatibleInstanceTypesOnReseed(t *testing.T) {
 		CompatibleInstanceTypes: []string{"debian"},
 		Steps:                   []dto.SeedStepInput{{Title: "Level 0"}},
 	}
-	_, _, err := seeder.SeedScenario(input, "cit-reseed-user", nil)
+	_, _, err := seeder.SeedScenario(input, "cit-reseed-user", nil, nil)
 	require.NoError(t, err)
 
 	input.CompatibleInstanceTypes = []string{"rogueLite"}
-	scenario, isUpdate, err := seeder.SeedScenario(input, "cit-reseed-user", nil)
+	scenario, isUpdate, err := seeder.SeedScenario(input, "cit-reseed-user", nil, nil)
 	require.NoError(t, err)
 	require.True(t, isUpdate, "the second seed must update the same scenario")
 

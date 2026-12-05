@@ -79,13 +79,13 @@ func TestFlagSecret_ReseedAfterARun_KeepsTheSecret(t *testing.T) {
 		Steps: []dto.SeedStepInput{{Title: "find it", StepType: "flag"}},
 	}
 	seeder := services.NewScenarioSeedService(db)
-	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil)
+	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
 	require.Len(t, startRunWithRealFlags(t, db, scenario.ID), 1)
 	minted := reloadScenario(t, db, scenario.ID).FlagSecret
 	require.Len(t, minted, 64)
 
-	_, _, err = seeder.SeedScenario(input, "seed-author", nil)
+	_, _, err = seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, minted, reloadScenario(t, db, scenario.ID).FlagSecret)
 }

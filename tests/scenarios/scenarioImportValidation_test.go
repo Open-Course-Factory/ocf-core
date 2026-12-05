@@ -22,7 +22,7 @@ import (
 func seedProblems(t *testing.T, input dto.SeedScenarioInput) []string {
 	t.Helper()
 	db := freshTestDB(t)
-	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil)
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil, nil)
 	var contentErr *services.ScenarioContentError
 	require.True(t, errors.As(err, &contentErr), "expected a content error, got %v", err)
 
@@ -197,7 +197,7 @@ func surveySeedInput(questions ...dto.SeedQuestionInput) dto.SeedScenarioInput {
 func seedSurveyStep(t *testing.T, input dto.SeedScenarioInput) models.ScenarioStep {
 	t.Helper()
 	db := freshTestDB(t)
-	scenario, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil)
+	scenario, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil, nil)
 	require.NoError(t, err, "a valid survey must import")
 
 	var step models.ScenarioStep

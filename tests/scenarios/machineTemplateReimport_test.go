@@ -24,7 +24,7 @@ func seedProbeLab(t *testing.T, db *gorm.DB) (*services.ScenarioSeedService, dto
 	seeder := services.NewScenarioSeedService(db)
 	input := dto.SeedScenarioInput{Title: "Probe Lab", OsType: "deb", SetupScript: "echo v1",
 		CompatibleInstanceTypes: []string{"debian-12"}, Steps: []dto.SeedStepInput{{Title: "Level 0"}}}
-	lab, _, err := seeder.SeedScenario(input, teacher, &orgID)
+	lab, _, err := seeder.SeedScenario(input, teacher, nil, &orgID)
 	require.NoError(t, err)
 	return seeder, input, lab, teacher
 }
@@ -38,7 +38,7 @@ func TestReseed_LabOnAPublicTemplate_GetsItsOwnTemplate(t *testing.T) {
 
 	input.SetupScript = "echo v2"
 	input.CompatibleInstanceTypes = []string{"ubuntu-24"}
-	_, isUpdate, err := seeder.SeedScenario(input, teacher, lab.OrganizationID)
+	_, isUpdate, err := seeder.SeedScenario(input, teacher, nil, lab.OrganizationID)
 	require.NoError(t, err)
 	require.True(t, isUpdate)
 
@@ -65,7 +65,7 @@ func TestReseed_AfterAFreeze_FrozenVersionUntouched(t *testing.T) {
 
 	input.SetupScript = "echo v2"
 	input.CompatibleInstanceTypes = []string{"ubuntu-24"}
-	_, _, err := seeder.SeedScenario(input, teacher, lab.OrganizationID)
+	_, _, err := seeder.SeedScenario(input, teacher, nil, lab.OrganizationID)
 	require.NoError(t, err)
 
 	frozen := reloadTemplate(t, db, frozenID)
@@ -82,7 +82,7 @@ func TestReseed_LabOnItsOwnTemplate_UpdatedInPlace(t *testing.T) {
 
 	input.SetupScript = "echo v2"
 	input.CompatibleInstanceTypes = []string{"ubuntu-24"}
-	_, _, err := seeder.SeedScenario(input, teacher, lab.OrganizationID)
+	_, _, err := seeder.SeedScenario(input, teacher, nil, lab.OrganizationID)
 	require.NoError(t, err)
 
 	assert.Equal(t, lab.MainMachine().MachineTemplateID, labTemplateID(t, db, lab.ID))
