@@ -362,3 +362,16 @@ func TestLabMachines_TemplateChange_SameRuleAsTheLab(t *testing.T) {
 	public := makeTemplate(t, f.db, "public-debian", nil, true)
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, url, map[string]any{"machine_template_id": public.ID}).Code)
 }
+
+// A cabled machine moves on the drawing: its cables stay on its template's ports.
+func TestLabMachines_CabledMachineMoved_Saved(t *testing.T) {
+	f := newCableFixture(t)
+	require.Equal(t, http.StatusCreated, f.plug(t, map[string]any{"machine_id": f.routerID, "port": "lan", "switch_id": f.lanID}).Code)
+
+	w := callTemplates(t, f.r, http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+f.routerID.String(), map[string]any{"x": 42})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var machine models.ScenarioMachine
+	require.NoError(t, f.db.First(&machine, "id = ?", f.routerID).Error)
+	assert.Equal(t, 42.0, machine.X)
+}
