@@ -16,6 +16,7 @@ import (
 	authModels "soli/formations/src/auth/models"
 	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
+	"soli/formations/src/payment/catalog"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
@@ -134,7 +135,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	var scenarios []models.Scenario
 
 	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
-		if err := sc.db.Scopes(models.NotArchived, models.WithMainMachine).Find(&scenarios).Error; err != nil {
+		if err := services.LabTopologyPreload(sc.db).Scopes(models.NotArchived).Find(&scenarios).Error; err != nil {
 			slog.Error("failed to fetch all scenarios", "err", err)
 			errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
 			return
@@ -146,7 +147,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			slog.Error("failed to get the user's assignments", "err", err)
 		}
 		if assignments != nil {
-			if err := sc.db.Scopes(models.NotArchived, models.WithMainMachine).
+			if err := services.LabTopologyPreload(sc.db).Scopes(models.NotArchived).
 				Where("scenarios.id IN (?)", assignments.Select("scenario_id")).
 				Find(&scenarios).Error; err != nil {
 				slog.Error("failed to fetch available scenarios", "err", err)
@@ -157,7 +158,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 
 		// Also include public scenarios
 		var publicScenarios []models.Scenario
-		sc.db.Scopes(models.PublicCatalogue, models.WithMainMachine).Find(&publicScenarios)
+		services.LabTopologyPreload(sc.db).Scopes(models.PublicCatalogue).Find(&publicScenarios)
 		// Merge, avoiding duplicates
 		existingIDs := make(map[uuid.UUID]bool)
 		for _, s := range scenarios {
@@ -262,7 +263,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		slog.Warn("could not decide which scenarios the caller runs", "err", runErr)
 	}
 
-	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, orgID: orgID,
+	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, roles: ctx.GetStringSlice("userRoles"), orgID: orgID,
 		plan: resolvedPlan, assignedServers: assignedServers}
 
 	// Convert to enriched output with launchability info
@@ -325,10 +326,10 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			item.LocalMachineMemoryMiB = services.LocalMachineMemoryMiB(s)
 		}
 
-		// Budget gate: the scenario's required size must fit in the user's
-		// remaining CPU/RAM budget. A machine in the browser reserves none.
+		// Budget gate: the run's machines must fit in the user's remaining
+		// CPU/RAM budget together. A machine in the browser reserves none.
 		if budgetGateActive && item.Launchable && !provisioning.IsLocal() && provisioning.Size != "" {
-			fits, fitErr := quotaSvc.RemainingBudgetFits(userID, nil, resolvedPlan, provisioning.Size)
+			fits, fitErr := judge.runFitsBudget(s, provisioning)
 			if fitErr != nil {
 				slog.Warn("budget fit check failed for scenario", "scenario", s.Name, "err", fitErr)
 			} else if !fits {
@@ -371,6 +372,7 @@ type cardJudge struct {
 	switches        services.MachineSwitches
 	quota           paymentServices.QuotaService // nil without a plan
 	userID          string
+	roles           []string
 	orgID           *uuid.UUID
 	plan            *paymentModels.SubscriptionPlan
 	assignedServers map[uuid.UUID]string
@@ -381,6 +383,11 @@ type cardJudge struct {
 // which host and image fit, on the host the assignment names when it names
 // one. The block reason says why it cannot be launched, "" when it can.
 func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisioning, services.MachineDecision, string) {
+	if services.IsLabRun(&s) {
+		if reason, _ := labRunRefusal(j.sc.db, j.userID, j.roles, j.orgID, &s); reason != "" {
+			return services.ScenarioProvisioning{}, services.MachineDecision{}, reason
+		}
+	}
 	backend, assigned := j.assignedServers[s.ID]
 	req := services.RunRequest{Plan: j.plan, Assigned: assigned}
 	if j.quota != nil {
@@ -410,7 +417,7 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 // machineBlockReason is the block reason of a run services.RunMachine
 // refuses, "" for an error that is no refusal.
 func machineBlockReason(err error) string {
-	if stderrors.Is(err, services.ErrScenarioNeedsContainer) {
+	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrLabRunNeedsContainers) {
 		return blockReasonNeedsContainer
 	}
 	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
@@ -775,14 +782,8 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 // launched in, must allow that many machines (MayHaveLabMachines). On failure
 // it has answered the request, and reports false.
 func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (*terminalDto.TerminalSessionResponse, bool) {
-	if !terminalServices.MultiMachineLabsEnabled(sc.db) {
-		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": blockReasonMultiMachineLabsOff,
-			"error_message": "Labs with several machines are not available on this platform."})
-		return nil, false
-	}
-	if !terminalServices.MayHaveLabMachines(sc.db, userID, ctx.GetStringSlice("userRoles"), orgID, len(scenario.Machines)) {
-		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": blockReasonTooManyMachines,
-			"error_message": fmt.Sprintf("Your plan does not allow labs of %d machines.", len(scenario.Machines))})
+	if reason, message := labRunRefusal(sc.db, userID, ctx.GetStringSlice("userRoles"), orgID, scenario); reason != "" {
+		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
 		return nil, false
 	}
 	terms, err := sc.terminalService.GetTerms()
@@ -806,6 +807,19 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 		return nil, false
 	}
 	return &terminalDto.TerminalSessionResponse{SessionID: started.Machines[0].SessionID, Status: "active"}, true
+}
+
+// labRunRefusal is why userID may not launch lab as a lab run, as a block
+// reason and a message, "" when they may: the one rule the launch and the
+// catalogue card apply.
+func labRunRefusal(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, lab *models.Scenario) (string, string) {
+	if !terminalServices.MultiMachineLabsEnabled(db) {
+		return blockReasonMultiMachineLabsOff, "Labs with several machines are not available on this platform."
+	}
+	if !terminalServices.MayHaveLabMachines(db, userID, roles, orgID, len(lab.Machines)) {
+		return blockReasonTooManyMachines, fmt.Sprintf("Your plan does not allow labs of %d machines.", len(lab.Machines))
+	}
+	return "", ""
 }
 
 // provisionLocalTerminal starts the session of a machine in the learner's
@@ -866,6 +880,28 @@ func (sc *scenarioLaunchController) containerFits(quota paymentServices.QuotaSer
 		}
 		return quota.RemainingBudgetFits(userID, nil, plan, provisioning.Size)
 	}
+}
+
+// runFitsBudget says the learner's remaining budget takes every machine of a
+// run of s at once, main being its main machine's provisioning.
+func (j cardJudge) runFitsBudget(s models.Scenario, main services.ScenarioProvisioning) (bool, error) {
+	sizes, err := j.sc.provisioningService.RunSizes(&s, main, j.orgID, j.plan)
+	if err != nil {
+		return false, err
+	}
+	cpu, memMB := 0, 0
+	for _, key := range sizes {
+		size, ok := catalog.LookupSize(key)
+		if !ok {
+			return false, fmt.Errorf("unknown size %q", key)
+		}
+		cpu, memMB = cpu+size.CPU, memMB+size.MemoryMB
+	}
+	check, err := j.quota.CheckBudget(j.userID, nil, j.plan, cpu, memMB)
+	if err != nil {
+		return false, err
+	}
+	return check.Allowed, nil
 }
 
 // quotaService is the budget engine the launch's own check uses.
