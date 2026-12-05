@@ -1111,12 +1111,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 			previewOrgID = &parsed
 		}
 	}
-	// A platform admin outside that org has no plan of it: they preview on
-	// their own plan, on a terminal of no org.
-	isAdmin := access.IsAdmin(ctx.GetStringSlice("userRoles"))
-	if isAdmin && previewOrgID != nil && !sc.isActiveOrgMember(userID, *previewOrgID) {
-		previewOrgID = nil
-	}
+	previewOrgID = sc.organizationToRunIn(ctx, previewOrgID)
 
 	// Every refusal below comes before a terminal exists: a refused preview
 	// must not leave one behind holding budget.
