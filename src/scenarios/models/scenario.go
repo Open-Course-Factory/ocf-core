@@ -124,8 +124,12 @@ func (s *Scenario) BeforeCreate(tx *gorm.DB) error {
 		return err
 	}
 	main := s.ensureMainMachine()
+	for i := range s.Machines {
+		if template := s.Machines[i].MachineTemplate; template != nil {
+			template.markImagesAddedBy(s.ID)
+		}
+	}
 	if template := main.MachineTemplate; template != nil {
-		template.markImagesAddedBy(s.ID)
 		if template.ID == uuid.Nil {
 			template.LabOwned = true // made here, for this lab
 		}

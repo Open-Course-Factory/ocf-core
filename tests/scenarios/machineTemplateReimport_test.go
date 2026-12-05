@@ -119,7 +119,7 @@ func TestCopiedImages_NameTheirOwnLabOrNone(t *testing.T) {
 	lab := makeScenario(t, db, "lab", "author", nil, false)
 	require.NoError(t, db.Create(&models.ScenarioInstanceType{ScenarioID: lab.ID, MachineTemplateID: &lab.MainMachine().MachineTemplateID, InstanceType: "debian-12"}).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(lab.ID, "duplicator", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(lab.ID, "duplicator", nil, nil)
 	require.NoError(t, err)
 	var duplicateImages []models.ScenarioInstanceType
 	require.NoError(t, db.Where("machine_template_id = ?", copied.MainMachine().MachineTemplateID).Find(&duplicateImages).Error)

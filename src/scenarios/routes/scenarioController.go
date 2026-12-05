@@ -369,7 +369,10 @@ func (sc *scenarioController) DuplicateScenario(ctx *gin.Context) {
 
 	userID := ctx.GetString("userId")
 
-	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, nil)
+	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, ctx.GetStringSlice("userRoles"), nil)
+	if respondNetworkRefused(ctx, err) {
+		return
+	}
 	if err != nil {
 		slog.Error("failed to duplicate scenario", "err", err)
 		if strings.Contains(err.Error(), "not found") {
