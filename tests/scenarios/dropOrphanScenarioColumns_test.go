@@ -106,7 +106,7 @@ func TestDropOrphanScenarioColumns_ScenarioStillWritable(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "post-migration-write",
 		Title:        "Post migration write",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}),
 		FlagsEnabled: true,
 	}
 	require.NoError(t, db.Create(&scenario).Error)

@@ -25,10 +25,10 @@ func setupTranslatedSession(t *testing.T, sessionLocale string, translate func(*
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "translated-" + sessionLocale,
-		Title:        "Down to the Cellar",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
-		CreatedByID:  "creator-1",
+		Name:        "translated-" + sessionLocale,
+		Title:       "Down to the Cellar",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -287,7 +287,7 @@ func TestResolveScenarioText_NoLocale_IsTheScenarioItself(t *testing.T) {
 	scenario := models.Scenario{
 		Name: "untranslated", Title: "GameShell Basics",
 		IntroText: "Welcome to the castle!",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
+		Machines:  models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
