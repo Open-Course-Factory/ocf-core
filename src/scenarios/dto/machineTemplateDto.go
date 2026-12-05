@@ -8,9 +8,58 @@ import (
 	"github.com/google/uuid"
 )
 
-// MachineTemplateNoWrite stands for the create and edit inputs of machine
-// templates, which have no write route yet.
-type MachineTemplateNoWrite struct{}
+// CreateMachineTemplateInput is a new machine template. Binding tags are
+// inert on entity routes: the template hooks validate it.
+type CreateMachineTemplateInput struct {
+	Name             string               `json:"name" mapstructure:"name"`
+	Title            string               `json:"title" mapstructure:"title"`
+	Description      string               `json:"description" mapstructure:"description"`
+	OrganizationID   *uuid.UUID           `json:"organization_id" mapstructure:"organization_id"`
+	IsPublic         bool                 `json:"is_public" mapstructure:"is_public"`
+	Kind             string               `json:"kind" mapstructure:"kind"`
+	Ports            []models.MachinePort `json:"ports" mapstructure:"ports"`
+	InstanceKind     string               `json:"instance_kind" mapstructure:"instance_kind"`
+	BrowserReady     bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Disks            []models.MachineDisk `json:"disks" mapstructure:"disks"`
+	InstanceType     string               `json:"instance_type" mapstructure:"instance_type"`
+	OsType           string               `json:"os_type" mapstructure:"os_type"`
+	Hostname         string               `json:"hostname" mapstructure:"hostname"`
+	ShellPrompt      string               `json:"shell_prompt" mapstructure:"shell_prompt"`
+	SessionUser      *int                 `json:"session_user" mapstructure:"session_user"`
+	RequiredFeatures string               `json:"required_features" mapstructure:"required_features"`
+	BuildFeatures    string               `json:"build_features" mapstructure:"build_features"`
+	SetupScript      string               `json:"setup_script" mapstructure:"setup_script"`
+	MachineApps      string               `json:"machine_apps" mapstructure:"machine_apps"`
+	MachineDisplay   string               `json:"machine_display" mapstructure:"machine_display"`
+	MachineBoot      string               `json:"machine_boot" mapstructure:"machine_boot"`
+}
+
+// EditMachineTemplateInput changes a machine template. The organization and
+// the author are not editable. Mode says what happens to the labs running on
+// the template (MachineTemplateEditMode*); a template no lab uses needs none.
+type EditMachineTemplateInput struct {
+	Name             *string               `json:"name" mapstructure:"name"`
+	Title            *string               `json:"title" mapstructure:"title"`
+	Description      *string               `json:"description" mapstructure:"description"`
+	IsPublic         *bool                 `json:"is_public" mapstructure:"is_public"`
+	Kind             *string               `json:"kind" mapstructure:"kind"`
+	Ports            *[]models.MachinePort `json:"ports" mapstructure:"ports"`
+	InstanceKind     *string               `json:"instance_kind" mapstructure:"instance_kind"`
+	BrowserReady     *bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Disks            *[]models.MachineDisk `json:"disks" mapstructure:"disks"`
+	InstanceType     *string               `json:"instance_type" mapstructure:"instance_type"`
+	OsType           *string               `json:"os_type" mapstructure:"os_type"`
+	Hostname         *string               `json:"hostname" mapstructure:"hostname"`
+	ShellPrompt      *string               `json:"shell_prompt" mapstructure:"shell_prompt"`
+	SessionUser      *int                  `json:"session_user" mapstructure:"session_user"`
+	RequiredFeatures *string               `json:"required_features" mapstructure:"required_features"`
+	BuildFeatures    *string               `json:"build_features" mapstructure:"build_features"`
+	SetupScript      *string               `json:"setup_script" mapstructure:"setup_script"`
+	MachineApps      *string               `json:"machine_apps" mapstructure:"machine_apps"`
+	MachineDisplay   *string               `json:"machine_display" mapstructure:"machine_display"`
+	MachineBoot      *string               `json:"machine_boot" mapstructure:"machine_boot"`
+	Mode             *string               `json:"mode" mapstructure:"mode"`
+}
 
 // MachineTemplateOutput - DTO for machine template responses
 type MachineTemplateOutput struct {
