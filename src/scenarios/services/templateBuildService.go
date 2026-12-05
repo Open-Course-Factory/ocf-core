@@ -296,14 +296,11 @@ func RunNeedsUncachedSetup(db *gorm.DB, lab *models.Scenario, locale string) boo
 	if lab.CrashTraps || len(machine.Disks) > 0 || strings.Contains(machine.SetupScript, ocfLocaleEnv) {
 		return true
 	}
-	if locale == "" {
-		locale = lab.DefaultLocale
+	if lab.ID == uuid.Nil {
+		return false // a run of no lab, a test boot: no lexicon
 	}
-	if locale == "" || lab.ID == uuid.Nil {
-		return false
-	}
-	lexicon, err := GenerateLexicon(db, lab.ID, locale)
-	return err != nil || lexicon != ""
+	install, err := lexiconInstall(db, lab.ID, locale)
+	return err != nil || install != ""
 }
 
 // composedSessionStarter is the part of the terminal service that starts a
