@@ -137,9 +137,9 @@ func (h *labMachineHook) Execute(ctx *hooks.HookContext) error {
 		if err := h.requireRoomForAMachine(ctx, lab); err != nil {
 			return err
 		}
-		return h.validateMachine(ctx, nil, machine)
+		return h.validateMachine(ctx, lab, nil, machine)
 	case hooks.BeforeUpdate:
-		if err := h.validateMachine(ctx, old, machine); err != nil {
+		if err := h.validateMachine(ctx, lab, old, machine); err != nil {
 			return err
 		}
 		return h.renameStepsMachine(old, machine.Name)
@@ -195,7 +195,7 @@ func (h *labMachineHook) requireRoomForAMachine(ctx *hooks.HookContext, lab *mod
 }
 
 // validateMachine checks the machine as it will be saved; old is nil on a create.
-func (h *labMachineHook) validateMachine(ctx *hooks.HookContext, old, machine *models.ScenarioMachine) error {
+func (h *labMachineHook) validateMachine(ctx *hooks.HookContext, lab *models.Scenario, old, machine *models.ScenarioMachine) error {
 	if problem := models.LabMachineNameProblem(machine.Name); problem != "" {
 		return entityErrors.NewValidationError("name", problem)
 	}
@@ -216,22 +216,19 @@ func (h *labMachineHook) validateMachine(ctx *hooks.HookContext, old, machine *m
 	if old != nil && old.MachineTemplateID == machine.MachineTemplateID {
 		return nil
 	}
-	return h.validateMachineTemplate(ctx, machine)
+	return h.validateMachineTemplate(ctx, lab, machine)
 }
 
-// validateMachineTemplate requires a template the caller may read (the rule
-// of a lab's own template) whose ports still take the machine's cables.
-func (h *labMachineHook) validateMachineTemplate(ctx *hooks.HookContext, machine *models.ScenarioMachine) error {
+// validateMachineTemplate requires a template the lab may run on, the rule of
+// the lab PATCH (RequireTemplateTheLabMayRunOn), whose ports still take the
+// machine's cables.
+func (h *labMachineHook) validateMachineTemplate(ctx *hooks.HookContext, lab *models.Scenario, machine *models.ScenarioMachine) error {
 	var template models.MachineTemplate
 	if err := h.db.First(&template, "id = ?", machine.MachineTemplateID).Error; err != nil {
 		return entityErrors.NewValidationError("machine_template_id", "no such machine template")
 	}
-	readable, err := CanReadMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template.ID)
-	if err != nil {
+	if err := RequireTemplateTheLabMayRunOn(h.db, ctx, lab, template.ID); err != nil {
 		return err
-	}
-	if !readable {
-		return entityErrors.NewForbiddenError("This lab may only run on a machine template of its organization, or a public one")
 	}
 	var pluggedPorts []string
 	if err := h.db.Model(&models.ScenarioCable{}).Where("machine_id = ?", machine.ID).Pluck("port", &pluggedPorts).Error; err != nil {
