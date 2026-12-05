@@ -13,9 +13,9 @@ import (
 // the machines plugged into it the way out.
 type ScenarioSwitch struct {
 	entityManagementModels.BaseModel
-	ScenarioID uuid.UUID `gorm:"type:uuid;not null;index" json:"scenario_id" mapstructure:"scenario_id"`
+	ScenarioID uuid.UUID `gorm:"type:uuid;not null;index;index:idx_lab_switch_name,unique,where:deleted_at IS NULL" json:"scenario_id" mapstructure:"scenario_id"`
 	// Name is unique in the lab.
-	Name string `gorm:"type:varchar(63);not null" json:"name" mapstructure:"name"`
+	Name string `gorm:"type:varchar(63);not null;index:idx_lab_switch_name,unique,where:deleted_at IS NULL" json:"name" mapstructure:"name"`
 	// Kind is one of the SwitchKind* values; a lab has one internet switch at most.
 	Kind string  `gorm:"type:varchar(20);not null;default:'lab'" json:"kind" mapstructure:"kind"`
 	X    float64 `gorm:"default:0" json:"x" mapstructure:"x"`
@@ -50,10 +50,10 @@ func (s ScenarioSwitch) ShapeProblem() (field, problem string) {
 type ScenarioCable struct {
 	entityManagementModels.BaseModel
 	ScenarioID uuid.UUID `gorm:"type:uuid;not null;index" json:"scenario_id" mapstructure:"scenario_id"`
-	MachineID  uuid.UUID `gorm:"type:uuid;not null;index" json:"machine_id" mapstructure:"machine_id"`
+	MachineID  uuid.UUID `gorm:"type:uuid;not null;index;index:idx_lab_cable_port,unique,where:deleted_at IS NULL" json:"machine_id" mapstructure:"machine_id"`
 	// Port is one of the machine's template's ports (DefaultPortName when it
 	// declares none). A port takes one cable.
-	Port     string    `gorm:"type:varchar(63);not null" json:"port" mapstructure:"port"`
+	Port     string    `gorm:"type:varchar(63);not null;index:idx_lab_cable_port,unique,where:deleted_at IS NULL" json:"port" mapstructure:"port"`
 	SwitchID uuid.UUID `gorm:"type:uuid;not null;index" json:"switch_id" mapstructure:"switch_id"`
 	// Vlan is 0 for no VLAN: a pointer could not be cleared by a PATCH.
 	Vlan        int   `gorm:"default:0" json:"vlan" mapstructure:"vlan"`
