@@ -329,7 +329,7 @@ func TestLaunchLab_Refusals_BeforeAnythingStarts(t *testing.T) {
 
 func TestLaunchLab_TTBackendBusyWithAnotherRun_AsksToRetryAndCountsNothing(t *testing.T) {
 	f := newLabRunFixture(t, true, 2)
-	f.tt.labStatus, f.tt.labStatusBody = http.StatusTooManyRequests, "this key is already creating a lab run; retry once it is done"
+	f.tt.labStatus, f.tt.labStatusBody = http.StatusTooManyRequests, `{"error":"lab_run_in_progress"}`
 
 	w := f.launch(t)
 
@@ -777,4 +777,34 @@ func TestLabRun_Rebuild_EndsTheOldLabFirst(t *testing.T) {
 	require.NoError(t, f.db.First(&router, "session_id = ?", old["router"].SessionID).Error)
 	assert.Equal(t, terminalModels.StateDeleted, router.State, "the old router no longer counts")
 	assert.Len(t, f.tt.labBodies, 2, "a new lab is started")
+}
+
+// tt-backend's other refusals of a lab run, each answered as the learner can
+// act on it, and none leaving a machine counted.
+func TestLaunchLab_TTBackendRefusals(t *testing.T) {
+	cases := map[string]struct {
+		status   int
+		body     string
+		want     int
+		saysWhat string
+	}{
+		"lab the network cannot run": {http.StatusBadRequest, `{"error":"machine router: no port eth9"}`, http.StatusUnprocessableEntity, "machine router: no port eth9"},
+		"another 429":                {http.StatusTooManyRequests, `{"error":"rate_limited"}`, http.StatusInternalServerError, ""},
+		"no host has room":           {http.StatusServiceUnavailable, `{"error":"no backend available"}`, http.StatusServiceUnavailable, "capacity"},
+		"tt-backend fails":           {http.StatusInternalServerError, `oops`, http.StatusInternalServerError, ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newLabRunFixture(t, true, 2)
+			f.tt.labStatus, f.tt.labStatusBody = c.status, c.body
+
+			w := f.launch(t)
+
+			assert.Equal(t, c.want, w.Code, w.Body.String())
+			assert.Contains(t, w.Body.String(), c.saysWhat)
+			var counting int64
+			require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ? AND state <> ?", f.learner, terminalModels.StateDeleted).Count(&counting).Error)
+			assert.Zero(t, counting)
+		})
+	}
 }
