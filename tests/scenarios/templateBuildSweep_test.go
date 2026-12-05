@@ -5,6 +5,7 @@ package scenarios_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,4 +58,22 @@ func TestTemplateBuildSweep_RecipeAFrozenCopyStillHas_Kept(t *testing.T) {
 
 	assert.Empty(t, fake.deleted)
 	assert.Len(t, storedBuilds(db, original.RecipeHash), 1)
+}
+
+// A freeze keeps the recipe: the labs on the frozen copy keep copying the
+// build they had.
+func TestFreeze_FrozenCopyKeepsTheRecipeAndPrebuild(t *testing.T) {
+	db := freshTestDB(t)
+	original := models.MachineTemplate{Name: "router", InstanceType: "S", SetupScript: "echo v1", Prebuild: true,
+		CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "debian-12"}}}
+	require.NoError(t, db.Create(&original).Error)
+	original = reloadTemplate(t, db, original.ID)
+	lab := makeScenario(t, db, "lab", "a", nil, false)
+	pointLabAt(t, db, lab, original.ID)
+
+	require.NoError(t, models.FreezeForItsLabs(db, &original, time.Now()))
+
+	frozen := reloadTemplate(t, db, labTemplateID(t, db, lab.ID))
+	assert.Equal(t, original.RecipeHash, frozen.RecipeHash)
+	assert.True(t, frozen.Prebuild)
 }
