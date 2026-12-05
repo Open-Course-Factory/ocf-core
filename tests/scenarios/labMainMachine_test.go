@@ -13,6 +13,7 @@ import (
 
 	"soli/formations/src/initialization"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 )
 
 func TestCreateLab_GetsItsMainMachineNamedAfterTheHostname(t *testing.T) {
@@ -82,4 +83,19 @@ func TestMigrateLabMainMachines_SQLite(t *testing.T) {
 
 func TestMigrateLabMainMachines_Postgres(t *testing.T) {
 	runLabMainMachineMigrationContract(t, postgresSchema(t))
+}
+
+// A list that reads only the main machine loads only it, with its template.
+func TestWithMainMachine_LoadsTheMainMachineAlone(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+	require.NoError(t, err)
+
+	var loaded models.Scenario
+	require.NoError(t, db.Scopes(models.WithMainMachine).First(&loaded, "id = ?", lab.ID).Error)
+
+	require.Len(t, loaded.Machines, 1)
+	assert.Equal(t, models.MainMachineOrder, loaded.Machines[0].Order)
+	assert.NotNil(t, loaded.MainTemplate())
 }
