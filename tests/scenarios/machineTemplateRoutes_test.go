@@ -613,3 +613,39 @@ func TestMachineTemplateEdit_FreezeOfAPublicTemplate_FrozenCopyStaysPublic(t *te
 	require.Equal(t, http.StatusNoContent, callTemplates(t, admin, http.MethodPatch, "/machine-templates/"+public.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "freeze"}).Code)
 	assert.True(t, reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).IsPublic)
 }
+
+// A deleted lab may be restored: it still runs on its template, keeps the
+// version it ran on, and holds the template back from deletion.
+func TestMachineTemplate_DeletedLabStillCountsAsRunningOnIt(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	lab := makeScenario(t, db, "lab", teacher, &orgID, false)
+	pointLabAt(t, db, lab, template.ID)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil).Code)
+	assert.Equal(t, http.StatusConflict, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2"}).Code)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "freeze"}).Code)
+	var restored models.Scenario
+	require.NoError(t, db.Unscoped().First(&restored, "id = ?", lab.ID).Error)
+	require.NotNil(t, restored.MachineTemplateID)
+	assert.NotEqual(t, template.ID, *restored.MachineTemplateID, "the deleted lab keeps the version it ran on")
+}
+
+// Two freezes of one template at once: the second finds no lab left to move
+// and keeps no copy of its own.
+func TestFreezeForItsLabs_NoLabLeft_KeepsNoCopy(t *testing.T) {
+	db := freshTestDB(t)
+	template := makeTemplate(t, db, "router", nil, false)
+	lab := makeScenario(t, db, "lab", "a", nil, false)
+	pointLabAt(t, db, lab, template.ID)
+
+	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	assert.ErrorIs(t, models.FreezeForItsLabs(db, &template, time.Now()), models.ErrNoLabToFreezeFor)
+	var frozen int64
+	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
+	assert.Equal(t, int64(1), frozen)
+}

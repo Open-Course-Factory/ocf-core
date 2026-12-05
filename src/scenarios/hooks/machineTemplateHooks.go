@@ -2,6 +2,7 @@ package scenarioHooks
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -101,7 +102,8 @@ func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContex
 		return errMayNotAuthorTemplate
 	}
 	var labs int64
-	if err := h.db.Model(&models.Scenario{}).Where("machine_template_id = ?", template.ID).Count(&labs).Error; err != nil {
+	// Deleted labs too: a restored lab must find its machine.
+	if err := h.db.Unscoped().Model(&models.Scenario{}).Where("machine_template_id = ?", template.ID).Count(&labs).Error; err != nil {
 		return err
 	}
 	if labs > 0 {
@@ -220,6 +222,9 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 	// Saved here, with the freeze and the images: the generic UPDATE that
 	// follows the hooks has nothing left to write.
 	clear(updates)
+	if errors.Is(err, models.ErrNoLabToFreezeFor) {
+		return entityErrors.NewConflictError("Someone saved this machine template meanwhile: reload it and save again")
+	}
 	return err
 }
 

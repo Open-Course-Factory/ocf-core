@@ -32,7 +32,8 @@ func (u MachineTemplateUsage) InUse() bool {
 // what the caller may see (CanSeeScenario, the rule of the lab list).
 func MachineTemplateUsageFor(db *gorm.DB, templateID uuid.UUID, userID string, roles []string) (MachineTemplateUsage, error) {
 	var labs []models.Scenario
-	if err := db.Select("id", "name", "title", "created_by_id", "organization_id", "is_public", "archived_at").
+	// Deleted labs too: a restored lab runs on its template again.
+	if err := db.Unscoped().Select("id", "name", "title", "created_by_id", "organization_id", "is_public", "archived_at").
 		Where("machine_template_id = ?", templateID).Order("name").Find(&labs).Error; err != nil {
 		return MachineTemplateUsage{}, err
 	}

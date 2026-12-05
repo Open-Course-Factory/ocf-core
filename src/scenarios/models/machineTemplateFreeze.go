@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -8,9 +9,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// ErrNoLabToFreezeFor is a freeze that found no lab left on the template: a
+// concurrent freeze moved them first.
+var ErrNoLabToFreezeFor = errors.New("no lab runs on this machine template any more")
+
 // FreezeForItsLabs keeps template's current version for the labs running on
-// it, in every organization: a frozen copy, with the template's images, that
-// each of those labs now runs on. They keep their machine whoever edits the
+// it, in every organization, deleted labs included: a frozen copy, with the
+// template's images, that each of those labs now runs on. They keep their machine whoever edits the
 // template next. One transaction: no lab is left between the two.
 func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) error {
 	return db.Transaction(func(tx *gorm.DB) error {
@@ -22,8 +27,16 @@ func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) err
 		if err := tx.Create(frozen).Error; err != nil {
 			return err
 		}
-		return tx.Model(&Scenario{}).Where("machine_template_id = ?", template.ID).
-			Update("machine_template_id", frozen.ID).Error
+		// Deleted labs too: a restored lab runs on the version it ran on.
+		moved := tx.Unscoped().Model(&Scenario{}).Where("machine_template_id = ?", template.ID).
+			Update("machine_template_id", frozen.ID)
+		if moved.Error != nil {
+			return moved.Error
+		}
+		if moved.RowsAffected == 0 {
+			return ErrNoLabToFreezeFor // rolls the copy back
+		}
+		return nil
 	})
 }
 
