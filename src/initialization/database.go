@@ -196,6 +196,8 @@ func AutoMigrateAll(db *gorm.DB) {
 		log.Fatalf("[LAB-MACHINE-MIGRATION] keep scenarios.machine_template_id: %v", err)
 	}
 	migrate(db, &scenarioModels.ScenarioMachine{})
+	migrate(db, &scenarioModels.ScenarioSwitch{})
+	migrate(db, &scenarioModels.ScenarioCable{})
 	// After the model, never before: the estimate is carried into a column that
 	// AutoMigrate has just created, and the prose one is dropped only once it
 	// has somewhere to land.
