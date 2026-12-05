@@ -114,10 +114,10 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		CreatedByID:             model.CreatedByID,
 		IsPublic:                model.IsPublic,
 		Kind:                    model.Kind,
-		Ports:                   model.Ports,
+		Ports:                   orEmpty(model.Ports),
 		InstanceKind:            model.InstanceKind,
 		BrowserReady:            model.BrowserReady,
-		Disks:                   model.Disks,
+		Disks:                   orEmpty(model.Disks),
 		FrozenAt:                model.FrozenAt,
 		LabOwned:                model.LabOwned,
 		InstanceType:            model.InstanceType,
@@ -135,6 +135,15 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		CreatedAt:               model.CreatedAt,
 		UpdatedAt:               model.UpdatedAt,
 	}
+}
+
+// orEmpty answers none as an empty list: a client reads [] where a legacy row
+// or an unset field holds null.
+func orEmpty[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
 }
 
 // MachineTemplateFromCreateInput is the one create input -> MachineTemplate

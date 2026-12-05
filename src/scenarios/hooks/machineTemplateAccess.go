@@ -27,14 +27,15 @@ func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
 	return ids, err
 }
 
-// CanReadMachineTemplate says whether the caller may read the template: an
-// administrator, or the rule of readableMachineTemplates.
+// CanReadMachineTemplate says whether the template exists and the caller may
+// read it: an administrator any, others by readableMachineTemplates.
 func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, templateID uuid.UUID) (bool, error) {
-	if access.IsAdmin(roles) {
-		return true, nil
+	templates := db.Model(&models.MachineTemplate{})
+	if !access.IsAdmin(roles) {
+		templates = readableMachineTemplates(db, userID)
 	}
 	var count int64
-	err := readableMachineTemplates(db, userID).Where("machine_templates.id = ?", templateID).Count(&count).Error
+	err := templates.Where("machine_templates.id = ?", templateID).Count(&count).Error
 	return count > 0, err
 }
 

@@ -186,3 +186,11 @@ func TestMachineTemplateOrgCreate_WithItsDistribution_Saved(t *testing.T) {
 	assert.Equal(t, "alpine-3", saved.CompatibleInstanceTypes[0].InstanceType)
 	assert.Equal(t, "apk", saved.CompatibleInstanceTypes[0].OsType)
 }
+
+// N3: an administrator reads every template, but a missing one is still missing.
+func TestMachineTemplateUsage_AdministratorAndAMissingTemplate_NotFound(t *testing.T) {
+	db := freshTestDB(t)
+	r := machineTemplateOrgRouter(t, db, "admin-1", []string{"administrator"})
+
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodGet, "/machine-templates/"+uuid.NewString()+"/usage", nil).Code)
+}
