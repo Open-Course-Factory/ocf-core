@@ -496,3 +496,21 @@ func TestLabTopology_Export_SortsSwitchesAndCables(t *testing.T) {
 	}
 	assert.Equal(t, []string{"admin:eth0", "client:eth1", "router:lan", "router:wan"}, ends)
 }
+
+// A network's other machines are picked templates: importing one takes the
+// right to author templates in the target organization. A single-machine lab
+// does not.
+func TestLabTopology_Import_WithoutTheTemplateAuthoringRight_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	author, orgID := seedLabAuthorWithoutTemplateRight(t, db, 4)
+	seeder := services.NewScenarioSeedService(db)
+
+	_, _, err := seeder.SeedScenario(networkLabInput(), author, []string{"member"}, &orgID)
+	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
+	assert.Zero(t, countLabRows(t, db, &models.Scenario{}))
+
+	_, _, err = seeder.SeedScenario(dto.SeedScenarioInput{Title: "Solo", InstanceType: "s", Steps: []dto.SeedStepInput{{Title: "One"}}},
+		author, []string{"member"}, &orgID)
+	assert.NoError(t, err, "a single-machine lab needs no template right")
+}

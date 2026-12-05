@@ -39,8 +39,11 @@ func MayHaveLabMachines(db *gorm.DB, userID string, roles []string, orgID *uuid.
 // LabMachinesCap is the one answer to "how many machines may this user's lab
 // in this organization have": one with the platform switch off (every lab has
 // its main machine), otherwise the MaxMachinesPerLab of the user's effective
-// plan there, from one to LabMachinesCeiling. Platform administrators are bound by the switch,
-// not by a plan: they get LabMachinesCeiling.
+// plan there, from one to LabMachinesCeiling. It is the plan's cap alone,
+// shared by authoring and launch; the authoring right
+// (CanAuthorMachineTemplates) is checked by the authoring paths. The plan is
+// the acting user's in the lab's organization. Platform administrators are
+// bound by the switch, not by a plan: they get LabMachinesCeiling.
 func LabMachinesCap(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) int {
 	if !MultiMachineLabsEnabled(db) {
 		return 1
