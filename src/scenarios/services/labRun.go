@@ -74,12 +74,9 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 func (s *ScenarioProvisioningService) labMachineSession(lab *models.Scenario, machine models.ScenarioMachine, main ScenarioProvisioning,
 	userID, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.CreateComposedSessionInput, error) {
 	view := labMachineView(lab, machine)
-	provisioning := main
-	if machine.Order != models.MainMachineOrder {
-		var err error
-		if provisioning, err = s.Resolve(view, orgID, plan, main.Backend); err != nil {
-			return ttDto.CreateComposedSessionInput{}, err
-		}
+	provisioning, err := s.labMachineProvisioning(lab, machine, main, orgID, plan)
+	if err != nil {
+		return ttDto.CreateComposedSessionInput{}, err
 	}
 	input, err := provisioning.ComposedSessionInput(s.db, userID, &view, terms, orgID, plan, namePrefix)
 	if err != nil {
@@ -88,6 +85,34 @@ func (s *ScenarioProvisioningService) labMachineSession(lab *models.Scenario, ma
 	input.Name += " · " + machine.Name
 	input.Hostname = machine.Name
 	return input, nil
+}
+
+// labMachineProvisioning is how machine is built: main for the main machine,
+// the machine's own resolution on main's host for the others.
+func (s *ScenarioProvisioningService) labMachineProvisioning(lab *models.Scenario, machine models.ScenarioMachine, main ScenarioProvisioning,
+	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ScenarioProvisioning, error) {
+	if machine.Order == models.MainMachineOrder {
+		return main, nil
+	}
+	return s.Resolve(labMachineView(lab, machine), orgID, plan, main.Backend)
+}
+
+// RunSizes are the sizes of every machine a run of lab starts, main being its
+// main machine's provisioning: main's alone for a lone run.
+func (s *ScenarioProvisioningService) RunSizes(lab *models.Scenario, main ScenarioProvisioning,
+	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) ([]string, error) {
+	if !IsLabRun(lab) {
+		return []string{main.Size}, nil
+	}
+	sizes := make([]string, 0, len(lab.Machines))
+	for _, machine := range lab.Machines {
+		provisioning, err := s.labMachineProvisioning(lab, machine, main, orgID, plan)
+		if err != nil {
+			return nil, err
+		}
+		sizes = append(sizes, provisioning.Size)
+	}
+	return sizes, nil
 }
 
 // labMachineNICs are the ports of the machine, one per cable; a cable to the
