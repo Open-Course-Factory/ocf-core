@@ -35,3 +35,23 @@ func TestUsersMeFeatures_OrgContext_SaysWhetherTheUserMayAuthorMachineTemplates(
 		assert.Equal(t, switchOn, resp.CanAuthorMachineTemplates, "switch on: %v", switchOn)
 	}
 }
+
+func TestUsersMeFeatures_OrgContext_GivesTheLabMachinesCap(t *testing.T) {
+	for switchOn, want := range map[bool]int{false: 1, true: 4} {
+		db := freshTestDB(t)
+		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "x", Enabled: true}).Error)
+		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MultiMachineLabsFeatureKey, Name: "y", Enabled: switchOn}).Error)
+		const userID = "lab-author"
+		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Réseau", Priority: 20, IsCatalog: true, MaxMachinesPerLab: 4})
+		createUserSubscription(t, db, userID, plan)
+		org := createTeamOrgWithoutSubscription(t, db, "network-org", userID)
+
+		w := getFeaturesInOrg(t, db, userID, org.ID)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var resp struct {
+			MaxMachinesPerLab int `json:"max_machines_per_lab"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, want, resp.MaxMachinesPerLab, "switch on: %v", switchOn)
+	}
+}
