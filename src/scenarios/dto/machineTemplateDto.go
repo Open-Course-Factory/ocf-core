@@ -32,6 +32,16 @@ type CreateMachineTemplateInput struct {
 	MachineApps      string               `json:"machine_apps" mapstructure:"machine_apps"`
 	MachineDisplay   string               `json:"machine_display" mapstructure:"machine_display"`
 	MachineBoot      string               `json:"machine_boot" mapstructure:"machine_boot"`
+	// CompatibleInstanceTypes are the distributions the machine boots, first
+	// choice first, as on a lab.
+	CompatibleInstanceTypes []MachineImageInput `json:"compatible_instance_types" mapstructure:"compatible_instance_types"`
+}
+
+// MachineImageInput is one distribution a template boots.
+type MachineImageInput struct {
+	InstanceType string `json:"instance_type" mapstructure:"instance_type"`
+	OsType       string `json:"os_type" mapstructure:"os_type"`
+	Priority     int    `json:"priority" mapstructure:"priority"`
 }
 
 // EditMachineTemplateInput changes a machine template. The organization and
@@ -97,7 +107,8 @@ type MachineTemplateOutput struct {
 }
 
 // CreateOrgMachineTemplateInput is a new template of the organization the
-// path names. CopyOf, when set, is a template whose images the new one takes.
+// path names. CopyOf, when set and the input names no images, is a template
+// whose images the new one takes.
 type CreateOrgMachineTemplateInput struct {
 	CreateMachineTemplateInput
 	CopyOf *uuid.UUID `json:"copy_of"`
