@@ -899,11 +899,15 @@ type SessionDetailResponse struct {
 	// trip through the list endpoint.
 	CorrectCount int64 `json:"correct_count"`
 	// TotalCorrectPossible mirrors ScenarioResultItem.TotalCorrectPossible.
-	TotalCorrectPossible int64               `json:"total_correct_possible"`
-	StartedAt            time.Time           `json:"started_at"`
-	CompletedAt          *time.Time          `json:"completed_at,omitempty"`
-	TerminalSessionID    *string             `json:"terminal_session_id,omitempty"`
-	Steps                []SessionStepDetail `json:"steps"`
+	TotalCorrectPossible int64      `json:"total_correct_possible"`
+	StartedAt            time.Time  `json:"started_at"`
+	CompletedAt          *time.Time `json:"completed_at,omitempty"`
+	TerminalSessionID    *string    `json:"terminal_session_id,omitempty"`
+	// Machines are a lab run's machines and their terminals, the main one
+	// first, for the command history and the live view of each; absent for
+	// a run of one machine.
+	Machines []LabRunMachine     `json:"machines,omitempty"`
+	Steps    []SessionStepDetail `json:"steps"`
 }
 
 // GetSessionDetail returns full session details with step-by-step progress for a specific session.
@@ -1037,7 +1041,28 @@ func (s *TeacherDashboardService) GetSessionDetails(groupID uuid.UUID, sessionID
 	}
 	userMap := fetchUserMap(userIDs)
 
-	return assembleBulkSessionDetails(sessionIDs, sessions, graph, tracking, userMap), nil
+	details := assembleBulkSessionDetails(sessionIDs, sessions, graph, tracking, userMap)
+	return details, s.attachRunMachines(details)
+}
+
+// attachRunMachines lists each lab run's machines on its detail.
+func (s *TeacherDashboardService) attachRunMachines(details []*SessionDetailResponse) error {
+	terminals := make([]string, 0, len(details))
+	for _, detail := range details {
+		if detail.TerminalSessionID != nil {
+			terminals = append(terminals, *detail.TerminalSessionID)
+		}
+	}
+	machines, err := RunMachinesOf(s.db, terminals)
+	if err != nil {
+		return err
+	}
+	for _, detail := range details {
+		if detail.TerminalSessionID != nil {
+			detail.Machines = machines[*detail.TerminalSessionID]
+		}
+	}
+	return nil
 }
 
 // distinctIDsFromSessions extracts the unique user_ids and scenario_ids from

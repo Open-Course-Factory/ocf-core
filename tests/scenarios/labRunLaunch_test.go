@@ -483,3 +483,21 @@ func TestLabRun_SessionInfo_DescribesTheLabAndItsTerminals(t *testing.T) {
 	require.Len(t, info.Lab.Cables, 2)
 	assert.Equal(t, 10, info.Lab.Cables[0].Vlan)
 }
+
+// The teacher dashboard lists each lab run's machines, read for many runs at
+// once: the main machine first.
+func TestRunMachinesOf_ListsEachLabRunsMachines(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	terminals := f.labTerminals(t)
+	main := terminals[f.lab.MainMachine().Name].SessionID
+
+	got, err := services.RunMachinesOf(f.db, []string{main, "lone-terminal"})
+
+	require.NoError(t, err)
+	assert.Equal(t, []services.LabRunMachine{
+		{Name: f.lab.MainMachine().Name, TerminalSessionID: main},
+		{Name: "router", TerminalSessionID: terminals["router"].SessionID},
+	}, got[main])
+	assert.NotContains(t, got, "lone-terminal", "a run that is no lab run lists none")
+}
