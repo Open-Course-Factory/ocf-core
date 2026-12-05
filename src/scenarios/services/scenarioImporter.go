@@ -158,7 +158,6 @@ type KillerCodaOCF struct {
 	MachineNetwork *bool `json:"machine_network,omitempty"`
 }
 
-
 // KillerCodaAssets describes files to copy into the environment
 type KillerCodaAssets struct {
 	Host01 []KillerCodaAsset `json:"host01,omitempty"`
