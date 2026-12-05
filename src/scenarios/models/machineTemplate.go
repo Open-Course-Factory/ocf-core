@@ -377,14 +377,14 @@ func GiveLabItsOwnTemplate(tx *gorm.DB, lab *Scenario) error {
 	if err := tx.First(&current, "id = ?", *lab.MachineTemplateID).Error; err != nil {
 		return err
 	}
-	images, err := imagesOf(tx, current.ID)
+	images, err := ImagesForACopy(tx, current.ID)
 	if err != nil {
 		return err
 	}
 	own := current.MachineCopy()
 	own.LabOwned = true
 	own.takeLabIdentity(lab)
-	own.CompatibleInstanceTypes = PreferenceOrderedImages(images)
+	own.CompatibleInstanceTypes = images
 	if err := tx.Create(own).Error; err != nil {
 		return err
 	}

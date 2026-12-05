@@ -85,12 +85,12 @@ func (c *machineTemplateController) takeImagesOf(ctx *gin.Context, template *mod
 	if !c.requireReadable(ctx, sourceID) {
 		return false
 	}
-	var images []models.ScenarioInstanceType
-	if err := c.db.Where("machine_template_id = ?", sourceID).Order("priority").Find(&images).Error; err != nil {
+	images, err := models.ImagesForACopy(c.db, sourceID)
+	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the template's images")
 		return false
 	}
-	template.CompatibleInstanceTypes = models.PreferenceOrderedImages(images)
+	template.CompatibleInstanceTypes = images
 	return true
 }
 
