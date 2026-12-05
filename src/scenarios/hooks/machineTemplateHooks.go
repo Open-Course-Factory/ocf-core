@@ -165,8 +165,8 @@ func decodeJSONUpdate(updates map[string]any, column string, into any) error {
 // it never freezes and never asks. Otherwise, on a template labs run on, the
 // mode decides: "all" edits it under them, "freeze" first keeps the current
 // version, with its images, for them (FreezeForItsLabs), and no mode gets a
-// 409 naming the labs, which is what the front's warning shows. "copy" never
-// reaches here: machineTemplateController.Edit saves it as a new template.
+// 409 naming the labs, which is what the front's warning shows. A copy is
+// not an edit: it is a create with copy_of.
 // New images replace the template's last, after a freeze kept the old ones.
 //
 // The transaction commits before the template's own UPDATE: an UPDATE that
@@ -260,7 +260,7 @@ func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *model
 		return false, machineTemplateInUseConflict(usage)
 	default:
 		return false, entityErrors.NewValidationError(models.MachineTemplateEditModeKey,
-			fmt.Sprintf("%q is not freeze, copy or all", mode))
+			fmt.Sprintf("%q is not freeze or all", mode))
 	}
 }
 
@@ -268,7 +268,7 @@ func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *model
 // details are the usage, the same shape GET /machine-templates/:id/usage
 // answers.
 func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
-	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all), only to the labs to come (mode freeze), or goes to a new template (mode copy)")
+	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all) or only to the labs to come (mode freeze)")
 	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
 }

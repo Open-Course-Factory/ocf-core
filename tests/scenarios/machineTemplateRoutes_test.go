@@ -27,7 +27,6 @@ import (
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
-	scenarioController "soli/formations/src/scenarios/routes"
 )
 
 func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
@@ -60,7 +59,7 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 	api.GET("/machine-templates", gen.GetEntities)
 	api.GET("/machine-templates/:id", gen.GetEntity)
 	api.POST("/machine-templates", gen.AddEntity)
-	api.PATCH("/machine-templates/:id", scenarioController.NewMachineTemplateController(db).Edit)
+	api.PATCH("/machine-templates/:id", gen.EditEntity)
 	api.DELETE("/machine-templates/:id", func(c *gin.Context) { gen.DeleteEntity(c, true) })
 	return r
 }
@@ -475,70 +474,6 @@ func TestMachineTemplateEdit_FreezeWithANewDistribution_LabsKeepTheOldOne(t *tes
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	assert.Equal(t, []string{"alpine-3"}, templateImages(t, db, f.template.ID))
 	assert.Equal(t, []string{"debian-12"}, templateImages(t, db, labTemplateID(t, db, f.ownLab.ID)))
-}
-
-// Copy leaves the template and its labs alone: the edit makes a new template
-// of the same organization, authored by the editor, which the answer carries.
-func TestMachineTemplateEdit_InUseModeCopy_AnswersTheNewTemplate(t *testing.T) {
-	db := freshTestDB(t)
-	f := sharedTemplateInUse(t, db)
-	require.NoError(t, db.Create(&models.ScenarioInstanceType{MachineTemplateID: &f.template.ID, InstanceType: "debian-12"}).Error)
-	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
-
-	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{
-		"mode": "copy", "title": "My router", "setup_script": "echo v2",
-	})
-	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
-	var out struct {
-		ID        uuid.UUID `json:"id"`
-		Title     string    `json:"title"`
-		CanManage bool      `json:"can_manage"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
-	assert.NotEqual(t, f.template.ID, out.ID)
-	assert.Equal(t, "My router", out.Title)
-	assert.True(t, out.CanManage)
-
-	copied := reloadTemplate(t, db, out.ID)
-	assert.Equal(t, "echo v2", copied.SetupScript)
-	assert.Equal(t, f.teacher, copied.CreatedByID)
-	assert.Equal(t, f.template.OrganizationID, copied.OrganizationID)
-	assert.False(t, copied.IsPublic)
-	assert.Equal(t, []string{"debian-12"}, templateImages(t, db, out.ID))
-
-	assert.Equal(t, "echo router", reloadTemplate(t, db, f.template.ID).SetupScript, "the original is untouched")
-	assert.Equal(t, f.template.ID, labTemplateID(t, db, f.ownLab.ID), "its labs stay on it")
-}
-
-// A frozen template is never edited, but it is copied.
-func TestMachineTemplateEdit_FrozenTemplateModeCopy_Created(t *testing.T) {
-	db := freshTestDB(t)
-	switchMachineTemplates(t, db, true)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
-	template := makeTemplate(t, db, "router", &orgID, false)
-	require.NoError(t, db.Model(&template).Update("frozen_at", time.Now()).Error)
-	r := machineTemplateRouter(t, db, teacher, []string{"member"})
-
-	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"mode": "copy", "title": "Thawed"})
-	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
-	var out struct {
-		ID uuid.UUID `json:"id"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
-	assert.Nil(t, reloadTemplate(t, db, out.ID).FrozenAt)
-}
-
-func TestMachineTemplateEdit_CopyWithoutTheRightToAuthor_Forbidden(t *testing.T) {
-	db := freshTestDB(t)
-	switchMachineTemplates(t, db, true)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
-	template := makeTemplate(t, db, "router", &orgID, false)
-	r := machineTemplateRouter(t, db, teacher, []string{"member"})
-
-	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"mode": "copy"}).Code)
-	var count int64
-	db.Model(&models.MachineTemplate{}).Count(&count)
-	assert.Equal(t, int64(1), count)
 }
 
 // An edit that changes nothing never freezes nor asks: it saves.
