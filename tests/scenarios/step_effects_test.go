@@ -41,7 +41,7 @@ func effectsSession(t *testing.T, db *gorm.DB, name string, step0, step1 models.
 	scenario := models.Scenario{
 		Name:         name,
 		Title:        name,
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -221,11 +221,10 @@ func TestStepBanners_StepZeroIntroIsStagedAsMotd(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "banners-step-zero",
-		Title:        "Step zero banner",
-		InstanceType: "ubuntu:22.04",
-		CreatedByID:  "creator-1",
-		SetupScript:  "echo setting up",
+		Name:            "banners-step-zero",
+		Title:           "Step zero banner",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "echo setting up"},
+		CreatedByID:     "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{
@@ -283,7 +282,7 @@ func TestStepBanners_StepZeroIntroIsStagedWithoutAnyScripts(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "banners-no-scripts",
 		Title:        "Banner, no scripts",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

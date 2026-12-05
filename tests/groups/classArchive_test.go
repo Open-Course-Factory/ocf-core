@@ -210,7 +210,7 @@ func seedClassMember(t *testing.T, db *gorm.DB, groupID uuid.UUID, userID string
 func seedPrivateScenario(t *testing.T, db *gorm.DB) scenarioModels.Scenario {
 	t.Helper()
 	scenario := scenarioModels.Scenario{
-		Name: "private-" + uuid.NewString()[:8], Title: "Private", InstanceType: "M", CreatedByID: "author", IsPublic: false,
+		Name: "private-" + uuid.NewString()[:8], Title: "Private", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "M"}, CreatedByID: "author", IsPublic: false,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&scenarioModels.ScenarioStep{ScenarioID: scenario.ID, Order: 1, Title: "Step"}).Error)

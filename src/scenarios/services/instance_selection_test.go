@@ -16,7 +16,7 @@ import (
 // --- resolveDistribution tests ---
 
 func TestResolveDistribution_MatchesOsType(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: "M"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "alpine", Prefix: "alp", OsType: "apk"},
 		{Name: "debian", Prefix: "deb", OsType: "deb", MinSizeKey: "xs", DefaultSizeKey: "s"},
@@ -28,7 +28,7 @@ func TestResolveDistribution_MatchesOsType(t *testing.T) {
 }
 
 func TestResolveDistribution_NoMatch(t *testing.T) {
-	scenario := models.Scenario{OsType: "rpm", InstanceType: "M"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "rpm", InstanceType: "M"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", Prefix: "deb", OsType: "deb"},
 	}
@@ -39,9 +39,7 @@ func TestResolveDistribution_NoMatch(t *testing.T) {
 
 func TestResolveDistribution_FeatureRequirement(t *testing.T) {
 	scenario := models.Scenario{
-		OsType:           "deb",
-		InstanceType:     "M",
-		RequiredFeatures: `["network"]`,
+		MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M", RequiredFeatures: `["network"]`},
 	}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian-basic", OsType: "deb", SupportedFeatures: nil},
@@ -55,9 +53,7 @@ func TestResolveDistribution_FeatureRequirement(t *testing.T) {
 
 func TestResolveDistribution_FeatureNotSupported(t *testing.T) {
 	scenario := models.Scenario{
-		OsType:           "deb",
-		InstanceType:     "M",
-		RequiredFeatures: `["gpu"]`,
+		MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M", RequiredFeatures: `["gpu"]`},
 	}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb", SupportedFeatures: []string{"network"}},
@@ -67,7 +63,7 @@ func TestResolveDistribution_FeatureNotSupported(t *testing.T) {
 }
 
 func TestResolveDistribution_MinSizeRespected(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: "XS"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "XS"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian-heavy", OsType: "deb", MinSizeKey: "M"},  // requires at least M
 		{Name: "debian-light", OsType: "deb", MinSizeKey: "XS"}, // XS is fine
@@ -78,7 +74,7 @@ func TestResolveDistribution_MinSizeRespected(t *testing.T) {
 }
 
 func TestResolveDistribution_EmptyFeatures(t *testing.T) {
-	scenario := models.Scenario{OsType: "apk", InstanceType: "S"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "apk", InstanceType: "S"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "alpine", OsType: "apk", SupportedFeatures: []string{"network"}},
 	}
@@ -89,7 +85,7 @@ func TestResolveDistribution_EmptyFeatures(t *testing.T) {
 }
 
 func TestResolveDistribution_DefaultSize(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: ""}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: ""}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb", DefaultSizeKey: "M"},
 	}
@@ -103,9 +99,7 @@ func TestResolveDistribution_DefaultSize(t *testing.T) {
 
 func TestResolveDistribution_InvalidJSON(t *testing.T) {
 	scenario := models.Scenario{
-		OsType:           "deb",
-		InstanceType:     "M",
-		RequiredFeatures: "docker,python3", // invalid JSON
+		MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M", RequiredFeatures: "docker,python3"},
 	}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb"},
@@ -148,10 +142,9 @@ func makeScenarioInstanceType(scenarioID uuid.UUID, instanceType string, osType 
 func TestResolveDistribution_CompatibleInstanceTypes_MatchByName(t *testing.T) {
 	scenarioID := uuid.New()
 	scenario := models.Scenario{
-		OsType: "deb",
-		CompatibleInstanceTypes: []models.ScenarioInstanceType{
+		MachineTemplate: &models.MachineTemplate{OsType: "deb", CompatibleInstanceTypes: []models.ScenarioInstanceType{
 			makeScenarioInstanceType(scenarioID, "rogueLite", "", 0),
-		},
+		}},
 	}
 	scenario.BaseModel = entityManagementModels.BaseModel{ID: scenarioID}
 
@@ -169,10 +162,10 @@ func TestResolveDistribution_CompatibleInstanceTypes_MatchByName(t *testing.T) {
 func TestResolveDistribution_CompatibleInstanceTypes_Priority(t *testing.T) {
 	scenarioID := uuid.New()
 	scenario := models.Scenario{
-		CompatibleInstanceTypes: []models.ScenarioInstanceType{
+		MachineTemplate: &models.MachineTemplate{CompatibleInstanceTypes: []models.ScenarioInstanceType{
 			makeScenarioInstanceType(scenarioID, "ubuntu", "", 10),
 			makeScenarioInstanceType(scenarioID, "rogueLite", "", 1),
-		},
+		}},
 	}
 	scenario.BaseModel = entityManagementModels.BaseModel{ID: scenarioID}
 
@@ -200,10 +193,9 @@ func TestResolveDistribution_CompatibleInstanceTypes_Priority(t *testing.T) {
 func TestResolveDistribution_CompatibleInstanceTypes_UnavailableIsRefused(t *testing.T) {
 	scenarioID := uuid.New()
 	scenario := models.Scenario{
-		OsType: "deb",
-		CompatibleInstanceTypes: []models.ScenarioInstanceType{
+		MachineTemplate: &models.MachineTemplate{OsType: "deb", CompatibleInstanceTypes: []models.ScenarioInstanceType{
 			makeScenarioInstanceType(scenarioID, "rogueLite", "", 0),
-		},
+		}},
 	}
 	scenario.BaseModel = entityManagementModels.BaseModel{ID: scenarioID}
 
@@ -232,11 +224,10 @@ func TestResolveDistribution_CompatibleInstanceTypes_UnavailableIsRefused(t *tes
 func TestResolveDistribution_CompatibleInstanceTypes_PartiallyAvailable(t *testing.T) {
 	scenarioID := uuid.New()
 	scenario := models.Scenario{
-		OsType: "deb",
-		CompatibleInstanceTypes: []models.ScenarioInstanceType{
+		MachineTemplate: &models.MachineTemplate{OsType: "deb", CompatibleInstanceTypes: []models.ScenarioInstanceType{
 			makeScenarioInstanceType(scenarioID, "rogueLite", "", 0),
 			makeScenarioInstanceType(scenarioID, "debian", "", 1),
-		},
+		}},
 	}
 	scenario.BaseModel = entityManagementModels.BaseModel{ID: scenarioID}
 
@@ -252,8 +243,7 @@ func TestResolveDistribution_CompatibleInstanceTypes_PartiallyAvailable(t *testi
 
 func TestResolveDistribution_CompatibleInstanceTypes_Empty(t *testing.T) {
 	scenario := models.Scenario{
-		OsType:                  "apk",
-		CompatibleInstanceTypes: []models.ScenarioInstanceType{},
+		MachineTemplate: &models.MachineTemplate{OsType: "apk", CompatibleInstanceTypes: []models.ScenarioInstanceType{}},
 	}
 
 	distributions := []terminalDto.TTDistribution{
@@ -269,10 +259,9 @@ func TestResolveDistribution_CompatibleInstanceTypes_Empty(t *testing.T) {
 func TestResolveDistribution_CompatibleInstanceTypes_UsesScenarioSize(t *testing.T) {
 	scenarioID := uuid.New()
 	scenario := models.Scenario{
-		InstanceType: "L",
-		CompatibleInstanceTypes: []models.ScenarioInstanceType{
+		MachineTemplate: &models.MachineTemplate{InstanceType: "L", CompatibleInstanceTypes: []models.ScenarioInstanceType{
 			makeScenarioInstanceType(scenarioID, "rogueLite", "", 0),
-		},
+		}},
 	}
 	scenario.BaseModel = entityManagementModels.BaseModel{ID: scenarioID}
 

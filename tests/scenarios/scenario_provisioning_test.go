@@ -15,11 +15,10 @@ func TestStartScenario_WithSetupScript_SetsProvisioningPhase(t *testing.T) {
 
 	// Create a scenario with a setup script
 	scenario := models.Scenario{
-		Name:         "provisioning-test",
-		Title:        "Provisioning Test",
-		InstanceType: "ubuntu:22.04",
-		CreatedByID:  "creator-1",
-		SetupScript:  "#!/bin/bash\necho setup",
+		Name:            "provisioning-test",
+		Title:           "Provisioning Test",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "#!/bin/bash\necho setup"},
+		CreatedByID:     "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -57,7 +56,7 @@ func TestStartScenario_WithoutSetupScript_NoProvisioningPhase(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "no-setup-test",
 		Title:        "No Setup Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -90,7 +89,7 @@ func TestProvisioningPhase_ClearedOnActive(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "phase-clear-test",
 		Title:        "Phase Clear Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

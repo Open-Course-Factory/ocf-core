@@ -44,7 +44,7 @@ func cards(t *testing.T, db *gorm.DB, userID string) []map[string]any {
 func TestGetAvailableScenarios_CardCarriesTheLocalMachineMemory(t *testing.T) {
 	t.Run("in the browser", func(t *testing.T) {
 		db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
-		require.NoError(t, db.Model(scenario).Update("instance_type", "xl").Error)
+		require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MachineTemplateID).Update("instance_type", "xl").Error)
 		got := cards(t, db, userID)
 		require.Len(t, got, 1)
 		assert.Equal(t, float64(4096), got[0]["local_machine_memory_mib"])
@@ -52,7 +52,7 @@ func TestGetAvailableScenarios_CardCarriesTheLocalMachineMemory(t *testing.T) {
 
 	t.Run("in a container", func(t *testing.T) {
 		db, userID, scenario, _ := localLaunchFixture(t, false, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
-		require.NoError(t, db.Model(scenario).Update("instance_type", "xl").Error)
+		require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MachineTemplateID).Update("instance_type", "xl").Error)
 		got := cards(t, db, userID)
 		require.Len(t, got, 1)
 		_, present := got[0]["local_machine_memory_mib"]
@@ -66,7 +66,7 @@ func TestGetAvailableScenarios_CardCarriesTheLocalMachineMemory(t *testing.T) {
 func TestGetAvailableScenarios_CardOfALocalRunIsJudgedAsLocal(t *testing.T) {
 	t.Run("no container host needed", func(t *testing.T) {
 		db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
-		require.NoError(t, db.Model(scenario).Update("instance_type", "m").Error)
+		require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MachineTemplateID).Update("instance_type", "m").Error)
 		configureTTServerForPersistence(t, "http://127.0.0.1:1") // tt-backend down
 
 		got := cards(t, db, userID)
@@ -91,7 +91,7 @@ func TestGetAvailableScenarios_CardOfALocalRunIsJudgedAsLocal(t *testing.T) {
 // it: memory and vCPUs follow that size, an unsized scenario included.
 func TestLocalMachine_MemoryAndCPUsFollowItsSize(t *testing.T) {
 	for _, instanceType := range []string{"", "unknown", "XL", "xs"} {
-		scenario := models.Scenario{InstanceType: instanceType}
+		scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{InstanceType: instanceType}}
 		size, ok := catalog.LookupSize(services.LocalProvisioning(scenario).Size)
 		require.True(t, ok, instanceType)
 		assert.Equal(t, max(size.MemoryMB, 1024), services.LocalMachineMemoryMiB(scenario), instanceType)

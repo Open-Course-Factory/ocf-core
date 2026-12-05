@@ -133,7 +133,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	var scenarios []models.Scenario
 
 	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
-		if err := sc.db.Scopes(models.NotArchived).Preload("CompatibleInstanceTypes").Find(&scenarios).Error; err != nil {
+		if err := sc.db.Scopes(models.NotArchived).Preload("MachineTemplate.CompatibleInstanceTypes").Find(&scenarios).Error; err != nil {
 			slog.Error("failed to fetch all scenarios", "err", err)
 			errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
 			return
@@ -146,7 +146,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		}
 		if assignments != nil {
 			if err := sc.db.Scopes(models.NotArchived).
-				Preload("CompatibleInstanceTypes").
+				Preload("MachineTemplate.CompatibleInstanceTypes").
 				Where("scenarios.id IN (?)", assignments.Select("scenario_id")).
 				Find(&scenarios).Error; err != nil {
 				slog.Error("failed to fetch available scenarios", "err", err)
@@ -157,7 +157,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 
 		// Also include public scenarios
 		var publicScenarios []models.Scenario
-		sc.db.Scopes(models.PublicCatalogue).Preload("CompatibleInstanceTypes").Find(&publicScenarios)
+		sc.db.Scopes(models.PublicCatalogue).Preload("MachineTemplate.CompatibleInstanceTypes").Find(&publicScenarios)
 		// Merge, avoiding duplicates
 		existingIDs := make(map[uuid.UUID]bool)
 		for _, s := range scenarios {
@@ -267,6 +267,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	// Convert to enriched output with launchability info
 	output := make([]dto.AvailableScenarioOutput, 0, len(scenarios))
 	for _, s := range scenarios {
+		machine := s.MachineTemplate
 		item := dto.AvailableScenarioOutput{
 			ID:                   s.ID,
 			Name:                 s.Name,
@@ -274,8 +275,8 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			Description:          s.Description,
 			Difficulty:           s.Difficulty,
 			EstimatedTimeMinutes: s.EstimatedTimeMinutes,
-			InstanceType:         s.InstanceType,
-			OsType:               s.OsType,
+			InstanceType:         machine.InstanceType,
+			OsType:               machine.OsType,
 			IsPublic:             s.IsPublic,
 			CanManage:            manageable[s.ID],
 			CanRun:               runnable[s.ID],
@@ -305,9 +306,9 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		}
 
 		// Convert compatible instance types
-		if len(s.CompatibleInstanceTypes) > 0 {
-			types := make([]dto.ScenarioInstanceTypeOutput, 0, len(s.CompatibleInstanceTypes))
-			for _, t := range s.CompatibleInstanceTypes {
+		if len(machine.CompatibleInstanceTypes) > 0 {
+			types := make([]dto.ScenarioInstanceTypeOutput, 0, len(machine.CompatibleInstanceTypes))
+			for _, t := range machine.CompatibleInstanceTypes {
 				types = append(types, dto.ScenarioInstanceTypeOutput{
 					ID:           t.ID,
 					ScenarioID:   t.ScenarioID,
@@ -322,7 +323,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		}
 
 		// Populate required features
-		if rf, rfErr := s.GetRequiredFeatures(); rfErr != nil {
+		if rf, rfErr := machine.GetRequiredFeatures(); rfErr != nil {
 			slog.Warn("invalid required_features for scenario", "scenario", s.Name, "err", rfErr)
 		} else {
 			item.RequiredFeatures = rf
@@ -628,7 +629,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 
 	// Load scenario with CompatibleInstanceTypes and Steps
 	var scenario models.Scenario
-	if err := sc.db.Preload("CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
+	if err := sc.db.Preload("MachineTemplate.CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}
@@ -1061,7 +1062,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 
 	// Load scenario with CompatibleInstanceTypes and Steps
 	var scenario models.Scenario
-	if err := sc.db.Preload("CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
+	if err := sc.db.Preload("MachineTemplate.CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}
@@ -1366,7 +1367,7 @@ func (sc *scenarioLaunchController) resumePausedRun(ctx *gin.Context, run *model
 // the gates of a launch — a rebuild is a new container — and answers.
 func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.ScenarioSession) {
 	var scenario models.Scenario
-	if err := sc.db.Preload("CompatibleInstanceTypes").Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
+	if err := sc.db.Preload("MachineTemplate.CompatibleInstanceTypes").Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}

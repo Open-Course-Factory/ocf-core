@@ -37,7 +37,7 @@ func seedRunOnTerminal(t *testing.T, db *gorm.DB, name string, crashTraps bool, 
 	scenario := models.Scenario{
 		Name:         name,
 		Title:        name,
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-" + name,
 		CrashTraps:   crashTraps,
 	}

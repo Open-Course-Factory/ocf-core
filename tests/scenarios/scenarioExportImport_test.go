@@ -28,15 +28,14 @@ func TestExportService_ExportAsJSON_Success(t *testing.T) {
 		Description:   "A test scenario for export",
 		Difficulty:    "beginner",
 		EstimatedTimeMinutes: 15,
-		InstanceType:  "ubuntu:22.04",
-		OsType:        "deb",
-		SourceType:    "seed",
-		FlagsEnabled:  true,
-		FlagSecret:    "test-secret",
-		CrashTraps:    false,
-		IntroText:     "# Welcome",
-		FinishText:    "# Done",
-		CreatedByID:   "user-1",
+		MachineTemplate:      &models.MachineTemplate{InstanceType: "ubuntu:22.04", OsType: "deb"},
+		SourceType:           "seed",
+		FlagsEnabled:         true,
+		FlagSecret:           "test-secret",
+		CrashTraps:           false,
+		IntroText:            "# Welcome",
+		FinishText:           "# Done",
+		CreatedByID:          "user-1",
 		Steps: []models.ScenarioStep{
 			{
 				Order:            0,
@@ -121,14 +120,14 @@ func TestExportService_ExportAsArchive_Success(t *testing.T) {
 		Description:   "Archive scenario",
 		Difficulty:    "intermediate",
 		EstimatedTimeMinutes: 30,
-		InstanceType:  "debian:12",
-		SourceType:    "seed",
-		FlagsEnabled:  true,
-		FlagSecret:    "secret",
-		CrashTraps:    true,
-		IntroText:     "# Intro Text",
-		FinishText:    "# Finish Text",
-		CreatedByID:   "user-1",
+		MachineTemplate:      &models.MachineTemplate{InstanceType: "debian:12"},
+		SourceType:           "seed",
+		FlagsEnabled:         true,
+		FlagSecret:           "secret",
+		CrashTraps:           true,
+		IntroText:            "# Intro Text",
+		FinishText:           "# Finish Text",
+		CreatedByID:          "user-1",
 		Steps: []models.ScenarioStep{
 			{
 				Order:            0,
@@ -222,7 +221,7 @@ func TestExportService_ExportMultiple_Success(t *testing.T) {
 	scenario1 := models.Scenario{
 		Name:         "multi-1",
 		Title:        "Multi 1",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		SourceType:   "seed",
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
@@ -232,7 +231,7 @@ func TestExportService_ExportMultiple_Success(t *testing.T) {
 	scenario2 := models.Scenario{
 		Name:         "multi-2",
 		Title:        "Multi 2",
-		InstanceType: "debian:12",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "debian:12"},
 		SourceType:   "seed",
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
@@ -323,8 +322,8 @@ func TestSeedService_Create_Success(t *testing.T) {
 	assert.Equal(t, "Seed Create Test", scenario.Title)
 	assert.Equal(t, "Testing seed create", scenario.Description)
 	assert.Equal(t, "beginner", scenario.Difficulty)
-	assert.Equal(t, "ubuntu:22.04", scenario.InstanceType)
-	assert.Equal(t, "deb", scenario.OsType)
+	assert.Equal(t, "ubuntu:22.04", scenario.MachineTemplate.InstanceType)
+	assert.Equal(t, "deb", scenario.MachineTemplate.OsType)
 	assert.True(t, scenario.FlagsEnabled)
 	assert.Empty(t, scenario.FlagSecret, "the secret is minted at the first run")
 	assert.Equal(t, "seed", scenario.SourceType)
@@ -382,7 +381,7 @@ func TestSeedService_Upsert_Updates(t *testing.T) {
 	// Description updated
 	assert.Equal(t, "Updated description", scenario2.Description)
 	// Instance type updated
-	assert.Equal(t, "debian:12", scenario2.InstanceType)
+	assert.Equal(t, "debian:12", scenario2.MachineTemplate.InstanceType)
 	// Flag secret preserved
 	assert.Equal(t, originalSecret, scenario2.FlagSecret)
 	// Steps replaced
@@ -425,7 +424,7 @@ func TestExportArchive_ContainsIndexJSON(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "index-check",
 		Title:        "Index Check",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		SourceType:   "seed",
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
@@ -469,7 +468,7 @@ func TestExportArchive_ContainsStepFiles(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "step-files-check",
 		Title:        "Step Files Check",
-		InstanceType: "alpine",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "alpine"},
 		SourceType:   "seed",
 		IntroText:    "# Intro",
 		FinishText:   "# Finish",
@@ -609,8 +608,8 @@ func TestExportImport_JSONRoundtrip(t *testing.T) {
 	assert.Equal(t, "Testing roundtrip", reimported.Description)
 	assert.Equal(t, "advanced", reimported.Difficulty)
 	assert.Equal(t, 60, reimported.EstimatedTimeMinutes)
-	assert.Equal(t, "ubuntu:22.04", reimported.InstanceType)
-	assert.Equal(t, "deb", reimported.OsType)
+	assert.Equal(t, "ubuntu:22.04", reimported.MachineTemplate.InstanceType)
+	assert.Equal(t, "deb", reimported.MachineTemplate.OsType)
 	assert.True(t, reimported.FlagsEnabled)
 	assert.False(t, reimported.CrashTraps)
 	assert.Equal(t, "# Welcome", reimported.IntroText)

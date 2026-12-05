@@ -31,7 +31,7 @@ func startScenarioWithLiveTerminal(t *testing.T, name string) (db *gorm.DB, svc 
 	scenario = models.Scenario{
 		Name:         name,
 		Title:        name,
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

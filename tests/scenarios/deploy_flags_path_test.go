@@ -46,7 +46,7 @@ func TestDeployFlags_WorldPathPreserved(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "world-path-test",
 		Title:        "World Path Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CreatedByID:  "creator-1",
@@ -80,7 +80,7 @@ func TestDeployFlags_TmpPathPreserved(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "tmp-path-test",
 		Title:        "Tmp Path Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CreatedByID:  "creator-1",
@@ -112,7 +112,7 @@ func TestDeployFlags_HomePathPreserved(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "home-path-test",
 		Title:        "Home Path Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CreatedByID:  "creator-1",
@@ -144,7 +144,7 @@ func TestDeployFlags_PathTraversalRejected(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "traversal-test",
 		Title:        "Traversal Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CreatedByID:  "creator-1",
@@ -176,7 +176,7 @@ func TestDeployFlags_DisallowedPathRewrittenToDefault(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "disallowed-path-test",
 		Title:        "Disallowed Path Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CreatedByID:  "creator-1",
@@ -208,7 +208,7 @@ func TestDeployFlags_EmptyPathDeploysNothing(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "empty-path-test",
 		Title:        "Empty Path Test",
-		InstanceType: "ubuntu:22.04",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CreatedByID:  "creator-1",
@@ -246,7 +246,7 @@ func TestDeployFlags_CrashTraps_EmptyPathSkipped(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "crash-traps-empty-path",
 		Title:        "Crash Traps Empty Path",
-		InstanceType: "debian",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CrashTraps:   true,
@@ -290,7 +290,7 @@ func TestDeployFlags_CustomAllowedPaths_Accepted(t *testing.T) {
 	scenario := models.Scenario{
 		Name:             "custom-allowed-paths",
 		Title:            "Custom Allowed Paths",
-		InstanceType:     "ubuntu:22.04",
+		MachineTemplate:  &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled:     true,
 		FlagSecret:       "test-secret",
 		CreatedByID:      "creator-1",
@@ -325,7 +325,7 @@ func TestDeployFlags_CustomAllowedPaths_Rejected(t *testing.T) {
 	scenario := models.Scenario{
 		Name:             "custom-paths-rejected",
 		Title:            "Custom Paths Rejected",
-		InstanceType:     "ubuntu:22.04",
+		MachineTemplate:  &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled:     true,
 		FlagSecret:       "test-secret",
 		CreatedByID:      "creator-1",
@@ -359,7 +359,7 @@ func TestDeployFlags_EmptyAllowedPaths_FallsBackToDefaults(t *testing.T) {
 	scenario := models.Scenario{
 		Name:             "empty-allowed-paths",
 		Title:            "Empty Allowed Paths",
-		InstanceType:     "ubuntu:22.04",
+		MachineTemplate:  &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		FlagsEnabled:     true,
 		FlagSecret:       "test-secret",
 		CreatedByID:      "creator-1",
@@ -393,7 +393,7 @@ func TestDeployFlags_CrashTraps_CustomPathStillDeployed(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "crash-traps-custom-path",
 		Title:        "Crash Traps Custom Path",
-		InstanceType: "debian",
+		MachineTemplate: &models.MachineTemplate{InstanceType: "debian"},
 		FlagsEnabled: true,
 		FlagSecret:   "test-secret",
 		CrashTraps:   true,

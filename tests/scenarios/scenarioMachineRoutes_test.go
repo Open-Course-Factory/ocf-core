@@ -76,16 +76,16 @@ func TestPATCHScenario_MachineFields(t *testing.T) {
 		{field: "machine", valid: models.ScenarioMachineLocal, refused: []string{"bogus"},
 			stored: func(s models.Scenario) string { return s.Machine }},
 		{field: "machine_apps", valid: `["nvim"]`, refused: []string{`["doom"]`, "nvim"}, clears: true, json: true,
-			stored: func(s models.Scenario) string { return s.MachineApps }},
+			stored: func(s models.Scenario) string { return s.MachineTemplate.MachineApps }},
 		{field: "machine_display", valid: models.ScenarioMachineDisplayDesktop, refused: []string{"fullscreen"},
-			stored: func(s models.Scenario) string { return s.MachineDisplay }},
+			stored: func(s models.Scenario) string { return s.MachineTemplate.MachineDisplay }},
 		{field: "machine_boot", valid: `{"jit":false}`, refused: []string{`{"append":"init=/bin/sh"}`, `{"turbo":true}`, `jit`},
-			clears: true, json: true, stored: func(s models.Scenario) string { return s.MachineBoot }},
+			clears: true, json: true, stored: func(s models.Scenario) string { return s.MachineTemplate.MachineBoot }},
 	}
 	for _, c := range cases {
 		t.Run(c.field, func(t *testing.T) {
 			db := freshTestDB(t)
-			scenario := &models.Scenario{Name: c.field, Title: c.field, InstanceType: "S", SourceType: "builtin", CreatedByID: "creator"}
+			scenario := &models.Scenario{Name: c.field, Title: c.field, MachineTemplate: &models.MachineTemplate{InstanceType: "S"}, SourceType: "builtin", CreatedByID: "creator"}
 			require.NoError(t, db.Create(scenario).Error)
 			r := setupScenarioPatchRouter(t, db, "creator", []string{"administrator"})
 			withScenarioHooks(t, db)
@@ -93,7 +93,7 @@ func TestPATCHScenario_MachineFields(t *testing.T) {
 			assertStored := func(want, msg string) {
 				t.Helper()
 				var s models.Scenario
-				require.NoError(t, db.First(&s, "id = ?", scenario.ID).Error)
+				require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&s, "id = ?", scenario.ID).Error)
 				if c.json && want != "" {
 					assert.JSONEq(t, want, c.stored(s), msg)
 				} else {
@@ -124,12 +124,12 @@ func TestPATCHScenario_MachineFields(t *testing.T) {
 // setting and offering no app.
 func TestCreateScenario_MachineFieldDefaults(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := &models.Scenario{Name: "defaults", Title: "Defaults", InstanceType: "S", SourceType: "builtin", CreatedByID: "creator"}
+	scenario := &models.Scenario{Name: "defaults", Title: "Defaults", MachineTemplate: &models.MachineTemplate{InstanceType: "S"}, SourceType: "builtin", CreatedByID: "creator"}
 	require.NoError(t, db.Create(scenario).Error)
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", scenario.ID).Error)
-	assert.Equal(t, models.ScenarioMachineDisplayTerminal, stored.MachineDisplay)
-	assert.Empty(t, stored.MachineBoot)
-	assert.Empty(t, stored.MachineApps)
+	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", scenario.ID).Error)
+	assert.Equal(t, models.ScenarioMachineDisplayTerminal, stored.MachineTemplate.MachineDisplay)
+	assert.Empty(t, stored.MachineTemplate.MachineBoot)
+	assert.Empty(t, stored.MachineTemplate.MachineApps)
 	assert.Equal(t, models.ScenarioMachineIncus, stored.Machine)
 }

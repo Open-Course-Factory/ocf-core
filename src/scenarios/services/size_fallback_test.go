@@ -12,7 +12,7 @@ import (
 // --- Size fallback tests (resolveDistribution with sizes catalog) ---
 
 func TestResolveDistribution_ValidSize_ReturnsAsIs(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: "M"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "M"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb", DefaultSizeKey: "S"},
 	}
@@ -28,7 +28,7 @@ func TestResolveDistribution_ValidSize_ReturnsAsIs(t *testing.T) {
 }
 
 func TestResolveDistribution_UnknownSize_FallsBackToDistDefault(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: "BOGUS"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "BOGUS"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb", DefaultSizeKey: "S"},
 	}
@@ -44,7 +44,7 @@ func TestResolveDistribution_UnknownSize_FallsBackToDistDefault(t *testing.T) {
 }
 
 func TestResolveDistribution_UnknownSize_NoDistDefault_FallsBackToSmallest(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: "BOGUS"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "BOGUS"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb", DefaultSizeKey: ""},
 	}
@@ -60,7 +60,7 @@ func TestResolveDistribution_UnknownSize_NoDistDefault_FallsBackToSmallest(t *te
 }
 
 func TestResolveDistribution_EmptyCatalog_PassThrough(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: "BOGUS"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "BOGUS"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb", DefaultSizeKey: "S"},
 	}
@@ -71,7 +71,7 @@ func TestResolveDistribution_EmptyCatalog_PassThrough(t *testing.T) {
 }
 
 func TestResolveDistribution_CaseInsensitiveMatch(t *testing.T) {
-	scenario := models.Scenario{OsType: "deb", InstanceType: "m"}
+	scenario := models.Scenario{MachineTemplate: &models.MachineTemplate{OsType: "deb", InstanceType: "m"}}
 	distributions := []terminalDto.TTDistribution{
 		{Name: "debian", OsType: "deb", DefaultSizeKey: "S"},
 	}

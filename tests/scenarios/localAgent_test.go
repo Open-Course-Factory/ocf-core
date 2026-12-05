@@ -484,7 +484,7 @@ func TestSweepLocalMachines_EndsAnExpiredMachine(t *testing.T) {
 func TestLocalBuild_StartsOverOnTheMachineOfAReloadedTab(t *testing.T) {
 	f := newAgentFixture(t)
 	scenario := models.Scenario{Name: "rebuilt-" + uuid.NewString(), Title: "Rebuilt", CreatedByID: "author",
-		Machine: models.ScenarioMachineLocal, SetupScript: "echo setting-up"}
+		Machine: models.ScenarioMachineLocal, MachineTemplate: &models.MachineTemplate{SetupScript: "echo setting-up"}}
 	require.NoError(t, f.db.Create(&scenario).Error)
 	require.NoError(t, f.db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Do", StepType: "terminal"}).Error)
 	require.NoError(t, f.db.Unscoped().Delete(&f.run).Error) // this run binds its own terminal

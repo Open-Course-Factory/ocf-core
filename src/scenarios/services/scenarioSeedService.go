@@ -99,39 +99,41 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 	}
 
 	return &models.Scenario{
-		Name:                    utils.GenerateSlug(input.Title),
-		Title:                   input.Title,
-		Description:             input.Description,
-		Difficulty:              input.Difficulty,
-		EstimatedTimeMinutes:    input.EstimatedTimeMinutes,
-		InstanceType:            input.InstanceType,
-		Hostname:                input.Hostname,
-		ShellPrompt:             orDefault(input.ShellPrompt, ""),
-		OsType:                  input.OsType,
-		SourceType:              "seed",
-		IsPublic:                input.IsPublic != nil && *input.IsPublic,
-		FlagsEnabled:            input.FlagsEnabled,
-		AllowedFlagPaths:        input.AllowedFlagPaths,
-		RequiredFeatures:        requiredFeatures,
-		BuildFeatures:           buildFeatures,
-		CrashTraps:              input.CrashTraps,
-		PortExposureAllowed:     input.PortExposureAllowed != nil && *input.PortExposureAllowed,
-		Kind:                    orDefault(input.Kind, models.ScenarioKindCourse),
-		Machine:                 orDefault(input.Machine, models.ScenarioMachineIncus),
-		MachineApps:             machineApps,
-		MachineDisplay:          orDefault(input.MachineDisplay, models.ScenarioMachineDisplayTerminal),
-		MachineBoot:             machineBoot,
-		MachineNetwork:          input.MachineNetwork != nil && *input.MachineNetwork,
-		SessionUser:             input.SessionUser,
-		Objectives:              input.Objectives,
-		Prerequisites:           input.Prerequisites,
-		DefaultLocale:           input.DefaultLocale,
-		Locales:                 locales,
-		IntroText:               input.IntroText,
-		FinishText:              input.FinishText,
-		SetupScript:             input.SetupScript,
-		CompatibleInstanceTypes: BuildCompatibleInstanceTypes(input.CompatibleInstanceTypes),
-		Steps:                   steps,
+		Name:                 utils.GenerateSlug(input.Title),
+		Title:                input.Title,
+		Description:          input.Description,
+		Difficulty:           input.Difficulty,
+		EstimatedTimeMinutes: input.EstimatedTimeMinutes,
+		SourceType:           "seed",
+		IsPublic:             input.IsPublic != nil && *input.IsPublic,
+		FlagsEnabled:         input.FlagsEnabled,
+		AllowedFlagPaths:     input.AllowedFlagPaths,
+		CrashTraps:           input.CrashTraps,
+		PortExposureAllowed:  input.PortExposureAllowed != nil && *input.PortExposureAllowed,
+		Machine:              orDefault(input.Machine, models.ScenarioMachineIncus),
+		Kind:                 orDefault(input.Kind, models.ScenarioKindCourse),
+		MachineNetwork:       input.MachineNetwork != nil && *input.MachineNetwork,
+		Objectives:           input.Objectives,
+		Prerequisites:        input.Prerequisites,
+		DefaultLocale:        input.DefaultLocale,
+		Locales:              locales,
+		IntroText:            input.IntroText,
+		FinishText:           input.FinishText,
+		Steps:                steps,
+		MachineTemplate: &models.MachineTemplate{
+			InstanceType:            input.InstanceType,
+			Hostname:                input.Hostname,
+			ShellPrompt:             orDefault(input.ShellPrompt, ""),
+			OsType:                  input.OsType,
+			RequiredFeatures:        requiredFeatures,
+			BuildFeatures:           buildFeatures,
+			MachineApps:             machineApps,
+			MachineDisplay:          orDefault(input.MachineDisplay, models.ScenarioMachineDisplayTerminal),
+			MachineBoot:             machineBoot,
+			SessionUser:             input.SessionUser,
+			SetupScript:             input.SetupScript,
+			CompatibleInstanceTypes: BuildCompatibleInstanceTypes(input.CompatibleInstanceTypes),
+		},
 	}, nil
 }
 
@@ -213,10 +215,14 @@ func (s *ScenarioSeedService) createSeededScenario(scenario *models.Scenario, in
 
 func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, built *models.Scenario, input dto.SeedScenarioInput) (*models.Scenario, error) {
 	newSteps := built.Steps
-	compatibleInstanceTypes := built.CompatibleInstanceTypes
+	compatibleInstanceTypes := built.MachineTemplate.CompatibleInstanceTypes
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&existing).Updates(seedScenarioUpdates(built, input)).Error; err != nil {
+		updates := seedScenarioUpdates(built, input)
+		if err := models.UpdateScenarioTemplate(tx, &existing, models.TakeMachineTemplateUpdates(updates)); err != nil {
+			return fmt.Errorf("failed to update scenario machine: %w", err)
+		}
+		if err := tx.Model(&existing).Updates(updates).Error; err != nil {
 			return fmt.Errorf("failed to update scenario: %w", err)
 		}
 
@@ -296,7 +302,7 @@ func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, bui
 	}
 
 	var scenario models.Scenario
-	if err := s.db.Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Steps.Hints", func(db *gorm.DB) *gorm.DB {
 		return db.Order("level ASC")
@@ -316,22 +322,22 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 		"description":            built.Description,
 		"difficulty":             built.Difficulty,
 		"estimated_time_minutes": built.EstimatedTimeMinutes,
-		"instance_type":          built.InstanceType,
-		"os_type":                built.OsType,
+		"instance_type":          built.MachineTemplate.InstanceType,
+		"os_type":                built.MachineTemplate.OsType,
 		"flags_enabled":          built.FlagsEnabled,
 		"allowed_flag_paths":     built.AllowedFlagPaths,
-		"required_features":      built.RequiredFeatures,
-		"build_features":         built.BuildFeatures,
+		"required_features":      built.MachineTemplate.RequiredFeatures,
+		"build_features":         built.MachineTemplate.BuildFeatures,
 		"crash_traps":            built.CrashTraps,
 		"intro_text":             built.IntroText,
 		"finish_text":            built.FinishText,
-		"setup_script":           built.SetupScript,
+		"setup_script":           built.MachineTemplate.SetupScript,
 	}
 	if input.Hostname != "" {
-		updates["hostname"] = built.Hostname
+		updates["hostname"] = built.MachineTemplate.Hostname
 	}
 	if input.ShellPrompt != nil {
-		updates["shell_prompt"] = built.ShellPrompt
+		updates["shell_prompt"] = built.MachineTemplate.ShellPrompt
 	}
 	if input.IsPublic != nil {
 		updates["is_public"] = built.IsPublic
@@ -346,19 +352,19 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 		updates["machine"] = built.Machine
 	}
 	if input.MachineApps != nil {
-		updates["machine_apps"] = built.MachineApps
+		updates["machine_apps"] = built.MachineTemplate.MachineApps
 	}
 	if input.MachineDisplay != nil {
-		updates["machine_display"] = built.MachineDisplay
+		updates["machine_display"] = built.MachineTemplate.MachineDisplay
 	}
 	if input.MachineBoot != nil {
-		updates["machine_boot"] = built.MachineBoot
+		updates["machine_boot"] = built.MachineTemplate.MachineBoot
 	}
 	if input.MachineNetwork != nil {
 		updates["machine_network"] = built.MachineNetwork
 	}
 	if input.SessionUser != nil {
-		updates["session_user"] = built.SessionUser
+		updates["session_user"] = built.MachineTemplate.SessionUser
 	}
 	if input.Objectives != "" {
 		updates["objectives"] = built.Objectives

@@ -8,7 +8,6 @@ import (
 
 	"soli/formations/src/auth/errors"
 	"soli/formations/src/scenarios/dto"
-	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalServices "soli/formations/src/terminalTrainer/services"
@@ -163,13 +162,14 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 	// steps have always resolved this way; the briefing was read straight off
 	// the scenario, so a French session opened with an English welcome.
 	var scenario models.Scenario
-	if err := sc.db.First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
+	if err := sc.db.Preload("MachineTemplate").First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
+		machine := scenario.MachineTemplate
 		response.ResumeMode = string(sc.sessionService.ResumeModeGiven(session, scenario.CrashTraps))
-		response.SessionUser = scenario.SessionUser
-		response.Hostname = scenario.Hostname
+		response.SessionUser = machine.SessionUser
+		response.Hostname = machine.Hostname
 		// Unparseable reads as none: the hooks refuse it on save.
-		response.MachineApps, _ = scenario.GetMachineApps()
-		response.MachineDisplay = scenario.MachineDisplay
+		response.MachineApps, _ = machine.GetMachineApps()
+		response.MachineDisplay = machine.MachineDisplay
 		response.MachineMemoryMiB = services.LocalMachineMemoryMiB(scenario)
 		response.MachineCPUs = services.LocalMachineCPUs(scenario)
 		boot := services.LocalMachineBootFor(sc.db, scenario)
@@ -386,7 +386,7 @@ func (sc *scenarioController) DuplicateScenario(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusCreated, scenarioRegistration.ScenarioToOutput(newScenario))
+	respondScenario(ctx, http.StatusCreated, newScenario)
 }
 
 

@@ -77,7 +77,7 @@ func enrolInExamClass(t *testing.T, db *gorm.DB, scenarioID uuid.UUID, userID st
 
 func examScenario(t *testing.T, db *gorm.DB) models.Scenario {
 	t.Helper()
-	scenario := models.Scenario{Name: "exam-" + uuid.NewString(), Title: "Exam", InstanceType: "ubuntu:22.04", CreatedByID: "teacher-1"}
+	scenario := models.Scenario{Name: "exam-" + uuid.NewString(), Title: "Exam", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "teacher-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Intro", StepType: "terminal"}).Error)
 	addExamQuizStep(t, db, scenario.ID)
@@ -137,7 +137,7 @@ func TestExamLock_PreviewRun_NeverLocks(t *testing.T) {
 
 func TestExamLock_LearningQuizSubmitted_DoesNotLock(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := models.Scenario{Name: "learning-" + uuid.NewString(), Title: "Learning", InstanceType: "ubuntu:22.04", CreatedByID: "teacher-1"}
+	scenario := models.Scenario{Name: "learning-" + uuid.NewString(), Title: "Learning", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"}, CreatedByID: "teacher-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{
 		ScenarioID: scenario.ID, Order: examQuizOrder, Title: "Practice", StepType: "quiz", ShowImmediateFeedback: true,

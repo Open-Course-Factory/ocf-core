@@ -34,7 +34,7 @@ func startRunWithRealFlags(t *testing.T, db *gorm.DB, scenarioID uuid.UUID) []mo
 func TestFlagSecret_ScenarioWithoutSecret_GetsOneStoredBeforeItsFlags(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := &models.Scenario{
-		Name: "no-secret", Title: "No Secret", InstanceType: "ubuntu:22.04",
+		Name: "no-secret", Title: "No Secret", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID: "editor-author", FlagsEnabled: true,
 	}
 	require.NoError(t, db.Create(scenario).Error)
@@ -58,7 +58,7 @@ func TestFlagSecret_ScenarioWithoutSecret_GetsOneStoredBeforeItsFlags(t *testing
 func TestFlagSecret_ScenarioWithoutFlagSteps_GetsNoSecret(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := &models.Scenario{
-		Name: "no-flag-steps", Title: "No Flag Steps", InstanceType: "ubuntu:22.04",
+		Name: "no-flag-steps", Title: "No Flag Steps", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID: "editor-author", FlagsEnabled: true,
 	}
 	require.NoError(t, db.Create(scenario).Error)

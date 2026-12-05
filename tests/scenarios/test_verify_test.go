@@ -35,7 +35,7 @@ func newTestVerifyFixture(t *testing.T, db *gorm.DB, owner string, isPreview boo
 	t.Helper()
 
 	scenario := models.Scenario{
-		Name: "test-verify", Title: "Test verify", InstanceType: "ubuntu:22.04",
+		Name: "test-verify", Title: "Test verify", MachineTemplate: &models.MachineTemplate{InstanceType: "ubuntu:22.04"},
 		CreatedByID: testVerifyAuthor,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
