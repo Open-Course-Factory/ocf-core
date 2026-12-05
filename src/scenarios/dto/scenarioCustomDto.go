@@ -755,7 +755,8 @@ type RunLabCable struct {
 	Switch      string `json:"switch"`
 	Vlan        int    `json:"vlan,omitempty"`
 	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
-	// Connected says the cable is plugged in right now: the learner may have
-	// unplugged it, and a trainer may have cut the internet.
-	Connected bool `json:"connected"`
+	// Connected says the cable is plugged in right now, as tt-backend reads it:
+	// the learner may have unplugged it, a trainer may have cut the internet.
+	// Absent when tt-backend could not tell.
+	Connected *bool `json:"connected,omitempty"`
 }

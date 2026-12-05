@@ -9,6 +9,8 @@ import (
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -41,6 +43,12 @@ type ScenarioController interface {
 type scenarioController struct {
 	scenarioControllerBase
 	sessionService *services.ScenarioSessionService
+	labPorts       labPortReader
+}
+
+// labPortReader reads whether each port of a lab run is connected.
+type labPortReader interface {
+	LabPortStates(sessionID string) ([]terminalDto.LabPortState, error)
 }
 
 // NewScenarioController creates a new scenario controller with its service dependencies
@@ -48,6 +56,7 @@ func NewScenarioController(db *gorm.DB) ScenarioController {
 	return &scenarioController{
 		scenarioControllerBase: newScenarioControllerBase(db),
 		sessionService:         services.NewScenarioSessionService(db, services.NewFlagService(), services.PlatformRunMachines()),
+		labPorts:               terminalServices.NewTerminalTrainerService(db),
 	}
 }
 
@@ -150,6 +159,9 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		lab, err := services.RunLabOf(sc.db, session.ScenarioID, *session.TerminalSessionID)
 		if err != nil {
 			slog.Warn("could not read the run's lab", "session_id", session.ID, "err", err)
+		}
+		if lab != nil {
+			sc.drawCableStates(lab, *session.TerminalSessionID)
 		}
 		response.Lab = lab
 	}
@@ -608,4 +620,24 @@ func (sc *scenarioController) GetOneScenarioHealth(ctx *gin.Context) {
 // @Security BearerAuth
 func (sc *scenarioController) GetLocalMachineApps(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"apps": models.LocalMachineApps})
+}
+
+// drawCableStates says on each cable of lab whether it is connected, as
+// tt-backend reads it. When tt-backend cannot tell, the cables say nothing
+// rather than a guess.
+func (sc *scenarioController) drawCableStates(lab *dto.RunLab, runTerminalID string) {
+	states, err := sc.labPorts.LabPortStates(runTerminalID)
+	if err != nil {
+		slog.Warn("could not read the lab run's port states", "terminal_session_id", runTerminalID, "err", err)
+		return
+	}
+	connected := make(map[string]bool, len(states))
+	for _, state := range states {
+		connected[state.Machine+"/"+state.Port] = state.Connected
+	}
+	for i, cable := range lab.Cables {
+		if state, known := connected[cable.Machine+"/"+cable.Port]; known {
+			lab.Cables[i].Connected = &state
+		}
+	}
 }
