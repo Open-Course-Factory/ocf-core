@@ -17,35 +17,53 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/initialization"
 	"soli/formations/src/scenarios/models"
 )
 
-// legacyMachineColumns are the scenarios columns as production has them,
-// left behind by AutoMigrate after the fields moved to the template.
-var legacyMachineColumns = map[string]string{
-	"instance_type":     "VARCHAR(255)",
-	"os_type":           "VARCHAR(50)",
-	"hostname":          "VARCHAR(63)",
-	"shell_prompt":      "TEXT",
-	"session_user":      "BIGINT",
-	"required_features": "TEXT",
-	"build_features":    "TEXT",
-	"setup_script":      "TEXT",
-	"machine_apps":      "TEXT",
-	"machine_display":   "VARCHAR(20)",
-	"machine_boot":      "TEXT",
+// legacyScenario is the scenarios table as the code before machine templates
+// created it: the machine columns with the tags they had on origin/main,
+// instance_type NOT NULL with no default among them. The current models are
+// migrated over it, as AutoMigrate does on an upgraded database, which leaves
+// these columns in place.
+type legacyScenario struct {
+	entityManagementModels.BaseModel
+	Name             string `gorm:"type:varchar(255);not null;index"`
+	Title            string `gorm:"type:varchar(500);not null"`
+	InstanceType     string `gorm:"type:varchar(255);not null"`
+	Hostname         string `gorm:"type:varchar(63)"`
+	ShellPrompt      string `gorm:"type:text"`
+	OsType           string `gorm:"type:varchar(50)"`
+	RequiredFeatures string `gorm:"type:text"`
+	MachineApps      string `gorm:"type:text"`
+	MachineDisplay   string `gorm:"type:varchar(20);default:'terminal'"`
+	MachineBoot      string `gorm:"type:text"`
+	BuildFeatures    string `gorm:"type:text"`
+	SessionUser      *int
+	SetupScript      string `gorm:"type:text"`
 }
 
-func migratedScenarioTables(t *testing.T, db *gorm.DB) {
+func (legacyScenario) TableName() string { return "scenarios" }
+
+// legacyScenarioWithoutRecentColumns is a database that skipped the releases
+// adding the browser machine and prompt columns.
+type legacyScenarioWithoutRecentColumns struct {
+	entityManagementModels.BaseModel
+	Name         string `gorm:"type:varchar(255);not null;index"`
+	Title        string `gorm:"type:varchar(500);not null"`
+	InstanceType string `gorm:"type:varchar(255);not null"`
+}
+
+func (legacyScenarioWithoutRecentColumns) TableName() string { return "scenarios" }
+
+func upgradeFrom(t *testing.T, db *gorm.DB, legacy any) {
 	t.Helper()
+	require.NoError(t, db.AutoMigrate(legacy))
 	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
-	for column, sqlType := range legacyMachineColumns {
-		require.NoError(t, db.Exec(fmt.Sprintf(`ALTER TABLE scenarios ADD COLUMN "%s" %s`, column, sqlType)).Error)
-	}
 }
 
-func machineTemplateMigrationSQLite(t *testing.T) *gorm.DB {
+func memorySQLite(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString())), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -55,13 +73,12 @@ func machineTemplateMigrationSQLite(t *testing.T) *gorm.DB {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	migratedScenarioTables(t, db)
 	return db
 }
 
-// machineTemplateMigrationPostgres runs the same migration on PostgreSQL, in
-// a schema of its own, and skips when no server answers.
-func machineTemplateMigrationPostgres(t *testing.T) *gorm.DB {
+// postgresSchema opens PostgreSQL on a schema of its own, and skips when no
+// server answers.
+func postgresSchema(t *testing.T) *gorm.DB {
 	t.Helper()
 	env := func(key, def string) string {
 		if v := os.Getenv(key); v != "" {
@@ -88,7 +105,6 @@ func machineTemplateMigrationPostgres(t *testing.T) *gorm.DB {
 		db.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE")
 		_ = sqlDB.Close()
 	})
-	migratedScenarioTables(t, db)
 	return db
 }
 
@@ -120,7 +136,7 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Exec("INSERT INTO scenario_instance_types (id, scenario_id, instance_type, priority) VALUES (?, ?, ?, ?)",
 		uuid.New(), image.ScenarioID, image.InstanceType, image.Priority).Error)
 
-	initialization.MigrateScenarioMachineTemplates(db)
+	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
 
 	var scenario models.Scenario
 	require.NoError(t, db.Preload("MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", active).Error)
@@ -150,7 +166,7 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Model(&models.MachineTemplate{}).Count(&templates).Error)
 	assert.Equal(t, int64(2), templates)
 
-	initialization.MigrateScenarioMachineTemplates(db)
+	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
 
 	var again int64
 	require.NoError(t, db.Model(&models.MachineTemplate{}).Count(&again).Error)
@@ -158,26 +174,32 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	var reread models.Scenario
 	require.NoError(t, db.First(&reread, "id = ?", active).Error)
 	assert.Equal(t, scenario.MachineTemplateID, reread.MachineTemplateID, "a second run moves nothing")
+
+	// The old instance_type column is NOT NULL and the code no longer writes
+	// it: a lab created after the upgrade must still save.
+	created := models.Scenario{Name: "after-upgrade", Title: "After upgrade", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}
+	require.NoError(t, db.Create(&created).Error, "a lab created after the upgrade must save")
 }
 
 func TestMigrateScenarioMachineTemplates_SQLite(t *testing.T) {
-	runMachineTemplateMigrationContract(t, machineTemplateMigrationSQLite(t))
+	db := memorySQLite(t)
+	upgradeFrom(t, db, &legacyScenario{})
+	runMachineTemplateMigrationContract(t, db)
 }
 
 func TestMigrateScenarioMachineTemplates_Postgres(t *testing.T) {
-	runMachineTemplateMigrationContract(t, machineTemplateMigrationPostgres(t))
+	db := postgresSchema(t)
+	upgradeFrom(t, db, &legacyScenario{})
+	runMachineTemplateMigrationContract(t, db)
 }
 
 // A database created after the move has no legacy columns: nothing to copy,
 // and the migration must not fail on their absence.
 func TestMigrateScenarioMachineTemplates_FreshDatabaseIsANoOp(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString())), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := memorySQLite(t)
 	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
 
-	initialization.MigrateScenarioMachineTemplates(db)
+	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
 
 	var templates int64
 	require.NoError(t, db.Model(&models.MachineTemplate{}).Count(&templates).Error)
@@ -187,16 +209,12 @@ func TestMigrateScenarioMachineTemplates_FreshDatabaseIsANoOp(t *testing.T) {
 // A database that skipped the release adding a machine column has the others
 // only: the missing one reads as empty instead of failing the whole move.
 func TestMigrateScenarioMachineTemplates_MissingLegacyColumnReadsAsEmpty(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString())), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioInstanceType{}))
-	require.NoError(t, db.Exec("ALTER TABLE scenarios ADD COLUMN instance_type VARCHAR(255)").Error)
+	db := memorySQLite(t)
+	upgradeFrom(t, db, &legacyScenarioWithoutRecentColumns{})
 	id := uuid.New()
 	require.NoError(t, db.Exec("INSERT INTO scenarios (id, name, title, instance_type) VALUES (?, 'old-lab', 'Old lab', 'xl')", id).Error)
 
-	initialization.MigrateScenarioMachineTemplates(db)
+	require.NoError(t, initialization.MigrateScenarioMachineTemplates(db))
 
 	var scenario models.Scenario
 	require.NoError(t, db.Preload("MachineTemplate").First(&scenario, "id = ?", id).Error)
@@ -204,4 +222,15 @@ func TestMigrateScenarioMachineTemplates_MissingLegacyColumnReadsAsEmpty(t *test
 	require.NoError(t, err)
 	assert.Equal(t, "xl", machine.InstanceType)
 	assert.Empty(t, machine.ShellPrompt)
+}
+
+// A move that fails is reported, so that startup stops on it instead of
+// serving labs without their machine.
+func TestMigrateScenarioMachineTemplates_FailureIsReturned(t *testing.T) {
+	db := memorySQLite(t)
+	upgradeFrom(t, db, &legacyScenario{})
+	require.NoError(t, db.Exec("INSERT INTO scenarios (id, name, title, instance_type) VALUES (?, 'old-lab', 'Old lab', 'xl')", uuid.New()).Error)
+	require.NoError(t, db.Migrator().DropTable(&models.MachineTemplate{}))
+
+	assert.Error(t, initialization.MigrateScenarioMachineTemplates(db))
 }

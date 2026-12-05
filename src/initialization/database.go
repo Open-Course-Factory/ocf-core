@@ -268,7 +268,9 @@ func AutoMigrateAll(db *gorm.DB) {
 
 	// After InlineFileBackedContent, which may still write the legacy
 	// scenarios.setup_script this copies into each lab's machine template.
-	MigrateScenarioMachineTemplates(db)
+	if err := MigrateScenarioMachineTemplates(db); err != nil {
+		log.Fatalf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
+	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines
 	// below: EnsureFreePlanExists keys on the current name and would otherwise
