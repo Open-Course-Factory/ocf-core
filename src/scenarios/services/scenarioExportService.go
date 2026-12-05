@@ -36,7 +36,8 @@ func withExportAssociations(db *gorm.DB) *gorm.DB {
 	return db.
 		Preload("Steps", byOrder).
 		Preload("Steps.Questions", byOrder).
-		Preload("Machines.MachineTemplate.CompatibleInstanceTypes")
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
+		Preload("Switches").Preload("Cables")
 }
 
 // ExportAsJSON loads a scenario with steps and returns the export DTO
@@ -98,19 +99,15 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 	if err != nil {
 		return nil, err
 	}
-	requiredFeatures, err := machine.GetRequiredFeatures()
+	main, err := exportMachine(machine)
 	if err != nil {
 		return nil, err
 	}
-	buildFeatures, err := machine.GetBuildFeatures()
+	topology, err := exportLabTopology(scenario)
 	if err != nil {
 		return nil, err
 	}
 	locales, err := scenario.GetLocales()
-	if err != nil {
-		return nil, err
-	}
-	machineApps, err := machine.GetMachineApps()
 	if err != nil {
 		return nil, err
 	}
@@ -151,47 +148,80 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 			HasFlag:                  step.HasFlag,
 			FlagPath:                 step.FlagPath,
 			FlagLevel:                step.FlagLevel,
+			Machine:                  step.Machine,
 			Questions:                exportQuestions(step.Questions),
 			Translations:             stepTranslations[step.ID],
 		})
 	}
 
-	declaredImages := declaredImageNames(scenario)
 	portExposureAllowed := scenario.PortExposureAllowed
 	runsOn := scenario.Machine
-	machineDisplay := machine.MachineDisplay
 
 	return &dto.SeedScenarioInput{
 		Title:                   scenario.Title,
 		Description:             scenario.Description,
 		Difficulty:              scenario.Difficulty,
 		EstimatedTimeMinutes:    scenario.EstimatedTimeMinutes,
-		InstanceType:            machine.InstanceType,
-		Hostname:                machine.Hostname,
-		ShellPrompt:             nonEmpty(machine.ShellPrompt),
-		OsType:                  machine.OsType,
+		InstanceType:            main.InstanceType,
+		Hostname:                main.Hostname,
+		ShellPrompt:             main.ShellPrompt,
+		OsType:                  main.OsType,
 		FlagsEnabled:            scenario.FlagsEnabled,
 		AllowedFlagPaths:        scenario.AllowedFlagPaths,
 		CrashTraps:              scenario.CrashTraps,
 		PortExposureAllowed:     &portExposureAllowed,
 		Machine:                 &runsOn,
-		MachineApps:             machineApps,
-		MachineDisplay:          &machineDisplay,
-		MachineBoot:             models.DecodeScenarioMachineBoot(machine.MachineBoot),
-		SessionUser:             machine.SessionUser,
+		MachineApps:             main.MachineApps,
+		MachineDisplay:          main.MachineDisplay,
+		MachineBoot:             main.MachineBoot,
+		SessionUser:             main.SessionUser,
 		IntroText:               scenario.IntroText,
 		FinishText:              scenario.FinishText,
-		SetupScript:             machine.SetupScript,
+		SetupScript:             main.SetupScript,
 		Objectives:              scenario.Objectives,
 		Prerequisites:           scenario.Prerequisites,
 		DefaultLocale:           scenario.DefaultLocale,
 		Locales:                 locales,
-		CompatibleInstanceTypes: declaredImages,
-		RequiredFeatures:        requiredFeatures,
-		BuildFeatures:           buildFeatures,
+		CompatibleInstanceTypes: main.CompatibleInstanceTypes,
+		RequiredFeatures:        main.RequiredFeatures,
+		BuildFeatures:           main.BuildFeatures,
 		Translations:            translations,
 		Lexicon:                 lexicon,
+		Topology:                topology,
 		Steps:                   steps,
+	}, nil
+}
+
+// exportMachine is a template's machine in the file's terms: the scenario's
+// own fields for the main machine, an inline machine for another.
+func exportMachine(machine *models.MachineTemplate) (dto.SeedMachineInput, error) {
+	requiredFeatures, err := machine.GetRequiredFeatures()
+	if err != nil {
+		return dto.SeedMachineInput{}, err
+	}
+	buildFeatures, err := machine.GetBuildFeatures()
+	if err != nil {
+		return dto.SeedMachineInput{}, err
+	}
+	machineApps, err := machine.GetMachineApps()
+	if err != nil {
+		return dto.SeedMachineInput{}, err
+	}
+	machineDisplay := machine.MachineDisplay
+	return dto.SeedMachineInput{
+		InstanceType:            machine.InstanceType,
+		Hostname:                machine.Hostname,
+		ShellPrompt:             nonEmpty(machine.ShellPrompt),
+		OsType:                  machine.OsType,
+		SessionUser:             machine.SessionUser,
+		SetupScript:             machine.SetupScript,
+		CompatibleInstanceTypes: declaredImageNames(machine),
+		RequiredFeatures:        requiredFeatures,
+		BuildFeatures:           buildFeatures,
+		MachineApps:             machineApps,
+		MachineDisplay:          &machineDisplay,
+		MachineBoot:             models.DecodeScenarioMachineBoot(machine.MachineBoot),
+		Ports:                   machine.Ports,
 	}, nil
 }
 
@@ -204,11 +234,11 @@ func nonEmpty(value string) *string {
 	return &value
 }
 
-// declaredImageNames lists the scenario's compatible distributions in the
+// declaredImageNames lists the machine's compatible distributions in the
 // author's order of preference.
-func declaredImageNames(scenario *models.Scenario) []string {
-	names := make([]string, 0, len(scenario.MainTemplate().CompatibleInstanceTypes))
-	for _, cit := range SortInstanceTypesByPriority(scenario.MainTemplate().CompatibleInstanceTypes) {
+func declaredImageNames(machine *models.MachineTemplate) []string {
+	names := make([]string, 0, len(machine.CompatibleInstanceTypes))
+	for _, cit := range SortInstanceTypesByPriority(machine.CompatibleInstanceTypes) {
 		names = append(names, cit.InstanceType)
 	}
 	return names
@@ -472,7 +502,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 	// distribution and fails provisioning on its first apt-get. Export is how a
 	// scenario moves between environments, so a lossy one is a silent
 	// downgrade, not a cosmetic gap.
-	declaredImages := declaredImageNames(scenario)
+	declaredImages := declaredImageNames(scenario.MainTemplate())
 	requiredFeatures, featErr := machine.GetRequiredFeatures()
 	if featErr != nil {
 		slog.Warn("scenario has unparseable required_features, exporting without them",

@@ -137,7 +137,7 @@ func TestFlagRule_SeededFlagStep_PatchTitleOnly_KeepsItsFlag(t *testing.T) {
 		Steps: []dto.SeedStepInput{
 			{Title: "Find the day", HasFlag: true, BackgroundScript: "echo OCF_ANSWER: tuesday"},
 		},
-	}, "seed-author", nil)
+	}, "seed-author", nil, nil)
 	require.NoError(t, err)
 
 	var step models.ScenarioStep
@@ -245,9 +245,9 @@ func TestFlagRule_ReseededFlagStepWithoutHasFlag_KeepsItsFlag(t *testing.T) {
 		},
 	}
 	seeder := services.NewScenarioSeedService(db)
-	_, _, err := seeder.SeedScenario(input, "seed-author", nil)
+	_, _, err := seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
-	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil)
+	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
 
 	var step models.ScenarioStep

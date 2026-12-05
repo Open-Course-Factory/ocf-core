@@ -22,12 +22,15 @@ func NewScenarioSeedService(db *gorm.DB) *ScenarioSeedService {
 // SeedScenario creates or updates a scenario with all its steps from a
 // SeedScenarioInput. Content that cannot be played is refused with a
 // *ScenarioContentError before anything is written.
-func (s *ScenarioSeedService) SeedScenario(input dto.SeedScenarioInput, userID string, orgID *uuid.UUID) (*models.Scenario, bool, error) {
+func (s *ScenarioSeedService) SeedScenario(input dto.SeedScenarioInput, userID string, roles []string, orgID *uuid.UUID) (*models.Scenario, bool, error) {
 	built, err := buildSeedScenario(input)
 	if err != nil {
 		return nil, false, err
 	}
 	if err := validateSeedContent(built, input); err != nil {
+		return nil, false, err
+	}
+	if err := requireTopologyAllowed(s.db, userID, roles, orgID, input.Topology); err != nil {
 		return nil, false, err
 	}
 	built.CreatedByID = userID
@@ -46,23 +49,11 @@ func (s *ScenarioSeedService) SeedScenario(input dto.SeedScenarioInput, userID s
 // normalisation every import path applies, so validation sees what would be
 // stored.
 func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
-	requiredFeatures, err := EncodeNameList(input.RequiredFeatures)
-	if err != nil {
-		return nil, err
-	}
-	buildFeatures, err := EncodeNameList(input.BuildFeatures)
-	if err != nil {
-		return nil, err
-	}
 	locales, err := EncodeNameList(input.Locales)
 	if err != nil {
 		return nil, err
 	}
-	machineApps, err := EncodeNameList(input.MachineApps)
-	if err != nil {
-		return nil, err
-	}
-	machineBoot, err := models.EncodeScenarioMachineBoot(input.MachineBoot)
+	mainTemplate, err := buildSeedMachineTemplate(input.MainMachine())
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +84,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 			HasFlag:                  hasFlag,
 			FlagPath:                 st.FlagPath,
 			FlagLevel:                st.FlagLevel,
+			Machine:                  st.Machine,
 			Hints:                    BuildStepHints(st.HintContent),
 			Questions:                buildSeedQuestions(st.Questions),
 		}
@@ -118,20 +110,43 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		IntroText:            input.IntroText,
 		FinishText:           input.FinishText,
 		Steps:                steps,
-		Machines: models.MainMachineOn(&models.MachineTemplate{
-			InstanceType:            input.InstanceType,
-			Hostname:                input.Hostname,
-			ShellPrompt:             orDefault(input.ShellPrompt, ""),
-			OsType:                  input.OsType,
-			RequiredFeatures:        requiredFeatures,
-			BuildFeatures:           buildFeatures,
-			MachineApps:             machineApps,
-			MachineDisplay:          orDefault(input.MachineDisplay, models.ScenarioMachineDisplayTerminal),
-			MachineBoot:             machineBoot,
-			SessionUser:             input.SessionUser,
-			SetupScript:             input.SetupScript,
-			CompatibleInstanceTypes: BuildCompatibleInstanceTypes(input.CompatibleInstanceTypes),
-		}),
+		Machines:             mainMachineOf(input, mainTemplate),
+	}, nil
+}
+
+// buildSeedMachineTemplate is a machine of the file as a new template: the
+// main machine's fields, or a lab machine written inline.
+func buildSeedMachineTemplate(in dto.SeedMachineInput) (*models.MachineTemplate, error) {
+	requiredFeatures, err := EncodeNameList(in.RequiredFeatures)
+	if err != nil {
+		return nil, err
+	}
+	buildFeatures, err := EncodeNameList(in.BuildFeatures)
+	if err != nil {
+		return nil, err
+	}
+	machineApps, err := EncodeNameList(in.MachineApps)
+	if err != nil {
+		return nil, err
+	}
+	machineBoot, err := models.EncodeScenarioMachineBoot(in.MachineBoot)
+	if err != nil {
+		return nil, err
+	}
+	return &models.MachineTemplate{
+		InstanceType:            in.InstanceType,
+		Hostname:                in.Hostname,
+		ShellPrompt:             orDefault(in.ShellPrompt, ""),
+		OsType:                  in.OsType,
+		RequiredFeatures:        requiredFeatures,
+		BuildFeatures:           buildFeatures,
+		MachineApps:             machineApps,
+		MachineDisplay:          orDefault(in.MachineDisplay, models.ScenarioMachineDisplayTerminal),
+		MachineBoot:             machineBoot,
+		SessionUser:             in.SessionUser,
+		SetupScript:             in.SetupScript,
+		Ports:                   in.Ports,
+		CompatibleInstanceTypes: BuildCompatibleInstanceTypes(in.CompatibleInstanceTypes),
 	}, nil
 }
 
@@ -158,7 +173,7 @@ func buildSeedQuestions(inputs []dto.SeedQuestionInput) []models.ScenarioStepQue
 // validateSeedContent adds what only the JSON shape carries — translations and
 // the lexicon — to the checks every import path shares.
 func validateSeedContent(built *models.Scenario, input dto.SeedScenarioInput) error {
-	problems := ScenarioContentProblems(built)
+	problems := append(ScenarioContentProblems(built), topologyContentProblems(input)...)
 
 	scenarioLocales := make([]string, len(input.Translations))
 	for i, t := range input.Translations {
@@ -202,6 +217,9 @@ func (s *ScenarioSeedService) createSeededScenario(scenario *models.Scenario, in
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(scenario).Error; err != nil {
 			return fmt.Errorf("failed to create scenario: %w", err)
+		}
+		if err := applyFileTopology(tx, scenario, input.Topology); err != nil {
+			return err
 		}
 		return replaceSeededLanguageContent(tx, scenario.ID, scenario.Steps, input)
 	})
@@ -283,6 +301,9 @@ func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, bui
 			}
 		}
 
+		if err := applyFileTopology(tx, &existing, input.Topology); err != nil {
+			return err
+		}
 		return replaceSeededLanguageContent(tx, existing.ID, newSteps, input)
 	})
 	if err != nil {

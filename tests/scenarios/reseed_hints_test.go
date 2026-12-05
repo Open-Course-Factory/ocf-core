@@ -22,7 +22,7 @@ func seedOneStepWithHint(t *testing.T, db *gorm.DB, hintContent string) *models.
 		Title:        "reseed-hints",
 		InstanceType: "debian",
 		Steps:        []dto.SeedStepInput{{Title: "Only", TextContent: "Look around.", HintContent: hintContent}},
-	}, "reseed-user", nil)
+	}, "reseed-user", nil, nil)
 	require.NoError(t, err)
 	return scenario
 }
@@ -77,9 +77,9 @@ func TestReseed_KeepsQuizQuestions(t *testing.T) {
 		}}},
 	}
 	seeder := services.NewScenarioSeedService(db)
-	_, _, err := seeder.SeedScenario(input, "reseed-user", nil)
+	_, _, err := seeder.SeedScenario(input, "reseed-user", nil, nil)
 	require.NoError(t, err)
-	scenario, _, err := seeder.SeedScenario(input, "reseed-user", nil)
+	scenario, _, err := seeder.SeedScenario(input, "reseed-user", nil, nil)
 	require.NoError(t, err)
 
 	var count int64

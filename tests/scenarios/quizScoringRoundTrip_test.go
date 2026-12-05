@@ -66,7 +66,7 @@ func TestQuizScoring_JSONExportReseed_KeepsScoringSettings(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &reimport))
 	reimport.Title = "quiz-scoring-json-copy"
 
-	copied, _, err := services.NewScenarioSeedService(sharedTestDB).SeedScenario(reimport, "user-2", nil)
+	copied, _, err := services.NewScenarioSeedService(sharedTestDB).SeedScenario(reimport, "user-2", nil, nil)
 	require.NoError(t, err)
 	assertPartialNoPenalty(t, loadOnlyStep(t, copied.ID))
 }
