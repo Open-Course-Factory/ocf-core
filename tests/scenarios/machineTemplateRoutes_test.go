@@ -170,10 +170,11 @@ func TestMachineTemplateEdit_WithoutTheRightToAuthor_Forbidden(t *testing.T) {
 		role       orgModels.OrganizationMemberRole
 		planAllows bool
 		switchOn   bool
+		status     int
 	}{
-		{"learner", "member", true, true},
-		{"plan without templates", "teacher", false, true},
-		{"switch off", "teacher", true, false},
+		{"learner, who cannot even read it", "member", true, true, http.StatusNotFound},
+		{"plan without templates", "teacher", false, true, http.StatusForbidden},
+		{"switch off", "teacher", true, false, http.StatusForbidden},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -183,8 +184,8 @@ func TestMachineTemplateEdit_WithoutTheRightToAuthor_Forbidden(t *testing.T) {
 			template := makeTemplate(t, db, "router", &orgID, false)
 			r := machineTemplateRouter(t, db, userID, []string{"member"})
 
-			assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
-			assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil).Code)
+			assert.Equal(t, tc.status, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
+			assert.Equal(t, tc.status, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil).Code)
 			assert.Equal(t, "router", reloadTemplate(t, db, template.ID).Title)
 		})
 	}
@@ -648,4 +649,63 @@ func TestFreezeForItsLabs_NoLabLeft_KeepsNoCopy(t *testing.T) {
 	var frozen int64
 	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
 	assert.Equal(t, int64(1), frozen)
+}
+
+// N1: who may edit comes before what state the template is in.
+func TestMachineTemplateEdit_FrozenTemplateByAnOutsider_Forbidden(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", true)
+	template := makeTemplate(t, db, "router", &orgID, true)
+	require.NoError(t, db.Model(&template).Update("frozen_at", time.Now()).Error)
+	r := machineTemplateRouter(t, db, learner, []string{"member"})
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
+}
+
+// N2: a template the caller cannot read answers as a missing one, on writes too.
+func TestMachineTemplate_WriteToAnUnreadableTemplate_NotFound(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, _ := seedTemplateAuthor(t, db, "teacher", true)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", true)
+	secret := makeTemplate(t, db, "secret", &otherOrg, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+secret.ID.String(), map[string]any{"title": "x"}).Code)
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodDelete, "/machine-templates/"+secret.ID.String(), nil).Code)
+}
+
+// N4: the warning dialog tells the in-use 409 from the others by its code.
+func TestMachineTemplateEdit_InUseConflict_HasItsOwnCode(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	r := machineTemplateRouter(t, db, f.teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2"})
+	require.Equal(t, http.StatusConflict, w.Code)
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "template_in_use", body.Error.Code)
+}
+
+// N5: no interfaces and no disks read as empty lists, legacy rows included.
+func TestMachineTemplateRead_NoPortsNoDisks_EmptyLists(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "box", &orgID, false)
+	require.NoError(t, db.Exec("UPDATE machine_templates SET ports = NULL, disks = NULL WHERE id = ?", template.ID).Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+template.ID.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	var raw map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &raw))
+	assert.Equal(t, "[]", string(raw["ports"]))
+	assert.Equal(t, "[]", string(raw["disks"]))
 }
