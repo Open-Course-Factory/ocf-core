@@ -42,15 +42,6 @@ func mainMachineEntry(topology *dto.SeedTopologyInput) *dto.SeedLabMachineInput 
 	return nil
 }
 
-// fileMainMachineName is the name the file gives its main machine: the
-// topology block's, else the one its hostname makes.
-func fileMainMachineName(topology *dto.SeedTopologyInput, hostname string) string {
-	if main := mainMachineEntry(topology); main != nil {
-		return main.Name
-	}
-	return models.MainMachineName(hostname)
-}
-
 // labMachineCount is how many machines the file's lab has, the main one included.
 func labMachineCount(topology *dto.SeedTopologyInput) int {
 	if topology == nil {
@@ -81,23 +72,13 @@ func requireTopologyAllowed(db *gorm.DB, userID string, roles []string, orgID *u
 }
 
 // topologyContentProblems checks what only the file's own terms show: how
-// each machine entry names its template, and the machines the steps name. The
-// network itself is checked as the lab will hold it (applyLabTopology).
-func topologyContentProblems(topology *dto.SeedTopologyInput, hostname string, steps []models.ScenarioStep) []string {
-	machines := map[string]bool{fileMainMachineName(topology, hostname): true}
-	var problems []string
-	if topology != nil {
-		problems = append(problems, machineEntryProblems(topology.Machines)...)
-		for _, entry := range topology.Machines {
-			machines[entry.Name] = true
-		}
+// each machine entry names its template. The network and the machines the
+// steps name are checked as the lab will hold them (applyFileTopology).
+func topologyContentProblems(topology *dto.SeedTopologyInput) []string {
+	if topology == nil {
+		return nil
 	}
-	for i, step := range steps {
-		if step.Machine != "" && !machines[step.Machine] {
-			problems = append(problems, fmt.Sprintf("step %d (%s): the lab has no machine %q", i+1, step.Title, step.Machine))
-		}
-	}
-	return problems
+	return machineEntryProblems(topology.Machines)
 }
 
 // machineEntryProblems checks that the main machine entry names no template
@@ -130,6 +111,15 @@ func switchOf(entry dto.SeedLabSwitchInput) models.ScenarioSwitch {
 // lab's network (a new lab has its main machine alone), which must still hold
 // with the file's main machine (its ports).
 func applyFileTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyInput) error {
+	if err := applyOrCheckLabNetwork(tx, lab, topology); err != nil {
+		return err
+	}
+	return requireStepsOnLabMachines(tx, lab.ID)
+}
+
+// applyOrCheckLabNetwork applies the topology block, or checks the kept
+// network when the file has none.
+func applyOrCheckLabNetwork(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyInput) error {
 	if topology != nil {
 		return applyLabTopology(tx, lab, topology)
 	}
@@ -138,6 +128,26 @@ func applyFileTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopo
 		return err
 	}
 	return networkContentError(network.Problems())
+}
+
+// requireStepsOnLabMachines refuses the file when one of the lab's steps, as
+// written, names a machine the lab, as written, lacks (models.LabMachineNames).
+func requireStepsOnLabMachines(tx *gorm.DB, labID uuid.UUID) error {
+	names, err := models.LabMachineNames(tx, labID)
+	if err != nil {
+		return err
+	}
+	var steps []models.ScenarioStep
+	if err := tx.Select("order", "title", "machine").Where("scenario_id = ?", labID).Order("\"order\" ASC").Find(&steps).Error; err != nil {
+		return fmt.Errorf("load the lab's steps: %w", err)
+	}
+	var problems []string
+	for _, step := range steps {
+		if !names[step.Machine] {
+			problems = append(problems, fmt.Sprintf("step %d (%s): the lab has no machine %q", step.Order+1, step.Title, step.Machine))
+		}
+	}
+	return contentErrorOrNil(problems)
 }
 
 // applyLabTopology makes the file's network the lab's: it replaces the lab's

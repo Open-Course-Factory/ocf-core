@@ -135,3 +135,17 @@ func (s *Scenario) MainTemplate() *MachineTemplate {
 	template, _ := s.Template()
 	return template
 }
+
+// LabMachineNames are the names a step of the lab may run on: its machines'
+// and "", its main machine.
+func LabMachineNames(db *gorm.DB, labID uuid.UUID) (map[string]bool, error) {
+	var names []string
+	if err := db.Model(&ScenarioMachine{}).Where("scenario_id = ?", labID).Pluck("name", &names).Error; err != nil {
+		return nil, fmt.Errorf("load the lab's machines: %w", err)
+	}
+	known := map[string]bool{"": true}
+	for _, name := range names {
+		known[name] = true
+	}
+	return known, nil
+}

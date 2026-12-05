@@ -50,14 +50,11 @@ func (h *ScenarioStepMachineHook) Execute(ctx *hooks.HookContext) error {
 }
 
 func (h *ScenarioStepMachineHook) requireLabMachine(labID uuid.UUID, machine string) error {
-	if machine == "" {
-		return nil
-	}
-	var found int64
-	if err := h.db.Model(&models.ScenarioMachine{}).Where("scenario_id = ? AND name = ?", labID, machine).Count(&found).Error; err != nil {
+	names, err := models.LabMachineNames(h.db, labID)
+	if err != nil {
 		return err
 	}
-	if found == 0 {
+	if !names[machine] {
 		return entityErrors.NewValidationError("machine", fmt.Sprintf("this lab has no machine %q", machine))
 	}
 	return nil
