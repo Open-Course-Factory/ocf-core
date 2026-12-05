@@ -32,11 +32,22 @@ const (
 // interfaces, container or VM, and its extra disks. None when all are valid.
 func (t MachineTemplate) ShapeProblems() []MachineFieldProblem {
 	return collectMachineProblems([]MachineFieldProblem{
+		{"name", nameProblem(t.Name)},
 		{"kind", oneOfProblem("kind", t.Kind, machineKinds)},
 		{"instance_kind", oneOfProblem("instance_kind", t.InstanceKind, instanceKinds)},
 		{"ports", portsProblem(t.Ports)},
 		{"disks", disksProblem(t.Disks, t.InstanceKind)},
 	})
+}
+
+// nameProblem refuses a template without a name: the picker lists templates
+// by it, and the startup backfill would otherwise take it for one of the
+// templates step 1 made unnamed.
+func nameProblem(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return "name: a machine template needs a name"
+	}
+	return ""
 }
 
 func oneOfProblem(field, value string, allowed []string) string {

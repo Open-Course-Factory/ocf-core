@@ -127,6 +127,13 @@ func giveScenarioItsTemplate(tx *gorm.DB, row legacyScenarioMachine) error {
 	return tx.Table("scenarios").Where("id = ?", row.ID).Update("machine_template_id", template.ID).Error
 }
 
+// unnamedStepOneTemplate is a template step 1 made: no name, no author, no
+// organization, not public. A template anyone made since has a name
+// (ShapeProblems), and one without stays its maker's.
+const unnamedStepOneTemplate = "(machine_templates.name IS NULL OR machine_templates.name = '') AND " +
+	"(machine_templates.created_by_id IS NULL OR machine_templates.created_by_id = '') AND " +
+	"machine_templates.organization_id IS NULL AND machine_templates.is_public = false"
+
 // labIdentity is what a template without a name takes from its lab.
 type labIdentity struct {
 	MachineTemplateID uuid.UUID
@@ -137,10 +144,11 @@ type labIdentity struct {
 	CreatedByID       string
 }
 
-// BackfillMachineTemplateIdentity names each template that has none yet
-// after the lab running on it, with the lab's organization and author: the
-// templates the move above made, and those labs got while a template held
-// only the machine. Soft-deleted ones too, so that a restore finds them named.
+// BackfillMachineTemplateIdentity names each template step 1 made
+// (unnamedStepOneTemplate) after the lab running on it, with the lab's
+// organization and author: the templates the move above made, and those labs
+// got while a template held only the machine. Soft-deleted ones too, so that
+// a restore finds them named.
 // It leaves IsPublic off whatever the lab says: publishing a machine is an
 // administrator's call. Idempotent: a named template is never touched again.
 func BackfillMachineTemplateIdentity(db *gorm.DB) error {
@@ -148,7 +156,7 @@ func BackfillMachineTemplateIdentity(db *gorm.DB) error {
 	err := db.Table("scenarios").
 		Select("scenarios.machine_template_id, scenarios.name, scenarios.title, scenarios.description, scenarios.organization_id, scenarios.created_by_id").
 		Joins("JOIN machine_templates ON machine_templates.id = scenarios.machine_template_id").
-		Where("machine_templates.name IS NULL OR machine_templates.name = ''").
+		Where(unnamedStepOneTemplate).
 		Order("scenarios.created_at").
 		Scan(&labs).Error
 	if err != nil {
@@ -168,7 +176,7 @@ func BackfillMachineTemplateIdentity(db *gorm.DB) error {
 // labs share it, the oldest names it.
 func nameTemplateAfterLab(tx *gorm.DB, lab labIdentity) error {
 	return tx.Table("machine_templates").
-		Where("id = ? AND (name IS NULL OR name = '')", lab.MachineTemplateID).
+		Where("machine_templates.id = ?", lab.MachineTemplateID).Where(unnamedStepOneTemplate).
 		Updates(map[string]any{
 			"name":            lab.Name,
 			"title":           lab.Title,
