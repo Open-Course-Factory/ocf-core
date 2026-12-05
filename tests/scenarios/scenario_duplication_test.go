@@ -32,7 +32,7 @@ func createFullSourceScenario(t *testing.T, db *gorm.DB, orgID *uuid.UUID) model
 		Description:          "A test scenario for duplication",
 		Difficulty:           "intermediate",
 		EstimatedTimeMinutes: 30,
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", Hostname: "lab-host", OsType: "deb", SetupScript: "#!/bin/bash\necho setup"}),
+		Machines:             models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", Hostname: "lab-host", OsType: "deb", SetupScript: "#!/bin/bash\necho setup"}),
 		SourceType:           "upload",
 		FlagsEnabled:         true,
 		FlagSecret:           "original-secret-that-should-not-be-copied",

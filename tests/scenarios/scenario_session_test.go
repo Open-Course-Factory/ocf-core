@@ -94,7 +94,7 @@ func TestScenarioSessionService_StartScenario(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "test-scenario",
 		Title:        "Test Scenario",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret123",
 		CreatedByID:  "creator-1",
@@ -148,10 +148,10 @@ func TestScenarioSessionService_StartScenario_NoSteps(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "empty-scenario",
-		Title:        "Empty",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "alpine"}),
-		CreatedByID:  "creator-1",
+		Name:        "empty-scenario",
+		Title:       "Empty",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "alpine"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -169,10 +169,10 @@ func TestScenarioSessionService_GetCurrentStep(t *testing.T) {
 
 	// Create scenario and steps
 	scenario := models.Scenario{
-		Name:         "test-get-step",
-		Title:        "Get Step Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "test-get-step",
+		Title:       "Get Step Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -229,10 +229,10 @@ func TestScenarioSessionService_VerifyAndAdvance(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "verify-test",
-		Title:        "Verify Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "verify-test",
+		Title:       "Verify Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -302,10 +302,10 @@ func TestScenarioSessionService_VerifyLastStep_CompletesSession(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "verify-last",
-		Title:        "Last Step Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "verify-last",
+		Title:       "Last Step Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -351,10 +351,10 @@ func TestScenarioSessionService_VerifyNoTerminal(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "no-terminal",
-		Title:        "No Terminal",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "no-terminal",
+		Title:       "No Terminal",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -386,7 +386,7 @@ func TestScenarioSessionService_SubmitCorrectFlag(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "flag-test",
 		Title:        "Flag Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -436,7 +436,7 @@ func TestScenarioSessionService_SubmitIncorrectFlag(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "flag-wrong",
 		Title:        "Wrong Flag Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -483,10 +483,10 @@ func TestScenarioSessionService_AbandonSession(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "abandon-test",
-		Title:        "Abandon Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "abandon-test",
+		Title:       "Abandon Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -525,10 +525,10 @@ func TestScenarioSessionService_ConcurrentStartNoDuplicates(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "concurrent-test",
-		Title:        "Concurrent Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "concurrent-test",
+		Title:       "Concurrent Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -615,7 +615,7 @@ func TestScenarioSessionService_StartScenario_ExecutesBackgroundScript(t *testin
 	scenario := models.Scenario{
 		Name:         "bg-script-start",
 		Title:        "BG Script Start",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: false,
 		CreatedByID:  "creator-1",
 	}
@@ -660,7 +660,7 @@ func TestScenarioSessionService_StartScenario_SkipsEmptyBackgroundScript(t *test
 	scenario := models.Scenario{
 		Name:         "bg-script-empty",
 		Title:        "BG Script Empty",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: false,
 		CreatedByID:  "creator-1",
 	}
@@ -688,10 +688,10 @@ func TestScenarioSessionService_VerifyAndAdvance_ExecutesNextBackgroundScript(t 
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "bg-script-advance",
-		Title:        "BG Script Advance",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "bg-script-advance",
+		Title:       "BG Script Advance",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -744,10 +744,10 @@ func TestScenarioSessionService_VerifyLastStep_NoBackgroundExec(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "bg-script-last",
-		Title:        "BG Script Last",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
+		Name:        "bg-script-last",
+		Title:       "BG Script Last",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -790,7 +790,7 @@ func TestScenarioSessionService_SubmitFlag_AdvanceExecutesBackgroundScript(t *te
 	scenario := models.Scenario{
 		Name:         "bg-script-flag",
 		Title:        "BG Script Flag",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -855,7 +855,7 @@ func TestScenarioSessionService_SubmitFlag_LockedAfterMaxAttempts(t *testing.T) 
 	scenario := models.Scenario{
 		Name:         "flag-lockout",
 		Title:        "Flag Lockout Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -898,7 +898,7 @@ func TestScenarioSessionService_SubmitFlag_StillWorksAt19Attempts(t *testing.T) 
 	scenario := models.Scenario{
 		Name:         "flag-under-limit",
 		Title:        "Flag Under Limit Test",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -944,7 +944,7 @@ func TestScenarioSessionService_BackgroundScript_Error_DoesNotFailStart(t *testi
 	scenario := models.Scenario{
 		Name:         "bg-script-error",
 		Title:        "BG Script Error",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: false,
 		CreatedByID:  "creator-1",
 	}
@@ -1095,7 +1095,7 @@ func startFirstStepScenario(t *testing.T, firstOrder int, verifySvc *mockVerific
 	scenario := models.Scenario{
 		Name:         fmt.Sprintf("first-step-%d", firstOrder),
 		Title:        "First Step",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -1175,7 +1175,7 @@ func TestStartScenario_ScriptlessOneBasedScenario_DeploysFirstStepFlag(t *testin
 	scenario := models.Scenario{
 		Name:         "first-step-scriptless",
 		Title:        "First Step Scriptless",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		FlagsEnabled: true,
 		FlagSecret:   "secret",
 		CreatedByID:  "creator-1",
@@ -1224,10 +1224,10 @@ func TestStartScenario_AbandonedMidSetup_StopsBuildingEarly(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:            "abandoned-mid-setup",
-		Title:           "Abandoned Mid Setup",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "echo setup"}),
-		CreatedByID:     "creator-1",
+		Name:        "abandoned-mid-setup",
+		Title:       "Abandoned Mid Setup",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: "echo setup"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	step := models.ScenarioStep{ScenarioID: scenario.ID, Order: 1, Title: "First", BackgroundScript: "echo first"}
