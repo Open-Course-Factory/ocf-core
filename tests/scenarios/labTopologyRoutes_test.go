@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -341,4 +342,23 @@ func TestLabMachines_StepsFollowTheirMachine(t *testing.T) {
 
 	assert.Equal(t, http.StatusConflict, callTemplates(t, f.r, http.MethodDelete, url, nil).Code)
 	assert.Equal(t, int64(2), f.countMachines(t))
+}
+
+// A machine moves to another template under the lab PATCH's rule
+// (RequireTemplateTheLabMayRunOn): live, of the lab's organization or public.
+func TestLabMachines_TemplateChange_SameRuleAsTheLab(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	r := f.as(t, f.author)
+	code, body := f.addMachine(t, r, "client", 1)
+	require.Equal(t, http.StatusCreated, code, body)
+	url := ems.ResourceBasePath("ScenarioMachine") + "/" + body["id"].(string)
+
+	now := time.Now()
+	frozen := makeTemplate(t, f.db, "router-frozen", f.lab.OrganizationID, false)
+	require.NoError(t, f.db.Model(&frozen).Update("frozen_at", &now).Error)
+	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPatch, url, map[string]any{"machine_template_id": frozen.ID}).Code,
+		"a frozen template keeps the labs that ran on it")
+
+	public := makeTemplate(t, f.db, "public-debian", nil, true)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, url, map[string]any{"machine_template_id": public.ID}).Code)
 }
