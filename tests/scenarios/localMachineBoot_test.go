@@ -48,6 +48,15 @@ func setupBootDefaultsRouter(t *testing.T, db *gorm.DB, roles []string) *gin.Eng
 	return r
 }
 
+// devicesOff is a boot map with every host device and outside service of the
+// desktop page off, as the built-in values have them.
+func devicesOff(boot map[string]any) map[string]any {
+	for _, key := range []string{"tailscale", "serial", "bluetooth", "usb", "camera", "microphone", "data_disk"} {
+		boot[key] = false
+	}
+	return boot
+}
+
 func decodeBoot(t *testing.T, body []byte) map[string]any {
 	t.Helper()
 	var boot map[string]any
@@ -61,7 +70,7 @@ func TestLocalMachineBootDefaults_NothingStored_GivesBuiltInValues(t *testing.T)
 
 	w := sendJSON(t, r, http.MethodGet, bootDefaultsPath, nil)
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, map[string]any{"jit": true, "verbose": false, "display": true, "sound": true, "append": "", "console_hidden": false},
+	assert.Equal(t, devicesOff(map[string]any{"jit": true, "verbose": false, "display": true, "sound": true, "append": "", "console_hidden": false}),
 		decodeBoot(t, w.Body.Bytes()))
 }
 
@@ -77,7 +86,7 @@ func TestLocalMachineBootDefaults_Put_StoresAndGetReadsBack(t *testing.T) {
 	assert.JSONEq(t, `{"jit":false,"append":"quiet loglevel=3"}`, stored.Value)
 
 	w = sendJSON(t, r, http.MethodGet, bootDefaultsPath, nil)
-	assert.Equal(t, map[string]any{"jit": false, "verbose": false, "display": true, "sound": true, "append": "quiet loglevel=3", "console_hidden": false},
+	assert.Equal(t, devicesOff(map[string]any{"jit": false, "verbose": false, "display": true, "sound": true, "append": "quiet loglevel=3", "console_hidden": false}),
 		decodeBoot(t, w.Body.Bytes()), "unset keys keep the built-in values")
 }
 

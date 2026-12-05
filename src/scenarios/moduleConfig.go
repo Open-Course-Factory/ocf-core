@@ -51,7 +51,7 @@ func (s *ScenariosModuleConfig) GetFeatures() []models.FeatureDefinition {
 			// Set through PUT /local-machines/boot-defaults, which validates it.
 			Key:         services.LocalMachineBootKey,
 			Name:        "Machines in the browser: boot defaults",
-			Description: "JSON object of how unkernel boots a machine in the learner's browser: jit, verbose, display, sound, append, console_hidden. A key left out keeps its built-in value; a scenario may override any key but append.",
+			Description: "JSON object of how unkernel boots a machine in the learner's browser: jit, verbose, display, sound, append, console_hidden, and what the desktop page may reach: tailscale, serial, bluetooth, usb, camera, microphone, data_disk (built-in off). A key left out keeps its built-in value; a scenario may override jit, verbose, display, sound and console_hidden only.",
 			Enabled:     true,
 			Category:    "settings",
 			Module:      "scenarios",

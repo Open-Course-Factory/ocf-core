@@ -319,7 +319,8 @@ type SeedScenarioInput struct {
 	// Absent keeps on a re-seed, and means a terminal on a new scenario.
 	MachineDisplay *string `json:"machine_display,omitempty"`
 	// MachineBoot is the boot keys that machine sets over the platform's
-	// defaults, never append. Absent keeps on a re-seed.
+	// defaults, never one only the platform sets (WithoutPlatformKeys).
+	// Absent keeps on a re-seed.
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
 	// SessionUser is the uid the learner's console runs as. Absent means the
 	// distribution decides, which is root — fine for every scenario whose

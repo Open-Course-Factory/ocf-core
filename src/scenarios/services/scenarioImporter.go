@@ -147,7 +147,8 @@ type KillerCodaOCF struct {
 	// Absent keeps on re-import, and means a terminal on a new scenario.
 	MachineDisplay *string `json:"machine_display,omitempty"`
 	// MachineBoot is the boot keys that machine sets over the platform's
-	// defaults, never append. Absent keeps on re-import.
+	// defaults, never one only the platform sets (WithoutPlatformKeys).
+	// Absent keeps on re-import.
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
 }
 

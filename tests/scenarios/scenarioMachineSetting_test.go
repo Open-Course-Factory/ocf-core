@@ -158,6 +158,9 @@ func TestScenarioMachineBootProblem_PartialKeysOnlyAndNoAppend(t *testing.T) {
 	assert.Empty(t, models.ScenarioMachineBootProblem(`{}`))
 	assert.Empty(t, models.ScenarioMachineBootProblem(`{"jit":false,"console_hidden":true}`))
 	assert.NotEmpty(t, models.ScenarioMachineBootProblem(`{"append":"quiet"}`), "append is the platform's")
+	for _, key := range []string{"tailscale", "serial", "bluetooth", "usb", "camera", "microphone", "data_disk"} {
+		assert.NotEmpty(t, models.ScenarioMachineBootProblem(`{"`+key+`":true}`), key+" is the platform's")
+	}
 	assert.NotEmpty(t, models.ScenarioMachineBootProblem(`{"turbo":true}`), "unknown key")
 	assert.NotEmpty(t, models.ScenarioMachineBootProblem(`{"jit":"no"}`), "wrong type")
 	assert.NotEmpty(t, models.ScenarioMachineBootProblem(`[]`), "not an object")

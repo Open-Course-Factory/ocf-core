@@ -24,13 +24,25 @@ type LocalMachineBoot struct {
 	// platform defaults may set it; see ScenarioMachineBootProblem.
 	Append        *string `json:"append,omitempty"`
 	ConsoleHidden *bool   `json:"console_hidden,omitempty"`
+	// What a desktop page may reach beyond the lab's machine: Tailscale, the
+	// learner's serial ports, Bluetooth and USB devices, camera and
+	// microphone, and a data disk kept in the browser. Off unless the
+	// platform turns one on; see ScenarioMachineBootProblem.
+	Tailscale  *bool `json:"tailscale,omitempty"`
+	Serial     *bool `json:"serial,omitempty"`
+	Bluetooth  *bool `json:"bluetooth,omitempty"`
+	USB        *bool `json:"usb,omitempty"`
+	Camera     *bool `json:"camera,omitempty"`
+	Microphone *bool `json:"microphone,omitempty"`
+	DataDisk   *bool `json:"data_disk,omitempty"`
 }
 
 // BuiltInLocalMachineBoot is the boot used when an administrator stored
 // nothing: every field set.
 func BuiltInLocalMachineBoot() LocalMachineBoot {
 	yes, no, none := true, false, ""
-	return LocalMachineBoot{JIT: &yes, Verbose: &no, Display: &yes, Sound: &yes, Append: &none, ConsoleHidden: &no}
+	return LocalMachineBoot{JIT: &yes, Verbose: &no, Display: &yes, Sound: &yes, Append: &none, ConsoleHidden: &no,
+		Tailscale: &no, Serial: &no, Bluetooth: &no, USB: &no, Camera: &no, Microphone: &no, DataDisk: &no}
 }
 
 // ParseLocalMachineBoot reads a stored or submitted boot object. "" is an
@@ -67,17 +79,26 @@ func localMachineBootAppendProblem(value string) string {
 }
 
 // ScenarioMachineBootProblem says what is wrong with a scenario's
-// machine_boot value, "" when nothing is. A scenario may not set append:
-// the kernel command line belongs to the platform's administrators.
+// machine_boot value, "" when nothing is. A scenario may not set the keys
+// that belong to the platform's administrators (WithoutPlatformKeys).
 func ScenarioMachineBootProblem(raw string) string {
 	boot, err := ParseLocalMachineBoot(raw)
 	if err != nil {
 		return err.Error()
 	}
-	if boot.Append != nil {
-		return "machine_boot: append is set by the platform only"
+	if boot != boot.WithoutPlatformKeys() {
+		return "machine_boot: append, tailscale, serial, bluetooth, usb, camera, microphone and data_disk are set by the platform only"
 	}
 	return ""
+}
+
+// WithoutPlatformKeys returns this boot without the keys only the platform
+// sets: the kernel command line, and what the desktop page may reach beyond
+// the lab's machine.
+func (b LocalMachineBoot) WithoutPlatformKeys() LocalMachineBoot {
+	b.Append = nil
+	b.Tailscale, b.Serial, b.Bluetooth, b.USB, b.Camera, b.Microphone, b.DataDisk = nil, nil, nil, nil, nil, nil, nil
+	return b
 }
 
 // Over returns base with every field this boot sets replacing base's.
@@ -89,6 +110,13 @@ func (b LocalMachineBoot) Over(base LocalMachineBoot) LocalMachineBoot {
 		Sound:         setOr(b.Sound, base.Sound),
 		Append:        setOr(b.Append, base.Append),
 		ConsoleHidden: setOr(b.ConsoleHidden, base.ConsoleHidden),
+		Tailscale:     setOr(b.Tailscale, base.Tailscale),
+		Serial:        setOr(b.Serial, base.Serial),
+		Bluetooth:     setOr(b.Bluetooth, base.Bluetooth),
+		USB:           setOr(b.USB, base.USB),
+		Camera:        setOr(b.Camera, base.Camera),
+		Microphone:    setOr(b.Microphone, base.Microphone),
+		DataDisk:      setOr(b.DataDisk, base.DataDisk),
 	}
 }
 

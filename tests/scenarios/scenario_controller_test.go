@@ -549,15 +549,17 @@ func TestGetSessionByTerminal_GivesTheMachineCPUsOfTheScenarioSize(t *testing.T)
 // A run's machine in the browser boots with the platform's defaults, each key
 // the scenario sets replacing the platform's, except the kernel command line,
 // which only the platform sets: a row that carries one anyway (written before
-// the rule, or by hand) does not reach the learner.
+// the rule, or by hand) does not reach the learner. The same goes for the
+// desktop page's host devices and outside services.
 func TestGetSessionByTerminal_GivesTheMachineBootOfThePlatformUnderTheScenario(t *testing.T) {
 	db := freshTestDB(t)
 	router := setupTestRouter(db)
 	require.NoError(t, services.SaveLocalMachineBootDefaults(db, mustParseBoot(t, `{"jit":false,"append":"quiet"}`)))
 	for overrides, want := range map[string]map[string]any{
-		"":                                {"jit": false, "verbose": false, "display": true, "sound": true, "append": "quiet", "console_hidden": false},
-		`{"sound":false}`:                 {"jit": false, "verbose": false, "display": true, "sound": false, "append": "quiet", "console_hidden": false},
-		`{"jit":true,"append":"init=/x"}`: {"jit": true, "verbose": false, "display": true, "sound": true, "append": "quiet", "console_hidden": false},
+		"":                                devicesOff(map[string]any{"jit": false, "verbose": false, "display": true, "sound": true, "append": "quiet", "console_hidden": false}),
+		`{"sound":false}`:                 devicesOff(map[string]any{"jit": false, "verbose": false, "display": true, "sound": false, "append": "quiet", "console_hidden": false}),
+		`{"jit":true,"append":"init=/x"}`: devicesOff(map[string]any{"jit": true, "verbose": false, "display": true, "sound": true, "append": "quiet", "console_hidden": false}),
+		`{"usb":true,"tailscale":true}`:   devicesOff(map[string]any{"jit": false, "verbose": false, "display": true, "sound": true, "append": "quiet", "console_hidden": false}),
 	} {
 		t.Run("overrides "+overrides, func(t *testing.T) {
 			scenario := models.Scenario{Name: "machine-boot-" + uuid.NewString(), Title: "Machine Boot", InstanceType: "s",
