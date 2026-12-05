@@ -963,12 +963,18 @@ func (c *terminalComposer) startComposedSession(
 		return nil, fmt.Errorf("failed to finalize terminal session: %w", err)
 	}
 
-	consolePath := c.proxy.buildAPIPath("/console", input.DistributionPrefix)
+	return c.startedSessionResponse(reservation, input.DistributionPrefix), nil
+}
+
+// startedSessionResponse is what starting a session answers, from its
+// finalized row.
+func (c *terminalComposer) startedSessionResponse(session *models.Terminal, distributionPrefix string) *dto.TerminalSessionResponse {
+	consolePath := c.proxy.buildAPIPath("/console", distributionPrefix)
 	return &dto.TerminalSessionResponse{
-		SessionID:  sessionResp.SessionID,
-		ExpiresAt:  expiresAt,
+		SessionID:  session.SessionID,
+		ExpiresAt:  session.ExpiresAt,
 		Status:     "active",
-		Backend:    sessionResp.Backend,
-		ConsoleURL: fmt.Sprintf("%s%s?id=%s", c.baseURL, consolePath, sessionResp.SessionID),
-	}, nil
+		Backend:    session.Backend,
+		ConsoleURL: fmt.Sprintf("%s%s?id=%s", c.baseURL, consolePath, session.SessionID),
+	}
 }

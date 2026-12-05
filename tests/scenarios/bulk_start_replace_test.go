@@ -184,7 +184,7 @@ func (m *mockTTService) GetSessionOptions(*paymentModels.SubscriptionPlan, strin
 }
 func (m *mockTTService) EnrichSessionOptionsBudget(*ttDto.SessionOptionsResponse, *paymentModels.SubscriptionPlan, string) {
 }
-func (m *mockTTService) StartLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.LabRunResponse, error) {
+func (m *mockTTService) StartLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	return nil, nil
 }
 

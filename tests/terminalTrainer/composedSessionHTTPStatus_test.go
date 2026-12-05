@@ -32,7 +32,7 @@ type mockTerminalTrainerService struct {
 	mock.Mock
 }
 
-func (m *mockTerminalTrainerService) StartLabRun(string, dto.LabRunInput, *paymentModels.SubscriptionPlan) (*dto.LabRunResponse, error) {
+func (m *mockTerminalTrainerService) StartLabRun(string, dto.LabRunInput, *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	return nil, nil
 }
 

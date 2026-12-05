@@ -28,19 +28,6 @@ type LabRunNIC struct {
 	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
 }
 
-// LabRunResponse is a started lab run: its id and each machine's session, in
-// the input's order.
-type LabRunResponse struct {
-	LabRunID string
-	Machines []LabRunMachineSession
-}
-
-// LabRunMachineSession is one machine's session in a started run.
-type LabRunMachineSession struct {
-	Name      string
-	SessionID string
-}
-
 // TTLabResponse is what tt-backend's POST /1.0/labs answers.
 type TTLabResponse struct {
 	LabID    string         `json:"lab_id"`
