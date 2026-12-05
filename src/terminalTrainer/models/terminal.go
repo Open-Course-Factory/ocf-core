@@ -438,6 +438,10 @@ type Terminal struct {
 	// is still told from the run's own. Empty for a container, and until the
 	// tab first connects.
 	LocalBoot string `gorm:"type:varchar(128);default:''" json:"-"`
+	// TemplateBuild is the template build tt-backend copied the container
+	// from: its setup script has already run in it. Empty for a container
+	// built from its distribution.
+	TemplateBuild string `gorm:"type:varchar(16);default:''" json:"-"`
 	// The tab of a local session holds a socket on one ocf-core replica;
 	// what every replica must know of it lives here (scenarios/services
 	// LocalAgents). All are empty for a container.
