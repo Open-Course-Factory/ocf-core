@@ -4,7 +4,6 @@ import (
 	stderrors "errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"time"
 
@@ -664,13 +663,17 @@ func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusForbidden, "The internet cable is not yours to rewire: only your trainer cuts the internet")
 		return
 	}
-	if session.TerminalSessionID == nil || !slices.Contains(models.OpenSessionStatuses, session.Status) {
+	if session.TerminalSessionID == nil || services.RequireActiveSession(session) != nil {
 		errors.Respond(ctx, http.StatusConflict, "The run is not running")
 		return
 	}
 	err = pc.terminalService.SetLabPort(*session.TerminalSessionID, machine, port, *input.Connected)
 	if stderrors.Is(err, terminalServices.ErrNotALabRun) {
 		errors.Respond(ctx, http.StatusConflict, err.Error())
+		return
+	}
+	if stderrors.Is(err, terminalServices.ErrLabGone) {
+		errors.Respond(ctx, http.StatusNotFound, err.Error())
 		return
 	}
 	if err != nil {
