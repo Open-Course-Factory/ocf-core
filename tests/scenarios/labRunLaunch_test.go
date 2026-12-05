@@ -1129,3 +1129,26 @@ func TestLabRun_Info_TtBackendCannotTell_NoCableState(t *testing.T) {
 
 	assert.Empty(t, f.labCables(t, run.ID))
 }
+
+// A lab run refused for its budget says how many machines it needs, and how
+// many of its largest size the learner's remaining budget still takes.
+func TestLaunchLab_BudgetRefusal_SaysHowManyMachinesFit(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Updates(map[string]any{"max_cpu": 1000, "max_memory_mb": 600}).Error)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var body struct {
+		Lab struct {
+			Machines int    `json:"machines"`
+			Fits     int    `json:"fits"`
+			Size     string `json:"size"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, 2, body.Lab.Machines)
+	assert.Equal(t, 1, body.Lab.Fits)
+	assert.Equal(t, "S", body.Lab.Size)
+}

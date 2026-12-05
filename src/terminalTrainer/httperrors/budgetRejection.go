@@ -37,7 +37,7 @@ func WriteBudgetRejection(ctx *gin.Context, err error, userID string) bool {
 			"public_reason", publicReason,
 			"user_id", userID)
 	}
-	ctx.JSON(http.StatusForbidden, gin.H{
+	body := gin.H{
 		"error_code":    http.StatusForbidden,
 		"error_message": budgetErr.Error(),
 		"source":        "budget",
@@ -46,7 +46,11 @@ func WriteBudgetRejection(ctx *gin.Context, err error, userID string) bool {
 			"cpu":       budgetErr.RemainingCPU,
 			"memory_mb": budgetErr.RemainingMemoryMB,
 		},
-	})
+	}
+	if budgetErr.Lab != nil {
+		body["lab"] = budgetErr.Lab
+	}
+	ctx.JSON(http.StatusForbidden, body)
 	return true
 }
 
