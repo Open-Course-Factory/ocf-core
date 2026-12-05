@@ -295,15 +295,22 @@ func fileMachine(tx *gorm.DB, lab *models.Scenario, entry dto.SeedLabMachineInpu
 	return machine, nil
 }
 
-// publicTemplateNamed is the public, not frozen, template of that name: the
-// only kind a file may reference, since it reads the same on every platform.
+// publicTemplateNamed is the one public, not frozen, template of that name:
+// the only kind a file may reference, since it reads the same on every
+// platform. Two of that name make the file ambiguous, which it is told.
 func publicTemplateNamed(tx *gorm.DB, name string) (*models.MachineTemplate, error) {
-	var template models.MachineTemplate
-	err := tx.Where("name = ? AND is_public = ? AND frozen_at IS NULL", name, true).First(&template).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, &ScenarioContentError{Problems: []string{fmt.Sprintf("topology: no public machine template is named %q", name)}}
+	var templates []models.MachineTemplate
+	if err := tx.Where("name = ? AND is_public = ? AND frozen_at IS NULL", name, true).Limit(2).Find(&templates).Error; err != nil {
+		return nil, err
 	}
-	return &template, err
+	switch len(templates) {
+	case 0:
+		return nil, &ScenarioContentError{Problems: []string{fmt.Sprintf("topology: no public machine template is named %q", name)}}
+	case 1:
+		return &templates[0], nil
+	default:
+		return nil, &ScenarioContentError{Problems: []string{fmt.Sprintf("topology: several public machine templates are named %q: an administrator must rename one", name)}}
+	}
 }
 
 // inlineLabTemplate is the template of a machine written inline: the lab's
