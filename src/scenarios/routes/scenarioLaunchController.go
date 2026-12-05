@@ -448,6 +448,8 @@ const (
 	blockReasonMultiMachineLabsOff = "multi_machine_labs_off"
 	// A lab of more machines than the learner's plan allows.
 	blockReasonTooManyMachines = "too_many_machines"
+	// Another lab run of the learner's is being created: retry once it is.
+	blockReasonLabRunInProgress = "lab_run_in_progress"
 
 	// Resume refusals.
 	reasonRunOver          = "run_over"
@@ -801,7 +803,8 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 	}
 	started, err := sc.terminalService.StartLabRun(userID, run, plan)
 	if stderrors.Is(err, terminalServices.ErrLabRunStarting) {
-		errors.Respond(ctx, http.StatusTooManyRequests, err.Error())
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error_code": http.StatusTooManyRequests,
+			"error_message": err.Error(), "reason": blockReasonLabRunInProgress})
 		return nil, false
 	}
 	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {
