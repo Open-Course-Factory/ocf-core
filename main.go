@@ -188,8 +188,7 @@ func main() {
 	cron.StartLocalMachineSweepJob(sqldb.DB)           // End local machines whose tab is gone or whose time is up
 	cron.StartGuestRunPurgeJob(sqldb.DB)               // Delete public challenge guests' runs after 30 days, unconfirmed subscribers after 7
 	cron.StartChallengeWeeklyMailJob(sqldb.DB)         // Mail each newly published challenge to the confirmed subscribers
-	// Delete the template builds no template asks for any more
-	cron.StartTemplateBuildSweepJob(sqldb.DB)
+	cron.StartTemplateBuildSweepJob(sqldb.DB)          // Keep the template builds in line with the templates
 	cron.StartParticipationArchiveJob(sqldb.DB)        // Freeze reports of finished classes, delete expired copies (#560)
 	cron.StartClassAutoArchiveJob(sqldb.DB)            // Archive classes past their expires_at (#491)
 	cron.StartExposedPortReconcileJob(sqldb.DB)        // Drop exposed ports whose container is gone on tt-backend
