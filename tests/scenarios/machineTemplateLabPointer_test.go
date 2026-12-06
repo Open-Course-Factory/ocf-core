@@ -200,3 +200,20 @@ func TestScenarioPatch_PointAtATemplateWithoutTheRightToAuthor_Refused(t *testin
 	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": public.ID}).Code)
 	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID))
 }
+
+// A lab's own template is that lab's machine: no other lab runs on it, or
+// its teacher would edit a colleague's lab machine from their own lab.
+func TestScenarioPatch_PointAtAnotherLabsOwnTemplate_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
+	theirs := makeScenario(t, db, "theirs", author, &orgID, false)
+	mine := makeScenario(t, db, "mine", colleague, &orgID, false)
+	r := setupScenarioPatchRouter(t, db, colleague, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/scenarios/"+mine.ID.String(), map[string]any{"machine_template_id": *theirs.MachineTemplateID})
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "another lab's own machine")
+	assert.Equal(t, *mine.MachineTemplateID, labTemplateID(t, db, mine.ID))
+}
