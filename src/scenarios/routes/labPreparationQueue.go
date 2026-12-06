@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -50,6 +51,8 @@ type labPreparationQueue struct {
 	launch    func(models.LabPreparation) launchOutcome
 	perServer int
 	running   atomic.Bool
+	stopped   atomic.Bool
+	draining  sync.WaitGroup
 }
 
 func newLabPreparationQueue(db *gorm.DB, launch func(models.LabPreparation) launchOutcome) *labPreparationQueue {
@@ -64,18 +67,29 @@ func preparingPerServer() int {
 	return defaultPreparingPerServer
 }
 
-// kick makes sure the queue is moving.
+// kick makes sure the queue is moving, unless it was stopped.
 func (q *labPreparationQueue) kick() {
-	if q.running.CompareAndSwap(false, true) {
-		go q.drain()
+	if !q.stopped.Load() && q.running.CompareAndSwap(false, true) {
+		q.draining.Add(1)
+		go func() {
+			defer q.draining.Done()
+			q.drain()
+		}()
 	}
+}
+
+// stop stops the queue starting anything, and waits until it has stopped
+// looking. Launches under way finish on their own.
+func (q *labPreparationQueue) stop() {
+	q.stopped.Store(true)
+	q.draining.Wait()
 }
 
 // drain advances the queue until nothing is open. A kick that came in while
 // it decided to stop finds running still set, so it looks once more.
 func (q *labPreparationQueue) drain() {
 	for {
-		for q.advance() {
+		for !q.stopped.Load() && q.advance() {
 			time.Sleep(labPreparationPoll)
 		}
 		q.running.Store(false)
