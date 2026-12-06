@@ -20,11 +20,15 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
 	paymentMiddleware "soli/formations/src/payment/middleware"
+	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/scenarios/services"
+	ttDto "soli/formations/src/terminalTrainer/dto"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -168,4 +172,39 @@ func TestMachineTemplateTestBoot_DisksBeyondTheOrgQuota_RefusedWithTheNumbers(t 
 	assert.EqualValues(t, 2, body["disk_used_gb"])
 	assert.EqualValues(t, 5, body["disk_requested_gb"])
 	assert.Nil(t, rec.gotBody, "tt-backend is never asked for the machine")
+}
+
+// diskQuotaRefusingTTService refuses every session as the composer does when
+// the organization has no room left for its disks.
+type diskQuotaRefusingTTService struct{ *capturingTTService }
+
+func (m diskQuotaRefusingTTService) StartComposedSession(string, ttDto.CreateComposedSessionInput, any) (*ttDto.TerminalSessionResponse, error) {
+	return nil, &terminalModels.DiskQuotaExceededError{QuotaGB: 10, UsedGB: 8, RequestedGB: 4}
+}
+
+// A class start names the disk refusal by its code, for the trainer to read.
+func TestBulkStartScenario_DisksBeyondTheOrgQuota_TheLearnerErrorNamesTheRefusal(t *testing.T) {
+	db := freshTestDB(t)
+	learner := "bulk-disk-learner"
+	scenario := models.Scenario{Name: "bulk-disks", Title: "Bulk disks", CreatedByID: "creator1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"})}
+	require.NoError(t, db.Create(&scenario).Error)
+	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", TextContent: "content"}).Error)
+	plan := paymentModels.SubscriptionPlan{Name: "Bulk disk plan", IsActive: true, MaxSessionDurationMinutes: 240}
+	require.NoError(t, db.Create(&plan).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: learner, SubscriptionPlanID: plan.ID, Status: "active",
+		CurrentPeriodStart: time.Now().Add(-time.Hour), CurrentPeriodEnd: time.Now().Add(24 * time.Hour)}).Error)
+	groupID := createClassGroup(t, db, "bulk-disk-class", "trainer", nil).ID
+	require.NoError(t, db.Omit("Metadata").Create(&groupModels.GroupMember{GroupID: groupID, UserID: learner, Role: "member", JoinedAt: time.Now(), IsActive: true}).Error)
+	tt := newCapturingTTService()
+	tt.addKey(learner)
+	sessionSvc := services.NewScenarioSessionService(db, &mockFlagService{}, &mockVerificationService{})
+	dashboard := services.NewTeacherDashboardService(db, diskQuotaRefusingTTService{tt}, sessionSvc)
+
+	result, err := dashboard.BulkStartScenario(groupID, scenario.ID, services.ScenarioProvisioning{Distribution: "ubuntu:22.04", Size: "xs"}, 0, "")
+
+	require.NoError(t, err)
+	require.Len(t, result.Errors, 1)
+	assert.Equal(t, terminalModels.DiskQuotaExceededReason, result.Errors[0].Reason)
+	assert.Contains(t, result.Errors[0].Error, "4 GB")
 }
