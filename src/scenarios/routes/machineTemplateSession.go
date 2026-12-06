@@ -3,6 +3,7 @@ package scenarioController
 import (
 	stderrors "errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -11,6 +12,8 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
@@ -77,4 +80,46 @@ func (sc *scenarioLaunchController) loadStartableTemplate(ctx *gin.Context, temp
 		return nil, false
 	}
 	return &template, true
+}
+
+// bootedTemplateMachine is a template's machine brought up: its terminal,
+// and how its setup script went (setup nil when it has none).
+type bootedTemplateMachine struct {
+	session  *terminalDto.TerminalSessionResponse
+	setup    *services.MachineSetupResult
+	setupErr error
+}
+
+// bootTemplateMachine is the one way a template's machine is brought up
+// outside a lab: a terminal for userID, named terminalName, in orgID and paid
+// by plan, through the path every lab run takes (plan, budget, backend),
+// then its setup script run as a lab run's setup runs it, or the copy of its
+// ready build. A test boot and a template session differ only in who may
+// ask. On failure to start the terminal it has answered the request, and
+// reports false; a setup failure leaves the terminal up and is reported in
+// setupErr.
+func (sc *scenarioLaunchController) bootTemplateMachine(ctx *gin.Context, userID string, template *models.MachineTemplate, terminalName string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (bootedTemplateMachine, bool) {
+	// A run of no lab: the template's machine under the terminal's name.
+	run := models.Scenario{Name: template.Name, Title: terminalName, OrganizationID: orgID, MachineTemplate: template}
+	provisioning, ok := sc.resolveProvisioning(ctx, run, models.ScenarioMachineIncus, orgID, plan, backend)
+	if !ok {
+		return bootedTemplateMachine{}, false
+	}
+	runsSetup := template.SetupScript != ""
+	if !runsSetup {
+		provisioning.BuildFeatures = nil // no script, so nothing would ever take them back
+	}
+	session, ok := sc.provisionScenarioTerminal(ctx, userID, &run, "", provisioning, orgID, plan, "")
+	if !ok {
+		return bootedTemplateMachine{}, false
+	}
+	machine := bootedTemplateMachine{session: session}
+	if runsSetup {
+		result, err := sc.sessionService.RunMachineSetup(session.SessionID, &run)
+		machine.setup, machine.setupErr = &result, err
+		if err != nil {
+			slog.Error("cannot run a machine template's setup script", "terminal_session_id", session.SessionID, "err", err)
+		}
+	}
+	return machine, true
 }
