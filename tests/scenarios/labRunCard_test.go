@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -23,8 +24,9 @@ import (
 	"soli/formations/src/scenarios/services"
 )
 
-// labCard is the lab's card in the learner's catalogue.
-func (f labRunFixture) labCard(t *testing.T) map[string]any {
+// labCard is the lab's card in the learner's catalogue, read with the query
+// given, if any (organization_id=…).
+func (f labRunFixture) labCard(t *testing.T, query ...string) map[string]any {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -33,7 +35,7 @@ func (f labRunFixture) labCard(t *testing.T) map[string]any {
 		paymentMiddleware.InjectEffectivePlan(paymentServices.NewEffectivePlanService(f.db)),
 		scenarioController.NewScenarioLaunchController(f.db).GetAvailableScenarios)
 	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/available", nil))
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/available?"+strings.Join(query, "&"), nil))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var cards []map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &cards))

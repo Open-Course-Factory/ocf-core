@@ -241,10 +241,21 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 		return launchOutcome{status: models.LabPreparationFailed, reason: "scenario_gone"}
 	}
 	plan := sc.learnerPlan(p.UserID, p.OrganizationID)
-	refusal, _, err := sc.launchVerdict(launchRequest{UserID: p.UserID, Scenario: &lab, OrgID: p.OrganizationID, Plan: plan, Horizon: launchNow})
+	req := launchRequest{UserID: p.UserID, Scenario: &lab, OrgID: p.OrganizationID, Plan: plan, Horizon: launchNow}
+	placement, refusal, err := sc.judgeLaunch(req)
+	if err == nil && refusal == nil {
+		if placement.Provisioning.IsLocal() {
+			// As a class start leaves it: nothing can be built ahead in a browser.
+			return launchOutcome{status: models.LabPreparationRefused, reason: services.LocalMachineReason}
+		}
+		refusal, _, err = sc.budgetVerdict(req, placement)
+	}
 	if err != nil {
 		slog.Error("failed to judge a prepared launch", "learner", p.UserID, "scenario_id", p.ScenarioID, "err", err)
 		return launchOutcome{status: models.LabPreparationFailed, reason: "start_failed"}
+	}
+	if refusal != nil && refusal.Reason == blockReasonSessionExists {
+		return sc.existingRunOutcome(p)
 	}
 	if refusal != nil {
 		return preparationRefused(refusal)
@@ -256,18 +267,32 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 	return outcome
 }
 
-// preparationRefused is what a refused launch means for a preparation: a run
-// the learner already has is theirs to resume, an unreachable terminal
-// service a failure to retry, anything else a refusal.
-func preparationRefused(refusal *launchRefusal) launchOutcome {
-	switch refusal.Reason {
-	case blockReasonSessionExists:
-		return launchOutcome{status: models.LabPreparationReady, reason: refusal.Reason}
-	case blockReasonOffline:
-		return launchOutcome{status: models.LabPreparationFailed, reason: refusal.Reason, message: refusal.Message}
-	default:
-		return launchOutcome{status: models.LabPreparationRefused, reason: refusal.Reason, message: refusal.Message}
+// existingRunOutcome is a preparation for a learner who already has a run of
+// the lab: it follows that run until it is up, unless its machines are gone,
+// which only the learner opening it rebuilds.
+func (sc *scenarioLaunchController) existingRunOutcome(p models.LabPreparation) launchOutcome {
+	run, mode, err := sc.sessionService.ExistingRun(p.UserID, p.ScenarioID)
+	if err != nil || run == nil {
+		slog.Error("failed to read a learner's run of a prepared lab", "learner", p.UserID, "scenario_id", p.ScenarioID, "err", err)
+		return launchOutcome{status: models.LabPreparationFailed, reason: "start_failed"}
 	}
+	if mode == services.ResumeModeRebuild {
+		return launchOutcome{status: models.LabPreparationRefused, reason: reasonSessionNeedsRebuild}
+	}
+	return launchOutcome{status: models.LabPreparationPreparing, reason: blockReasonSessionExists, sessionID: &run.ID}
+}
+
+// reasonSessionNeedsRebuild: the learner's run lost its machines; it is
+// rebuilt when they open it, or the trainer resets it and prepares again.
+const reasonSessionNeedsRebuild = "session_needs_rebuild"
+
+// preparationRefused is what a refused launch means for a preparation: an
+// unreachable terminal service is a failure to retry, anything else a refusal.
+func preparationRefused(refusal *launchRefusal) launchOutcome {
+	if refusal.Reason == blockReasonOffline {
+		return launchOutcome{status: models.LabPreparationFailed, reason: refusal.Reason, message: refusal.Message}
+	}
+	return launchOutcome{status: models.LabPreparationRefused, reason: refusal.Reason, message: refusal.Message}
 }
 
 // launchAsLearner runs the learner's own launch (LaunchScenario) for a

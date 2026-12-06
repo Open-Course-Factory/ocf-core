@@ -16,10 +16,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	configModels "soli/formations/src/configuration/models"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 // classPrepareFixture is a launch check fixture: a class of an organization
@@ -281,4 +284,84 @@ func TestClassLaunchCheck_OneVerdictPerLearner(t *testing.T) {
 	assert.Equal(t, false, byLearner[second]["can_launch"])
 	assert.Equal(t, "no_plan", byLearner[second]["reason"])
 	assert.Empty(t, f.tt.labBodies, "a check builds nothing")
+}
+
+// The learner lands in the prepared run: their own launch is told they have
+// one, and their lab card points at it.
+func TestPrepareClassLab_LearnerFindsThePreparedRun(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	f.call(t, http.MethodPost, "prepare", f.trainer)
+	f.waitForTheQueue(t)
+	prepared := f.preparations(t)[f.learner]
+	require.Equal(t, models.LabPreparationReady, prepared.Status)
+
+	launch := f.launch(t)
+
+	assert.Equal(t, http.StatusConflict, launch.Code, launch.Body.String())
+	assert.Contains(t, launch.Body.String(), "session_exists")
+	assert.Equal(t, prepared.ScenarioSessionID.String(), f.labCard(t, "organization_id="+f.orgID.String())["active_session_id"])
+}
+
+// A lab the learner's browser runs cannot be built ahead: it is left to them.
+// Only a lab of one machine runs there.
+func TestPrepareClassLab_LabInTheLearnersBrowser_LeftToTheLearner(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioCable{}).Error)
+	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioSwitch{}).Error)
+	require.NoError(t, f.db.Where("scenario_id = ? AND name = ?", f.lab.ID, "router").Delete(&models.ScenarioMachine{}).Error)
+	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("machine", "").Error)
+	require.NoError(t, f.db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("local_machines", paymentModels.LocalMachinesAllowed).Error)
+	require.NoError(t, f.db.Model(f.lab).Update("machine", models.ScenarioMachineLocal).Error)
+
+	f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	f.waitForTheQueue(t)
+	prepared := f.preparations(t)[f.learner]
+	assert.Equal(t, models.LabPreparationRefused, prepared.Status)
+	assert.Equal(t, "local_machine", prepared.Reason)
+	var runs int64
+	f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Count(&runs)
+	assert.Zero(t, runs)
+}
+
+// A run the learner already has that is still being built holds its slot
+// until it is up, as a prepared one does.
+func TestPrepareClassLab_LearnersRunStillBuilding_ReadyOnceBuilt(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	terminal := "existing-" + uuid.NewString()[:8]
+	require.NoError(t, f.db.Create(&terminalModels.Terminal{SessionID: terminal, UserID: f.learner,
+		State: terminalModels.StateRunning, ExpiresAt: time.Now().Add(time.Hour)}).Error)
+	run := models.ScenarioSession{ScenarioID: f.lab.ID, UserID: f.learner, TerminalSessionID: &terminal,
+		Status: "provisioning", StartedAt: time.Now()}
+	require.NoError(t, f.db.Create(&run).Error)
+
+	f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	require.Eventually(t, func() bool {
+		p := f.preparations(t)[f.learner]
+		return p.Status == models.LabPreparationPreparing && p.ScenarioSessionID != nil && *p.ScenarioSessionID == run.ID
+	}, 5*time.Second, 50*time.Millisecond, "the preparation follows the learner's run")
+	require.NoError(t, f.db.Model(&run).Update("status", "active").Error)
+	f.waitForTheQueue(t)
+	assert.Equal(t, models.LabPreparationReady, f.preparations(t)[f.learner].Status)
+	assert.Empty(t, f.tt.labBodies, "no second run")
+}
+
+// A run whose machines are gone is rebuilt only when the learner opens it:
+// it is not ready, and the trainer is told why.
+func TestPrepareClassLab_LearnersRunToRebuild_NotReady(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	gone := "gone-" + uuid.NewString()[:8]
+	require.NoError(t, f.db.Create(&models.ScenarioSession{ScenarioID: f.lab.ID, UserID: f.learner, TerminalSessionID: &gone,
+		Status: "active", StartedAt: time.Now()}).Error)
+
+	f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	f.waitForTheQueue(t)
+	prepared := f.preparations(t)[f.learner]
+	assert.Equal(t, models.LabPreparationRefused, prepared.Status)
+	assert.Equal(t, "session_needs_rebuild", prepared.Reason)
+	assert.Empty(t, f.tt.labBodies)
 }

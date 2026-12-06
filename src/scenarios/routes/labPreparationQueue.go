@@ -3,6 +3,7 @@ package scenarioController
 import (
 	"log/slog"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -191,11 +192,19 @@ func (q *labPreparationQueue) claim(id uuid.UUID) bool {
 }
 
 // launchClaimed launches a claimed preparation and records what came of it.
+// It runs outside any request, so a panic is caught here: it fails the
+// preparation instead of the process.
 func (q *labPreparationQueue) launchClaimed(p models.LabPreparation) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("a prepared launch panicked", "id", p.ID, "learner", p.UserID, "panic", r, "stack", string(debug.Stack()))
+			q.finish(p.ID, models.LabPreparationPreparing, launchOutcome{status: models.LabPreparationFailed, reason: "start_failed"})
+		}
+	}()
 	outcome := q.launch(p)
 	if outcome.status == models.LabPreparationPreparing {
 		q.db.Model(&models.LabPreparation{}).Where("id = ? AND status = ?", p.ID, models.LabPreparationPreparing).
-			Update("scenario_session_id", outcome.sessionID)
+			Updates(map[string]any{"scenario_session_id": outcome.sessionID, "reason": outcome.reason})
 		return
 	}
 	q.finish(p.ID, models.LabPreparationPreparing, outcome)
@@ -204,7 +213,11 @@ func (q *labPreparationQueue) launchClaimed(p models.LabPreparation) {
 // finish moves a preparation from status `from` to the outcome's status. A
 // preparation put back to waiting is no longer started.
 func (q *labPreparationQueue) finish(id uuid.UUID, from string, outcome launchOutcome) {
-	updates := map[string]any{"status": outcome.status, "reason": outcome.reason, "message": outcome.message}
+	updates := map[string]any{"status": outcome.status}
+	// A run the learner already had keeps saying so once it is up.
+	if outcome.reason != "" || outcome.status != models.LabPreparationReady {
+		updates["reason"], updates["message"] = outcome.reason, outcome.message
+	}
 	if outcome.status == models.LabPreparationWaiting {
 		updates["started_at"] = nil
 	} else {
