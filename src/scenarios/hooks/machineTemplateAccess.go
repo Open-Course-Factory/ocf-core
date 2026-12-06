@@ -101,3 +101,20 @@ func CanApplyEditToAllLabs(db *gorm.DB, userID string, roles []string, template 
 	managesOrg, err := access.NewGormMembershipChecker(db).CheckOrgRole(template.OrganizationID.String(), userID, access.RoleManager)
 	return err == nil && managesOrg
 }
+
+// StartableMachineTemplates is the one rule for the templates userID may
+// start a session of in orgID (nil: a personal session): library templates
+// only (models.InTheLibrary), public ones for everyone, and those of orgID
+// too for one who authors templates there (CanAuthorMachineTemplates). A
+// library template's disk is the starting state of the labs running on it,
+// so a learner starts none of their organization's.
+func StartableMachineTemplates(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) *gorm.DB {
+	templates := db.Model(&models.MachineTemplate{}).Where(models.InTheLibrary, false)
+	if !ttServices.CanAuthorMachineTemplates(db, userID, roles, orgID) {
+		return templates.Where("machine_templates.is_public = ?", true)
+	}
+	if orgID == nil {
+		return templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id IS NULL", true)
+	}
+	return templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id = ?", true, *orgID)
+}

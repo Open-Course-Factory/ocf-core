@@ -11,6 +11,7 @@ import (
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/dto"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalDto "soli/formations/src/terminalTrainer/dto"
@@ -22,7 +23,7 @@ import (
 
 // StartMachineTemplateSession godoc
 // @Summary Start a terminal session of a machine template
-// @Description Starts a terminal of a library template (not a lab's own) usable in the organization the session is started in (organization_id, as for a composed session; none: a personal session, public and platform templates only). Any member who may start a composed session there may start one: same plan chain, budget and backend checks. The machine is the template's: its distribution, size and features, its setup script run as a lab run runs it, or the copy of its ready build. Answers once the setup script is done (up to 5 minutes). The session then lives like any terminal.
+// @Description Starts a terminal of a library template (no lab's own, no frozen copy): a public one, or, for one who authors templates in the organization the session is started in (organization_id, as for a composed session), one of that organization. Same plan chain, budget and backend checks as a composed session. The machine is the template's: its distribution, size and features, its setup script run as a lab run runs it, or the copy of its ready build. Answers once the setup script is done (up to 5 minutes). The session then lives like any terminal.
 // @Tags machine-templates
 // @Accept json
 // @Produce json
@@ -64,19 +65,19 @@ func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context
 	ctx.JSON(http.StatusOK, machine.session)
 }
 
-// loadStartableTemplate answers 404 for a template no session may start in
-// orgID: one outside the library (a lab's own, a frozen copy), one of
-// another organization, or none, and 403 while
-// the platform's machine templates are switched off. On failure it has
-// answered the request, and reports false.
+// loadStartableTemplate answers 404 for a template the caller may not start
+// a session of in orgID (scenarioHooks.StartableMachineTemplates), or none,
+// and 403 while the platform's machine templates are switched off. On
+// failure it has answered the request, and reports false.
 func (sc *scenarioLaunchController) loadStartableTemplate(ctx *gin.Context, templateID uuid.UUID, orgID *uuid.UUID) (*models.MachineTemplate, bool) {
 	if !terminalServices.MachineTemplatesEnabled(sc.db) {
 		errors.Respond(ctx, http.StatusForbidden, "Machine templates are switched off")
 		return nil, false
 	}
 	var template models.MachineTemplate
-	err := sc.db.Preload("CompatibleInstanceTypes").First(&template, "id = ? AND "+models.InTheLibrary, templateID, false).Error
-	if err != nil || !template.UsableIn(orgID) {
+	err := scenarioHooks.StartableMachineTemplates(sc.db, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), orgID).
+		Preload("CompatibleInstanceTypes").First(&template, "machine_templates.id = ?", templateID).Error
+	if err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Machine template not found")
 		return nil, false
 	}
