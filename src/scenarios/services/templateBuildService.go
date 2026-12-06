@@ -387,18 +387,16 @@ func templatesNeedingBuilds(db *gorm.DB) (*gorm.DB, error) {
 	return db.Session(&gorm.Session{NewDB: true}).Model(&models.MachineTemplate{}).Where("id IN ?", used), nil
 }
 
-// templateUsedSince says whether template was written, or a live lab on it
-// (models.LabsRunningOn) had a run started, at or after since. A template
-// just saved counts as used: its build is not freed before a first run.
+// templateUsedSince says whether template was written, or a run of a lab on
+// it started (models.LastRunOn, the one answer to "when was it last used"),
+// at or after since. A template just saved counts as used: its build is not
+// freed before a first run.
 func templateUsedSince(db *gorm.DB, template models.MachineTemplate, since time.Time) (bool, error) {
 	if !template.UpdatedAt.Before(since) {
 		return true, nil
 	}
-	labs := models.LabsRunningOn(db.Session(&gorm.Session{NewDB: true}), template.ID).Select("scenarios.id")
-	var runs int64
-	err := db.Session(&gorm.Session{NewDB: true}).Model(&models.ScenarioSession{}).
-		Where("scenario_id IN (?) AND started_at >= ?", labs, since).Limit(1).Count(&runs).Error
-	return runs > 0, err
+	lastRun, err := models.LastRunOn(db, template.ID)
+	return lastRun != nil && !lastRun.Before(since), err
 }
 
 // neededRecipe is a live template that asks for builds of its recipe: the
