@@ -63,7 +63,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 }
 
 // settleMachineTemplateOutput sets what a template read needs the request
-// for: the caller's rights on it and its distribution.
+// for: the caller's rights on it, its use and its distribution.
 //
 // The rights (can_manage, can_apply_to_all: scenarioHooks.CanManageMachineTemplate,
 // CanApplyEditToAllLabs) depend on the organization and the publication

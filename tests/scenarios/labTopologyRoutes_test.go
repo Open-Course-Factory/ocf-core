@@ -27,6 +27,7 @@ import (
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
 func labTopologyRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
@@ -654,7 +655,7 @@ func TestLastRunOn_RemovedMachine_LaterRunsDoNotCount(t *testing.T) {
 // The template use queries on the production database.
 func TestTemplateUse_Postgres(t *testing.T) {
 	db := postgresSchema(t)
-	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.ScenarioInstanceType{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSession{}))
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.ScenarioInstanceType{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSession{}, &terminalModels.Terminal{}))
 	used := models.MachineTemplate{Name: "used", InstanceType: "s"}
 	unused := models.MachineTemplate{Name: "unused", InstanceType: "s"}
 	require.NoError(t, db.Create(&used).Error)
@@ -688,4 +689,26 @@ func TestMachineTemplateList_ForLab_EveryMachinesOwnTemplate(t *testing.T) {
 	ids := listTemplateIDs(t, machineTemplateRouter(t, f.db, f.author, []string{"member"}), "/machine-templates?for_lab="+f.lab.ID.String())
 	assert.Contains(t, ids, routersOwn)
 	assert.Contains(t, ids, f.lab.MainMachine().MachineTemplateID)
+}
+
+// A run machine records the template it started on: that template is the one
+// credited, even once its lab has moved to another.
+func TestLastRunOn_CreditsTheTemplateTheRunMachineStartedOn(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	before := makeTemplate(t, f.db, "before", f.lab.OrganizationID, false)
+	started := time.Now().Add(-time.Hour).Truncate(time.Second)
+	terminal := terminalModels.Terminal{SessionID: "run-on-before", UserID: "learner", State: terminalModels.StateDeleted,
+		ExpiresAt: started.Add(time.Hour), UserTerminalKeyID: uuid.New(), MachineTemplateID: &before.ID}
+	terminal.CreatedAt = started
+	require.NoError(t, f.db.Create(&terminal).Error)
+	require.NoError(t, f.db.Create(&models.ScenarioSession{ScenarioID: f.lab.ID, UserID: "learner", Status: "completed",
+		StartedAt: started, TerminalSessionID: &terminal.SessionID}).Error)
+
+	onBefore, err := models.LastRunOn(f.db, before.ID)
+	require.NoError(t, err)
+	require.NotNil(t, onBefore, "the template the machine started on")
+	assert.WithinDuration(t, started, *onBefore, time.Second)
+	onCurrent, err := models.LastRunOn(f.db, f.template.ID)
+	require.NoError(t, err)
+	assert.Nil(t, onCurrent, "the lab's current template never ran this run")
 }
