@@ -3,6 +3,7 @@ package services
 import (
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"os"
@@ -492,7 +493,7 @@ func (s *exposedPortService) ReconcileExposedPorts() {
 func (s *exposedPortService) staleReason(exposedPort *models.ExposedPort) (reason string, decided bool) {
 	info, err := s.proxy.GetSessionInfoFromAPI(exposedPort.SessionID)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if errors.Is(err, ErrContainerGone) || errors.Is(err, gorm.ErrRecordNotFound) {
 			return "container gone", true
 		}
 		return "", false

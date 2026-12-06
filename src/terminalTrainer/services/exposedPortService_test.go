@@ -522,16 +522,32 @@ func TestReconcileExposedPorts_UnreachableBackendChangesNothing(t *testing.T) {
 	db := setupExposedPortTestDB(t)
 	planID := createTestPlan(t, db, true)
 	create := httptest.NewServer(infoStub("10.0.0.5"))
+	defer create.Close()
 	svc := newExposedPortTestService(create.URL, db)
-	createTestTerminal(t, db, "sess-1", planID)
-	_, err := svc.CreateExposedPort("sess-1", 8000)
+	// "404" in the session id, and so in the URL of every error about it: a
+	// failed call is not a 404 answer. The same text in the test server's
+	// random port made this test flaky.
+	createTestTerminal(t, db, "sess-404", planID)
+	_, err := svc.CreateExposedPort("sess-404", 8000)
 	require.NoError(t, err)
-	create.Close() // tt-backend now refuses connections
+	// A tt-backend that drops every connection. Closing a server instead
+	// frees its port for another package's test server to answer on.
+	unreachable := httptest.NewServer(http.HandlerFunc(dropConnection))
+	defer unreachable.Close()
 
-	newExposedPortTestService(create.URL, db).ReconcileExposedPorts()
+	newExposedPortTestService(unreachable.URL, db).ReconcileExposedPorts()
 	var count int64
 	require.NoError(t, db.Model(&models.ExposedPort{}).Count(&count).Error)
 	assert.EqualValues(t, 1, count, "no answer is not evidence that the container is gone")
+}
+
+// dropConnection closes the connection without an answer, as a tt-backend
+// that is down does.
+func dropConnection(w http.ResponseWriter, _ *http.Request) {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err == nil {
+		_ = conn.Close()
+	}
 }
 
 // A container whose internet was cut is live but has no address: its

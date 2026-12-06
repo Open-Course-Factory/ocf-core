@@ -263,15 +263,18 @@ func (p *terminalProxyClient) GetSessionInfoFromAPI(sessionID string) (*dto.Term
 	opts := utils.DefaultHTTPClientOptions()
 	utils.ApplyOptions(&opts, utils.WithAPIKey(terminal.UserTerminalKey.APIKey))
 
-	err = utils.MakeExternalAPIJSONRequest("Terminal Trainer", "GET", url, nil, &sessionInfo, opts)
+	// The status code, never the error text, says 404: the text carries the
+	// URL, whose port or session id may contain "404" when the call failed.
+	resp, err := utils.MakeExternalAPIRequest("Terminal Trainer", "GET", url, nil, opts)
+	if resp != nil && resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("%w: session not found on Terminal Trainer", ErrContainerGone)
+	}
 	if err != nil {
-		// Check for 404 specifically
-		if strings.Contains(err.Error(), "404") {
-			return nil, fmt.Errorf("session not found on Terminal Trainer")
-		}
 		return nil, err
 	}
-
+	if err := resp.DecodeJSON(&sessionInfo); err != nil {
+		return nil, utils.ExternalAPIError("Terminal Trainer", "decode response", err)
+	}
 	return &sessionInfo, nil
 }
 

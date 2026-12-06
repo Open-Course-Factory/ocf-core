@@ -5,7 +5,6 @@ import (
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	scenarioModels "soli/formations/src/scenarios/models"
@@ -503,7 +502,7 @@ func (l *terminalLifecycleService) ValidateSessionAccess(sessionID string, check
 		apiInfo, err := l.proxy.GetSessionInfoFromAPI(sessionID)
 		if err != nil {
 			// Handle 404 = session doesn't exist in Terminal Trainer
-			if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "not found") {
+			if errors.Is(err, ErrContainerGone) {
 				terminal.State = models.StateDeleted
 				updateErr := l.repository.UpdateTerminalSession(terminal)
 				if updateErr != nil {
