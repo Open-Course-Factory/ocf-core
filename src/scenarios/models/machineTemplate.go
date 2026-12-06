@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
@@ -136,13 +137,29 @@ func (t *MachineTemplate) NeedsDesktop() bool {
 }
 
 // MachineProblems checks the template's machine fields: machine_apps,
-// machine_display and machine_boot. None when all are valid.
+// machine_display, machine_boot and shell_prompt. None when all are valid.
 func (t MachineTemplate) MachineProblems() []MachineFieldProblem {
 	return collectMachineProblems([]MachineFieldProblem{
 		{"machine_apps", ScenarioMachineAppsProblem(t.MachineApps)},
 		{"machine_display", ScenarioMachineDisplayProblem(t.MachineDisplay)},
 		{"machine_boot", ScenarioMachineBootProblem(t.MachineBoot)},
+		{"shell_prompt", ScenarioShellPromptProblem(t.ShellPrompt)},
 	})
+}
+
+// shellPromptEndings are the endings tt-backend's command recorder cuts a
+// console line after (stripPrompt in tt-backend's command_extractor.go): keep
+// both lists the same.
+var shellPromptEndings = []string{"$ ", "# ", "> ", "% "}
+
+// ScenarioShellPromptProblem says what is wrong with a shell prompt, "" when
+// nothing is. Without one of the endings the recorder cuts, the prompt would
+// be recorded as part of every command the learner types.
+func ScenarioShellPromptProblem(prompt string) string {
+	if prompt == "" || slices.ContainsFunc(shellPromptEndings, func(ending string) bool { return strings.HasSuffix(prompt, ending) }) {
+		return ""
+	}
+	return `shell_prompt: end it with "$ ", "# ", "> " or "% ", which command recording needs to tell the prompt from the command`
 }
 
 func collectMachineProblems(checks []MachineFieldProblem) []MachineFieldProblem {
