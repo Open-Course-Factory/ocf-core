@@ -25,6 +25,10 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 			Name: "machine_template_authorization", EntityName: "MachineTemplate", Enabled: true, Priority: 10,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
 		}},
+		&machineTemplateCategoryRefHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_category_ref", EntityName: "MachineTemplate", Enabled: true, Priority: 15, // before the shape hook reads the edit
+			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
+		}},
 		&machineTemplateShapeHook{BaseHook: hooks.BaseHook{
 			Name: "machine_template_shape", EntityName: "MachineTemplate", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
@@ -318,7 +322,7 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 func (h *machineTemplateSaveHook) freezeIfLabsSeeIt(ctx *hooks.HookContext, old *models.MachineTemplate, mode string, updates map[string]any, newImages *[]models.ScenarioInstanceType) (bool, error) {
 	machineEdit := maps.Clone(updates)
 	delete(machineEdit, "prebuild")
-	delete(machineEdit, "category")
+	delete(machineEdit, "category_id")
 	labsSeeIt, err := h.editChanges(old, machineEdit, newImages)
 	if err != nil || !labsSeeIt {
 		return false, err

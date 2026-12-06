@@ -14,7 +14,7 @@ type CreateMachineTemplateInput struct {
 	Name             string               `json:"name" mapstructure:"name"`
 	Title            string               `json:"title" mapstructure:"title"`
 	Description      string               `json:"description" mapstructure:"description"`
-	Category         string               `json:"category" mapstructure:"category"`
+	CategoryID       *uuid.UUID           `json:"category_id" mapstructure:"category_id"`
 	OrganizationID   *uuid.UUID           `json:"organization_id" mapstructure:"organization_id"`
 	IsPublic         bool                 `json:"is_public" mapstructure:"is_public"`
 	Kind             string               `json:"kind" mapstructure:"kind"`
@@ -53,7 +53,8 @@ type EditMachineTemplateInput struct {
 	Name             *string               `json:"name" mapstructure:"name"`
 	Title            *string               `json:"title" mapstructure:"title"`
 	Description      *string               `json:"description" mapstructure:"description"`
-	Category         *string               `json:"category" mapstructure:"category"`
+	// CategoryID: an empty string takes the category off.
+	CategoryID       *string               `json:"category_id" mapstructure:"category_id"`
 	IsPublic         *bool                 `json:"is_public" mapstructure:"is_public"`
 	Kind             *string               `json:"kind" mapstructure:"kind"`
 	Ports            *[]models.MachinePort `json:"ports" mapstructure:"ports"`
@@ -83,7 +84,7 @@ type MachineTemplateOutput struct {
 	Name           string               `json:"name"`
 	Title          string               `json:"title"`
 	Description    string               `json:"description,omitempty"`
-	Category       string               `json:"category,omitempty"`
+	Category       *MachineTemplateCategoryRef `json:"category"`
 	OrganizationID *uuid.UUID           `json:"organization_id,omitempty"`
 	CreatedByID    string               `json:"created_by_id"`
 	IsPublic       bool                 `json:"is_public"`
@@ -159,6 +160,31 @@ type MachineTemplateTestBootOutput struct {
 
 // TemplateBuildOutput is one backend's build of a template: building, ready,
 // error, or unsupported (a terminal server that does not build templates).
+// MachineTemplateCategoryRef names a template's category.
+type MachineTemplateCategoryRef struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+type CreateMachineTemplateCategoryInput struct {
+	Name         string `json:"name" mapstructure:"name"`
+	Description  string `json:"description" mapstructure:"description"`
+	DisplayOrder int    `json:"display_order" mapstructure:"display_order"`
+}
+
+type EditMachineTemplateCategoryInput struct {
+	Name         *string `json:"name" mapstructure:"name"`
+	Description  *string `json:"description" mapstructure:"description"`
+	DisplayOrder *int    `json:"display_order" mapstructure:"display_order"`
+}
+
+type MachineTemplateCategoryOutput struct {
+	ID           uuid.UUID `json:"id"`
+	Name         string    `json:"name"`
+	Description  string    `json:"description,omitempty"`
+	DisplayOrder int       `json:"display_order"`
+}
+
 // StartMachineTemplateSessionInput names the terminal (the template's title
 // when empty) and the organization it is started in.
 type StartMachineTemplateSessionInput struct {
