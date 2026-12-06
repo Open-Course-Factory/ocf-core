@@ -453,6 +453,9 @@ type CreateComposedSessionInput struct {
 	// MachineTemplateID is the lab machine template the session is built
 	// from, recorded on its row (Terminal.MachineTemplateID).
 	MachineTemplateID *uuid.UUID `json:"-"`
+	// MachineTemplateRecipeHash is that template's recipe hash, recorded
+	// beside it (Terminal.MachineTemplateRecipeHash).
+	MachineTemplateRecipeHash string `json:"-"`
 	// IdleWindowSeconds is the org-level idle window override forwarded to
 	// tt-backend (nil = let tt-backend use its global default for the mode).
 	// Set by the service layer based on the resolved persistence mode + org
