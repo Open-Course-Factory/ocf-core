@@ -426,6 +426,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Start a terminal of a machine template on the caller's own plan (the handler checks the caller may author it)",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/boots/:bootId", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Read how a test boot's or a template session's setup goes (the handler checks the caller started it or may author the template)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/machine-templates/start-options", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
 			Description: "What each machine template the caller may start would start as, and whether a start would be allowed (scoped to the caller by the handler)",
@@ -463,6 +468,7 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		{"/api/v1/machine-templates/:id/usage", "GET"},
 		{"/api/v1/machine-templates/:id/builds", "GET"},
 		{"/api/v1/machine-templates/:id/test-boot", "POST"},
+		{"/api/v1/machine-templates/:id/boots/:bootId", "GET"},
 		{"/api/v1/machine-templates/:id/promote", "POST"},
 		{"/api/v1/machine-templates/:id/start-session", "POST"},
 		{"/api/v1/machine-templates/start-options", "GET"},
