@@ -1122,12 +1122,12 @@ func TestMachineTemplatePromote_LibraryTemplate_NothingToDo(t *testing.T) {
 func TestMachineTemplateDelete_SoftDelete_PastRunsStillFindTheirTemplate(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
-	lab := makeScenario(t, db, "lab", author, &orgID, false)
+	manager, orgID := seedTemplateAuthor(t, db, "manager", true)
+	lab := makeScenario(t, db, "lab", manager, &orgID, false)
 	require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: lab.ID, UserID: "learner", Status: "completed", StartedAt: time.Now()}).Error)
 	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
 
-	w := callTemplates(t, machineTemplateRouter(t, db, author, []string{"member"}), http.MethodDelete, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
+	w := callTemplates(t, machineTemplateRouter(t, db, manager, []string{"member"}), http.MethodDelete, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 
 	assert.False(t, templateLive(t, db, *lab.MachineTemplateID))
@@ -1137,4 +1137,23 @@ func TestMachineTemplateDelete_SoftDelete_PastRunsStillFindTheirTemplate(t *test
 	require.NoError(t, db.Unscoped().Preload("MachineTemplate", func(tx *gorm.DB) *gorm.DB { return tx.Unscoped() }).First(&ranOn, "id = ?", run.ScenarioID).Error)
 	require.NotNil(t, ranOn.MachineTemplate, "the run's lab still names its template, found unscoped")
 	assert.Equal(t, *lab.MachineTemplateID, ranOn.MachineTemplate.ID)
+}
+
+// Deleting an unused lab template is a manager's call: its author may still
+// edit or promote it, not remove what the organization's past runs ran on.
+func TestMachineTemplateDelete_UnusedLabOwnedTemplate_ManagersOnly(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	manager := seedTemplateAuthorIn(t, db, orgID, "manager", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
+	path := "/machine-templates/" + lab.MachineTemplateID.String()
+
+	w := callTemplates(t, machineTemplateRouter(t, db, author, []string{"member"}), http.MethodDelete, path, nil)
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.True(t, templateLive(t, db, *lab.MachineTemplateID))
+
+	w = callTemplates(t, machineTemplateRouter(t, db, manager, []string{"member"}), http.MethodDelete, path, nil)
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }
