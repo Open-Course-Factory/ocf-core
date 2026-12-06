@@ -435,11 +435,8 @@ func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioI
 	// is the single definition of who counts as an apprenant; the class card's
 	// own learner_count is computed from it, which is why a class of three
 	// showed three learners and produced five sessions.
-	var learnerIDs []string
-	if err := s.db.Model(&groupModels.GroupMember{}).
-		Where("group_id = ? AND is_active = ?", groupID, true).
-		Scopes(groupModels.LearnerRoleScope("group_members")).
-		Pluck("user_id", &learnerIDs).Error; err != nil {
+	learnerIDs, err := ClassLearnerIDs(s.db, groupID)
+	if err != nil {
 		return nil, fmt.Errorf("failed to load group members: %w", err)
 	}
 
@@ -526,6 +523,17 @@ func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioI
 		result.Created, result.Skipped, result.NoKey, len(result.Errors))
 
 	return result, nil
+}
+
+// ClassLearnerIDs are the active learners of a class (groupModels.LearnerRoles):
+// whom a class start or a class preparation is for.
+func ClassLearnerIDs(db *gorm.DB, groupID uuid.UUID) ([]string, error) {
+	var learnerIDs []string
+	err := db.Model(&groupModels.GroupMember{}).
+		Where("group_id = ? AND is_active = ?", groupID, true).
+		Scopes(groupModels.LearnerRoleScope("group_members")).
+		Pluck("user_id", &learnerIDs).Error
+	return learnerIDs, err
 }
 
 // bulkStartRun is what every learner in one bulk start shares: the scenario,
