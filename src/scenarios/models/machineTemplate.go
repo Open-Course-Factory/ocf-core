@@ -319,7 +319,8 @@ func TemplatesOfLab(db *gorm.DB, labID uuid.UUID) *gorm.DB {
 // lab's template pick checks (RequireTemplateTheLabMayRunOn) and the editor
 // lists: not frozen (a frozen version is only reached by freezing), public or
 // of the lab's organization, and a lab's own template only for its own lab;
-// any other lab picks it once it is in the library.
+// any other lab picks it once it is in the library. Its organization clause
+// is the SQL form of MachineTemplate.UsableIn: keep the two in step.
 func TemplatesALabMayRunOn(db *gorm.DB, lab *Scenario) *gorm.DB {
 	templates := db.Model(&MachineTemplate{}).Where("machine_templates.frozen_at IS NULL")
 	if lab.OrganizationID == nil {
@@ -394,6 +395,7 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 
 // UsableIn says a lab of the organization orgID (nil: a platform lab) may run
 // on the template: a public one, or one of that same organization.
+// Its SQL form is the organization clause of TemplatesALabMayRunOn.
 func (t MachineTemplate) UsableIn(orgID *uuid.UUID) bool {
 	if t.IsPublic {
 		return true
