@@ -222,6 +222,28 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Bulk-start scenario sessions for group members",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/launch-check", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Check whether each learner of a class can launch a lab assigned to it",
+		},
+		access.RoutePermission{
+			// Each learner's run is judged and paid on their own plan: the
+			// dunning gate of a session-creation route is their launch's.
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Prepare a lab's runs for every learner of a class, a few at a time per server",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Follow each learner's preparation of a lab for a class",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", Method: "DELETE",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Cancel the preparations of a class's lab still waiting",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/reset-sessions", Method: "POST",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
 			Description: "Reset scenario sessions for group members",
