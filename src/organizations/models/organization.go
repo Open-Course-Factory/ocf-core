@@ -163,6 +163,10 @@ func (o *Organization) EffectiveReportArchiveYears() int {
 	return config.DefaultReportArchiveYears()
 }
 
+// ExtraDiskQuotaPlatformDefault, sent as an organization's extra-disk quota,
+// puts it back to the platform default.
+const ExtraDiskQuotaPlatformDefault = -1
+
 // EffectiveExtraDiskQuotaGB is the single owner of "how many GB of extra
 // disks may this organization's runs hold at once".
 func (o *Organization) EffectiveExtraDiskQuotaGB() int {

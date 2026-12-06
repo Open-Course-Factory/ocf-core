@@ -42,7 +42,7 @@ func NewOrganizationPlanProtectionHook() hooks.Hook {
 func (h *OrganizationPlanProtectionHook) Execute(ctx *hooks.HookContext) error {
 	if updateMap, ok := ctx.NewEntity.(map[string]any); ok {
 		if quota, ok := updateMap["extra_disk_quota_gb"].(int); ok && quota < 0 {
-			return entityErrors.NewValidationError("extra_disk_quota_gb", "must be 0 or more")
+			return entityErrors.NewValidationError("extra_disk_quota_gb", "must be 0 or more, or -1 for the platform default")
 		}
 	}
 	if ctx.IsAdmin() {
