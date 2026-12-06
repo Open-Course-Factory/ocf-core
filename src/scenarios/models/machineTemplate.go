@@ -332,7 +332,10 @@ func TemplatesALabMayRunOn(db *gorm.DB, lab *Scenario) *gorm.DB {
 }
 
 // LastRunOn is when the latest run of a lab with a machine on the template
-// started, the runs of deleted labs included; nil when none ran.
+// started, the runs of deleted labs included; nil when none ran. A machine
+// removed from its lab credits only the runs started before it went, so its
+// template goes stale; one added later is credited with the lab's earlier
+// runs too, as migrated machines carry no older date.
 // ponytail: a run records no template, so its lab's current one stands for
 // it: a lab moved to another template, or onto a frozen copy, credits that one
 // with its past runs. Exact once each run machine records its template.
@@ -340,6 +343,7 @@ func LastRunOn(db *gorm.DB, templateID uuid.UUID) (*time.Time, error) {
 	var started []time.Time
 	err := db.Model(&ScenarioSession{}).Joins("JOIN scenario_machines ON scenario_machines.scenario_id = scenario_sessions.scenario_id").
 		Where("scenario_machines.machine_template_id = ?", templateID).
+		Where("scenario_machines.deleted_at IS NULL OR scenario_sessions.started_at < scenario_machines.deleted_at").
 		Order("scenario_sessions.started_at DESC").Limit(1).Pluck("scenario_sessions.started_at", &started).Error
 	if err != nil || len(started) == 0 {
 		return nil, err
