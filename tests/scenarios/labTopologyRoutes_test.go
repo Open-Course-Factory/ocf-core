@@ -620,3 +620,16 @@ func TestLabMachines_ColleagueOnAnotherMachinesOwnTemplate_Forbidden(t *testing.
 	author := machineTemplateRouter(t, f.db, f.author, []string{"member"})
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, author, http.MethodPatch, "/machine-templates/"+ownID.String(), map[string]any{"setup_script": "echo mine", "mode": "all"}).Code)
 }
+
+// A template only a secondary machine runs on is in use: the managers'
+// unused list counts every machine of a lab, not only its main one.
+func TestMachineTemplateList_Unused_ASecondaryMachinesTemplateIsUsed(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
+	require.NoError(t, f.db.Create(&router).Error)
+	unpicked := makeTemplate(t, f.db, "unpicked", f.lab.OrganizationID, false)
+
+	ids := listTemplateIDs(t, machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"}), "/machine-templates?unused=true")
+	assert.Equal(t, []uuid.UUID{unpicked.ID}, ids)
+	assert.Equal(t, 1, readTemplateUse(t, machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"}), f.template.ID).UsedByLabs)
+}
