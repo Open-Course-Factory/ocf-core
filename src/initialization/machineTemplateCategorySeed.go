@@ -37,11 +37,19 @@ var defaultMachineTemplateCategories = []defaultMachineTemplateCategory{
 }
 
 // SeedMachineTemplateCategories creates the default categories it never
-// created. It never overwrites an administrator's edit, nor brings back a
-// category one deleted. Idempotent, and safe when two pods start together.
+// created, and gives the defaults their English name and description where
+// they have none. It never overwrites an administrator's edit, nor brings back
+// a category one deleted. Idempotent, and safe when two pods start together.
 // ponytail: keyed by id, not name: a category an administrator made by hand
 // under a default's name before the seed ran gets a twin.
 func SeedMachineTemplateCategories(db *gorm.DB) error {
+	if err := createMissingDefaultCategories(db); err != nil {
+		return err
+	}
+	return fillMissingEnglishOfDefaultCategories(db)
+}
+
+func createMissingDefaultCategories(db *gorm.DB) error {
 	categories := make([]scenarioModels.MachineTemplateCategory, 0, len(defaultMachineTemplateCategories))
 	for i, category := range defaultMachineTemplateCategories {
 		categories = append(categories, scenarioModels.MachineTemplateCategory{
@@ -54,4 +62,19 @@ func SeedMachineTemplateCategories(db *gorm.DB) error {
 		})
 	}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&categories).Error
+}
+
+// fillMissingEnglishOfDefaultCategories reaches the defaults seeded before the
+// categories had English names. An administrator who blanks one of them gets
+// it back at the next start: NULL cannot tell the two apart.
+func fillMissingEnglishOfDefaultCategories(db *gorm.DB) error {
+	for _, category := range defaultMachineTemplateCategories {
+		for column, value := range map[string]string{"name_en": category.nameEn, "description_en": category.descriptionEn} {
+			if err := db.Model(&scenarioModels.MachineTemplateCategory{}).
+				Where("id = ? AND "+column+" IS NULL", category.id).Update(column, value).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
