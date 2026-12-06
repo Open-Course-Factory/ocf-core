@@ -121,12 +121,14 @@ const (
 	// Machine templates: what machine a lab's learners had, and who changed
 	// it. Each row targets the template; its metadata names the labs the
 	// change reached.
-	AuditEventMachineTemplateCreated       AuditEventType = "machine_template.created"
-	AuditEventMachineTemplateUpdated       AuditEventType = "machine_template.updated"
-	AuditEventMachineTemplateAppliedToLabs AuditEventType = "machine_template.applied_to_all_labs"
-	AuditEventMachineTemplateFrozenForLabs AuditEventType = "machine_template.frozen_for_labs"
-	AuditEventMachineTemplateDeleted       AuditEventType = "machine_template.deleted"
-	AuditEventMachineTemplateLabRepointed  AuditEventType = "machine_template.lab_repointed"
+	AuditEventMachineTemplateCreated           AuditEventType = "machine_template.created"
+	AuditEventMachineTemplateUpdated           AuditEventType = "machine_template.updated"
+	AuditEventMachineTemplateAppliedToLabs     AuditEventType = "machine_template.applied_to_all_labs"
+	AuditEventMachineTemplateFrozenForLabs     AuditEventType = "machine_template.frozen_for_labs"
+	AuditEventMachineTemplateDeleted           AuditEventType = "machine_template.deleted"
+	AuditEventMachineTemplateLabRepointed      AuditEventType = "machine_template.lab_repointed"
+	AuditEventMachineTemplateLabMachineAdded   AuditEventType = "machine_template.lab_machine_added"
+	AuditEventMachineTemplateLabMachineRemoved AuditEventType = "machine_template.lab_machine_removed"
 )
 
 // AuditSeverity represents the importance level of an audit event

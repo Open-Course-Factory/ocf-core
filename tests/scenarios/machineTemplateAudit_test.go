@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	auditModels "soli/formations/src/audit/models"
+	ems "soli/formations/src/entityManagement/entityManagementService"
 	scenarioController "soli/formations/src/scenarios/routes"
 )
 
@@ -294,6 +295,51 @@ func TestMachineTemplateAudit_OrganizationMoveGivingTheMachineACopy_OneRow(t *te
 	assert.Equal(t, auditModels.AuditEventMachineTemplateLabRepointed, rows[0].EventType)
 	assert.Equal(t, orgB, *rows[0].OrganizationID)
 	assert.Equal(t, shared.ID, *auditDetails(t, rows[0]).PreviousTemplateID)
+}
+
+// The machines a lab adds, moves and removes through the machine routes
+// leave a row on the template each one ran on.
+func TestMachineTemplateAudit_LabMachineRoutes_AddMoveAndRemoveRecorded(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 4)
+	r := f.as(t, f.author)
+	code, body := f.addMachine(t, r, "client", 1)
+	require.Equal(t, http.StatusCreated, code, body)
+	machineID := body["id"].(string)
+	other := makeTemplate(t, f.db, "workstation", f.lab.OrganizationID, false)
+	path := ems.ResourceBasePath("ScenarioMachine") + "/" + machineID
+
+	w := callTemplates(t, r, http.MethodPatch, path, map[string]any{"machine_template_id": other.ID})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	w = callTemplates(t, r, http.MethodDelete, path, nil)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	left := templateAuditRows(t, f.db, f.template.ID)
+	require.Len(t, left, 1)
+	assert.Equal(t, auditModels.AuditEventMachineTemplateLabMachineAdded, left[0].EventType)
+	assert.Equal(t, f.author, left[0].ActorID.String())
+	assert.Equal(t, "client", auditDetails(t, left[0]).Machine)
+	assert.Equal(t, []uuid.UUID{f.lab.ID}, auditDetails(t, left[0]).LabIDs)
+
+	reached := templateAuditRows(t, f.db, other.ID)
+	require.Len(t, reached, 2)
+	assert.Equal(t, auditModels.AuditEventMachineTemplateLabRepointed, reached[0].EventType)
+	assert.Equal(t, f.template.ID, *auditDetails(t, reached[0]).PreviousTemplateID)
+	assert.Equal(t, "client", auditDetails(t, reached[0]).Machine)
+	assert.Equal(t, auditModels.AuditEventMachineTemplateLabMachineRemoved, reached[1].EventType)
+	assert.Equal(t, "client", auditDetails(t, reached[1]).Machine)
+}
+
+// Renaming or moving a machine on the drawing keeps its template: no row.
+func TestMachineTemplateAudit_LabMachineEditKeepingItsTemplate_NoRow(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 4)
+	r := f.as(t, f.author)
+	code, body := f.addMachine(t, r, "client", 1)
+	require.Equal(t, http.StatusCreated, code, body)
+
+	w := callTemplates(t, r, http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+body["id"].(string), map[string]any{"name": "desktop", "x": 40})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	assert.Len(t, templateAuditRows(t, f.db, f.template.ID), 1, "the add alone")
 }
 
 // freezeErr is the error of models.FreezeForItsLabs, for tests that do not
