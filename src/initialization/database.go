@@ -190,6 +190,7 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.TemplateBuild{})
+	migrate(db, &scenarioModels.MachineTemplateBoot{})
 	migrate(db, &scenarioModels.Scenario{})
 	if err := KeepLegacyScenarioTemplateColumn(db); err != nil {
 		log.Fatalf("[LAB-MACHINE-MIGRATION] keep scenarios.machine_template_id: %v", err)
