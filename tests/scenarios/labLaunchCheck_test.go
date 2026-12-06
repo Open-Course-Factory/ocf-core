@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -16,8 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"soli/formations/src/payment/catalog"
+	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
 // launchCheckFixture is a lab run fixture whose lab belongs to an
@@ -88,4 +91,87 @@ func TestLaunchCheck_LearnerOutsideTheTrainersClasses_Refused(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, code, body)
 		assert.NotContains(t, body, "can_launch")
 	}
+}
+
+// A plan that cannot hold the lab's machines together is no budget the
+// learner can free: the check says so, with what the lab needs and what the
+// plan holds.
+func TestLaunchCheck_PlanSmallerThanTheLab_CannotLaunch(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Updates(map[string]any{"max_cpu": 1000, "max_memory_mb": 600}).Error)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, false, body["can_launch"])
+	assert.Equal(t, "size_over_plan", body["reason"])
+	assert.Equal(t, false, body["fits_now"])
+	assert.EqualValues(t, 2, body["needs"].(map[string]any)["machines"])
+	assert.EqualValues(t, 600, body["plan"].(map[string]any)["max_memory_mb"])
+}
+
+// What the learner runs now does not decide whether the lab fits them: it
+// only says the launch would wait for them to stop something.
+func TestLaunchCheck_BudgetBusyWithAnotherSession_CanLaunchButNotNow(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Create(&terminalModels.Terminal{SessionID: "other-" + uuid.NewString(), UserID: f.learner,
+		State: terminalModels.StateRunning, ExpiresAt: time.Now().Add(time.Hour), SizeCPU: 7000, SizeMemoryMB: 7000}).Error)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, true, body["can_launch"], body)
+	assert.Equal(t, false, body["fits_now"])
+	assert.Equal(t, "budget_exhausted", body["now_reason"])
+}
+
+// A run the learner already has is resumed, not launched again.
+func TestLaunchCheck_RunInProgress_CanLaunchButNotNow(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, true, body["can_launch"], body)
+	assert.Equal(t, "session_exists", body["now_reason"])
+}
+
+// The learner's used exam attempt refuses them whatever runs.
+func TestLaunchCheck_ExamAlreadySubmitted_CannotLaunch(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	addExamQuizStep(t, f.db, f.lab.ID)
+	seedExamRun(t, f.db, f.lab.ID, f.learner, "completed", true, false)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, false, body["can_launch"])
+	assert.Equal(t, "exam_already_submitted", body["reason"])
+}
+
+// Without a plan in the organization the run goes to, nothing launches.
+func TestLaunchCheck_LearnerWithoutAPlan_CannotLaunch(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Where("user_id = ?", f.learner).Delete(&paymentModels.UserSubscription{}).Error)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, false, body["can_launch"])
+	assert.Equal(t, "no_plan", body["reason"])
+	assert.Nil(t, body["plan"])
+}
+
+// Only someone who manages the lab checks it, even for a learner of theirs.
+func TestLaunchCheck_TeacherWhoDoesNotManageTheLab_Refused(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	other := "other-teacher-" + uuid.NewString()[:8]
+	addOrgMember(t, f.db, f.orgID, other, "teacher")
+	addGroupMember(t, f.db, f.groupID, other, "manager")
+
+	code, body := f.check(t, other, f.learner)
+
+	assert.Equal(t, http.StatusForbidden, code, body)
 }
