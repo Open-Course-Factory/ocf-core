@@ -26,15 +26,18 @@ import (
 //   - allowed_backends, default_backend: which servers it may run on, set from
 //     the admin organizations page (the owner's front never sends them);
 //   - incus_ui_enabled: access to the infrastructure UI;
-//   - is_active: only the admin side may switch an organization off.
+//   - is_active: only the admin side may switch an organization off;
+//   - extra_disk_quota_gb: the extra-disk quota, an entitlement like the plan.
 var adminOnlyOrganizationFields = []string{
 	"subscription_plan_id", "max_groups", "max_members",
 	"allowed_backends", "default_backend", "incus_ui_enabled", "is_active",
+	"extra_disk_quota_gb",
 }
 
 // OrganizationAdminOnlyFieldsHook drops adminOnlyOrganizationFields from a
 // non-administrator's create or update, silently: the owner's edit form
 // sends the limits back unchanged, and the rest of its edit must still apply.
+// An extra-disk quota is never negative, whoever sets it.
 type OrganizationAdminOnlyFieldsHook struct {
 	hooks.BaseHook
 }
@@ -52,6 +55,11 @@ func NewOrganizationAdminOnlyFieldsHook() hooks.Hook {
 }
 
 func (h *OrganizationAdminOnlyFieldsHook) Execute(ctx *hooks.HookContext) error {
+	if updateMap, ok := ctx.NewEntity.(map[string]any); ok {
+		if quota, ok := updateMap["extra_disk_quota_gb"].(int); ok && quota < 0 {
+			return entityErrors.NewValidationError("extra_disk_quota_gb", "must be 0 or more")
+		}
+	}
 	if ctx.IsAdmin() {
 		return nil
 	}
