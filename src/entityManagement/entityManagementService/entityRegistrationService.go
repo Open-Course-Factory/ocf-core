@@ -54,6 +54,7 @@ type EntityRegistrationService struct {
 	entityRoles         map[string]entityManagementInterfaces.EntityRoles
 	dtoRedactors        map[string]DtoRedactor
 	listScopes          map[string]ListScope
+	listScopeParams     map[string][]string
 	itemReadScoped      map[string]bool
 	entityActions       map[string][]entityManagementInterfaces.ActionConfig
 	archivable          map[string]bool
@@ -73,6 +74,7 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 		entityRoles:         make(map[string]entityManagementInterfaces.EntityRoles),
 		dtoRedactors:        make(map[string]DtoRedactor),
 		listScopes:          make(map[string]ListScope),
+		listScopeParams:     make(map[string][]string),
 		itemReadScoped:      make(map[string]bool),
 		entityActions:       make(map[string][]entityManagementInterfaces.ActionConfig),
 		archivable:          make(map[string]bool),
@@ -543,22 +545,25 @@ func (s *EntityRegistrationService) GetDtoRedactor(name string) (DtoRedactor, bo
 // RegisterListScope registers the id filter the generic list handlers apply
 // before querying. Pair it with a DtoRedactor when single-row reads must also
 // be narrowed: the scope decides which rows exist, the redactor what they show.
-func (s *EntityRegistrationService) RegisterListScope(name string, scope ListScope) {
+// params are the query parameters the scope reads itself: the list does not
+// take them for column filters.
+func (s *EntityRegistrationService) RegisterListScope(name string, scope ListScope, params ...string) {
 	if scope == nil {
 		return
 	}
 	s.listScopes[name] = scope
+	s.listScopeParams[name] = params
 	appUtils.Debug("List scope registered for entity: %s", name)
 }
 
 // RegisterReadScope registers scope as the list scope and also holds GET /:id
 // to it: a row outside the scope reads as missing. For an entity whose rows
 // are all-or-nothing, with nothing a redactor could strip down to.
-func (s *EntityRegistrationService) RegisterReadScope(name string, scope ListScope) {
+func (s *EntityRegistrationService) RegisterReadScope(name string, scope ListScope, params ...string) {
 	if scope == nil {
 		return
 	}
-	s.RegisterListScope(name, scope)
+	s.RegisterListScope(name, scope, params...)
 	s.itemReadScoped[name] = true
 }
 
@@ -569,6 +574,12 @@ func (s *EntityRegistrationService) ItemReadScope(name string) (ListScope, bool)
 		return nil, false
 	}
 	return s.GetListScope(name)
+}
+
+// ListScopeParams are the query parameters the named entity's list scope
+// reads itself (RegisterListScope).
+func (s *EntityRegistrationService) ListScopeParams(name string) []string {
+	return s.listScopeParams[name]
 }
 
 // GetListScope returns the list scope for the named entity, if any.
