@@ -56,6 +56,7 @@ type labTTBackend struct {
 	onExec         func(script string) // called on each command run, when set
 	nicStatus      int                 // answer a port's rewiring with this status when set
 	labStateStatus int                 // answer GET /1.0/labs/{id} with this status when set
+	catalogStatus  int                 // answer GET /1.0/distributions with this status when set
 	machineOf      map[string]string   // each lab session's machine
 	unplugged      map[string]bool     // "machine/port" the learner unplugged
 	cutMachines    map[string]bool     // machines whose internet a trainer cut
@@ -93,6 +94,8 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 				available = 16
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"ram_available_gb": available, "ram_total_gb": 32.0, "ram_percent": 10.0})
+		case r.Method == http.MethodGet && r.URL.Path == "/1.0/distributions" && tt.catalogStatus != 0:
+			w.WriteHeader(tt.catalogStatus)
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/distributions":
 			_ = json.NewEncoder(w).Encode([]map[string]any{{
 				"name": "debian", "prefix": "deb", "os_type": "deb", "is_global": true,
