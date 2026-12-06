@@ -117,3 +117,28 @@ func TestLaunchLab_DisksWithinTheOrgQuota_RecordedOnTheMachineThatHasThem(t *tes
 	require.NoError(t, err)
 	assert.Equal(t, 12, used)
 }
+
+// The launch check reports the launch's refusal: now, against what the
+// organization's runs hold; on an idle account, the lab's disks alone.
+func TestLaunchCheck_DisksBeyondWhatTheOrgHasLeft_CanLaunchLaterButNotNow(t *testing.T) {
+	f := newDiskLabFixture(t, 10)
+	seedRunWithDisks(t, f.db, "someone-else", &f.orgID, 4, terminalModels.StateRunning)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, true, body["can_launch"], body)
+	assert.Equal(t, false, body["fits_now"], body)
+	assert.Equal(t, "disk_quota_exceeded", body["now_reason"], body)
+	assert.Contains(t, body["now_message"], "8 GB")
+}
+
+func TestLaunchCheck_LabDisksBeyondTheWholeOrgQuota_CannotLaunch(t *testing.T) {
+	f := newDiskLabFixture(t, 6)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, false, body["can_launch"], body)
+	assert.Equal(t, "disk_quota_exceeded", body["reason"], body)
+}
