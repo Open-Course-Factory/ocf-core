@@ -49,11 +49,11 @@ type MachineImageInput struct {
 // EditMachineTemplateInput changes a machine template. The organization and
 // the author are not editable. Mode says what happens to the labs running on
 // the template (MachineTemplateEditMode*); a template no lab uses needs none.
+// EditMachineTemplateInput: a category_id of "" takes the category off.
 type EditMachineTemplateInput struct {
 	Name             *string               `json:"name" mapstructure:"name"`
 	Title            *string               `json:"title" mapstructure:"title"`
 	Description      *string               `json:"description" mapstructure:"description"`
-	// CategoryID: an empty string takes the category off.
 	CategoryID       *string               `json:"category_id" mapstructure:"category_id"`
 	IsPublic         *bool                 `json:"is_public" mapstructure:"is_public"`
 	Kind             *string               `json:"kind" mapstructure:"kind"`
@@ -80,22 +80,22 @@ type EditMachineTemplateInput struct {
 
 // MachineTemplateOutput - DTO for machine template responses
 type MachineTemplateOutput struct {
-	ID             uuid.UUID            `json:"id"`
-	Name           string               `json:"name"`
-	Title          string               `json:"title"`
-	Description    string               `json:"description,omitempty"`
+	ID             uuid.UUID                   `json:"id"`
+	Name           string                      `json:"name"`
+	Title          string                      `json:"title"`
+	Description    string                      `json:"description,omitempty"`
 	Category       *MachineTemplateCategoryRef `json:"category"`
-	OrganizationID *uuid.UUID           `json:"organization_id,omitempty"`
-	CreatedByID    string               `json:"created_by_id"`
-	IsPublic       bool                 `json:"is_public"`
-	Kind           string               `json:"kind"`
-	Ports          []models.MachinePort `json:"ports"`
-	InstanceKind   string               `json:"instance_kind"`
-	BrowserReady   bool                 `json:"browser_ready"`
-	Prebuild       bool                 `json:"prebuild"`
-	Disks          []models.MachineDisk `json:"disks"`
-	FrozenAt       *time.Time           `json:"frozen_at,omitempty"`
-	LabOwned       bool                 `json:"lab_owned"`
+	OrganizationID *uuid.UUID                  `json:"organization_id,omitempty"`
+	CreatedByID    string                      `json:"created_by_id"`
+	IsPublic       bool                        `json:"is_public"`
+	Kind           string                      `json:"kind"`
+	Ports          []models.MachinePort        `json:"ports"`
+	InstanceKind   string                      `json:"instance_kind"`
+	BrowserReady   bool                        `json:"browser_ready"`
+	Prebuild       bool                        `json:"prebuild"`
+	Disks          []models.MachineDisk        `json:"disks"`
+	FrozenAt       *time.Time                  `json:"frozen_at,omitempty"`
+	LabOwned       bool                        `json:"lab_owned"`
 	// CanManage is scenarioHooks.CanManageMachineTemplate for the caller:
 	// whether an edit or a delete would pass (a public template is
 	// administrators' only). A frozen template still refuses edits.
