@@ -3,6 +3,7 @@ package scenarioHooks
 import (
 	"fmt"
 
+	auditModels "soli/formations/src/audit/models"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/models"
@@ -83,7 +84,31 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 	if err := h.refuseSharedTemplate(&lab); err != nil {
 		return err
 	}
-	return models.UpdateScenarioTemplate(h.db, &lab, machine)
+	return h.writeLabsOwnMachine(ctx, &lab, machine)
+}
+
+// writeLabsOwnMachine writes the machine edit to the template of the lab's
+// main machine, which only this lab runs on (refuseSharedTemplate), and
+// records it when it changes the machine.
+func (h *ScenarioMachineTemplateHook) writeLabsOwnMachine(ctx *hooks.HookContext, lab *models.Scenario, machine map[string]any) error {
+	templateID, err := models.MainMachineTemplateID(h.db, lab.ID)
+	if err != nil {
+		return err
+	}
+	var template models.MachineTemplate
+	if err := h.db.First(&template, "id = ?", templateID).Error; err != nil {
+		return err
+	}
+	edited, err := template.WithEdit(machine)
+	changes := err != nil || !template.SameAs(edited)
+	if err := models.UpdateScenarioTemplate(h.db, lab, machine); err != nil {
+		return err
+	}
+	if !changes {
+		return nil
+	}
+	return auditTemplateChange(h.db, auditModels.AuditEventMachineTemplateAppliedToLabs, ctx.UserID, &template, template.OrganizationID,
+		templateAuditDetails{LabIDs: []uuid.UUID{lab.ID}})
 }
 
 // keepMachinesInOrganization keeps every machine of a lab moved to another
