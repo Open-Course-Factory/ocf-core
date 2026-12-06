@@ -35,7 +35,7 @@ func seedTemplateAuthor(t *testing.T, db *gorm.DB, role orgModels.OrganizationMe
 // seedTemplateAuthorIn is seedTemplateAuthor in an organization that exists.
 func seedTemplateAuthorIn(t *testing.T, db *gorm.DB, orgID uuid.UUID, role orgModels.OrganizationMemberRole, planAllows bool) string {
 	t.Helper()
-	userID := "author-" + uuid.NewString()[:8]
+	userID := uuid.NewString() // a Casdoor id, as the audit trail records it
 	addOrgMember(t, db, orgID, userID, role)
 	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
 		MachineTemplatesEnabled: planAllows}

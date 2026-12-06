@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	auditModels "soli/formations/src/audit/models"
 	authModels "soli/formations/src/auth/models"
 	configModels "soli/formations/src/configuration/models"
 	groupModels "soli/formations/src/groups/models"
@@ -64,6 +65,7 @@ func TestMain(m *testing.M) {
 		&paymentModels.UsageMetrics{},
 		&configModels.Feature{},
 		&authModels.BlockedAccount{},
+		&auditModels.AuditLog{},
 	)
 	if err != nil {
 		panic("failed to migrate shared test DB: " + err.Error())
@@ -124,5 +126,6 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM features")
 	sharedTestDB.Exec("DELETE FROM local_machine_relays")
 	sharedTestDB.Exec("DELETE FROM local_machine_relay_pools")
+	sharedTestDB.Exec("DELETE FROM audit_logs")
 	return sharedTestDB
 }
