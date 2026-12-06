@@ -1,6 +1,7 @@
 package scenarioRegistration
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -14,6 +15,7 @@ import (
 	"soli/formations/src/scenarios/models"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -44,7 +46,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "machine-templates",
 				EntityName: "MachineTemplate",
-				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones. ?unused=true keeps those no live lab runs on (an archived lab still uses its template)", Tags: []string{"machine-templates"}, Security: true},
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones. ?unused=true keeps those no live lab runs on (an archived lab still uses its template), the managers' view; ?for_lab=<lab id> those the lab may run on (its organization's library, public templates and the lab's own), the editor's", Tags: []string{"machine-templates"}, Security: true},
 				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read", Tags: []string{"machine-templates"}, Security: true},
 				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Administrators only; teachers use POST /organizations/{id}/machine-templates", Tags: []string{"machine-templates"}, Security: true},
 				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. A template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator, except on a lab's own template (lab_owned), which runs under that lab only (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images.", Tags: []string{"machine-templates"}, Security: true},
@@ -52,7 +54,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
-	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope, "unused")
+	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope, "unused", "for_lab")
 	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
 }
 
@@ -128,8 +130,8 @@ func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemp
 }
 
 // machineTemplateReadScope holds both the list and GET /:id to the templates
-// the caller may read (scenarioHooks.ReadableMachineTemplateIDs) and, with
-// ?unused=true, to those no live lab runs on (models.TemplatesInUse).
+// the caller may read (scenarioHooks.ReadableMachineTemplateIDs), narrowed by
+// the list's own filters (templateListFilter).
 func machineTemplateReadScope(c *gin.Context, db *gorm.DB) ([]string, error) {
 	var readable []string
 	if !access.IsAdmin(readRoles(c)) {
@@ -138,22 +140,54 @@ func machineTemplateReadScope(c *gin.Context, db *gorm.DB) ([]string, error) {
 			return nil, err
 		}
 	}
-	if c.Query("unused") != "true" {
-		return readable, nil
+	filtered, err := templateListFilter(c, db)
+	if err != nil || filtered == nil {
+		return readable, err
 	}
-	return unusedTemplateIDs(db, readable)
-}
-
-// unusedTemplateIDs are the templates no live lab runs on, among readable
-// (every template when nil).
-func unusedTemplateIDs(db *gorm.DB, readable []string) ([]string, error) {
-	unused := db.Model(&models.MachineTemplate{}).Where("id NOT IN (?)", models.TemplatesInUse(db.Session(&gorm.Session{NewDB: true})))
 	if readable != nil {
-		unused = unused.Where("id IN ?", readable)
+		filtered = filtered.Where("machine_templates.id IN ?", readable)
 	}
 	ids := []string{}
-	err := unused.Pluck("id", &ids).Error
+	err = filtered.Pluck("machine_templates.id", &ids).Error
 	return ids, err
+}
+
+// templateListFilter is the templates the list's filters keep, nil when it
+// asks none: ?unused=true, those no live lab runs on (models.TemplatesInUse),
+// the managers' view; ?for_lab=<lab id>, those the lab may run on
+// (models.TemplatesALabMayRunOn), the editor's. An unknown lab keeps none.
+func templateListFilter(c *gin.Context, db *gorm.DB) (*gorm.DB, error) {
+	unused, forLab := c.Query("unused") == "true", c.Query("for_lab")
+	if !unused && forLab == "" {
+		return nil, nil
+	}
+	newQuery := db.Session(&gorm.Session{NewDB: true})
+	templates := db.Model(&models.MachineTemplate{})
+	if unused {
+		templates = templates.Where("machine_templates.id NOT IN (?)", models.TemplatesInUse(newQuery))
+	}
+	if forLab == "" {
+		return templates, nil
+	}
+	lab, err := labToListTemplatesFor(db, forLab)
+	if err != nil || lab == nil {
+		return templates.Where("1 = 0"), err
+	}
+	return templates.Where("machine_templates.id IN (?)", models.TemplatesALabMayRunOn(newQuery, lab).Select("machine_templates.id")), nil
+}
+
+// labToListTemplatesFor is the live lab ?for_lab names, nil when none is.
+func labToListTemplatesFor(db *gorm.DB, labID string) (*models.Scenario, error) {
+	id, err := uuid.Parse(labID)
+	if err != nil {
+		return nil, nil
+	}
+	var lab models.Scenario
+	err = db.Select("id", "organization_id").First(&lab, "id = ?", id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &lab, err
 }
 
 // MachineTemplateToOutput is the one MachineTemplate -> output mapper.
