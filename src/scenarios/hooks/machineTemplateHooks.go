@@ -42,6 +42,9 @@ var errTemplatesSwitchedOff = entityErrors.NewForbiddenError("Machine templates 
 var errPublicTemplateIsAdmins = entityErrors.NewForbiddenError(
 	"Only a platform administrator changes a public machine template: copy it into your organization to change it")
 
+var errAnotherLabsMachine = entityErrors.NewForbiddenError(
+	"This machine template is another lab's own machine: only its lab's author or a manager of the organization changes it")
+
 var errOnlyAdminsPublish = entityErrors.NewForbiddenError("Only a platform administrator publishes or withdraws a machine template")
 
 var errMayNotApplyToAllLabs = entityErrors.NewForbiddenError(
@@ -121,13 +124,17 @@ func (h *machineTemplateAuthorizationHook) requireManageable(ctx *hooks.HookCont
 
 // refusalToManage says why CanManageMachineTemplate refused: the switch,
 // which refuses everyone, administrators included; a public template, which
-// is administrators' only; or the author's role and plan.
+// is administrators' only; the author's role and plan; or, for one who has
+// those, a lab's own template whose lab they may not edit.
 func refusalToManage(db *gorm.DB, ctx *hooks.HookContext, template *models.MachineTemplate) error {
 	if !ttServices.MachineTemplatesEnabled(db) {
 		return errTemplatesSwitchedOff
 	}
 	if template.IsPublic && !ctx.IsAdmin() {
 		return errPublicTemplateIsAdmins
+	}
+	if template.LabOwned && ttServices.CanAuthorMachineTemplates(db, ctx.UserID, ctx.UserRoles, template.OrganizationID) {
+		return errAnotherLabsMachine
 	}
 	return errMayNotAuthorTemplate
 }

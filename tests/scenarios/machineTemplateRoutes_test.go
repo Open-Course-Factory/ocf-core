@@ -862,9 +862,13 @@ func TestMachineTemplateEdit_ColleaguesLabOwnedTemplate_Forbidden(t *testing.T) 
 	path := "/machine-templates/" + lab.MachineTemplateID.String()
 
 	for _, edit := range []map[string]any{{"setup_script": "echo theirs"}, {"setup_script": "echo theirs", "mode": "all"}, {"setup_script": "echo theirs", "mode": "freeze"}} {
-		assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, path, edit).Code, "%v", edit)
+		w := callTemplates(t, r, http.MethodPatch, path, edit)
+		assert.Equal(t, http.StatusForbidden, w.Code, "%v", edit)
+		assert.Contains(t, w.Body.String(), "another lab's own machine", "the refusal says why: the colleague has the role and the plan")
 	}
-	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, path, nil).Code)
+	w := callTemplates(t, r, http.MethodDelete, path, nil)
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Contains(t, w.Body.String(), "another lab's own machine")
 	assert.NotEqual(t, "echo theirs", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
 }
 
