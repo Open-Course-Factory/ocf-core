@@ -212,6 +212,7 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &scenarioModels.ScenarioStepProgress{})
 	migrate(db, &scenarioModels.ScenarioFlag{})
 	migrate(db, &scenarioModels.ScenarioAssignment{})
+	scenarioModels.DropAssignmentsOfDeletedScenarios(db)
 	migrate(db, &scenarioModels.LabPreparation{})
 	migrate(db, &scenarioModels.ParticipationArchive{})
 	migrate(db, &scenarioModels.ScenarioInstanceType{})

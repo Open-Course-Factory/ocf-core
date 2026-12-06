@@ -1,11 +1,13 @@
 package models
 
 import (
+	"log"
 	"time"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // ScenarioAssignment represents an assignment of a scenario to a group or organization
@@ -46,4 +48,20 @@ func (s ScenarioAssignment) GetReferenceObject() string {
 
 func (ScenarioAssignment) TableName() string {
 	return "scenario_assignments"
+}
+
+// DropAssignmentsOfDeletedScenarios deletes the assignments whose scenario is
+// deleted. Deleting a scenario deletes its assignments since 2026-11-16
+// (services.CleanUpDeletedScenario); the ones left by earlier deletions showed
+// classes a card with no lab on it. Idempotent: a startup migration.
+func DropAssignmentsOfDeletedScenarios(db *gorm.DB) {
+	live := db.Model(&Scenario{}).Select("1").Where("scenarios.id = scenario_assignments.scenario_id")
+	res := db.Where("NOT EXISTS (?)", live).Delete(&ScenarioAssignment{})
+	if res.Error != nil {
+		log.Printf("[ASSIGNMENT-MIGRATION] dropping assignments of deleted scenarios: %v", res.Error)
+		return
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("[ASSIGNMENT-MIGRATION] dropped %d assignments of deleted scenarios", res.RowsAffected)
+	}
 }
