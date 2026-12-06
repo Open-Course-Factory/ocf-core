@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -86,6 +87,10 @@ func TestMachineTemplateStartSession_TemplateNoSessionMayStartThere_NotFoundAndN
 	}{
 		{"a lab's own template", func(orgID, _ uuid.UUID) models.MachineTemplate {
 			return models.MachineTemplate{Name: "lab-web", OrganizationID: &orgID, LabOwned: true}
+		}},
+		{"a frozen copy", func(orgID, _ uuid.UUID) models.MachineTemplate {
+			frozenAt := time.Now()
+			return models.MachineTemplate{Name: "frozen-web", OrganizationID: &orgID, FrozenAt: &frozenAt}
 		}},
 		{"another organization's template", func(_, otherOrg uuid.UUID) models.MachineTemplate {
 			return models.MachineTemplate{Name: "their-router", OrganizationID: &otherOrg}

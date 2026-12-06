@@ -65,7 +65,8 @@ func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context
 }
 
 // loadStartableTemplate answers 404 for a template no session may start in
-// orgID: a lab's own, one of another organization, or none, and 403 while
+// orgID: one outside the library (a lab's own, a frozen copy), one of
+// another organization, or none, and 403 while
 // the platform's machine templates are switched off. On failure it has
 // answered the request, and reports false.
 func (sc *scenarioLaunchController) loadStartableTemplate(ctx *gin.Context, templateID uuid.UUID, orgID *uuid.UUID) (*models.MachineTemplate, bool) {
@@ -74,7 +75,7 @@ func (sc *scenarioLaunchController) loadStartableTemplate(ctx *gin.Context, temp
 		return nil, false
 	}
 	var template models.MachineTemplate
-	err := sc.db.Preload("CompatibleInstanceTypes").First(&template, "id = ? AND lab_owned = ?", templateID, false).Error
+	err := sc.db.Preload("CompatibleInstanceTypes").First(&template, "id = ? AND "+models.InTheLibrary, templateID, false).Error
 	if err != nil || !template.UsableIn(orgID) {
 		errors.Respond(ctx, http.StatusNotFound, "Machine template not found")
 		return nil, false
