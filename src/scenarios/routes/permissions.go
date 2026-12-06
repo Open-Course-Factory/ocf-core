@@ -411,6 +411,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "List the labs running on a machine template (the handler checks the caller may read it)",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/promote", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Move a lab's own machine template into the library (the handler checks the caller may manage it)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/machine-templates/:id/test-boot", Method: "POST",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
 			Description: "Start a terminal of a machine template on the caller's own plan (the handler checks the caller may author it)",
@@ -442,6 +447,7 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		{"/api/v1/organizations/:id/machine-templates", "POST"},
 		{"/api/v1/machine-templates/:id/usage", "GET"},
 		{"/api/v1/machine-templates/:id/test-boot", "POST"},
+		{"/api/v1/machine-templates/:id/promote", "POST"},
 	} {
 		access.ReconcilePolicy(enforcer, access.RoleAdministrator, route.path, route.method)
 	}
