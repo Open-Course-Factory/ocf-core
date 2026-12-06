@@ -991,3 +991,53 @@ func TestMachineTemplateList_UnusedForAnAdministrator_EveryOrganizations(t *test
 	ids := listTemplateIDs(t, machineTemplateRouter(t, db, "admin-1", []string{"administrator"}), "/machine-templates?unused=true")
 	assert.ElementsMatch(t, []uuid.UUID{unusedA.ID, unusedB.ID}, ids)
 }
+
+type templateUseAnswer struct {
+	UsedByLabs int        `json:"used_by_labs"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+}
+
+func readTemplateUse(t *testing.T, r *gin.Engine, id uuid.UUID) templateUseAnswer {
+	t.Helper()
+	w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+id.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out templateUseAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	return out
+}
+
+// How much a template serves, for a manager deciding what to clean up: the
+// labs on it now (the usage route's count), and its last run, a deleted lab's
+// runs included.
+func TestMachineTemplateRead_UsedByLabsAndLastUsedAt(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	manager, orgID := seedTemplateAuthor(t, db, "manager", true)
+	shared := makeTemplate(t, db, "router", &orgID, false)
+	labA := makeScenario(t, db, "a", manager, &orgID, false)
+	labB := makeScenario(t, db, "b", "colleague", &orgID, false)
+	pointLabAt(t, db, labA, shared.ID)
+	pointLabAt(t, db, labB, shared.ID)
+	lastRun := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for _, started := range []time.Time{lastRun.Add(-48 * time.Hour), lastRun} {
+		require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: labB.ID, UserID: "learner", Status: "completed", StartedAt: started}).Error)
+	}
+	gone := makeScenario(t, db, "gone", manager, &orgID, false)
+	require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: gone.ID, UserID: "learner", Status: "completed", StartedAt: lastRun}).Error)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", gone.ID).Error)
+	r := machineTemplateRouter(t, db, manager, []string{"member"})
+
+	used := readTemplateUse(t, r, shared.ID)
+	usage, err := scenarioHooks.MachineTemplateUsageFor(db, shared.ID, manager, []string{"member"})
+	require.NoError(t, err)
+	assert.Equal(t, 2, used.UsedByLabs)
+	assert.Equal(t, len(usage.Labs)+usage.OtherCount, used.UsedByLabs, "the usage route's count")
+	require.NotNil(t, used.LastUsedAt)
+	assert.WithinDuration(t, lastRun, *used.LastUsedAt, time.Second)
+
+	orphan := readTemplateUse(t, r, *gone.MachineTemplateID)
+	assert.Zero(t, orphan.UsedByLabs)
+	require.NotNil(t, orphan.LastUsedAt, "its deleted lab's runs count")
+
+	assert.Nil(t, readTemplateUse(t, r, makeTemplate(t, db, "never", &orgID, false).ID).LastUsedAt)
+}

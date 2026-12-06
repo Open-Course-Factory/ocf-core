@@ -96,7 +96,13 @@ type MachineTemplateOutput struct {
 	// CanApplyToAll is scenarioHooks.CanApplyEditToAllLabs for the caller:
 	// whether an edit in mode "all" would pass. A front greys that choice
 	// when false.
-	CanApplyToAll           bool                         `json:"can_apply_to_all"`
+	CanApplyToAll bool `json:"can_apply_to_all"`
+	// UsedByLabs is how many live labs run on the template (the usage route's
+	// count, archived labs included); 0 is an unused template.
+	UsedByLabs int `json:"used_by_labs"`
+	// LastUsedAt is when the latest run of a lab on it started, deleted labs'
+	// runs included; null when none ran.
+	LastUsedAt              *time.Time                   `json:"last_used_at"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`
