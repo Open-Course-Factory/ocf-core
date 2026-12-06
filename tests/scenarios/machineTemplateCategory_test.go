@@ -140,9 +140,17 @@ func TestMachineTemplateCreate_Category_Saved(t *testing.T) {
 	})
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	var out struct {
-		ID uuid.UUID `json:"id"`
+		ID       uuid.UUID `json:"id"`
+		Category *struct {
+			Name string `json:"name"`
+		} `json:"category"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	require.NotNil(t, out.Category, "the create answer names the category")
+	assert.Equal(t, "Systèmes", out.Category.Name)
+	var categories int64
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Count(&categories).Error)
+	assert.Equal(t, int64(1), categories, "the template points at the category, never copies it")
 	saved := reloadTemplate(t, db, out.ID)
 	require.NotNil(t, saved.CategoryID)
 	assert.Equal(t, category.ID, *saved.CategoryID)

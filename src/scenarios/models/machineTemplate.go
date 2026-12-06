@@ -394,6 +394,11 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 	return ReplaceTemplateImages(tx, *lab.MachineTemplateID, lab.ID, images)
 }
 
+// InTheLibrary is the SQL condition of a library template, the kind members
+// read and start sessions of: no lab's own template, no frozen copy. Its one
+// placeholder takes false.
+const InTheLibrary = "machine_templates.lab_owned = ? AND machine_templates.frozen_at IS NULL"
+
 // UsableIn says a lab of the organization orgID (nil: a platform lab) may run
 // on the template: a public one, or one of that same organization.
 func (t MachineTemplate) UsableIn(orgID *uuid.UUID) bool {
