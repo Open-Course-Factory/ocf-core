@@ -356,12 +356,49 @@ func forgetLostBuild(db *gorm.DB, template models.MachineTemplate, backend strin
 	}
 }
 
-// neededRecipes is the one answer to "is this build still needed": the
-// recipe of a live template that asks for builds. Labs run only on live
+// unusedTemplateBuildRetention is how long a template nobody uses keeps its
+// builds. A build is a copy of the machine's disk on every backend: a
+// template no run has used for this long frees that disk, and keeps its row.
+// A save or a run makes it used again, and the next sweep rebuilds it.
+const unusedTemplateBuildRetention = 30 * 24 * time.Hour
+
+// templatesNeedingBuilds is the one answer to "is this build still needed":
+// a live template that asks for builds (neededRecipe) and was used within
+// unusedTemplateBuildRetention (templateUsedSince). Labs run only on live
 // templates, and a frozen copy keeps its original's recipe and Prebuild, so
-// its labs keep the build too.
-func neededRecipes(db *gorm.DB) *gorm.DB {
-	return db.Model(&models.MachineTemplate{}).Select("recipe_hash").Where(neededRecipe)
+// a recipe stays needed while any template holding it is.
+func templatesNeedingBuilds(db *gorm.DB) (*gorm.DB, error) {
+	var askers []models.MachineTemplate
+	if err := db.Select("id", "updated_at").Where(neededRecipe).Find(&askers).Error; err != nil {
+		return nil, err
+	}
+	since := time.Now().Add(-unusedTemplateBuildRetention)
+	used := []uuid.UUID{}
+	for _, template := range askers {
+		recent, err := templateUsedSince(db, template, since)
+		if err != nil {
+			return nil, err
+		}
+		if recent {
+			used = append(used, template.ID)
+		}
+	}
+	// An empty list matches no template: every build is then unneeded.
+	return db.Session(&gorm.Session{NewDB: true}).Model(&models.MachineTemplate{}).Where("id IN ?", used), nil
+}
+
+// templateUsedSince says whether template was written, or a live lab on it
+// (models.LabsRunningOn) had a run started, at or after since. A template
+// just saved counts as used: its build is not freed before a first run.
+func templateUsedSince(db *gorm.DB, template models.MachineTemplate, since time.Time) (bool, error) {
+	if !template.UpdatedAt.Before(since) {
+		return true, nil
+	}
+	labs := models.LabsRunningOn(db.Session(&gorm.Session{NewDB: true}), template.ID).Select("scenarios.id")
+	var runs int64
+	err := db.Session(&gorm.Session{NewDB: true}).Model(&models.ScenarioSession{}).
+		Where("scenario_id IN (?) AND started_at >= ?", labs, since).Limit(1).Count(&runs).Error
+	return runs > 0, err
 }
 
 // neededRecipe is a live template that asks for builds of its recipe: the
@@ -441,8 +478,13 @@ func (s *TemplateBuildService) dropBuildsOfRemovedBackends(backends []ttDto.Back
 // fallback; the sweep only deletes builds no template with Prebuild still
 // needs, so this only hits runs racing a recipe change.
 func (s *TemplateBuildService) deleteUnneededBuilds() {
+	needed, err := templatesNeedingBuilds(s.db)
+	if err != nil {
+		slog.Error("template builds: cannot tell the needed recipes, nothing deleted", "err", err)
+		return
+	}
 	var unneeded []models.TemplateBuild
-	if err := s.db.Where("hash NOT IN (?)", neededRecipes(s.db)).Find(&unneeded).Error; err != nil {
+	if err := s.db.Where("hash NOT IN (?)", needed.Select("recipe_hash")).Find(&unneeded).Error; err != nil {
 		slog.Error("template builds: cannot list the unneeded builds", "err", err)
 		return
 	}
@@ -460,8 +502,13 @@ const failedBuildRetryAfter = time.Hour
 // (backendsToBuildOn) for it when it has no build of it, or one that failed
 // or was unsupported over failedBuildRetryAfter ago.
 func (s *TemplateBuildService) requestMissingBuilds(backends []ttDto.BackendInfo) {
+	needed, err := templatesNeedingBuilds(s.db)
+	if err != nil {
+		slog.Error("template builds: cannot tell the needed recipes, nothing requested", "err", err)
+		return
+	}
 	var templates []models.MachineTemplate
-	if err := s.db.Preload("CompatibleInstanceTypes").Where(neededRecipe).Find(&templates).Error; err != nil {
+	if err := needed.Preload("CompatibleInstanceTypes").Find(&templates).Error; err != nil {
 		slog.Error("template builds: cannot list the needed recipes", "err", err)
 		return
 	}
