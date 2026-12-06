@@ -140,7 +140,9 @@ func refusalToManage(db *gorm.DB, ctx *hooks.HookContext, template *models.Machi
 }
 
 // authorizeDelete refuses while a lab runs on the template, administrators
-// included: the lab would lose its machine.
+// included: the lab would lose its machine. A lab's own template no lab runs
+// on any more is the organization's managers' to delete
+// (requireOrganizationManager): its author may still edit or promote it.
 func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContext, template *models.MachineTemplate) error {
 	if err := h.requireManageable(ctx, template); err != nil {
 		return err
@@ -151,6 +153,29 @@ func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContex
 	}
 	if labs > 0 {
 		return entityErrors.NewConflictError(fmt.Sprintf("%d labs run on this machine template: point them at another one first", labs))
+	}
+	if template.LabOwned {
+		return h.requireOrganizationManager(ctx, template)
+	}
+	return nil
+}
+
+var errOnlyManagersDeleteLabTemplates = entityErrors.NewForbiddenError(
+	"Only a manager of the organization deletes a lab's machine template: keep it or move it into the library")
+
+func (h *machineTemplateAuthorizationHook) requireOrganizationManager(ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	if ctx.IsAdmin() {
+		return nil
+	}
+	if template.OrganizationID == nil {
+		return errOnlyManagersDeleteLabTemplates
+	}
+	manages, err := CanUserManageOrg(h.db, *template.OrganizationID, ctx.UserID)
+	if err != nil {
+		return err
+	}
+	if !manages {
+		return errOnlyManagersDeleteLabTemplates
 	}
 	return nil
 }
