@@ -523,10 +523,13 @@ func respondProvisioningFailure(ctx *gin.Context, scenarioName string, err error
 // machines are weighed together: no plan caps their count, its budget does.
 //
 // The arithmetic belongs to the quota service; this only chooses which of its
-// answers to name.
-func budgetMissReason(quota paymentServices.QuotaService, userID string, plan *paymentModels.SubscriptionPlan, footprint runFootprint) (string, error) {
+// answers to name. On an idle account only the plan's size counts.
+func budgetMissReason(quota paymentServices.QuotaService, userID string, plan *paymentModels.SubscriptionPlan, footprint dto.LaunchFootprint, horizon launchHorizon) (string, error) {
 	if !quota.PlanHolds(plan, footprint.CPU, footprint.MemoryMB) {
 		return blockReasonSizeOverPlan, nil
+	}
+	if horizon == launchOnIdleAccount {
+		return "", nil
 	}
 	check, err := quota.CheckBudget(userID, nil, plan, footprint.CPU, footprint.MemoryMB)
 	if err != nil {
@@ -804,29 +807,22 @@ func (j cardJudge) budgetMiss(s models.Scenario, main services.ScenarioProvision
 	if err != nil {
 		return "", err
 	}
-	return budgetMissReason(j.quota, j.userID, j.plan, footprint)
-}
-
-// runFootprint is what a run's machines reserve together.
-type runFootprint struct {
-	Machines int `json:"machines"`
-	CPU      int `json:"cpu"`
-	MemoryMB int `json:"memory_mb"`
+	return budgetMissReason(j.quota, j.userID, j.plan, footprint, launchNow)
 }
 
 // footprintOf sums the sizes every machine of a run of s takes, main being
 // its main machine's provisioning: the amount the launch's budget check
 // weighs (StartLabRun sums the same sizes).
-func (sc *scenarioLaunchController) footprintOf(s *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (runFootprint, error) {
+func (sc *scenarioLaunchController) footprintOf(s *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (dto.LaunchFootprint, error) {
 	sizes, err := sc.provisioningService.RunSizes(s, main, orgID, plan)
 	if err != nil {
-		return runFootprint{}, err
+		return dto.LaunchFootprint{}, err
 	}
-	footprint := runFootprint{Machines: len(sizes)}
+	footprint := dto.LaunchFootprint{Machines: len(sizes)}
 	for _, key := range sizes {
 		size, ok := catalog.LookupSize(key)
 		if !ok {
-			return runFootprint{}, fmt.Errorf("unknown size %q", key)
+			return dto.LaunchFootprint{}, fmt.Errorf("unknown size %q", key)
 		}
 		footprint.CPU, footprint.MemoryMB = footprint.CPU+size.CPU, footprint.MemoryMB+size.MemoryMB
 	}
