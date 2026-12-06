@@ -193,7 +193,7 @@ func RunVerifyScript(execer containerExecer, terminalSessionID string, script st
 	exitCode, stdout, stderr, err := runScriptInContainer(
 		execer,
 		terminalSessionID,
-		parseShebang(script),
+		models.ParseShebang(script),
 		script,
 		"/root/.ocf_verify.sh",
 		nil,

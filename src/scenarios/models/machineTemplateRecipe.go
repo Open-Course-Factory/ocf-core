@@ -51,7 +51,7 @@ func (t MachineTemplate) ComputeRecipeHash() string {
 	recipe := machineRecipe{
 		OsType:         t.OsType,
 		InstanceKind:   t.InstanceKind,
-		SetupScript:    t.SetupScript,
+		SetupScript:    recipeScript(t.SetupScript),
 		SessionUser:    t.SessionUser,
 		Size:           catalog.NormalizeSizeKey(t.InstanceType),
 		OrganizationID: t.OrganizationID,
@@ -66,6 +66,16 @@ func (t MachineTemplate) ComputeRecipeHash() string {
 	encoded, _ := json.Marshal(recipe) // a struct of strings always encodes
 	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:8])
+}
+
+// recipeScript is the setup script as a build bakes it: as a run executes
+// it (ScriptAsRun), so a change to what the platform adds to every script
+// is a new recipe. No script stays none.
+func recipeScript(script string) string {
+	if script == "" {
+		return ""
+	}
+	return ScriptAsRun(script)
 }
 
 // WantsBuilds is a template whose runs copy a build of its recipe: prebuild

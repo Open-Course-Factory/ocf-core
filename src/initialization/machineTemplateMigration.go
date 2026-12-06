@@ -92,6 +92,24 @@ func refreshMovedRecipes(tx *gorm.DB, rows []legacyScenarioMachine) error {
 	return nil
 }
 
+// RefreshRecipeHashes recomputes every template's stored recipe hash. A
+// deploy can change what goes into a recipe (ScriptAsRun's prelude, which
+// every build bakes) without any template being edited: re-keyed, the
+// recipes get new builds from the build sweep instead of copying stale ones.
+// Idempotent: an unchanged hash is not written.
+func RefreshRecipeHashes(db *gorm.DB) error {
+	var templateIDs []uuid.UUID
+	if err := db.Model(&scenarioModels.MachineTemplate{}).Pluck("id", &templateIDs).Error; err != nil {
+		return err
+	}
+	for _, templateID := range templateIDs {
+		if err := scenarioModels.RefreshRecipeHash(db, templateID); err != nil {
+			return fmt.Errorf("template %s: %w", templateID, err)
+		}
+	}
+	return nil
+}
+
 // legacyInstanceTypeColumn is scenarios.instance_type as the code before
 // machine templates declared it (NOT NULL), plus a default. SQLite cannot
 // alter a column in place; GORM's migrator rebuilds the table from this.
