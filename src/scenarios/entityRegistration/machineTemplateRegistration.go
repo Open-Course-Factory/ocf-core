@@ -71,7 +71,7 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 		return nil
 	}
 	rights := templateRightsLike(c, db, models.MachineTemplate{BaseModel: entityManagementModels.BaseModel{ID: output.ID},
-		OrganizationID: output.OrganizationID, IsPublic: output.IsPublic, LabOwned: output.LabOwned})
+		OrganizationID: output.OrganizationID, IsPublic: output.IsPublic, LabOwned: output.LabOwned, CreatedByID: output.CreatedByID})
 	output.CanManage, output.CanApplyToAll = rights.manage, rights.applyToAll
 	*wrapper = output
 	return nil

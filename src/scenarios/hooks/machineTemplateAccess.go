@@ -43,7 +43,7 @@ func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, template
 // template: CanAuthorMachineTemplates in its organization; for a public
 // template, which other organizations' labs run on, a platform administrator
 // only (its own teachers copy it instead); and for a lab's own template, also
-// the right to edit its lab (managesEveryLabOn).
+// the right to edit its lab (managesItsLabs).
 func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
 	if template.IsPublic && !access.IsAdmin(roles) {
 		return false
@@ -54,21 +54,25 @@ func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, templa
 	if !template.LabOwned || access.IsAdmin(roles) {
 		return true
 	}
-	return managesEveryLabOn(db, userID, template.ID)
+	return managesItsLabs(db, userID, template)
 }
 
-// managesEveryLabOn says userID may edit (CanManageScenario) every live lab
+// managesItsLabs says userID may edit (CanManageScenario) every live lab
 // running on the template: a lab's own template follows its lab, so a
 // teacher who runs a colleague's lab never rewrites its machine. Editing it
 // changes every one of them; a frozen copy may serve several. One no lab
-// runs on any more, awaiting retirement, follows its organization alone.
-func managesEveryLabOn(db *gorm.DB, userID string, templateID uuid.UUID) bool {
-	if templateID == uuid.Nil {
+// runs on any more is unused: it follows the rule its lab followed, applied
+// to itself, its author or a manager of its organization.
+func managesItsLabs(db *gorm.DB, userID string, template *models.MachineTemplate) bool {
+	if template.ID == uuid.Nil {
 		return false // no template to find the labs of
 	}
 	var labs []models.Scenario
-	if err := models.LabsRunningOn(db, templateID).Select("scenarios.id", "scenarios.created_by_id", "scenarios.organization_id").Find(&labs).Error; err != nil {
+	if err := models.LabsRunningOn(db, template.ID).Select("scenarios.id", "scenarios.created_by_id", "scenarios.organization_id").Find(&labs).Error; err != nil {
 		return false
+	}
+	if len(labs) == 0 {
+		labs = []models.Scenario{{CreatedByID: template.CreatedByID, OrganizationID: template.OrganizationID}}
 	}
 	for i := range labs {
 		if manages, err := CanManageScenario(db, nil, &labs[i], userID); err != nil || !manages {
