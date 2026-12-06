@@ -2454,6 +2454,7 @@ func (s *ScenarioSessionService) GetMySessions(userID string) ([]dto.MySessionRe
 			TerminalSessionID: session.TerminalSessionID,
 			IsPreview:         session.IsPreview,
 			Resumable:         mode != ResumeModeNone,
+			EndsOnStop:        EndsOnStop(&session, terminal, session.Scenario.CrashTraps),
 			ResumeMode:        string(mode),
 			OrganizationID:    RunOrganization(terminal, &session.Scenario),
 			Locale:            session.Locale,
@@ -3306,6 +3307,19 @@ func RunResumeMode(session *models.ScenarioSession, terminal *terminalModels.Ter
 		return ResumeModeRebuild
 	}
 	return ResumeModeNone
+}
+
+// EndsOnStop says stopping the run's terminal now ends the run: the run can
+// be resumed today, and RunResumeMode, judging the terminal as the stop
+// leaves it (Terminal.StateAfterStop), says it no longer can. A run with
+// nothing to stop is not ended by a stop.
+func EndsOnStop(session *models.ScenarioSession, terminal *terminalModels.Terminal, crashTraps bool) bool {
+	if terminal == nil || RunResumeMode(session, terminal, crashTraps) == ResumeModeNone {
+		return false
+	}
+	stopped := *terminal
+	stopped.State = terminal.StateAfterStop()
+	return RunResumeMode(session, &stopped, crashTraps) == ResumeModeNone
 }
 
 // HasResumableRun reports whether the learner has a run of this scenario they
