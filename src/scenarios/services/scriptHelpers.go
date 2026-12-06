@@ -21,12 +21,22 @@ func insertAfterShebang(script string, line string) string {
 // without one stays without: a run and tt-backend both give it /bin/sh. A
 // template build sends it so, and tt-backend runs it through that shebang,
 // so a build and a run fail on the same lines.
+// maskNetworkWait stops systemd waiting for the network to be online. A
+// machine cabled only to lab switches never gets an address, so the wait
+// always times out after 120 s and holds back every service ordered after
+// network-online.target (smbd: a 162 s samba install drops to 36 s). It runs
+// before the author's commands so their installs never wait, and the mask is
+// baked into a prebuilt image so its boots never wait either. Machines
+// without systemd skip it.
+const maskNetworkWait = "command -v systemctl >/dev/null 2>&1 && systemctl mask --quiet systemd-networkd-wait-online.service >/dev/null 2>&1 || true\n"
+
 func scriptAsRunExecutes(script string) string {
 	shebang, body := "", script
 	if strings.HasPrefix(script, "#!") {
 		_, body, _ = strings.Cut(script, "\n")
 		shebang = "#!" + parseShebang(script) + "\n"
 	}
+	body = maskNetworkWait + body
 	if !strings.Contains(body, "set -e") {
 		body = "set -e\n" + body
 	}
