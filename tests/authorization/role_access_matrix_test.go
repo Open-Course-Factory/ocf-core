@@ -318,6 +318,12 @@ func classRows() []accessRow {
 			allowed: classManagers, verdict: pastAuthorization},
 		{action: "classA: check scenA's launch for each learner", request: get(teacherGroup("/scenarios/%s/launch-check", scenA)),
 			allowed: classManagers, verdict: pastAuthorization},
+		// A lab the class does not have: past authorization it is refused, and nothing is queued.
+		{action: "classA: prepare a lab it was not assigned", request: send(http.MethodPost,
+			teacherGroup("/scenarios/%s/prepare", func(matrixWorld) uuid.UUID { return uuid.Nil }), nil),
+			allowed: classManagers, verdict: func(_ matrixWorld, code int, body string) (bool, bool) {
+				return code == http.StatusNotFound && strings.Contains(body, "not assigned"), true
+			}},
 		{action: "classA: follow scenA's preparation", request: get(teacherGroup("/scenarios/%s/prepare", scenA)), allowed: classManagers},
 		{action: "classA: cancel scenA's preparation", request: send(http.MethodDelete, teacherGroup("/scenarios/%s/prepare", scenA), nil),
 			allowed: classManagers},
