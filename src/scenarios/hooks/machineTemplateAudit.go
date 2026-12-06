@@ -183,16 +183,14 @@ func (c *labVisibilityCache) lab(labID uuid.UUID) (bool, error) {
 	return seen, nil
 }
 
-// auditMachineMovedTo records machine of lab, which ran on its
-// MachineTemplateID, now running on templateID; nothing when that is the same
-// template. The row belongs to the lab's organization, which a public
-// template has not.
-func auditMachineMovedTo(db *gorm.DB, userID string, lab *models.Scenario, machine models.ScenarioMachine, templateID uuid.UUID) error {
-	if machine.MachineTemplateID == templateID {
+// auditMachineMoved records the lab machine named machineName moving from one
+// template to another; nothing when they are the same. The row belongs to the
+// lab's organization, which a public template has not.
+func auditMachineMoved(db *gorm.DB, userID string, lab *models.Scenario, machineName string, from, to uuid.UUID) error {
+	if from == to {
 		return nil
 	}
-	previous := machine.MachineTemplateID
-	return auditMachineLink(db, auditModels.AuditEventMachineTemplateLabRepointed, userID, lab, machine.Name, templateID, &previous)
+	return auditMachineLink(db, auditModels.AuditEventMachineTemplateLabRepointed, userID, lab, machineName, to, &from)
 }
 
 // auditMachineLink records an event of the link between the lab machine
@@ -205,4 +203,33 @@ func auditMachineLink(db *gorm.DB, event auditModels.AuditEventType, userID stri
 	}
 	details := templateAuditDetails{LabIDs: []uuid.UUID{lab.ID}, Machine: machineName, PreviousTemplateID: previous}
 	return auditTemplateChange(db, event, userID, &template, lab.OrganizationID, details)
+}
+
+// labMachineAuditHook records, for the machine routes, a machine added to a
+// lab on a template, moved to another one, or removed.
+type labMachineAuditHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *labMachineAuditHook) Execute(ctx *hooks.HookContext) error {
+	machine, ok := ctx.NewEntity.(*models.ScenarioMachine)
+	if !ok {
+		return fmt.Errorf("lab machine audit: unexpected %T", ctx.NewEntity)
+	}
+	lab, err := loadScenarioByID(h.db, machine.ScenarioID)
+	if err != nil {
+		return err
+	}
+	switch ctx.HookType {
+	case hooks.AfterCreate:
+		return auditMachineLink(h.db, auditModels.AuditEventMachineTemplateLabMachineAdded, ctx.UserID, lab, machine.Name, machine.MachineTemplateID, nil)
+	case hooks.AfterDelete:
+		return auditMachineLink(h.db, auditModels.AuditEventMachineTemplateLabMachineRemoved, ctx.UserID, lab, machine.Name, machine.MachineTemplateID, nil)
+	}
+	before, ok := ctx.OldEntity.(*models.ScenarioMachine)
+	if !ok {
+		return fmt.Errorf("lab machine audit: unexpected %T", ctx.OldEntity)
+	}
+	return auditMachineMoved(h.db, ctx.UserID, lab, machine.Name, before.MachineTemplateID, machine.MachineTemplateID)
 }

@@ -126,7 +126,7 @@ func (h *ScenarioMachineTemplateHook) keepMachineInOrganization(userID string, l
 	if err != nil {
 		return err
 	}
-	return auditMachineMovedTo(h.db, userID, lab, machine, ownID)
+	return auditMachineMoved(h.db, userID, lab, machine.Name, machine.MachineTemplateID, ownID)
 }
 
 // mainMachineTemplateKey is the lab edit field naming its main machine's
@@ -158,7 +158,7 @@ func (h *ScenarioMachineTemplateHook) repointMainMachine(ctx *hooks.HookContext,
 	if err := h.db.Model(&models.ScenarioMachine{}).Where("id = ?", main.ID).Update("machine_template_id", templateID).Error; err != nil {
 		return err
 	}
-	return auditMachineMovedTo(h.db, ctx.UserID, lab, main, templateID)
+	return auditMachineMoved(h.db, ctx.UserID, lab, main.Name, main.MachineTemplateID, templateID)
 }
 
 // RequireTemplateTheLabMayRunOn lets a machine of the lab (its main one through
