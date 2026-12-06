@@ -286,7 +286,7 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 				return err
 			}
 		}
-		return auditTemplateChange(tx, templateEditEvent(audit), ctx.UserID, old, audit)
+		return auditTemplateChange(tx, templateEditEvent(audit), ctx.UserID, old, old.OrganizationID, audit)
 	})
 	// Saved here, with the freeze, the images and the audit row: the generic
 	// UPDATE that follows the hooks has nothing left to write.

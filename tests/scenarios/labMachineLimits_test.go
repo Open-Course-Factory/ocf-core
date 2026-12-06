@@ -27,7 +27,7 @@ func switchMultiMachineLabs(t *testing.T, db *gorm.DB, on bool) {
 // includes machine templates.
 func seedLabAuthor(t *testing.T, db *gorm.DB) (string, uuid.UUID) {
 	t.Helper()
-	userID := "author-" + uuid.NewString()[:8]
+	userID := uuid.NewString() // a Casdoor id, as the audit trail records it
 	orgID := createTestOrg(t, db, "someone-else")
 	addOrgMember(t, db, orgID, userID, "teacher")
 	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
