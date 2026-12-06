@@ -17,7 +17,8 @@ import (
 )
 
 // NewMachineTemplateHooks are the hooks guarding writes to machine templates,
-// in the order they run: who may write, then what is written.
+// in the order they run: who may write, then what is written, then its audit
+// row.
 func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 	return []hooks.Hook{
 		&machineTemplateAuthorizationHook{db: db, BaseHook: hooks.BaseHook{
@@ -31,6 +32,10 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 		&machineTemplateSaveHook{db: db, BaseHook: hooks.BaseHook{
 			Name: "machine_template_save", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // it writes, so after every check
 			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
+		}},
+		&machineTemplateAuditHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_audit", EntityName: "MachineTemplate", Enabled: true, Priority: 10,
+			HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterDelete},
 		}},
 	}
 }
