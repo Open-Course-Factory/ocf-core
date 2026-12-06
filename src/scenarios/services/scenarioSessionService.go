@@ -3322,6 +3322,12 @@ func EndsOnStop(session *models.ScenarioSession, terminal *terminalModels.Termin
 	return RunResumeMode(session, &stopped, crashTraps) == ResumeModeNone
 }
 
+// ExistingRun is the learner's open run of the scenario and how it can be
+// resumed (findExistingSession); nil when they have none.
+func (s *ScenarioSessionService) ExistingRun(userID string, scenarioID uuid.UUID) (*models.ScenarioSession, ResumeMode, error) {
+	return findExistingSession(s.db, userID, scenarioID)
+}
+
 // HasResumableRun reports whether the learner has a run of this scenario they
 // can resume (live, paused or to rebuild). Read-only: unlike the launch path
 // it never abandons a zombie.

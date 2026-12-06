@@ -215,8 +215,17 @@ func (sc *scenarioLaunchController) learnerPlan(learnerID string, orgID *uuid.UU
 // card.
 func (sc *scenarioLaunchController) launchVerdict(req launchRequest) (*launchRefusal, *dto.LaunchFootprint, error) {
 	placement, refusal, err := sc.judgeLaunch(req)
-	if refusal != nil || err != nil || placement.Provisioning.IsLocal() || placement.Provisioning.Size == "" {
+	if refusal != nil || err != nil {
 		return refusal, nil, err
+	}
+	return sc.budgetVerdict(req, placement)
+}
+
+// budgetVerdict is the budget half of launchVerdict, for a launch judgeLaunch
+// accepted with placement.
+func (sc *scenarioLaunchController) budgetVerdict(req launchRequest, placement launchPlacement) (*launchRefusal, *dto.LaunchFootprint, error) {
+	if placement.Provisioning.IsLocal() || placement.Provisioning.Size == "" {
+		return nil, nil, nil
 	}
 	footprint, err := sc.footprintOf(req.Scenario, placement.Provisioning, req.OrgID, req.Plan.Plan)
 	if err != nil {
