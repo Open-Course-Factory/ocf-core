@@ -54,6 +54,7 @@ type labTTBackend struct {
 	labRefusals    int                 // refuse that many lab runs for the key's budget first
 	ramAvailableGB float64             // the host's free RAM, 16 GB when unset
 	onExec         func(script string) // called on each command run, when set
+	onLab          func()              // called on each lab run asked for, before it is answered, when set
 	nicStatus      int                 // answer a port's rewiring with this status when set
 	labStateStatus int                 // answer GET /1.0/labs/{id} with this status when set
 	catalogStatus  int                 // answer GET /1.0/distributions with this status when set
@@ -204,12 +205,15 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	tt.mu.Lock()
 	tt.labBodies = append(tt.labBodies, body)
-	status, statusBody := tt.labStatus, tt.labStatusBody
+	status, statusBody, onLab := tt.labStatus, tt.labStatusBody, tt.onLab
 	if tt.labRefusals > 0 {
 		tt.labRefusals--
 		status, statusBody = http.StatusTooManyRequests, `{"error":"budget_exhausted","axis":"cpu"}`
 	}
 	tt.mu.Unlock()
+	if onLab != nil {
+		onLab()
+	}
 	if status != 0 {
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(statusBody))

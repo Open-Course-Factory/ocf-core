@@ -137,6 +137,13 @@ func (sc *scenarioLaunchController) CancelClassLabPreparation(ctx *gin.Context) 
 	sc.respondPreparations(ctx, http.StatusOK, groupID, scenarioID)
 }
 
+// StopPreparing stops the class preparation queue of this controller: it
+// starts nothing more, and returns once it has stopped. For a controller
+// going away while the database stays, as between tests.
+func (sc *scenarioLaunchController) StopPreparing() {
+	sc.preparations.stop()
+}
+
 // assignedClassLab is the class and the lab of the request, with what a
 // launch reads of the lab, when the lab is assigned to the class. On failure
 // it has answered the request.

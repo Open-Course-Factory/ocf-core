@@ -46,6 +46,9 @@ func newClassPrepareFixture(t *testing.T) classPrepareFixture {
 	f.router.GET(path+"prepare", ctrl.ClassLabPreparation)
 	f.router.DELETE(path+"prepare", ctrl.CancelClassLabPreparation)
 	f.router.GET(path+"launch-check", ctrl.ClassLaunchCheck)
+	// Last, after the wait below: a queue left polling would claim the next
+	// test's preparations.
+	t.Cleanup(ctrl.StopPreparing)
 	t.Cleanup(func() { f.waitForTheQueue(t) })
 	return f
 }
@@ -124,4 +127,158 @@ func TestPrepareClassLab_EveryLearnerGetsTheirOwnRunReady(t *testing.T) {
 		assert.Equal(t, f.trainer, *run.TrainerID)
 	}
 	assert.Len(t, f.tt.labBodies, 2, "one lab run per learner")
+}
+
+// holdLabRuns makes the terminal service hold each lab run it is asked for
+// until release is closed, and reports each one on arrived.
+func (f classPrepareFixture) holdLabRuns() (arrived chan struct{}, release chan struct{}) {
+	arrived, release = make(chan struct{}, 8), make(chan struct{})
+	f.tt.mu.Lock()
+	f.tt.onLab = func() { arrived <- struct{}{}; <-release }
+	f.tt.mu.Unlock()
+	return arrived, release
+}
+
+func waitFor(t *testing.T, arrived chan struct{}) {
+	t.Helper()
+	select {
+	case <-arrived:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no lab run was asked for")
+	}
+}
+
+func statusesOf(preparations map[string]models.LabPreparation) map[string]int {
+	counts := map[string]int{}
+	for _, p := range preparations {
+		counts[p.Status]++
+	}
+	return counts
+}
+
+// With one slot per server, the second learner waits while the first's run
+// is being built.
+func TestPrepareClassLab_OneSlot_SecondLearnerWaitsForTheFirst(t *testing.T) {
+	t.Setenv("LAB_PREPARE_CONCURRENCY", "1")
+	f := newClassPrepareFixture(t)
+	f.addLearner(t)
+	arrived, release := f.holdLabRuns()
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	waitFor(t, arrived)
+
+	assert.Equal(t, map[string]int{models.LabPreparationPreparing: 1, models.LabPreparationWaiting: 1}, statusesOf(f.preparations(t)))
+	close(release)
+	f.waitForTheQueue(t)
+	assert.Equal(t, map[string]int{models.LabPreparationReady: 2}, statusesOf(f.preparations(t)))
+}
+
+// A learner the launch refuses is reported with the launch check's reason,
+// and nothing is built for them; the others are prepared all the same.
+func TestPrepareClassLab_LearnerWithoutPlan_RefusedWithTheReason(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	second := f.addLearner(t)
+	require.NoError(t, f.db.Where("user_id = ?", f.learner).Delete(&paymentModels.UserSubscription{}).Error)
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	f.waitForTheQueue(t)
+	preparations := f.preparations(t)
+	assert.Equal(t, models.LabPreparationRefused, preparations[f.learner].Status)
+	assert.Equal(t, "no_plan", preparations[f.learner].Reason)
+	assert.Equal(t, models.LabPreparationReady, preparations[second].Status)
+	var runs int64
+	f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Count(&runs)
+	assert.Zero(t, runs)
+}
+
+// A learner who already launched the lab keeps their run: it is ready.
+func TestPrepareClassLab_LearnerAlreadyRunningTheLab_ReadyWithTheirRun(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	f.waitForTheQueue(t)
+	prepared := f.preparations(t)[f.learner]
+	assert.Equal(t, models.LabPreparationReady, prepared.Status)
+	assert.Equal(t, "session_exists", prepared.Reason)
+	assert.Len(t, f.tt.labBodies, 1, "no second lab run")
+}
+
+// Cancelling stops the learners still waiting; the run being built goes on.
+func TestPrepareClassLab_Cancel_StopsTheLearnersStillWaiting(t *testing.T) {
+	t.Setenv("LAB_PREPARE_CONCURRENCY", "1")
+	f := newClassPrepareFixture(t)
+	f.addLearner(t)
+	arrived, release := f.holdLabRuns()
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	waitFor(t, arrived)
+
+	code, body = f.call(t, http.MethodDelete, "prepare", f.trainer)
+
+	require.Equal(t, http.StatusOK, code, string(body))
+	close(release)
+	f.waitForTheQueue(t)
+	assert.Equal(t, map[string]int{models.LabPreparationReady: 1, models.LabPreparationCancelled: 1}, statusesOf(f.preparations(t)))
+	assert.Len(t, f.tt.labBodies, 1, "the cancelled learner's run is never asked for")
+}
+
+// Preparing again leaves a learner under way alone and adds none twice.
+func TestPrepareClassLab_PreparedTwice_EachLearnerOnce(t *testing.T) {
+	t.Setenv("LAB_PREPARE_CONCURRENCY", "1")
+	f := newClassPrepareFixture(t)
+	f.addLearner(t)
+	arrived, release := f.holdLabRuns()
+	f.call(t, http.MethodPost, "prepare", f.trainer)
+	waitFor(t, arrived)
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	close(release)
+	f.waitForTheQueue(t)
+	var rows int64
+	f.db.Model(&models.LabPreparation{}).Count(&rows)
+	assert.EqualValues(t, 2, rows)
+	assert.Len(t, f.tt.labBodies, 2)
+}
+
+func TestPrepareClassLab_LabNotAssignedToTheClass_NotFound(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioAssignment{}).Error)
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	assert.Equal(t, http.StatusNotFound, code, string(body))
+	var rows int64
+	f.db.Model(&models.LabPreparation{}).Count(&rows)
+	assert.Zero(t, rows)
+}
+
+// The class's launch check judges every learner as the launch check does
+// one, in one request.
+func TestClassLaunchCheck_OneVerdictPerLearner(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	second := f.addLearner(t)
+	require.NoError(t, f.db.Where("user_id = ?", second).Delete(&paymentModels.UserSubscription{}).Error)
+
+	code, body := f.call(t, http.MethodGet, "launch-check", f.trainer)
+
+	require.Equal(t, http.StatusOK, code, string(body))
+	var checks []map[string]any
+	require.NoError(t, json.Unmarshal(body, &checks))
+	byLearner := map[string]map[string]any{}
+	for _, check := range checks {
+		byLearner[check["user_id"].(string)] = check
+	}
+	require.Len(t, byLearner, 2)
+	assert.Equal(t, true, byLearner[f.learner]["fits_now"])
+	assert.Equal(t, false, byLearner[second]["can_launch"])
+	assert.Equal(t, "no_plan", byLearner[second]["reason"])
+	assert.Empty(t, f.tt.labBodies, "a check builds nothing")
 }
