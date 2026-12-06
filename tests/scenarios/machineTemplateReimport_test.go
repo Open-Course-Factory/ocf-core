@@ -60,7 +60,7 @@ func TestReseed_AfterAFreeze_FrozenVersionUntouched(t *testing.T) {
 	pointLabAt(t, db, other, original)
 	var template models.MachineTemplate
 	require.NoError(t, db.First(&template, "id = ?", original).Error)
-	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	require.NoError(t, freezeErr(models.FreezeForItsLabs(db, &template, time.Now())))
 	frozenID := labTemplateID(t, db, lab.ID)
 
 	input.SetupScript = "echo v2"
@@ -130,7 +130,7 @@ func TestCopiedImages_NameTheirOwnLabOrNone(t *testing.T) {
 	pointLabAt(t, db, other, lab.MainMachine().MachineTemplateID)
 	var template models.MachineTemplate
 	require.NoError(t, db.First(&template, "id = ?", lab.MainMachine().MachineTemplateID).Error)
-	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	require.NoError(t, freezeErr(models.FreezeForItsLabs(db, &template, time.Now())))
 	var frozenImages []models.ScenarioInstanceType
 	require.NoError(t, db.Where("machine_template_id = ?", labTemplateID(t, db, lab.ID)).Find(&frozenImages).Error)
 	require.Len(t, frozenImages, 1)

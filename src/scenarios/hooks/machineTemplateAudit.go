@@ -52,6 +52,26 @@ func auditTemplateChange(tx *gorm.DB, event auditModels.AuditEventType, userID s
 	return auditServices.LogAll(tx, []auditModels.AuditLogCreate{entry})
 }
 
+// labsReachedBy is the audit of an edit of the template: the live labs
+// running on it, which the edit reaches unless it freezes first.
+func labsReachedBy(tx *gorm.DB, templateID uuid.UUID) (templateAuditDetails, error) {
+	var labIDs []uuid.UUID
+	err := models.LabsRunningOn(tx, templateID).Pluck("scenarios.id", &labIDs).Error
+	return templateAuditDetails{LabIDs: labIDs}, err
+}
+
+// templateEditEvent names an edit by what it did to the labs on the template:
+// kept them on a frozen copy, changed their machine, or there were none.
+func templateEditEvent(audit templateAuditDetails) auditModels.AuditEventType {
+	if audit.FrozenTemplateID != nil {
+		return auditModels.AuditEventMachineTemplateFrozenForLabs
+	}
+	if len(audit.LabIDs) > 0 {
+		return auditModels.AuditEventMachineTemplateAppliedToLabs
+	}
+	return auditModels.AuditEventMachineTemplateUpdated
+}
+
 // machineTemplateAuditHook records a template's creation and deletion; an
 // edit is recorded by machineTemplateSaveHook, in the edit's transaction.
 type machineTemplateAuditHook struct {
