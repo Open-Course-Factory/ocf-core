@@ -196,7 +196,7 @@ func (sc *scenarioManagementController) OrgListScenarios(ctx *gin.Context) {
 	}
 
 	var scenarios []models.Scenario
-	if err := sc.db.Where("organization_id = ?", orgID).Preload("Steps").Scopes(models.WithMainMachine).Find(&scenarios).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Where("organization_id = ?", orgID).Preload("Steps").Find(&scenarios).Error; err != nil {
 		slog.Error("failed to list org scenarios", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list scenarios")
 		return

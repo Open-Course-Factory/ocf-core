@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -90,4 +91,28 @@ func TestLabMachineCount_OnTheCardAndTheScenarioOutput(t *testing.T) {
 	output, err := scenarioRegistration.ScenarioToOutput(&lab)
 	require.NoError(t, err)
 	assert.Equal(t, 2, output.MachineCount)
+}
+
+// The organization's scenario list counts every machine of a lab, not its
+// main one alone.
+func TestLabMachineCount_InTheOrganizationsScenarioList(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	orgID := uuid.New()
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("organization_id", orgID).Error)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("userId", "admin")
+		c.Set("userRoles", []string{"administrator"})
+		c.Next()
+	})
+	router.GET("/api/v1/organizations/:id/scenarios", scenarioController.NewScenarioManagementController(f.db).OrgListScenarios)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID.String()+"/scenarios", nil))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var list []map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &list))
+	require.Len(t, list, 1)
+	assert.EqualValues(t, 2, list[0]["machine_count"])
 }
