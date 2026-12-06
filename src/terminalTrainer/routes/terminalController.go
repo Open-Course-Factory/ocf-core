@@ -1501,9 +1501,30 @@ func (tc *terminalController) GetOrganizationTerminalSessions(ctx *gin.Context) 
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{
-		"sessions": sessions,
+		"sessions": withLabTitles(tc.db, *sessions),
 		"count":    len(*sessions),
 	})
+}
+
+// labTitledTerminal is a terminal row as the organization's list sends it,
+// with the title of the lab a machine of a lab run plays.
+type labTitledTerminal struct {
+	models.Terminal
+	LabTitle string `json:"lab_title,omitempty"`
+}
+
+// withLabTitles gives each terminal the title of its lab run's lab
+// (models.LabRunTitles), "" for a session of no lab run.
+func withLabTitles(db *gorm.DB, terminals []models.Terminal) []labTitledTerminal {
+	titles, err := models.LabRunTitles(db, terminals)
+	if err != nil {
+		slog.Warn("could not read the titles of the lab runs listed", "err", err)
+	}
+	titled := make([]labTitledTerminal, 0, len(terminals))
+	for _, terminal := range terminals {
+		titled = append(titled, labTitledTerminal{Terminal: terminal, LabTitle: titles[terminal.LabRunID]})
+	}
+	return titled
 }
 
 // GetOrgTerminalUsage returns org-wide active terminal usage for managers/owners.

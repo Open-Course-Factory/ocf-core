@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	groupModels "soli/formations/src/groups/models"
+	orgModels "soli/formations/src/organizations/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalController "soli/formations/src/terminalTrainer/routes"
 )
@@ -59,5 +61,34 @@ func TestLabTitle_OnTheSupervisionWall(t *testing.T) {
 	require.Len(t, sessions, 2)
 	for _, session := range sessions {
 		assert.Equal(t, "Lab run", session.LabTitle, "machine %s", session.LabMachine)
+	}
+}
+
+func TestLabTitle_OnTheOrganizationsSessionList(t *testing.T) {
+	f := renamedLabRun(t)
+	orgID := uuid.New()
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ?", f.learner).Update("organization_id", orgID).Error)
+	require.NoError(t, f.db.Create(&orgModels.OrganizationMember{OrganizationID: orgID, UserID: "org-manager",
+		Role: orgModels.OrgRoleManager, IsActive: true, JoinedAt: time.Now()}).Error)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("userId", "org-manager")
+		c.Set("userRoles", []string{"member"})
+		c.Next()
+	})
+	router.GET("/organizations/:id/terminal-sessions", terminalController.NewTerminalController(f.db).GetOrganizationTerminalSessions)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/organizations/"+orgID.String()+"/terminal-sessions", nil))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var list struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &list))
+	require.Len(t, list.Sessions, 2)
+	for _, session := range list.Sessions {
+		assert.Equal(t, "Lab run", session["lab_title"], "machine %v", session["lab_machine"])
+		assert.NotEmpty(t, session["session_id"], "the rows keep their shape")
 	}
 }
