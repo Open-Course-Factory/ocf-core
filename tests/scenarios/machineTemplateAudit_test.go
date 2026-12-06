@@ -21,6 +21,7 @@ import (
 
 type templateAuditDetails struct {
 	LabIDs             []uuid.UUID `json:"lab_ids"`
+	Machine            string      `json:"machine"`
 	FrozenTemplateID   *uuid.UUID  `json:"frozen_template_id"`
 	PreviousTemplateID *uuid.UUID  `json:"previous_template_id"`
 }
@@ -246,6 +247,53 @@ func TestMachineTemplateHistory_ForeignLabs_CountedNotNamed(t *testing.T) {
 	require.Len(t, page.Data, 1)
 	assert.Equal(t, []uuid.UUID{f.ownLab.ID}, page.Data[0].LabIDs)
 	assert.Equal(t, 1, page.Data[0].OtherLabCount)
+}
+
+// A lab's main machine moved to another template through the lab PATCH.
+func TestMachineTemplateAudit_MainMachinePointedAtAnotherTemplate_OneRowOnTheNewTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	previous := labTemplateID(t, db, lab.ID)
+	public := makeTemplate(t, db, "shared-debian", nil, true)
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"machine_template_id": public.ID}).Code)
+
+	rows := templateAuditRows(t, db, public.ID)
+	require.Len(t, rows, 1)
+	assert.Equal(t, auditModels.AuditEventMachineTemplateLabRepointed, rows[0].EventType)
+	assert.Equal(t, teacher, rows[0].ActorID.String())
+	assert.Equal(t, orgID, *rows[0].OrganizationID, "the lab's organization: a public template has none")
+	details := auditDetails(t, rows[0])
+	assert.Equal(t, []uuid.UUID{lab.ID}, details.LabIDs)
+	assert.Equal(t, lab.MainMachine().Name, details.Machine)
+	require.NotNil(t, details.PreviousTemplateID)
+	assert.Equal(t, previous, *details.PreviousTemplateID)
+}
+
+// A lab moved to another organization gets a copy of a template it shared:
+// that move of its machine is recorded too.
+func TestMachineTemplateAudit_OrganizationMoveGivingTheMachineACopy_OneRow(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	_, orgA := seedTemplateAuthor(t, db, "teacher", true)
+	_, orgB := seedTemplateAuthor(t, db, "teacher", true)
+	shared := makeTemplate(t, db, "org-a-router", &orgA, false)
+	lab := makeScenario(t, db, "lab", "author", &orgA, false)
+	sibling := makeScenario(t, db, "sibling", "author", &orgA, false)
+	pointLabAt(t, db, lab, shared.ID)
+	pointLabAt(t, db, sibling, shared.ID)
+	r := setupScenarioPatchRouter(t, db, uuid.NewString(), []string{"administrator"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"organization_id": orgB}).Code)
+
+	rows := templateAuditRows(t, db, labTemplateID(t, db, lab.ID))
+	require.Len(t, rows, 1)
+	assert.Equal(t, auditModels.AuditEventMachineTemplateLabRepointed, rows[0].EventType)
+	assert.Equal(t, orgB, *rows[0].OrganizationID)
+	assert.Equal(t, shared.ID, *auditDetails(t, rows[0]).PreviousTemplateID)
 }
 
 // freezeErr is the error of models.FreezeForItsLabs, for tests that do not

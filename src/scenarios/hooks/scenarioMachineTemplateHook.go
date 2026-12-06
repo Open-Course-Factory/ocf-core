@@ -73,7 +73,7 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 		}
 	}
 	if movesOrg {
-		if err := h.keepMachinesInOrganization(&lab); err != nil {
+		if err := h.keepMachinesInOrganization(ctx.UserID, &lab); err != nil {
 			return err
 		}
 	}
@@ -88,14 +88,14 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 
 // keepMachinesInOrganization keeps every machine of a lab moved to another
 // organization off a template private to the one it left
-// (keepMachineInOrganization).
-func (h *ScenarioMachineTemplateHook) keepMachinesInOrganization(lab *models.Scenario) error {
+// (keepMachineInOrganization), for userID.
+func (h *ScenarioMachineTemplateHook) keepMachinesInOrganization(userID string, lab *models.Scenario) error {
 	var machines []models.ScenarioMachine
 	if err := h.db.Preload("MachineTemplate").Where("scenario_id = ?", lab.ID).Find(&machines).Error; err != nil {
 		return err
 	}
 	for _, machine := range machines {
-		if err := h.keepMachineInOrganization(lab, machine); err != nil {
+		if err := h.keepMachineInOrganization(userID, lab, machine); err != nil {
 			return err
 		}
 	}
@@ -105,8 +105,9 @@ func (h *ScenarioMachineTemplateHook) keepMachinesInOrganization(lab *models.Sce
 // keepMachineInOrganization keeps one machine of the moved lab off a
 // template private to the organization it left: the lab's own template, which
 // no other lab runs on, moves with it; a template it shares gets left to the
-// others, and the machine gets a copy of its own in the new organization.
-func (h *ScenarioMachineTemplateHook) keepMachineInOrganization(lab *models.Scenario, machine models.ScenarioMachine) error {
+// others, and the machine gets a copy of its own in the new organization,
+// which the audit trail records as the machine moving to it.
+func (h *ScenarioMachineTemplateHook) keepMachineInOrganization(userID string, lab *models.Scenario, machine models.ScenarioMachine) error {
 	template := machine.MachineTemplate
 	if template == nil {
 		return fmt.Errorf("machine %s: %w", machine.Name, models.ErrMachineTemplateNotLoaded)
@@ -121,8 +122,11 @@ func (h *ScenarioMachineTemplateHook) keepMachineInOrganization(lab *models.Scen
 	if template.LabOwned && !shared {
 		return h.db.Model(template).Update("organization_id", lab.OrganizationID).Error
 	}
-	_, err = models.GiveMachineItsOwnTemplate(h.db, lab, machine)
-	return err
+	ownID, err := models.GiveMachineItsOwnTemplate(h.db, lab, machine)
+	if err != nil {
+		return err
+	}
+	return auditMachineMovedTo(h.db, userID, lab, machine, ownID)
 }
 
 // mainMachineTemplateKey is the lab edit field naming its main machine's
@@ -147,9 +151,14 @@ func (h *ScenarioMachineTemplateHook) repointMainMachine(ctx *hooks.HookContext,
 	if err := RequireLabNetworksSoundAfter(h.db, []uuid.UUID{lab.ID}, keepsCables); err != nil {
 		return err
 	}
-	return h.db.Model(&models.ScenarioMachine{}).
-		Where(map[string]any{"scenario_id": lab.ID, "order": models.MainMachineOrder}).
-		Update("machine_template_id", templateID).Error
+	var main models.ScenarioMachine
+	if err := h.db.Where(map[string]any{"scenario_id": lab.ID, "order": models.MainMachineOrder}).First(&main).Error; err != nil {
+		return err
+	}
+	if err := h.db.Model(&models.ScenarioMachine{}).Where("id = ?", main.ID).Update("machine_template_id", templateID).Error; err != nil {
+		return err
+	}
+	return auditMachineMovedTo(h.db, ctx.UserID, lab, main, templateID)
 }
 
 // RequireTemplateTheLabMayRunOn lets a machine of the lab (its main one through

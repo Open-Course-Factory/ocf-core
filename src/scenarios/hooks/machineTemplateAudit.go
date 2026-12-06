@@ -20,6 +20,8 @@ import (
 // of them in the row.
 type templateAuditDetails struct {
 	LabIDs []uuid.UUID `json:"lab_ids"`
+	// Machine is the lab machine a link row is about.
+	Machine string `json:"machine,omitempty"`
 	// FrozenTemplateID is the copy a freeze kept the labs on.
 	FrozenTemplateID *uuid.UUID `json:"frozen_template_id,omitempty"`
 	// PreviousTemplateID is the template a repointed lab ran on before.
@@ -27,9 +29,9 @@ type templateAuditDetails struct {
 }
 
 // auditTemplateChange writes, with tx, the audit row of a change to template
-// made by userID. A user id that is not a UUID (no Casdoor user) records no
-// actor.
-func auditTemplateChange(tx *gorm.DB, event auditModels.AuditEventType, userID string, template *models.MachineTemplate, details templateAuditDetails) error {
+// made by userID, in the organization orgID. A user id that is not a UUID (no
+// Casdoor user) records no actor.
+func auditTemplateChange(tx *gorm.DB, event auditModels.AuditEventType, userID string, template *models.MachineTemplate, orgID *uuid.UUID, details templateAuditDetails) error {
 	if details.LabIDs == nil {
 		details.LabIDs = []uuid.UUID{}
 	}
@@ -43,7 +45,7 @@ func auditTemplateChange(tx *gorm.DB, event auditModels.AuditEventType, userID s
 		TargetID:       &template.ID,
 		TargetType:     "machine_template",
 		TargetName:     template.Name,
-		OrganizationID: template.OrganizationID,
+		OrganizationID: orgID,
 		Action:         string(event),
 		Status:         "success",
 		Metadata:       string(metadata),
@@ -90,7 +92,7 @@ func (h *machineTemplateAuditHook) Execute(ctx *hooks.HookContext) error {
 	if ctx.HookType == hooks.AfterDelete {
 		event = auditModels.AuditEventMachineTemplateDeleted
 	}
-	return auditTemplateChange(h.db, event, ctx.UserID, template, templateAuditDetails{})
+	return auditTemplateChange(h.db, event, ctx.UserID, template, template.OrganizationID, templateAuditDetails{})
 }
 
 // MachineTemplateHistoryEntry is one audit row of a template, as one who may
@@ -179,4 +181,28 @@ func (c *labVisibilityCache) lab(labID uuid.UUID) (bool, error) {
 	}
 	c.seen[labID] = seen
 	return seen, nil
+}
+
+// auditMachineMovedTo records machine of lab, which ran on its
+// MachineTemplateID, now running on templateID; nothing when that is the same
+// template. The row belongs to the lab's organization, which a public
+// template has not.
+func auditMachineMovedTo(db *gorm.DB, userID string, lab *models.Scenario, machine models.ScenarioMachine, templateID uuid.UUID) error {
+	if machine.MachineTemplateID == templateID {
+		return nil
+	}
+	previous := machine.MachineTemplateID
+	return auditMachineLink(db, auditModels.AuditEventMachineTemplateLabRepointed, userID, lab, machine.Name, templateID, &previous)
+}
+
+// auditMachineLink records an event of the link between the lab machine
+// named machineName and the template templateID: the machine moved to it
+// (previous, the template it left), added on it, or removed from it.
+func auditMachineLink(db *gorm.DB, event auditModels.AuditEventType, userID string, lab *models.Scenario, machineName string, templateID uuid.UUID, previous *uuid.UUID) error {
+	var template models.MachineTemplate
+	if err := db.Select("id", "name").First(&template, "id = ?", templateID).Error; err != nil {
+		return err
+	}
+	details := templateAuditDetails{LabIDs: []uuid.UUID{lab.ID}, Machine: machineName, PreviousTemplateID: previous}
+	return auditTemplateChange(db, event, userID, &template, lab.OrganizationID, details)
 }
