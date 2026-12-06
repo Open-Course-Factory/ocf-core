@@ -111,7 +111,10 @@ func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemp
 	}
 	key := fmt.Sprintf("%s|%t", org, template.IsPublic)
 	if template.LabOwned {
-		key = template.ID.String() // its lab's rights: one answer per template
+		// ponytail: its lab's rights, one answer per template: a labs query and
+		// an organization role check for each lab-owned template of a page.
+		// One grouped query over the page's templates if pages grow past ~100.
+		key = template.ID.String()
 	}
 	if answer, known := answers[key]; known {
 		return answer
