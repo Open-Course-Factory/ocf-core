@@ -321,6 +321,7 @@ func classRows() []accessRow {
 		{action: "classA: follow scenA's preparation", request: get(teacherGroup("/scenarios/%s/prepare", scenA)), allowed: classManagers},
 		{action: "classA: cancel scenA's preparation", request: send(http.MethodDelete, teacherGroup("/scenarios/%s/prepare", scenA), nil),
 			allowed: classManagers},
+		{action: "every class's lab preparations", request: get(entityPath("LabPreparation", nil)), allowed: allow(mxAdmin)},
 		{action: "classA: reset scenA sessions", request: send(http.MethodPost, teacherGroup("/scenarios/%s/reset-sessions", scenA), nil),
 			allowed: classManagers},
 		{action: "classA: publish scenA results", request: send(http.MethodPost, teacherGroup("/scenarios/%s/results/publish", scenA), nil),
@@ -597,6 +598,7 @@ func newMatrixStack(t *testing.T) *matrixStack {
 	scenarioRegistration.RegisterScenarioStepQuestion(registry)
 	scenarioRegistration.RegisterScenarioTranslation(registry)
 	scenarioRegistration.RegisterScenarioAssignment(registry)
+	scenarioRegistration.RegisterLabPreparation(registry)
 	scenarioRegistration.RegisterScenarioSession(registry)
 
 	scenarioController.RegisterScenarioPermissions(casdoor.Enforcer)

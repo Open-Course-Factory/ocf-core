@@ -15,6 +15,7 @@ import (
 	groupModels "soli/formations/src/groups/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/dto"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 
@@ -71,7 +72,7 @@ func (sc *scenarioLaunchController) ClassLaunchCheck(ctx *gin.Context) {
 // @Produce json
 // @Param groupId path string true "Group ID (UUID)"
 // @Param scenarioId path string true "Scenario ID (UUID)"
-// @Success 202 {array} models.LabPreparation
+// @Success 202 {array} dto.LabPreparationOutput
 // @Failure 404 {object} map[string]string
 // @Failure 409 {object} map[string]string
 // @Router /teacher/groups/{groupId}/scenarios/{scenarioId}/prepare [post]
@@ -101,7 +102,7 @@ func (sc *scenarioLaunchController) PrepareClassLab(ctx *gin.Context) {
 // @Produce json
 // @Param groupId path string true "Group ID (UUID)"
 // @Param scenarioId path string true "Scenario ID (UUID)"
-// @Success 200 {array} models.LabPreparation
+// @Success 200 {array} dto.LabPreparationOutput
 // @Router /teacher/groups/{groupId}/scenarios/{scenarioId}/prepare [get]
 // @Security BearerAuth
 func (sc *scenarioLaunchController) ClassLabPreparation(ctx *gin.Context) {
@@ -121,7 +122,7 @@ func (sc *scenarioLaunchController) ClassLabPreparation(ctx *gin.Context) {
 // @Produce json
 // @Param groupId path string true "Group ID (UUID)"
 // @Param scenarioId path string true "Scenario ID (UUID)"
-// @Success 200 {array} models.LabPreparation
+// @Success 200 {array} dto.LabPreparationOutput
 // @Router /teacher/groups/{groupId}/scenarios/{scenarioId}/prepare [delete]
 // @Security BearerAuth
 func (sc *scenarioLaunchController) CancelClassLabPreparation(ctx *gin.Context) {
@@ -224,7 +225,11 @@ func (sc *scenarioLaunchController) respondPreparations(ctx *gin.Context, status
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the preparation"})
 		return
 	}
-	ctx.JSON(status, preparations)
+	outputs := make([]dto.LabPreparationOutput, 0, len(preparations))
+	for _, p := range preparations {
+		outputs = append(outputs, scenarioRegistration.LabPreparationOutput(p))
+	}
+	ctx.JSON(status, outputs)
 }
 
 // launchPreparation launches one learner's prepared run: judged first as the
