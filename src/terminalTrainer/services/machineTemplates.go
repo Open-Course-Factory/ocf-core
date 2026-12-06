@@ -38,6 +38,25 @@ func CanAuthorMachineTemplates(db *gorm.DB, userID string, roles []string, orgID
 
 // authorsLabsIn says userID is an active member of orgID with the role that
 // creates labs there (the OrgRole rule of POST /organizations/:id/scenarios).
+// AuthorsMachineTemplatesSomewhere is CanAuthorMachineTemplates in at least
+// one of the user's organizations: whether the template pages are theirs at
+// all.
+func AuthorsMachineTemplatesSomewhere(db *gorm.DB, userID string, roles []string) bool {
+	if access.IsAdmin(roles) {
+		return CanAuthorMachineTemplates(db, userID, roles, nil)
+	}
+	var orgIDs []uuid.UUID
+	if err := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms).Pluck("om.organization_id", &orgIDs).Error; err != nil {
+		return false
+	}
+	for i := range orgIDs {
+		if CanAuthorMachineTemplates(db, userID, roles, &orgIDs[i]) {
+			return true
+		}
+	}
+	return false
+}
+
 func authorsLabsIn(db *gorm.DB, userID string, orgID uuid.UUID) bool {
 	allowed, err := access.NewGormMembershipChecker(db).CheckOrgRole(orgID.String(), userID, access.RoleMinimumForClassrooms)
 	return err == nil && allowed
