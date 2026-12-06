@@ -23,13 +23,13 @@ import (
 
 // StartMachineTemplateSession godoc
 // @Summary Start a terminal session of a machine template
-// @Description Starts a terminal of a library template (no lab's own, no frozen copy): a public one, or, for one who authors templates in the organization the session is started in (organization_id, as for a composed session), one of that organization. Same plan chain, budget and backend checks as a composed session. The machine is the template's: its distribution, size and features, its setup script run as a lab run runs it, or the copy of its ready build. Answers once the setup script is done (up to 5 minutes). The session then lives like any terminal.
+// @Description Starts a terminal of a library template (no lab's own, no frozen copy): a public one, or, for one who authors templates in the organization the session is started in (organization_id, as for a composed session), one of that organization. Same plan chain, budget and backend checks as a composed session. The machine is the template's: its distribution, size and features, its setup script run as a lab run runs it, or the copy of its ready build. Answers once the setup script is done (up to 5 minutes), with how it went (setup_output, setup_exit_code, setup_from_build, as a test boot): the session is up even when its setup failed. The session then lives like any terminal.
 // @Tags machine-templates
 // @Accept json
 // @Produce json
 // @Param id path string true "Machine template ID"
 // @Param body body dto.StartMachineTemplateSessionInput false "Terminal name and organization"
-// @Success 200 {object} terminalDto.TerminalSessionResponse
+// @Success 200 {object} dto.MachineTemplateSessionOutput
 // @Failure 403 {object} errors.APIError
 // @Failure 404 {object} errors.APIError
 // @Security Bearer
@@ -62,7 +62,7 @@ func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context
 	if !ok {
 		return
 	}
-	ctx.JSON(http.StatusOK, machine.session)
+	ctx.JSON(http.StatusOK, dto.MachineTemplateSessionOutput{TerminalSessionResponse: *machine.session, MachineSetupReport: sc.setupReport(machine)})
 }
 
 // loadStartableTemplate answers 404 for a template the caller may not start
@@ -124,4 +124,23 @@ func (sc *scenarioLaunchController) bootTemplateMachine(ctx *gin.Context, userID
 		}
 	}
 	return machine, true
+}
+
+// setupReport says what the machine's setup script printed and how it ended
+// (nothing without one). A machine copied from the template's ready build
+// ran it there: the build's output stands for it. A script that could not be
+// run reports exit -1 and no detail: the error may name the terminal server.
+func (sc *scenarioLaunchController) setupReport(machine bootedTemplateMachine) dto.MachineSetupReport {
+	if machine.setup == nil {
+		return dto.MachineSetupReport{}
+	}
+	if machine.setupErr != nil {
+		couldNotRun := -1
+		return dto.MachineSetupReport{SetupOutput: "The setup script could not be run", SetupExitCode: &couldNotRun}
+	}
+	if machine.setup.FromBuild != "" {
+		output := services.NewTemplateBuildService(sc.db).PrintedOutput(machine.setup.FromBuild, machine.session.Backend)
+		return dto.MachineSetupReport{SetupOutput: output, SetupFromBuild: true}
+	}
+	return dto.MachineSetupReport{SetupOutput: machine.setup.Output, SetupExitCode: &machine.setup.ExitCode}
 }

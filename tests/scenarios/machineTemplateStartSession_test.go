@@ -230,3 +230,33 @@ func TestMachineTemplateStartSession_LearnerOnTheirOrgsTemplate_NotFoundAndNoMac
 	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	assert.Zero(t, rec.calls)
 }
+
+// The machine is up even when its setup failed: the answer says so, as a
+// test boot's does, for the front to tell the learner.
+func TestMachineTemplateStartSession_FailingSetup_SessionAndSetupResultAnswered(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	seedPersistenceUserKey(t, db, author)
+	template := models.MachineTemplate{Name: "web", Title: "Web", OrganizationID: &orgID, InstanceType: "S", OsType: "deb",
+		SetupScript: "apt-get install -y nope"}
+	require.NoError(t, db.Create(&template).Error)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+	rec.execAnswer = map[string]any{"exit_code": 100, "stdout": "Reading package lists...", "stderr": "E: Unable to locate package nope"}
+
+	w := startTemplateSession(t, db, author, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out struct {
+		SessionID      string `json:"session_id"`
+		SetupOutput    string `json:"setup_output"`
+		SetupExitCode  *int   `json:"setup_exit_code"`
+		SetupFromBuild bool   `json:"setup_from_build"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.Equal(t, rec.created, out.SessionID)
+	require.NotNil(t, out.SetupExitCode)
+	assert.Equal(t, 100, *out.SetupExitCode)
+	assert.Equal(t, "Reading package lists...\nE: Unable to locate package nope", out.SetupOutput)
+	assert.False(t, out.SetupFromBuild)
+}
