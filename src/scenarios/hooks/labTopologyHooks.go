@@ -212,7 +212,7 @@ func (h *labMachineHook) Execute(ctx *hooks.HookContext) error {
 	return nil
 }
 
-// validateNewMachine requires room for one machine more on the plan, a
+// validateNewMachine requires room for one machine more, a
 // template the lab may run on, and a sound network with the machine added.
 func (h *labMachineHook) validateNewMachine(ctx *hooks.HookContext, lab *models.Scenario, machine *models.ScenarioMachine) error {
 	network, err := models.LoadLabNetwork(h.db, lab.ID)
@@ -222,7 +222,7 @@ func (h *labMachineHook) validateNewMachine(ctx *hooks.HookContext, lab *models.
 	if err := refuseLocalLabRun(lab.Machine, network.WithMachine(*machine)); err != nil {
 		return err
 	}
-	if err := h.requireRoomForMachines(ctx, lab, len(network.Machines)+1); err != nil {
+	if err := h.requireRoomForMachines(len(network.Machines) + 1); err != nil {
 		return err
 	}
 	if err := h.takeTemplateTheLabMayRunOn(ctx, lab, machine); err != nil {
@@ -291,12 +291,11 @@ func (h *labMachineHook) refuseRemovingAMachineInUse(machine *models.ScenarioMac
 	return nil
 }
 
-// requireRoomForMachines asks the one owner of the cap (MayHaveLabMachines)
-// for the lab with count machines, on the author's plan in the lab's
-// organization.
-func (h *labMachineHook) requireRoomForMachines(ctx *hooks.HookContext, lab *models.Scenario, count int) error {
-	if !ttServices.MayHaveLabMachines(h.db, ctx.UserID, ctx.UserRoles, lab.OrganizationID, count) {
-		return entityErrors.NewForbiddenError(fmt.Sprintf("A lab may not have %d machines on your plan", count))
+// requireRoomForMachines asks the one owner of the count (MayHaveLabMachines)
+// for a lab of count machines.
+func (h *labMachineHook) requireRoomForMachines(count int) error {
+	if !ttServices.MayHaveLabMachines(h.db, count) {
+		return entityErrors.NewForbiddenError(fmt.Sprintf("A lab may not have %d machines", count))
 	}
 	return nil
 }

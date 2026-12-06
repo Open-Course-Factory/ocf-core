@@ -263,7 +263,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		slog.Warn("could not decide which scenarios the caller runs", "err", runErr)
 	}
 
-	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, roles: ctx.GetStringSlice("userRoles"), orgID: orgID,
+	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, orgID: orgID,
 		plan: resolvedPlan, assignedServers: assignedServers}
 
 	// Convert to enriched output with launchability info
@@ -373,7 +373,6 @@ type cardJudge struct {
 	switches        services.MachineSwitches
 	quota           paymentServices.QuotaService // nil without a plan
 	userID          string
-	roles           []string
 	orgID           *uuid.UUID
 	plan            *paymentModels.SubscriptionPlan
 	assignedServers map[uuid.UUID]string
@@ -385,7 +384,7 @@ type cardJudge struct {
 // one. The block reason says why it cannot be launched, "" when it can.
 func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisioning, services.MachineDecision, string) {
 	if services.IsLabRun(&s) {
-		if reason, _ := labRunRefusal(j.sc.db, j.userID, j.roles, j.orgID, &s); reason != "" {
+		if reason, _ := labRunRefusal(j.sc.db, &s); reason != "" {
 			return services.ScenarioProvisioning{}, services.MachineDecision{}, reason
 		}
 	}
@@ -451,7 +450,7 @@ const (
 	// A lab of several machines while the platform's multi_machine_labs
 	// switch is off.
 	blockReasonMultiMachineLabsOff = "multi_machine_labs_off"
-	// A lab of more machines than the learner's plan allows.
+	// A lab of more machines than the platform runs (LabMachinesCeiling).
 	blockReasonTooManyMachines = "too_many_machines"
 	// Another lab run of the learner's is being created: retry once it is.
 	blockReasonLabRunInProgress = "lab_run_in_progress"
@@ -781,11 +780,11 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 
 // provisionLabRun starts every machine of a lab of several machines as one
 // lab run, and answers the main machine's terminal, which the run is built
-// on. The platform switch and the learner's plan, in the context the run is
-// launched in, must allow that many machines (MayHaveLabMachines). On failure
+// on. The platform switch must allow that many machines (MayHaveLabMachines),
+// and their summed size must fit the learner's budget (StartLabRun). On failure
 // it has answered the request, and reports false.
 func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
-	if reason, message := labRunRefusal(sc.db, userID, ctx.GetStringSlice("userRoles"), orgID, scenario); reason != "" {
+	if reason, message := labRunRefusal(sc.db, scenario); reason != "" {
 		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
 		return nil, false
 	}
@@ -824,15 +823,16 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 	return started, true
 }
 
-// labRunRefusal is why userID may not launch lab as a lab run, as a block
-// reason and a message, "" when they may: the one rule the launch and the
-// catalogue card apply.
-func labRunRefusal(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, lab *models.Scenario) (string, string) {
+// labRunRefusal is why lab may not be launched as a lab run, as a block
+// reason and a message, "" when it may: the one rule the launch and the
+// catalogue card apply. Whether its machines fit the learner's plan is the
+// budget's question, asked when the run starts.
+func labRunRefusal(db *gorm.DB, lab *models.Scenario) (string, string) {
 	if !terminalServices.MultiMachineLabsEnabled(db) {
 		return blockReasonMultiMachineLabsOff, "Labs with several machines are not available on this platform."
 	}
-	if !terminalServices.MayHaveLabMachines(db, userID, roles, orgID, lab.MachineCount()) {
-		return blockReasonTooManyMachines, fmt.Sprintf("Your plan does not allow labs of %d machines.", lab.MachineCount())
+	if !terminalServices.MayHaveLabMachines(db, lab.MachineCount()) {
+		return blockReasonTooManyMachines, fmt.Sprintf("A lab may not have more than %d machines.", terminalServices.LabMachinesCeiling)
 	}
 	return "", ""
 }
