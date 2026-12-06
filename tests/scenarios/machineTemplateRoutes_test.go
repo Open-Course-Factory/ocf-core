@@ -1157,3 +1157,33 @@ func TestMachineTemplateDelete_UnusedLabOwnedTemplate_ManagersOnly(t *testing.T)
 	w = callTemplates(t, machineTemplateRouter(t, db, manager, []string{"member"}), http.MethodDelete, path, nil)
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }
+
+// The editor lists what the lab may run on (models.TemplatesALabMayRunOn):
+// the library of its organization, public templates and the lab's own one,
+// not the other labs' own templates, used or not. It does not grow with
+// them.
+func TestMachineTemplateList_ForLab_WhatTheLabMayRunOn(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "lab", teacher, &orgID, false)
+	makeScenario(t, db, "colleagues", "colleague", &orgID, false)
+	gone := makeScenario(t, db, "gone", teacher, &orgID, false)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", gone.ID).Error)
+	library := makeTemplate(t, db, "router", &orgID, false)
+	public := makeTemplate(t, db, "debian", nil, true)
+	makeTemplate(t, db, "elsewhere", &otherOrg, false)
+
+	ids := listTemplateIDs(t, machineTemplateRouter(t, db, teacher, []string{"member"}), "/machine-templates?for_lab="+lab.ID.String())
+	assert.ElementsMatch(t, []uuid.UUID{*lab.MachineTemplateID, library.ID, public.ID}, ids)
+}
+
+func TestMachineTemplateList_ForAnUnknownLab_EmptyPage(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	makeTemplate(t, db, "router", &orgID, false)
+
+	assert.Empty(t, listTemplateIDs(t, machineTemplateRouter(t, db, teacher, []string{"member"}), "/machine-templates?for_lab="+uuid.NewString()))
+}
