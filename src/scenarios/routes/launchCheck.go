@@ -20,6 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // LaunchCheck godoc
@@ -103,7 +104,7 @@ func (sc *scenarioLaunchController) checkableLab(ctx *gin.Context) (*models.Scen
 // or manages the lab's organization, which learnerID is a member of. Platform
 // administrators check anyone.
 func (sc *scenarioLaunchController) checkedLearnerOrganization(caller string, admin bool, lab *models.Scenario, learnerID string) (*uuid.UUID, bool, error) {
-	class, found, err := sc.learnersClass(caller, admin, lab.OrganizationID, learnerID)
+	class, found, err := sc.learnersClass(caller, admin, lab, learnerID)
 	if err != nil || found {
 		return cmp.Or(lab.OrganizationID, class), found, err
 	}
@@ -119,19 +120,29 @@ func (sc *scenarioLaunchController) checkedLearnerOrganization(caller string, ad
 
 // learnersClass finds an open class learnerID is an active member of that
 // caller manages (groupModels.ManagedByScope; any class for an
-// administrator), in orgID when it is set, and answers its organization.
-func (sc *scenarioLaunchController) learnersClass(caller string, admin bool, orgID *uuid.UUID, learnerID string) (*uuid.UUID, bool, error) {
+// administrator), in the lab's organization when it has one, and answers the
+// class's organization. A class an active assignment of the lab reaches wins,
+// then the oldest: the learner runs the lab where it was assigned to them.
+func (sc *scenarioLaunchController) learnersClass(caller string, admin bool, lab *models.Scenario, learnerID string) (*uuid.UUID, bool, error) {
 	classes := sc.db.Model(&groupModels.ClassGroup{}).
 		Joins("JOIN group_members gm ON gm.group_id = class_groups.id AND gm.user_id = ? AND gm.is_active = ? AND gm.deleted_at IS NULL", learnerID, true).
 		Scopes(entityManagementModels.NotArchived("class_groups"))
 	if !admin {
 		classes = classes.Scopes(groupModels.ManagedByScope(caller))
 	}
-	if orgID != nil {
-		classes = classes.Where("class_groups.organization_id = ?", *orgID)
+	if lab.OrganizationID != nil {
+		classes = classes.Where("class_groups.organization_id = ?", *lab.OrganizationID)
 	}
+	assignsTheLab := sc.db.Model(&models.ScenarioAssignment{}).Select("1").
+		Where("scenario_assignments.group_id = class_groups.id AND scenario_assignments.scenario_id = ? AND scenario_assignments.is_active = ?", lab.ID, true)
 	var found []struct{ OrganizationID *uuid.UUID }
-	if err := classes.Select("class_groups.organization_id").Limit(1).Scan(&found).Error; err != nil {
+	if err := classes.Select("class_groups.organization_id").
+		Clauses(clause.OrderBy{Expression: clause.Expr{
+			SQL:                "CASE WHEN EXISTS (?) THEN 0 ELSE 1 END, class_groups.created_at",
+			Vars:               []any{assignsTheLab},
+			WithoutParentheses: true,
+		}}).
+		Limit(1).Scan(&found).Error; err != nil {
 		return nil, false, err
 	}
 	if len(found) == 0 {
