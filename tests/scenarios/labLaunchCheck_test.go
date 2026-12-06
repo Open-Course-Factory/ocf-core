@@ -175,3 +175,19 @@ func TestLaunchCheck_TeacherWhoDoesNotManageTheLab_Refused(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, code, body)
 }
+
+// A feature the lab's machine needs and the learner's plan does not include
+// refuses the launch, as the session's own start would.
+func TestLaunchCheck_FeatureThePlanLeavesOut_CannotLaunch(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("id = ?", f.lab.MainMachine().MachineTemplateID).
+		Update("required_features", `["network"]`).Error)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("network_access_enabled", false).Error)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, false, body["can_launch"], body)
+	assert.Equal(t, "not_in_plan", body["reason"])
+}

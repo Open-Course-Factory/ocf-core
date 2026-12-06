@@ -435,40 +435,8 @@ func (c *terminalComposer) prepareComposedSession(userID string, input dto.Creat
 	// Store the distribution prefix for console URL and InstanceType
 	input.DistributionPrefix = options.Distribution.Prefix
 
-	// Validate requested size
-	requestedSizeNorm := NormalizeSizeKey(input.Size)
-	sizeAllowed := false
-	for _, s := range options.AllowedSizes {
-		if NormalizeSizeKey(s.Key) == requestedSizeNorm {
-			if !s.Allowed {
-				return input, nil, fmt.Errorf("size '%s' is not allowed: %s", input.Size, s.Reason)
-			}
-			sizeAllowed = true
-			break
-		}
-	}
-	if !sizeAllowed {
-		return input, nil, fmt.Errorf("size '%s' not found in catalog", input.Size)
-	}
-
-	// Validate requested features
-	if input.Features != nil {
-		featureAllowedMap := make(map[string]*dto.SessionOptionFeature, len(options.AllowedFeatures))
-		for i := range options.AllowedFeatures {
-			featureAllowedMap[options.AllowedFeatures[i].Key] = &options.AllowedFeatures[i]
-		}
-		for featureKey, enabled := range input.Features {
-			if !enabled {
-				continue
-			}
-			opt, exists := featureAllowedMap[featureKey]
-			if !exists {
-				return input, nil, fmt.Errorf("feature '%s' not found in catalog", featureKey)
-			}
-			if !opt.Allowed {
-				return input, nil, fmt.Errorf("feature '%s' is not allowed: %s", featureKey, opt.Reason)
-			}
-		}
+	if err := ValidateComposition(options, input.Size, input.Features); err != nil {
+		return input, nil, err
 	}
 
 	// Custom startup packages install at container boot via cloud-init, which
@@ -494,6 +462,47 @@ func (c *terminalComposer) prepareComposedSession(userID string, input dto.Creat
 	input.IdleWindowSeconds = c.resolveIdleWindowSeconds(orgID, input.PersistenceMode)
 
 	return input, orgID, nil
+}
+
+// ValidateComposition refuses a size or a feature the session options do
+// not allow: the plan's refusals (httperrors.IsPlanRefusal reads them) and
+// keys the catalog does not hold. A session's start asks it; so does the
+// scenario launch gate, before anything is built.
+func ValidateComposition(options *dto.SessionOptionsResponse, size string, features map[string]bool) error {
+	if err := validateCompositionSize(options.AllowedSizes, size); err != nil {
+		return err
+	}
+	allowed := make(map[string]dto.SessionOptionFeature, len(options.AllowedFeatures))
+	for _, feature := range options.AllowedFeatures {
+		allowed[feature.Key] = feature
+	}
+	for featureKey, enabled := range features {
+		if !enabled {
+			continue
+		}
+		opt, exists := allowed[featureKey]
+		if !exists {
+			return fmt.Errorf("feature '%s' not found in catalog", featureKey)
+		}
+		if !opt.Allowed {
+			return fmt.Errorf("feature '%s' is not allowed: %s", featureKey, opt.Reason)
+		}
+	}
+	return nil
+}
+
+func validateCompositionSize(sizes []dto.SessionOptionSize, size string) error {
+	requested := NormalizeSizeKey(size)
+	for _, s := range sizes {
+		if NormalizeSizeKey(s.Key) != requested {
+			continue
+		}
+		if !s.Allowed {
+			return fmt.Errorf("size '%s' is not allowed: %s", size, s.Reason)
+		}
+		return nil
+	}
+	return fmt.Errorf("size '%s' not found in catalog", size)
 }
 
 // applyPlanLimits stamps on a session about to start what its plan decides:
