@@ -578,3 +578,18 @@ func TestLabTopology_ListFilteredOnALab_OnlyToThoseWhoSeeIt(t *testing.T) {
 		}
 	}
 }
+
+// A colleague's lab machine is theirs: no machine of this lab runs on its
+// own template, or this lab's teacher would edit it from here.
+func TestLabMachines_AnotherLabsOwnTemplate_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	colleaguesLab := makeScenario(t, f.db, "colleagues-lab", "colleague", f.lab.OrganizationID, false)
+
+	w := callTemplates(t, f.as(t, f.author), http.MethodPost, ems.ResourceBasePath("ScenarioMachine"), map[string]any{
+		"scenario_id": f.lab.ID, "name": "client", "machine_template_id": colleaguesLab.MainMachine().MachineTemplateID, "order": 1,
+	})
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "another lab's own machine")
+	assert.Equal(t, int64(1), f.countMachines(t))
+}
