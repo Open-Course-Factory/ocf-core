@@ -249,3 +249,20 @@ func TestLaunchCheck_PlatformLab_RunsInTheClassOrganization(t *testing.T) {
 	assert.Equal(t, f.orgID.String(), body["organization_id"])
 	assert.Equal(t, true, body["can_launch"], body)
 }
+
+// A learner in two of the trainer's classes is judged in the one that runs
+// the lab: the class an open assignment of it reaches.
+func TestLaunchCheck_PlatformLab_LearnerInTwoClasses_JudgedWhereTheLabIsAssigned(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("organization_id", nil).Error)
+	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioAssignment{}).Error)
+	otherOrg := createTestOrg(t, f.db, "other-owner")
+	otherClass := createTestGroupInOrg(t, f.db, otherOrg, f.trainer)
+	addGroupMember(t, f.db, otherClass, f.learner, "member")
+	createScenarioAssignment(t, f.db, f.lab.ID, &otherClass, nil, "group")
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, otherOrg.String(), body["organization_id"])
+}
