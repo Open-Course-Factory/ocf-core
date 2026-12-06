@@ -934,6 +934,9 @@ func respondTerminalStartFailure(ctx *gin.Context, userID, scenarioName string, 
 	if httperrors.WriteBudgetRejection(ctx, err, userID) {
 		return
 	}
+	if httperrors.WriteDiskQuotaExceeded(ctx, err) {
+		return
+	}
 	if httperrors.WriteHostUnavailable(ctx, err) {
 		return
 	}

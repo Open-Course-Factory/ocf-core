@@ -677,15 +677,17 @@ func (c *terminalComposer) reserveBudget(
 	// reservations and fail on the index instead of the budget gate. The
 	// real tt-backend id replaces each on finalize.
 	reservations := make([]*models.Terminal, 0, len(inputs))
-	cpu, memoryMB := 0, 0
+	cpu, memoryMB, diskGB := 0, 0, 0
 	for _, input := range inputs {
 		reservation := newTerminalRow(userID, orgID, userKey, input)
 		reservation.SessionID = models.TerminalReservationSessionIDPrefix + uuid.NewString()
 		reservation.State = models.StateStarting
 		reservation.ExpiresAt = time.Now().Add(reservationTTL + extraLabCreateTime(len(inputs)))
+		reservation.ExtraDiskGB = input.ExtraDiskGB()
 		reservations = append(reservations, reservation)
 		cpu += input.SizeCPU
 		memoryMB += input.SizeMemoryMB
+		diskGB += reservation.ExtraDiskGB
 	}
 
 	// The budget is the user's own, whatever plan resolved for them. The
@@ -700,6 +702,11 @@ func (c *terminalComposer) reserveBudget(
 		if !enforcement.Allowed {
 			rejection = rejectionFromBudgetCheck(enforcement.BudgetCheck)
 			return nil
+		}
+		// The organization's disks are shared by all its members' runs: checked
+		// here, in the transaction that inserts the rows that will count.
+		if err := models.ExtraDiskQuotaRefusal(tx, userID, orgID, diskGB); err != nil {
+			return err
 		}
 		for _, reservation := range reservations {
 			if err := c.repository.CreateReservation(tx, reservation); err != nil {

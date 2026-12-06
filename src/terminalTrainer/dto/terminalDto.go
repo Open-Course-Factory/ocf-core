@@ -460,6 +460,15 @@ type CreateComposedSessionInput struct {
 
 // SessionDisk is an extra disk of a session, as tt-backend's POST
 // /1.0/sessions takes it.
+// ExtraDiskGB is the GB of extra disks the session is created with.
+func (in CreateComposedSessionInput) ExtraDiskGB() int {
+	total := 0
+	for _, disk := range in.Disks {
+		total += disk.SizeGB
+	}
+	return total
+}
+
 type SessionDisk struct {
 	Name   string `json:"name"`
 	SizeGB int    `json:"size_gb"`
@@ -649,6 +658,13 @@ type OrgTerminalUsageUser struct {
 // canonical shape lives in src/payment/dto/sizeRemaining.go. The alias
 // preserves existing call-site spellings while removing the duplicate.
 type SizeRemainingDTO = paymentDto.SizeRemaining
+
+// OrgDiskQuotaResponse is returned by GET /organizations/:id/disk-quota: the
+// GB of extra disks the organization's runs may hold at once, and hold now.
+type OrgDiskQuotaResponse struct {
+	DiskQuotaGB int `json:"disk_quota_gb"`
+	DiskUsedGB  int `json:"disk_used_gb"`
+}
 
 // OrgTerminalUsageResponse is returned by GET /organizations/:id/terminal-usage.
 //

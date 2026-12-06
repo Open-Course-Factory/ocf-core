@@ -88,6 +88,13 @@ type Organization struct {
 	// end. nil means the platform default. Read it through EffectiveReportArchiveYears.
 	ReportArchiveYears *int `json:"report_archive_years,omitempty"`
 
+	// GB of extra disks (machine templates' empty disks, created per run) the
+	// organization's runs may hold at once. nil means the platform default
+	// (config.DefaultExtraDiskQuotaGB); 0 means no extra disks at all, not
+	// unlimited. Read it through EffectiveExtraDiskQuotaGB. Platform admins
+	// set it (OrganizationDiskQuotaAuthorizationHook).
+	ExtraDiskQuotaGB *int `json:"extra_disk_quota_gb,omitempty"`
+
 	// Printed on participation reports, for an auditor to identify who delivered
 	// the training. Free text: the organization declares them, nothing checks them.
 	Siret                     string `json:"siret,omitempty"`
@@ -154,6 +161,19 @@ func (o *Organization) EffectiveReportArchiveYears() int {
 		return *o.ReportArchiveYears
 	}
 	return config.DefaultReportArchiveYears()
+}
+
+// ExtraDiskQuotaPlatformDefault, sent as an organization's extra-disk quota,
+// puts it back to the platform default.
+const ExtraDiskQuotaPlatformDefault = -1
+
+// EffectiveExtraDiskQuotaGB is the single owner of "how many GB of extra
+// disks may this organization's runs hold at once".
+func (o *Organization) EffectiveExtraDiskQuotaGB() int {
+	if o.ExtraDiskQuotaGB != nil {
+		return *o.ExtraDiskQuotaGB
+	}
+	return config.DefaultExtraDiskQuotaGB()
 }
 
 // IsFull checks if the organization has reached its member limit
