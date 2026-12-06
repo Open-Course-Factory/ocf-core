@@ -453,9 +453,10 @@ func (c *terminalComposer) StartComposedSession(userID string, input dto.CreateC
 }
 
 // CheckCompositionAllowed refuses a size or a feature the session options
-// (GetSessionOptions, computed for a plan) do not allow. Sessions and
-// template builds both go through it, so a build never gets what its
-// author's session would be refused.
+// (GetSessionOptions, computed for a plan) do not allow, with a
+// *CompositionRefusal. Sessions and template builds both go through it, so a
+// build never gets what its author's session would be refused, and
+// catalogues read its Reason, so they never offer what a start refuses.
 func CheckCompositionAllowed(options *dto.SessionOptionsResponse, size string, features map[string]bool) error {
 	if err := checkSizeAllowed(options.AllowedSizes, size); err != nil {
 		return err
@@ -470,14 +471,32 @@ func CheckCompositionAllowed(options *dto.SessionOptionsResponse, size string, f
 		}
 		feature, exists := allowed[key]
 		if !exists {
-			return fmt.Errorf("feature '%s' not found in catalog", key)
+			return &CompositionRefusal{Reason: CompositionUnknownFeature, message: fmt.Sprintf("feature '%s' not found in catalog", key)}
 		}
 		if !feature.Allowed {
-			return fmt.Errorf("feature '%s' is not allowed: %s", key, feature.Reason)
+			return &CompositionRefusal{Reason: feature.Reason, message: fmt.Sprintf("feature '%s' is not allowed: %s", key, feature.Reason)}
 		}
 	}
 	return nil
 }
+
+// CompositionRefusal is why the session options refuse a composition: Reason
+// is a size's or feature's own reason from ComputeSessionOptions, or one of
+// the Composition* codes below.
+type CompositionRefusal struct {
+	Reason  string
+	message string
+}
+
+func (r *CompositionRefusal) Error() string { return r.message }
+
+const (
+	// CompositionMinSize: the size is not among the distribution's options,
+	// which start at its minimum size.
+	CompositionMinSize = "min_size"
+	// CompositionUnknownFeature: the catalog has no such feature.
+	CompositionUnknownFeature = "unknown_feature"
+)
 
 func checkSizeAllowed(sizes []dto.SessionOptionSize, size string) error {
 	for _, s := range sizes {
@@ -485,11 +504,11 @@ func checkSizeAllowed(sizes []dto.SessionOptionSize, size string) error {
 			continue
 		}
 		if !s.Allowed {
-			return fmt.Errorf("size '%s' is not allowed: %s", size, s.Reason)
+			return &CompositionRefusal{Reason: s.Reason, message: fmt.Sprintf("size '%s' is not allowed: %s", size, s.Reason)}
 		}
 		return nil
 	}
-	return fmt.Errorf("size '%s' not found in catalog", size)
+	return &CompositionRefusal{Reason: CompositionMinSize, message: fmt.Sprintf("size '%s' not found in catalog", size)}
 }
 
 // applyPlanLimits stamps on a session about to start what its plan decides:
