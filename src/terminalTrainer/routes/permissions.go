@@ -106,6 +106,7 @@ func RegisterTerminalPermissions(enforcer interfaces.EnforcerInterface) {
 		// Organization terminal routes
 		access.RoutePermission{Path: "/api/v1/organizations/:id/terminal-sessions", Method: "GET", Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: "member"}, Description: "List terminal sessions for an organization"},
 		access.RoutePermission{Path: "/api/v1/organizations/:id/terminal-usage", Method: "GET", Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: "manager"}, Description: "Get org-wide active terminal usage for managers/owners"},
+		access.RoutePermission{Path: "/api/v1/organizations/:id/disk-quota", Method: "GET", Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: access.RoleMinimumForClassrooms}, Description: "Get the organization's extra-disk quota and what its runs hold (teachers and above)"},
 		access.RoutePermission{Path: "/api/v1/organizations/:id/usage-export", Method: "GET", Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: "manager"}, Description: "Export org terminal usage as CSV for a billing window (managers/owners only)"},
 
 		// Incus UI proxy — split into per-method entries because the Layer2

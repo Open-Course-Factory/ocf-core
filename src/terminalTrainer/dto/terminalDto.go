@@ -659,6 +659,13 @@ type OrgTerminalUsageUser struct {
 // preserves existing call-site spellings while removing the duplicate.
 type SizeRemainingDTO = paymentDto.SizeRemaining
 
+// OrgDiskQuotaResponse is returned by GET /organizations/:id/disk-quota: the
+// GB of extra disks the organization's runs may hold at once, and hold now.
+type OrgDiskQuotaResponse struct {
+	DiskQuotaGB int `json:"disk_quota_gb"`
+	DiskUsedGB  int `json:"disk_used_gb"`
+}
+
 // OrgTerminalUsageResponse is returned by GET /organizations/:id/terminal-usage.
 //
 // ActiveTerminals is the "what's running right now" display count. OccupyingSlots
