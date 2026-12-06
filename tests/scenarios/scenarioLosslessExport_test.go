@@ -30,7 +30,7 @@ func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 	machine := models.ScenarioMachineLocal
 	machineDisplay := models.ScenarioMachineDisplayDesktop
 	noSound := false
-	shellPrompt := `\u@\h:\w\$ it's mine `
+	shellPrompt := `\u@\h:\w it's mine\$ `
 	return dto.SeedScenarioInput{
 		Title:                   "Lossless Castle",
 		Description:             "Every field, once",
