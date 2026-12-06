@@ -639,7 +639,7 @@ func (pc *scenarioProgressController) GetSessionFlags(ctx *gin.Context) {
 // @Success 200 {object} dto.SetLabPortInput
 // @Failure 403 {object} errors.APIError "The lab does not allow rewiring"
 // @Failure 404 {object} errors.APIError "No such cable in the lab"
-// @Failure 409 {object} errors.APIError "The run is not a lab run, or not running"
+// @Failure 409 {object} errors.APIError "The run is not a lab run, or not running; reason cable_cut_unsupported: the run's server needs Incus 6.21+ to cut a cable"
 // @Router /scenario-sessions/{id}/machines/{name}/ports/{port} [post]
 // @Security BearerAuth
 func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
@@ -675,6 +675,10 @@ func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
 		return
 	}
 	err = pc.terminalService.SetLabPort(*session.TerminalSessionID, machine, port, *input.Connected)
+	if unsupported, ok := stderrors.AsType[*terminalServices.RewiringUnsupported](err); ok {
+		ctx.JSON(http.StatusConflict, gin.H{"error_code": http.StatusConflict, "error_message": unsupported.Message, "reason": "cable_cut_unsupported"})
+		return
+	}
 	if stderrors.Is(err, terminalServices.ErrNotALabRun) {
 		errors.Respond(ctx, http.StatusConflict, err.Error())
 		return
