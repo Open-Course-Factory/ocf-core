@@ -193,6 +193,7 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.TemplateBuild{})
+	migrate(db, &scenarioModels.MachineTemplateBoot{})
 	migrate(db, &scenarioModels.Scenario{})
 	// After the model, never before: the estimate is carried into a column that
 	// AutoMigrate has just created, and the prose one is dropped only once it
