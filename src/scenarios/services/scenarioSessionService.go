@@ -2312,10 +2312,11 @@ func (s *ScenarioSessionService) AbandonOwnRun(session *models.ScenarioSession) 
 }
 
 // CleanUpDeletedScenario abandons every open run of a scenario and deletes its
-// assignments, so no learner keeps a run or a class card on a deleted lab, and
-// retires the machine template the lab owned once no other lab runs on it. It
-// takes the db so callers can run it inside their delete transaction, before
-// or after the scenario row is deleted, and returns the abandoned runs for
+// assignments, so no learner keeps a run or a class card on a deleted lab. The
+// lab's machine template stays: deleting a lab never deletes a template, its
+// own one becomes unused for its managers to keep, promote or delete. It takes
+// the db so callers can run it inside their delete transaction, before or
+// after the scenario row is deleted, and returns the abandoned runs for
 // ReleaseTerminals after the commit.
 func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.ScenarioSession, error) {
 	runs, err := AbandonOpenRuns(db, "scenario_id = ?", scenarioID)
@@ -2325,37 +2326,7 @@ func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.Scenari
 	if err := db.Where("scenario_id = ?", scenarioID).Delete(&models.ScenarioAssignment{}).Error; err != nil {
 		return nil, fmt.Errorf("delete assignments: %w", err)
 	}
-	if err := retireLabTemplate(db, scenarioID); err != nil {
-		return nil, fmt.Errorf("delete machine template: %w", err)
-	}
 	return runs, nil
-}
-
-// retireLabTemplate soft-deletes the deleted lab's template when it was made
-// for a lab (LabOwned), is not public, and no other live lab runs on it
-// (LabsRunningOn). The lab itself is left out by id, so the scenario row may
-// be deleted before or after.
-func retireLabTemplate(db *gorm.DB, scenarioID uuid.UUID) error {
-	var lab models.Scenario
-	if err := db.Unscoped().Select("machine_template_id").First(&lab, "id = ?", scenarioID).Error; err != nil || lab.MachineTemplateID == nil {
-		return err
-	}
-	var template models.MachineTemplate
-	err := db.Select("id", "lab_owned", "is_public").First(&template, "id = ?", *lab.MachineTemplateID).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil // already retired
-	}
-	if err != nil {
-		return err
-	}
-	if !template.LabOwned || template.IsPublic {
-		return nil
-	}
-	var otherLabs int64
-	if err := models.LabsRunningOn(db, template.ID).Where("scenarios.id <> ?", scenarioID).Count(&otherLabs).Error; err != nil || otherLabs > 0 {
-		return err
-	}
-	return db.Delete(&template).Error
 }
 
 // AbandonOpenRuns abandons the open runs matching query/args and returns them

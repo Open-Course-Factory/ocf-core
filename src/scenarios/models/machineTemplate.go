@@ -50,9 +50,9 @@ type MachineTemplate struct {
 	Disks []MachineDisk `gorm:"type:text;serializer:json" json:"disks"`
 	// LabOwned marks a template made for one lab, implicitly: when the lab was
 	// created with its machine, imported, seeded or duplicated, or as the
-	// frozen copy its labs keep. Deleting a lab retires such a template once
-	// no other lab runs on it (CleanUpDeletedScenario). A template made on its
-	// own, from the organization route, outlives its labs.
+	// frozen copy its labs keep. It is managed through its lab
+	// (CanManageMachineTemplate) and never deleted with it: once no lab runs
+	// on it, it is unused, for its managers to keep, promote or delete.
 	LabOwned bool `gorm:"default:false" json:"lab_owned"`
 	// FrozenAt is set on a copy kept for the labs that ran on a template
 	// before its author changed it. A frozen template is never edited, only
