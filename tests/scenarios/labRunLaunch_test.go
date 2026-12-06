@@ -264,7 +264,7 @@ func (tt *labTTBackend) answerLabState(w http.ResponseWriter, labID string) {
 			ports = append(ports, map[string]any{"lab_id": labID, "machine": name, "port": port, "connected": connected})
 		}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": labID, "ports": ports})
+	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": labID, "rewiring_supported": !tt.noRewiring, "ports": ports})
 }
 
 // labRunFixture is a learner whose plan allows labs of maxMachines machines,
@@ -1156,6 +1156,37 @@ func TestLabRun_Info_TtBackendCannotTell_NoCableState(t *testing.T) {
 	f.tt.labStateStatus = http.StatusServiceUnavailable
 
 	assert.Empty(t, f.labCables(t, run.ID))
+}
+
+// labRewiringSupported is the run's rewiring_supported as /info gives it,
+// nil when absent.
+func (f labRunFixture) labRewiringSupported(t *testing.T, runID uuid.UUID) *bool {
+	t.Helper()
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+runID.String()+"/info", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Lab struct {
+			RewiringSupported *bool `json:"rewiring_supported"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	return info.Lab.RewiringSupported
+}
+
+// The run page greys its cable buttons before the click on a backend too old
+// to cut a cable; when tt-backend cannot tell, /info says nothing.
+func TestLabRun_Info_SaysWhetherItsBackendCanRewire(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	assert.Equal(t, new(true), f.labRewiringSupported(t, run.ID))
+	f.tt.noRewiring = true
+	assert.Equal(t, new(false), f.labRewiringSupported(t, run.ID))
+	f.tt.labStateStatus = http.StatusServiceUnavailable
+	assert.Nil(t, f.labRewiringSupported(t, run.ID))
 }
 
 // A lab run refused for its budget says how many machines it needs, and how
