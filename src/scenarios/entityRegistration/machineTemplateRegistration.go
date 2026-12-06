@@ -8,6 +8,7 @@ import (
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
@@ -57,9 +58,9 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 
 // settleMachineTemplateCanManage sets can_manage and can_apply_to_all on
 // each template read (scenarioHooks.CanManageMachineTemplate,
-// CanApplyEditToAllLabs). The answers depend on the organization, the
-// publication and lab ownership only, so a list asks once for each
-// combination (memo kept on the request).
+// CanApplyEditToAllLabs). The answers depend on the organization and the
+// publication only, so a list asks once for each pair (memo kept on the
+// request); a lab's own template follows its lab, so it is asked alone.
 func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 	wrapper, ok := dtoPtr.(*any)
 	if !ok {
@@ -69,7 +70,8 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 	if !ok {
 		return nil
 	}
-	rights := templateRightsLike(c, db, models.MachineTemplate{OrganizationID: output.OrganizationID, IsPublic: output.IsPublic, LabOwned: output.LabOwned})
+	rights := templateRightsLike(c, db, models.MachineTemplate{BaseModel: entityManagementModels.BaseModel{ID: output.ID},
+		OrganizationID: output.OrganizationID, IsPublic: output.IsPublic, LabOwned: output.LabOwned})
 	output.CanManage, output.CanApplyToAll = rights.manage, rights.applyToAll
 	*wrapper = output
 	return nil
@@ -90,7 +92,10 @@ func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemp
 	if template.OrganizationID != nil {
 		org = template.OrganizationID.String()
 	}
-	key := fmt.Sprintf("%s|%t|%t", org, template.IsPublic, template.LabOwned)
+	key := fmt.Sprintf("%s|%t", org, template.IsPublic)
+	if template.LabOwned {
+		key = template.ID.String() // its lab's rights: one answer per template
+	}
 	if answer, known := answers[key]; known {
 		return answer
 	}
