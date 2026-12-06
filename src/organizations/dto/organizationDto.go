@@ -46,7 +46,8 @@ type EditOrganizationInput struct {
 	ReportArchiveYears *int `json:"report_archive_years,omitempty" mapstructure:"report_archive_years"`
 
 	// GB of extra disks the organization's runs may hold at once. Platform
-	// administrators only (OrganizationAdminOnlyFieldsHook); 0 = none.
+	// administrators only (OrganizationAdminOnlyFieldsHook); 0 = none, -1 puts
+	// it back to the platform default.
 	ExtraDiskQuotaGB *int `json:"extra_disk_quota_gb,omitempty" mapstructure:"extra_disk_quota_gb"`
 
 	// Printed on participation reports. An empty string clears them.
