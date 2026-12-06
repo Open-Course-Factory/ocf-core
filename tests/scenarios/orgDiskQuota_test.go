@@ -1,0 +1,119 @@
+package scenarios_test
+
+// An organization's extra disks (a machine template's empty disks, created per
+// run) share one capacity, in GB, across every run of the organization in use
+// at once. A run that would take more is refused, by its launch and by the
+// launch check alike.
+
+import (
+	"bytes"
+	"encoding/json"
+	stderrors "errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	orgModels "soli/formations/src/organizations/models"
+	paymentMiddleware "soli/formations/src/payment/middleware"
+	paymentServices "soli/formations/src/payment/services"
+	"soli/formations/src/scenarios/models"
+	scenarioController "soli/formations/src/scenarios/routes"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+)
+
+// seedDiskQuotaOrg is an organization holding quotaGB of extra disks.
+func seedDiskQuotaOrg(t *testing.T, db *gorm.DB, quotaGB int) uuid.UUID {
+	t.Helper()
+	orgID := createTestOrg(t, db, "org-owner-"+uuid.NewString()[:8])
+	require.NoError(t, db.Model(&orgModels.Organization{}).Where("id = ?", orgID).Update("extra_disk_quota_gb", quotaGB).Error)
+	return orgID
+}
+
+// seedRunWithDisks is a running session of userID in orgID holding diskGB of extra disks.
+func seedRunWithDisks(t *testing.T, db *gorm.DB, userID string, orgID *uuid.UUID, diskGB int, state terminalModels.TerminalState) {
+	t.Helper()
+	require.NoError(t, db.Create(&terminalModels.Terminal{SessionID: "disk-" + uuid.NewString(), UserID: userID,
+		OrganizationID: orgID, State: state, ExpiresAt: time.Now().Add(time.Hour), ExtraDiskGB: diskGB,
+		UserTerminalKeyID: uuid.New()}).Error)
+}
+
+func TestExtraDiskQuotaRefusal_RunBeyondWhatTheOrgHasLeft_RefusedWithTheNumbers(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := seedDiskQuotaOrg(t, db, 10)
+	seedRunWithDisks(t, db, "someone", &orgID, 8, terminalModels.StateRunning)
+
+	err := terminalModels.ExtraDiskQuotaRefusal(db, "learner", &orgID, 4)
+
+	var exceeded *terminalModels.DiskQuotaExceededError
+	require.True(t, stderrors.As(err, &exceeded), "got %v", err)
+	assert.Equal(t, terminalModels.DiskQuotaExceededError{QuotaGB: 10, UsedGB: 8, RequestedGB: 4}, *exceeded)
+}
+
+// newDiskLabFixture is the launch check's lab, in an organization holding
+// quotaGB of extra disks, whose router machine carries two disks of 4 GB.
+func newDiskLabFixture(t *testing.T, quotaGB int) launchCheckFixture {
+	t.Helper()
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Model(&orgModels.Organization{}).Where("id = ?", f.orgID).Update("extra_disk_quota_gb", quotaGB).Error)
+	var router models.MachineTemplate
+	require.NoError(t, f.db.First(&router, "name = ?", "router").Error)
+	router.Disks = []models.MachineDisk{{Name: "data1", SizeGB: 4, Type: "block"}, {Name: "data2", SizeGB: 4, Type: "block"}}
+	require.NoError(t, f.db.Select("disks").Save(&router).Error)
+	return f
+}
+
+// launchIn launches the lab as the learner in the fixture's organization.
+func (f launchCheckFixture) launchIn(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userId", f.learner); c.Set("userRoles", []string{"member"}); c.Next() })
+	ctrl := scenarioController.NewScenarioLaunchController(f.db)
+	router.POST("/api/v1/scenario-sessions/launch", paymentMiddleware.InjectOrgContext(),
+		paymentMiddleware.InjectEffectivePlan(paymentServices.NewEffectivePlanService(f.db)), paymentMiddleware.RequirePlan(), ctrl.LaunchScenario)
+	body, _ := json.Marshal(map[string]string{"scenario_id": f.lab.ID.String(), "organization_id": f.orgID.String()})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/scenario-sessions/launch", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	f.waitForTheBuild(t)
+	return w
+}
+
+func TestLaunchLab_DisksBeyondTheOrgQuota_RefusedWithTheNumbersBeforeAnythingStarts(t *testing.T) {
+	f := newDiskLabFixture(t, 10)
+	seedRunWithDisks(t, f.db, "someone-else", &f.orgID, 4, terminalModels.StateRunning)
+
+	w := f.launchIn(t)
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "disk_quota_exceeded", body["reason"])
+	assert.EqualValues(t, 10, body["disk_quota_gb"])
+	assert.EqualValues(t, 4, body["disk_used_gb"])
+	assert.EqualValues(t, 8, body["disk_requested_gb"])
+	assert.Empty(t, f.tt.labBodies, "tt-backend is never asked")
+}
+
+func TestLaunchLab_DisksWithinTheOrgQuota_RecordedOnTheMachineThatHasThem(t *testing.T) {
+	f := newDiskLabFixture(t, 12)
+	seedRunWithDisks(t, f.db, "someone-else", &f.orgID, 4, terminalModels.StateRunning)
+
+	w := f.launchIn(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	terminals := f.labTerminals(t)
+	assert.Equal(t, 8, terminals["router"].ExtraDiskGB)
+	assert.Zero(t, terminals[f.lab.MainMachine().Name].ExtraDiskGB)
+	_, used, err := terminalModels.ExtraDiskUsage(f.db, f.learner, &f.orgID)
+	require.NoError(t, err)
+	assert.Equal(t, 12, used)
+}

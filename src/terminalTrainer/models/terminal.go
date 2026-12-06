@@ -484,6 +484,13 @@ type Terminal struct {
 	// summing query stays a pure SQL aggregate without any conversion.
 	SizeCPU      int `gorm:"default:0" json:"size_cpu,omitempty"`
 	SizeMemoryMB int `gorm:"default:0" json:"size_memory_mb,omitempty"`
+
+	// ExtraDiskGB is the extra disks the session was created with (its machine
+	// template's), counted against its organization's disk quota while it
+	// lives (ExtraDiskUsage). Recorded, not read from the template, which may
+	// change while the session runs.
+	ExtraDiskGB int `gorm:"default:0" json:"extra_disk_gb,omitempty"`
+
 	UserTerminalKey      UserTerminalKey
 }
 

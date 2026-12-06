@@ -460,6 +460,15 @@ type CreateComposedSessionInput struct {
 
 // SessionDisk is an extra disk of a session, as tt-backend's POST
 // /1.0/sessions takes it.
+// ExtraDiskGB is the GB of extra disks the session is created with.
+func (in CreateComposedSessionInput) ExtraDiskGB() int {
+	total := 0
+	for _, disk := range in.Disks {
+		total += disk.SizeGB
+	}
+	return total
+}
+
 type SessionDisk struct {
 	Name   string `json:"name"`
 	SizeGB int    `json:"size_gb"`

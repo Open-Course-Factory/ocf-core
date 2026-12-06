@@ -21,3 +21,11 @@ func DefaultReportArchiveYears() int {
 func ErasureMaxPerRun() int {
 	return getIntEnv("OCF_ERASURE_MAX_PER_RUN", 50)
 }
+
+// DefaultExtraDiskQuotaGB is the GB of extra disks an organization's runs may
+// hold at once when its own Organization.ExtraDiskQuotaGB is unset. 64 GB lets
+// a class run a storage lab (a few small disks each) without letting one
+// organization fill a host; an admin raises it per organization.
+func DefaultExtraDiskQuotaGB() int {
+	return getIntEnv("OCF_DEFAULT_EXTRA_DISK_QUOTA_GB", 64)
+}

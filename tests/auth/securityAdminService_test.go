@@ -856,7 +856,8 @@ func createTestServiceWithEntityDB(t *testing.T, mockEnforcer *mocks.MockEnforce
 		name TEXT NOT NULL,
 		display_name TEXT NOT NULL DEFAULT '',
 		retention_days INTEGER,
-		report_archive_years INTEGER
+		report_archive_years INTEGER,
+		extra_disk_quota_gb INTEGER
 	)`).Error
 	require.NoError(t, err)
 
