@@ -31,7 +31,7 @@ func TestTemplateBuild_ScriptAndEnvironmentAsARunHasThem(t *testing.T) {
 	waitForStoredBuilds(t, db, 1)
 	require.Len(t, fake.requested(), 1)
 	request := fake.requested()[0]
-	assert.Equal(t, "#!/bin/bash\nset -e\napt-get install -y nginx", request.Script)
+	assert.Equal(t, "#!/bin/bash\n"+asRun("apt-get install -y nginx"), request.Script)
 	assert.Equal(t, map[string]string{"OCF_SESSION_USER": "1000"}, request.Env)
 }
 
@@ -42,9 +42,9 @@ func TestTemplateBuild_ShebangAsARunReadsIt(t *testing.T) {
 	fake := newFakeTemplateBuildTT(t)
 	_, template := prebuildableTemplate(t, db)
 	for script, sent := range map[string]string{
-		"#!/usr/bin/env bash\necho hi": "#!/bin/bash\nset -e\necho hi",
-		"#!/bin/bash -x\necho hi":      "#!/bin/bash\nset -e\necho hi",
-		"#!/bin/sh\nset -eu\necho hi":  "#!/bin/sh\nset -eu\necho hi",
+		"#!/usr/bin/env bash\necho hi": "#!/bin/bash\n" + asRun("echo hi"),
+		"#!/bin/bash -x\necho hi":      "#!/bin/bash\n" + asRun("echo hi"),
+		"#!/bin/sh\nset -eu\necho hi":  "#!/bin/sh\n" + maskNetworkWait + "set -eu\necho hi",
 	} {
 		template.SetupScript = script
 		services.NewTemplateBuildService(db).RequestBuild(template, "b1")
