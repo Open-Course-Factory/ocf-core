@@ -335,6 +335,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Replace a scenario's world vocabulary (controller verifies CanManageScenario)",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/scenarios/:id/launch-check", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Check whether a learner can launch a lab (controller verifies CanManageScenario and that the caller manages a class of the learner, or the lab's organization the learner is in)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/scenarios/:id/translation-coverage", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
 			Description: "Report translation coverage per locale (controller verifies CanManageScenario: creator, org manager, or admin)",
@@ -445,6 +450,7 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		{"/api/v1/scenarios/:id/lexicon", "GET"},
 		{"/api/v1/scenarios/:id/lexicon", "PUT"},
 		{"/api/v1/scenarios/:id/translation-coverage", "GET"},
+		{"/api/v1/scenarios/:id/launch-check", "GET"},
 		{"/api/v1/scenarios/health", "GET"},
 		{"/api/v1/scenarios/:id/health", "GET"},
 		{"/api/v1/scenarios/:id/steps/read-only", "GET"},
