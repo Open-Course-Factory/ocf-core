@@ -114,7 +114,7 @@ type MachineTemplateOutput struct {
 	MachineApps             string                       `json:"machine_apps,omitempty"`
 	MachineDisplay          string                       `json:"machine_display,omitempty"`
 	MachineBoot             string                       `json:"machine_boot,omitempty"`
-	CompatibleInstanceTypes []ScenarioInstanceTypeOutput `json:"compatible_instance_types,omitempty"`
+	CompatibleInstanceTypes []ScenarioInstanceTypeOutput `json:"compatible_instance_types"`
 	CreatedAt               time.Time                    `json:"created_at"`
 	UpdatedAt               time.Time                    `json:"updated_at"`
 }

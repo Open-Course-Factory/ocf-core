@@ -116,3 +116,15 @@ func TestLabMachineCount_InTheOrganizationsScenarioList(t *testing.T) {
 	require.Len(t, list, 1)
 	assert.EqualValues(t, 2, list[0]["machine_count"])
 }
+
+// A lab's own template declares no image list of its own: the template list
+// answers an empty list there, never null, next to its image.
+func TestMachineTemplateOutput_LabOwnedTemplate_ImagesNeverNull(t *testing.T) {
+	template := models.MachineTemplate{LabOwned: true, InstanceType: "debian/12", OsType: "deb"}
+
+	wire, err := json.Marshal(scenarioRegistration.MachineTemplateToOutput(&template))
+
+	require.NoError(t, err)
+	assert.Contains(t, string(wire), `"compatible_instance_types":[]`)
+	assert.Contains(t, string(wire), `"instance_type":"debian/12"`)
+}
