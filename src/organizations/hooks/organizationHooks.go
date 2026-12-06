@@ -20,7 +20,9 @@ import (
 
 // OrganizationPlanProtectionHook strips subscription_plan_id from create/update
 // payloads when the caller is not an Administrator. This prevents Members from
-// bypassing payment by injecting a paid plan UUID into the request body.
+// bypassing payment by injecting a paid plan UUID into the request body. The
+// extra-disk quota is an entitlement of the same kind: stripped from a
+// non-administrator's update, and never negative.
 type OrganizationPlanProtectionHook struct {
 	hooks.BaseHook
 }
@@ -38,6 +40,11 @@ func NewOrganizationPlanProtectionHook() hooks.Hook {
 }
 
 func (h *OrganizationPlanProtectionHook) Execute(ctx *hooks.HookContext) error {
+	if updateMap, ok := ctx.NewEntity.(map[string]any); ok {
+		if quota, ok := updateMap["extra_disk_quota_gb"].(int); ok && quota < 0 {
+			return entityErrors.NewValidationError("extra_disk_quota_gb", "must be 0 or more")
+		}
+	}
 	if ctx.IsAdmin() {
 		return nil
 	}
@@ -62,6 +69,7 @@ func (h *OrganizationPlanProtectionHook) Execute(ctx *hooks.HookContext) error {
 			utils.Debug("Stripping member-supplied subscription_plan_id on org update for user %s", ctx.UserID)
 			delete(updateMap, "subscription_plan_id")
 		}
+		delete(updateMap, "extra_disk_quota_gb")
 	}
 
 	return nil
