@@ -19,15 +19,19 @@ func RegisterMachineTemplateCategory(service *ems.EntityRegistrationService) {
 		entityManagementInterfaces.TypedEntityRegistration[models.MachineTemplateCategory, dto.CreateMachineTemplateCategoryInput, dto.EditMachineTemplateCategoryInput, dto.MachineTemplateCategoryOutput]{
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.MachineTemplateCategory, dto.CreateMachineTemplateCategoryInput, dto.EditMachineTemplateCategoryInput, dto.MachineTemplateCategoryOutput]{
 				ModelToDto: func(model *models.MachineTemplateCategory) (dto.MachineTemplateCategoryOutput, error) {
-					return dto.MachineTemplateCategoryOutput{ID: model.ID, Name: model.Name, Description: model.Description, DisplayOrder: model.DisplayOrder}, nil
+					return dto.MachineTemplateCategoryOutput{ID: model.ID, Name: model.Name, Description: model.Description,
+						NameEn: model.NameEn, DescriptionEn: model.DescriptionEn, DisplayOrder: model.DisplayOrder}, nil
 				},
 				DtoToModel: func(input dto.CreateMachineTemplateCategoryInput) *models.MachineTemplateCategory {
-					return &models.MachineTemplateCategory{Name: input.Name, Description: input.Description, DisplayOrder: input.DisplayOrder}
+					return &models.MachineTemplateCategory{Name: input.Name, Description: input.Description,
+						NameEn: input.NameEn, DescriptionEn: input.DescriptionEn, DisplayOrder: input.DisplayOrder}
 				},
 				DtoToMap: func(input dto.EditMachineTemplateCategoryInput) map[string]any {
 					updates := map[string]any{}
 					setUpdate(updates, "name", input.Name)
 					setUpdate(updates, "description", input.Description)
+					setUpdate(updates, "name_en", input.NameEn)
+					setUpdate(updates, "description_en", input.DescriptionEn)
 					setUpdate(updates, "display_order", input.DisplayOrder)
 					return updates
 				},

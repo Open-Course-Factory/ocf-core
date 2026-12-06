@@ -179,3 +179,29 @@ func TestMachineTemplateCreate_Category_Saved(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
+
+// The English name is optional: trimmed, blank saves none, and it has the
+// French name's length limit.
+func TestMachineTemplateCategoryCreate_EnglishName_OptionalAndTrimmed(t *testing.T) {
+	db := freshTestDB(t)
+	r := categoryRouter(t, db)
+
+	w := callTemplates(t, r, http.MethodPost, "/machine-template-categories", map[string]any{
+		"name": "Réseau", "name_en": "  Networking ", "description_en": "Routers and firewalls"})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var saved models.MachineTemplateCategory
+	require.NoError(t, db.First(&saved).Error)
+	require.NotNil(t, saved.NameEn)
+	assert.Equal(t, "Networking", *saved.NameEn)
+	require.NotNil(t, saved.DescriptionEn)
+	assert.Equal(t, "Routers and firewalls", *saved.DescriptionEn)
+
+	w = callTemplates(t, r, http.MethodPatch, "/machine-template-categories/"+saved.ID.String(), map[string]any{"name_en": "  "})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	require.NoError(t, db.First(&saved, "id = ?", saved.ID).Error)
+	assert.Nil(t, saved.NameEn, "a blank English name saves none")
+
+	tooLong := "Routers, firewalls and other network gear"
+	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPost, "/machine-template-categories", map[string]any{"name": "Web", "name_en": tooLong}).Code)
+	assert.Equal(t, http.StatusBadRequest, callTemplates(t, r, http.MethodPatch, "/machine-template-categories/"+saved.ID.String(), map[string]any{"name_en": tooLong}).Code)
+}
