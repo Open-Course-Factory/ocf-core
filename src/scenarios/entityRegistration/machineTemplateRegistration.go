@@ -271,7 +271,7 @@ func categoryRef(category *models.MachineTemplateCategory) *dto.MachineTemplateC
 	if category == nil {
 		return nil
 	}
-	return &dto.MachineTemplateCategoryRef{ID: category.ID, Name: category.Name}
+	return &dto.MachineTemplateCategoryRef{ID: category.ID, Name: category.Name, NameEn: category.NameEn}
 }
 
 // orEmpty answers none as an empty list: a client reads [] where a legacy row

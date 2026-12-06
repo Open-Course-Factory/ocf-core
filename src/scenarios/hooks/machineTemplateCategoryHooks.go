@@ -36,23 +36,45 @@ type machineTemplateCategoryNameHook struct {
 	hooks.BaseHook
 }
 
-// Execute trims the name and refuses an empty or too long one.
+// Execute trims the names: the French one is required, the English one
+// optional, and neither may be too long.
 func (h *machineTemplateCategoryNameHook) Execute(ctx *hooks.HookContext) error {
 	switch entity := ctx.NewEntity.(type) {
 	case *models.MachineTemplateCategory:
 		name, err := categoryName(entity.Name)
 		entity.Name = name
+		if err != nil {
+			return err
+		}
+		entity.NameEn, err = englishCategoryName(entity.NameEn)
 		return err
 	case map[string]any:
-		raw, named := entity["name"].(string)
-		if !named {
-			return nil
-		}
-		name, err := categoryName(raw)
-		entity["name"] = name
-		return err
+		return settleEditedCategoryNames(entity)
 	}
 	return fmt.Errorf("machine template category: unexpected %T", ctx.NewEntity)
+}
+
+// settleEditedCategoryNames checks the names an edit sends; a blank English
+// name takes it off.
+func settleEditedCategoryNames(updates map[string]any) error {
+	if raw, named := updates["name"].(string); named {
+		name, err := categoryName(raw)
+		updates["name"] = name
+		if err != nil {
+			return err
+		}
+	}
+	raw, named := updates["name_en"].(string)
+	if !named {
+		return nil
+	}
+	nameEn, err := englishCategoryName(&raw)
+	if nameEn == nil {
+		updates["name_en"] = nil
+	} else {
+		updates["name_en"] = *nameEn
+	}
+	return err
 }
 
 func categoryName(raw string) (string, error) {
@@ -60,10 +82,26 @@ func categoryName(raw string) (string, error) {
 	if name == "" {
 		return name, entityErrors.NewValidationError("name", "name: a category needs a name")
 	}
-	if utf8.RuneCountInString(name) > maxCategoryNameLength {
-		return name, entityErrors.NewValidationError("name", fmt.Sprintf("name: at most %d characters", maxCategoryNameLength))
+	return name, categoryNameLength("name", name)
+}
+
+// englishCategoryName is the trimmed English name, none when blank.
+func englishCategoryName(raw *string) (*string, error) {
+	if raw == nil {
+		return nil, nil
 	}
-	return name, nil
+	name := strings.TrimSpace(*raw)
+	if name == "" {
+		return nil, nil
+	}
+	return &name, categoryNameLength("name_en", name)
+}
+
+func categoryNameLength(field, name string) error {
+	if utf8.RuneCountInString(name) > maxCategoryNameLength {
+		return entityErrors.NewValidationError(field, fmt.Sprintf("%s: at most %d characters", field, maxCategoryNameLength))
+	}
+	return nil
 }
 
 // machineTemplateCategoryDeleteHook takes the category off its templates:

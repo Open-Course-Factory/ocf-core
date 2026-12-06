@@ -200,27 +200,34 @@ type MachineSetupReport struct {
 // error, or unsupported (a terminal server that does not build templates).
 // MachineTemplateCategoryRef names a template's category.
 type MachineTemplateCategoryRef struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	NameEn *string   `json:"name_en,omitempty"`
 }
 
 type CreateMachineTemplateCategoryInput struct {
-	Name         string `json:"name" mapstructure:"name"`
-	Description  string `json:"description" mapstructure:"description"`
-	DisplayOrder int    `json:"display_order" mapstructure:"display_order"`
+	Name          string  `json:"name" mapstructure:"name"`
+	Description   string  `json:"description" mapstructure:"description"`
+	NameEn        *string `json:"name_en" mapstructure:"name_en"`
+	DescriptionEn *string `json:"description_en" mapstructure:"description_en"`
+	DisplayOrder  int     `json:"display_order" mapstructure:"display_order"`
 }
 
 type EditMachineTemplateCategoryInput struct {
-	Name         *string `json:"name" mapstructure:"name"`
-	Description  *string `json:"description" mapstructure:"description"`
-	DisplayOrder *int    `json:"display_order" mapstructure:"display_order"`
+	Name          *string `json:"name" mapstructure:"name"`
+	Description   *string `json:"description" mapstructure:"description"`
+	NameEn        *string `json:"name_en" mapstructure:"name_en"`
+	DescriptionEn *string `json:"description_en" mapstructure:"description_en"`
+	DisplayOrder  *int    `json:"display_order" mapstructure:"display_order"`
 }
 
 type MachineTemplateCategoryOutput struct {
-	ID           uuid.UUID `json:"id"`
-	Name         string    `json:"name"`
-	Description  string    `json:"description,omitempty"`
-	DisplayOrder int       `json:"display_order"`
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	Description   string    `json:"description,omitempty"`
+	NameEn        *string   `json:"name_en,omitempty"`
+	DescriptionEn *string   `json:"description_en,omitempty"`
+	DisplayOrder  int       `json:"display_order"`
 }
 
 // StartMachineTemplateSessionInput names the terminal (the template's title
