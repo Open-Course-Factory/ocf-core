@@ -31,3 +31,17 @@ func TestSeedMachineTemplateCategories_FreshDatabase_GetsTheDefaultsInOrder(t *t
 	assert.Equal(t, []string{"Serveurs", "Postes clients", "Réseau", "Stockage et partage", "Web", "Bases de données"},
 		categoryNamesInOrder(t, db))
 }
+
+// An administrator renamed one default and deleted another: the next start
+// recreates neither.
+func TestSeedMachineTemplateCategories_AdministratorsEditsAndDeletions_Kept(t *testing.T) {
+	db := freshTestDB(t)
+	require.NoError(t, initialization.SeedMachineTemplateCategories(db))
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Where("name = ?", "Web").Update("name", "Sites web").Error)
+	require.NoError(t, db.Where("name = ?", "Bases de données").Delete(&models.MachineTemplateCategory{}).Error)
+
+	require.NoError(t, initialization.SeedMachineTemplateCategories(db))
+
+	assert.Equal(t, []string{"Serveurs", "Postes clients", "Réseau", "Stockage et partage", "Sites web"},
+		categoryNamesInOrder(t, db))
+}
