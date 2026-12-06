@@ -27,6 +27,22 @@ func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
 	return ids, err
 }
 
+// ReadsTemplateScripts is whether the reader of a template sees its setup
+// script and its builds' output, which may hold the answers to the labs
+// running on it: an administrator, or one who authors labs in its
+// organization, or in any organization for a template of none.
+func ReadsTemplateScripts(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) bool {
+	if access.IsAdmin(roles) {
+		return true
+	}
+	authoringOrgs := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms)
+	if orgID != nil {
+		authoringOrgs = authoringOrgs.Where("om.organization_id = ?", *orgID)
+	}
+	var count int64
+	return authoringOrgs.Count(&count).Error == nil && count > 0
+}
+
 // CanReadMachineTemplate says whether the template exists and the caller may
 // read it: an administrator any, others by readableMachineTemplates.
 func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, templateID uuid.UUID) (bool, error) {

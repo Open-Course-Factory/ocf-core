@@ -46,8 +46,8 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "machine-templates",
 				EntityName: "MachineTemplate",
-				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones. ?unused=true keeps those no live lab runs on (an archived lab still uses its template), the managers' view; ?for_lab=<lab id> those the lab may run on (its organization's library, public templates and the lab's own), the editor's", Tags: []string{"machine-templates"}, Security: true},
-				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read", Tags: []string{"machine-templates"}, Security: true},
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones; a reader who authors no labs gets public ones without setup_script and builds. ?unused=true keeps those no live lab runs on (an archived lab still uses its template), the managers' view; ?for_lab=<lab id> those the lab may run on (its organization's library, public templates and the lab's own), the editor's", Tags: []string{"machine-templates"}, Security: true},
+				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read, without setup_script and builds for a reader who authors no labs in its organization (any organization, for a public one)", Tags: []string{"machine-templates"}, Security: true},
 				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Administrators only; teachers use POST /organizations/{id}/machine-templates", Tags: []string{"machine-templates"}, Security: true},
 				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. A template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator, except on a lab's own template (lab_owned), which runs under that lab only (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images.", Tags: []string{"machine-templates"}, Security: true},
 				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. Refused while a lab runs on it", Tags: []string{"machine-templates"}, Security: true},
@@ -59,7 +59,9 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 }
 
 // settleMachineTemplateReadFields sets what depends on the caller and the
-// database on each template read: can_manage and can_apply_to_all
+// database on each template read: the setup script and builds, left out for
+// a reader who authors no labs (ReadsTemplateScripts), can_manage and
+// can_apply_to_all
 // (scenarioHooks.CanManageMachineTemplate, CanApplyEditToAllLabs, which
 // depend on the organization and the publication only, so a list asks once
 // for each pair, memo kept on the request; a lab's own template follows its
@@ -78,6 +80,11 @@ func settleMachineTemplateReadFields(c *gin.Context, dtoPtr any, db *gorm.DB) er
 	output.CanManage, output.CanApplyToAll = rights.manage, rights.applyToAll
 	if err := settleTemplateUse(db, &output); err != nil {
 		return err
+	}
+	if !rights.readsScripts {
+		output.SetupScript = ""
+		*wrapper = output
+		return nil
 	}
 	if output.Prebuild {
 		builds, err := templateBuildsOutput(db, output.RecipeHash)
@@ -117,7 +124,7 @@ func templateBuildsOutput(db *gorm.DB, hash string) ([]dto.TemplateBuildOutput, 
 
 const templateRightsMemoKey = "machine_template_rights"
 
-type templateRights struct{ manage, applyToAll bool }
+type templateRights struct{ manage, applyToAll, readsScripts bool }
 
 func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemplate) templateRights {
 	memo, _ := c.Get(templateRightsMemoKey)
@@ -142,10 +149,21 @@ func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemp
 	}
 	userID, roles := c.GetString("userId"), readRoles(c)
 	answers[key] = templateRights{
-		manage:     scenarioHooks.CanManageMachineTemplate(db, userID, roles, &template),
-		applyToAll: scenarioHooks.CanApplyEditToAllLabs(db, userID, roles, &template),
+		manage:       scenarioHooks.CanManageMachineTemplate(db, userID, roles, &template),
+		applyToAll:   scenarioHooks.CanApplyEditToAllLabs(db, userID, roles, &template),
+		readsScripts: scenarioHooks.ReadsTemplateScripts(db, userID, roles, scriptOwnerOrganization(template)),
 	}
 	return answers[key]
+}
+
+// scriptOwnerOrganization is the organization whose authors read the
+// template's script: its own, or none for a public one, which every
+// organization's authors copy.
+func scriptOwnerOrganization(template models.MachineTemplate) *uuid.UUID {
+	if template.IsPublic {
+		return nil
+	}
+	return template.OrganizationID
 }
 
 // machineTemplateReadScope holds both the list and GET /:id to the templates
