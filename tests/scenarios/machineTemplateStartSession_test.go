@@ -64,7 +64,7 @@ func TestMachineTemplateStartSession_AuthorOfTheOrg_StartsItsLibraryTemplate(t *
 	configureTTServerForPersistence(t, ttSrv.URL)
 
 	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 
 	var out templateSessionAnswer
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
@@ -128,7 +128,7 @@ func TestMachineTemplateStartSession_PublicTemplate_StartsInAnyOrganization(t *t
 	configureTTServerForPersistence(t, ttSrv.URL)
 
 	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
-	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 }
 
 func TestMachineTemplateStartSession_SwitchOff_ForbiddenAndNoMachine(t *testing.T) {
@@ -157,9 +157,10 @@ func TestMachineTemplateStartSession_SetupScriptRunsAsATestBootRunsIt(t *testing
 	configureTTServerForPersistence(t, ttSrv.URL)
 
 	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String(), "name": "  My nginx  "})
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var out templateSessionAnswer
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	boot := awaitTemplateBoot(t, db, learner, template.ID.String(), w)
+	assert.Equal(t, out.SessionID, boot.SessionID)
 
 	assert.Equal(t, "My nginx", rec.gotBody["name"])
 	require.Len(t, rec.execs, 1)
@@ -246,15 +247,11 @@ func TestMachineTemplateStartSession_FailingSetup_SessionAndSetupResultAnswered(
 	rec.execAnswer = map[string]any{"exit_code": 100, "stdout": "Reading package lists...", "stderr": "E: Unable to locate package nope"}
 
 	w := startTemplateSession(t, db, author, template.ID.String(), map[string]any{"organization_id": orgID.String()})
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var out struct {
-		SessionID      string `json:"session_id"`
-		SetupOutput    string `json:"setup_output"`
-		SetupExitCode  *int   `json:"setup_exit_code"`
-		SetupFromBuild bool   `json:"setup_from_build"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
-	assert.Equal(t, rec.created, out.SessionID)
+	var started templateSessionAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &started))
+	assert.Equal(t, rec.created, started.SessionID, "the session answers before its setup is over")
+	out := awaitTemplateBoot(t, db, author, template.ID.String(), w)
+	assert.Equal(t, models.MachineTemplateBootReady, out.Status)
 	require.NotNil(t, out.SetupExitCode)
 	assert.Equal(t, 100, *out.SetupExitCode)
 	assert.Equal(t, "Reading package lists...\nE: Unable to locate package nope", out.SetupOutput)

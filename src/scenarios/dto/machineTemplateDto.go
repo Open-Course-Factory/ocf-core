@@ -141,20 +141,31 @@ type CreateOrgMachineTemplateInput struct {
 }
 
 // MachineTemplateTestBootOutput is the terminal a test boot started; the
-// front opens it by its session id, and shows what the setup script printed
-// beside it.
+// front opens it by its session id, and reads the boot (BootID) for how its
+// setup script goes.
 type MachineTemplateTestBootOutput struct {
 	TerminalSessionID string    `json:"terminal_session_id"`
 	ExpiresAt         time.Time `json:"expires_at"`
 	Backend           string    `json:"backend,omitempty"`
-	MachineSetupReport
+	BootID            uuid.UUID `json:"boot_id"`
 }
 
 // MachineTemplateSessionOutput is the session a template session started,
-// as start-composed-session answers it, and how the machine's setup went:
-// the machine is up even when its setup failed.
+// as start-composed-session answers it, and the boot (BootID) that says how
+// the machine's setup goes: the machine is up even when its setup fails.
 type MachineTemplateSessionOutput struct {
 	terminalDto.TerminalSessionResponse
+	BootID uuid.UUID `json:"boot_id"`
+}
+
+// MachineTemplateBootOutput is how a template machine's setup goes:
+// running_setup, then ready once the script ran to its exit status (whatever
+// that status: setup_exit_code tells), or failed when it was interrupted.
+type MachineTemplateBootOutput struct {
+	BootID            uuid.UUID `json:"boot_id"`
+	Status            string    `json:"status"`
+	ElapsedSeconds    int       `json:"elapsed_seconds"`
+	TerminalSessionID string    `json:"terminal_session_id"`
 	MachineSetupReport
 }
 

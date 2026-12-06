@@ -4,7 +4,6 @@ package scenarios_test
 // made: the script never runs twice. Its steps still run, per run.
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -167,14 +166,8 @@ func TestTestBoot_ReadyBuild_CopiedAndItsOutputShown(t *testing.T) {
 	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildReady, ""))
 	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "ready", Output: "nginx installed"}
 
-	w := testBoot(t, db, teacher, template.ID.String())
-	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
-	var out struct {
-		SetupOutput    string `json:"setup_output"`
-		SetupExitCode  *int   `json:"setup_exit_code"`
-		SetupFromBuild bool   `json:"setup_from_build"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	out := awaitTemplateBoot(t, db, teacher, template.ID.String(), testBoot(t, db, teacher, template.ID.String()))
+	assert.Equal(t, models.MachineTemplateBootReady, out.Status)
 	assert.True(t, out.SetupFromBuild)
 	assert.Nil(t, out.SetupExitCode, "no script ran")
 	assert.Equal(t, "nginx installed", out.SetupOutput)

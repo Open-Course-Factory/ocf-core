@@ -67,6 +67,7 @@ func RegisterEntities() {
 	scenarioRegistration.RegisterMachineTemplateCategory(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterMachineTemplate(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterTemplateBuild(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterMachineTemplateBoot(ems.GlobalEntityRegistrationService)
 
 	configRegistration.RegisterFeature(ems.GlobalEntityRegistrationService)
 
