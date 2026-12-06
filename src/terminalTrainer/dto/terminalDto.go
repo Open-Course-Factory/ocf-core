@@ -68,6 +68,9 @@ type TerminalOutput struct {
 	// them all, and a list shows the run's machines as one entry.
 	LabRunID   string `json:"lab_run_id,omitempty"`
 	LabMachine string `json:"lab_machine,omitempty"`
+	// LabTitle is the title of the lab the lab run plays (models.LabRunTitles),
+	// set by the lists that carry lab runs.
+	LabTitle string `json:"lab_title,omitempty"`
 }
 
 // TerminalModelToTerminalOutput is the single Terminal wire mapping, shared by the

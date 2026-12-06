@@ -651,7 +651,7 @@ func (tc *terminalController) listGroupMemberSessions(ctx *gin.Context, groupID 
 		errors.Respond(ctx, http.StatusForbidden, GroupManagerRefusal(tc.db, groupID, ctx.GetString("userId")))
 		return
 	}
-	ctx.JSON(http.StatusOK, toTerminalOutputs(terminals))
+	ctx.JSON(http.StatusOK, toTerminalOutputs(tc.db, terminals))
 }
 
 // listOwnSessions serves the self-scoped GET /terminals/user-sessions: the
@@ -699,16 +699,22 @@ func (tc *terminalController) listOwnSessions(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusOK, toTerminalOutputs(*terminals))
+	ctx.JSON(http.StatusOK, toTerminalOutputs(tc.db, *terminals))
 }
 
 // toTerminalOutputs maps terminal rows onto the session-list wire shape shared by
 // every GET /terminals/user-sessions variant, so the self-scoped and group-scoped
 // listings can never expose different fields.
-func toTerminalOutputs(terminals []models.Terminal) []dto.TerminalOutput {
+func toTerminalOutputs(db *gorm.DB, terminals []models.Terminal) []dto.TerminalOutput {
+	titles, err := models.LabRunTitles(db, terminals)
+	if err != nil {
+		slog.Warn("could not read the titles of the lab runs listed", "err", err)
+	}
 	var outputs []dto.TerminalOutput
 	for i := range terminals {
-		outputs = append(outputs, dto.TerminalModelToTerminalOutput(&terminals[i]))
+		output := dto.TerminalModelToTerminalOutput(&terminals[i])
+		output.LabTitle = titles[terminals[i].LabRunID]
+		outputs = append(outputs, output)
 	}
 	return outputs
 }
