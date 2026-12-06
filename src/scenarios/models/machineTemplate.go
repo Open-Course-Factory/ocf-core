@@ -276,6 +276,13 @@ func LabsRunningOn(db *gorm.DB, templateID uuid.UUID) *gorm.DB {
 	return db.Model(&Scenario{}).Where("scenarios.machine_template_id = ?", templateID)
 }
 
+// TemplatesInUse are the ids of the templates live labs run on: the set form
+// of LabsRunningOn, kept beside it so the two say the same. An archived lab
+// still uses its template; a deleted one uses none.
+func TemplatesInUse(db *gorm.DB) *gorm.DB {
+	return db.Model(&Scenario{}).Select("scenarios.machine_template_id").Where("scenarios.machine_template_id IS NOT NULL")
+}
+
 // TemplateSharedBeyond says whether the template is more than lab's own:
 // public, frozen, or run by another live lab (LabsRunningOn). Such a template is never written
 // through one lab: the lab PATCH refuses, a re-import copies it.

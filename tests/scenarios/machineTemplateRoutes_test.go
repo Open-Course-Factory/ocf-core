@@ -933,3 +933,61 @@ func TestMachineTemplate_UnusedLabOwnedTemplate_ItsAuthorOrAManagerOnly(t *testi
 		assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	}
 }
+
+func listTemplateIDs(t *testing.T, r *gin.Engine, path string) []uuid.UUID {
+	t.Helper()
+	w := callTemplates(t, r, http.MethodGet, path, nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	ids := []uuid.UUID{}
+	for _, template := range page.Data {
+		ids = append(ids, template.ID)
+	}
+	return ids
+}
+
+// Managers clean up what no lab uses: a deleted lab's own template, a frozen
+// copy its labs left, a library template nobody picked. An archived lab
+// still uses its template.
+func TestMachineTemplateList_Unused_OnlyTemplatesNoLiveLabRunsOn(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	manager, orgID := seedTemplateAuthor(t, db, "manager", true)
+	deletedLab := makeScenario(t, db, "deleted", manager, &orgID, false)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", deletedLab.ID).Error)
+	archivedLab := makeScenario(t, db, "archived", manager, &orgID, false)
+	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", archivedLab.ID).Update("archived_at", time.Now()).Error)
+	makeScenario(t, db, "live", manager, &orgID, false)
+	unpicked := makeTemplate(t, db, "unpicked", &orgID, false)
+	r := machineTemplateRouter(t, db, manager, []string{"member"})
+
+	assert.ElementsMatch(t, []uuid.UUID{*deletedLab.MachineTemplateID, unpicked.ID}, listTemplateIDs(t, r, "/machine-templates?unused=true"))
+	assert.Len(t, listTemplateIDs(t, r, "/machine-templates"), 4, "without the filter, every template")
+}
+
+func TestMachineTemplateList_UnusedNone_EmptyPage(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	manager, orgID := seedTemplateAuthor(t, db, "manager", true)
+	makeScenario(t, db, "live", manager, &orgID, false)
+
+	assert.Empty(t, listTemplateIDs(t, machineTemplateRouter(t, db, manager, []string{"member"}), "/machine-templates?unused=true"))
+}
+
+func TestMachineTemplateList_UnusedForAnAdministrator_EveryOrganizations(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	_, orgA := seedTemplateAuthor(t, db, "manager", true)
+	_, orgB := seedTemplateAuthor(t, db, "manager", true)
+	unusedA := makeTemplate(t, db, "a", &orgA, false)
+	unusedB := makeTemplate(t, db, "b", &orgB, false)
+	makeScenario(t, db, "live", "someone", &orgA, false)
+
+	ids := listTemplateIDs(t, machineTemplateRouter(t, db, "admin-1", []string{"administrator"}), "/machine-templates?unused=true")
+	assert.ElementsMatch(t, []uuid.UUID{unusedA.ID, unusedB.ID}, ids)
+}

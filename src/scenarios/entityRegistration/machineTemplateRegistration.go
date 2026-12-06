@@ -44,7 +44,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "machine-templates",
 				EntityName: "MachineTemplate",
-				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones", Tags: []string{"machine-templates"}, Security: true},
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones. ?unused=true keeps those no live lab runs on (an archived lab still uses its template)", Tags: []string{"machine-templates"}, Security: true},
 				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read", Tags: []string{"machine-templates"}, Security: true},
 				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Administrators only; teachers use POST /organizations/{id}/machine-templates", Tags: []string{"machine-templates"}, Security: true},
 				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. A template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator, except on a lab's own template (lab_owned), which runs under that lab only (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images.", Tags: []string{"machine-templates"}, Security: true},
@@ -52,7 +52,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
-	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope)
+	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope, "unused")
 	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
 }
 
@@ -108,12 +108,32 @@ func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemp
 }
 
 // machineTemplateReadScope holds both the list and GET /:id to the templates
-// the caller may read (scenarioHooks.ReadableMachineTemplateIDs).
+// the caller may read (scenarioHooks.ReadableMachineTemplateIDs) and, with
+// ?unused=true, to those no live lab runs on (models.TemplatesInUse).
 func machineTemplateReadScope(c *gin.Context, db *gorm.DB) ([]string, error) {
-	if access.IsAdmin(readRoles(c)) {
-		return nil, nil
+	var readable []string
+	if !access.IsAdmin(readRoles(c)) {
+		var err error
+		if readable, err = scenarioHooks.ReadableMachineTemplateIDs(db, c.GetString("userId")); err != nil {
+			return nil, err
+		}
 	}
-	return scenarioHooks.ReadableMachineTemplateIDs(db, c.GetString("userId"))
+	if c.Query("unused") != "true" {
+		return readable, nil
+	}
+	return unusedTemplateIDs(db, readable)
+}
+
+// unusedTemplateIDs are the templates no live lab runs on, among readable
+// (every template when nil).
+func unusedTemplateIDs(db *gorm.DB, readable []string) ([]string, error) {
+	unused := db.Model(&models.MachineTemplate{}).Where("id NOT IN (?)", models.TemplatesInUse(db.Session(&gorm.Session{NewDB: true})))
+	if readable != nil {
+		unused = unused.Where("id IN ?", readable)
+	}
+	ids := []string{}
+	err := unused.Pluck("id", &ids).Error
+	return ids, err
 }
 
 // MachineTemplateToOutput is the one MachineTemplate -> output mapper.
