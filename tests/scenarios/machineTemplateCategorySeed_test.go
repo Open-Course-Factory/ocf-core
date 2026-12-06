@@ -30,6 +30,12 @@ func TestSeedMachineTemplateCategories_FreshDatabase_GetsTheDefaultsInOrder(t *t
 
 	assert.Equal(t, []string{"Serveurs", "Postes clients", "Réseau", "Stockage et partage", "Web", "Bases de données"},
 		categoryNamesInOrder(t, db))
+	var englishNames []string
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Order("display_order").Pluck("name_en", &englishNames).Error)
+	assert.Equal(t, []string{"Servers", "Client workstations", "Networking", "Storage and file sharing", "Web", "Databases"}, englishNames)
+	var withoutEnglishDescription int64
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Where("description_en IS NULL OR description_en = ''").Count(&withoutEnglishDescription).Error)
+	assert.Zero(t, withoutEnglishDescription)
 }
 
 // An administrator renamed one default and deleted another: the next start
