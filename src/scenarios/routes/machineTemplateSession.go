@@ -101,8 +101,7 @@ type bootedTemplateMachine struct {
 // reports false; a setup failure leaves the terminal up and is reported in
 // setupErr.
 func (sc *scenarioLaunchController) bootTemplateMachine(ctx *gin.Context, userID string, template *models.MachineTemplate, terminalName string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (bootedTemplateMachine, bool) {
-	// A run of no lab: the template's machine under the terminal's name.
-	run := models.Scenario{Name: template.Name, Title: terminalName, OrganizationID: orgID, MachineTemplate: template}
+	run := templateRun(template, terminalName, orgID)
 	provisioning, ok := sc.resolveProvisioning(ctx, run, models.ScenarioMachineIncus, orgID, plan, backend)
 	if !ok {
 		return bootedTemplateMachine{}, false
@@ -124,6 +123,12 @@ func (sc *scenarioLaunchController) bootTemplateMachine(ctx *gin.Context, userID
 		}
 	}
 	return machine, true
+}
+
+// templateRun is a run of no lab: the template's machine, in orgID, under
+// the terminal's name. A start and the start options resolve this same run.
+func templateRun(template *models.MachineTemplate, terminalName string, orgID *uuid.UUID) models.Scenario {
+	return models.Scenario{Name: template.Name, Title: terminalName, OrganizationID: orgID, MachineTemplate: template}
 }
 
 // setupReport says what the machine's setup script printed and how it ended

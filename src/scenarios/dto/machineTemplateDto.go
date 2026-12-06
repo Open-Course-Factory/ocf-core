@@ -158,6 +158,30 @@ type MachineTemplateSessionOutput struct {
 	MachineSetupReport
 }
 
+// MachineTemplateStartOption is what a start of the template would be: the
+// size it resolves and whether it would be allowed, with the reason it would
+// be refused.
+type MachineTemplateStartOption struct {
+	TemplateID uuid.UUID                     `json:"template_id"`
+	SizeKey    string                        `json:"size_key"`
+	Size       MachineTemplateStartSize      `json:"size"`
+	Allowed    bool                          `json:"allowed"`
+	Reason     string                        `json:"reason,omitempty"`
+	Features   []MachineTemplateStartFeature `json:"features"`
+}
+
+type MachineTemplateStartSize struct {
+	Name    string `json:"name"`
+	CPUMcpu int    `json:"cpu_mcpu"`
+	Memory  string `json:"memory"`
+}
+
+type MachineTemplateStartFeature struct {
+	Key     string `json:"key"`
+	Allowed bool   `json:"allowed"`
+	Reason  string `json:"reason,omitempty"`
+}
+
 // MachineSetupReport is how a template machine's setup script went.
 type MachineSetupReport struct {
 	// SetupOutput is what the setup script printed, stdout then stderr.

@@ -123,9 +123,13 @@ func CanApplyEditToAllLabs(db *gorm.DB, userID string, roles []string, template 
 // only (models.InTheLibrary), public ones for everyone, and those of orgID
 // too for one who authors templates there (CanAuthorMachineTemplates). A
 // library template's disk is the starting state of the labs running on it,
-// so a learner starts none of their organization's.
+// so a learner starts none of their organization's. None while the
+// platform's machine templates are switched off.
 func StartableMachineTemplates(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) *gorm.DB {
 	templates := db.Model(&models.MachineTemplate{}).Where(models.InTheLibrary, false)
+	if !ttServices.MachineTemplatesEnabled(db) {
+		return templates.Where("1 = 0")
+	}
 	if !ttServices.CanAuthorMachineTemplates(db, userID, roles, orgID) {
 		return templates.Where("machine_templates.is_public = ?", true)
 	}
