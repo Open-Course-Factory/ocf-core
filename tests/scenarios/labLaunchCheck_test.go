@@ -191,3 +191,61 @@ func TestLaunchCheck_FeatureThePlanLeavesOut_CannotLaunch(t *testing.T) {
 	assert.Equal(t, false, body["can_launch"], body)
 	assert.Equal(t, "not_in_plan", body["reason"])
 }
+
+// The launch refuses that machine too, with the code the check names.
+func TestLaunchLab_FeatureThePlanLeavesOut_RefusedNotInPlan(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("id = ?", f.lab.MainMachine().MachineTemplateID).
+		Update("required_features", `["network"]`).Error)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("network_access_enabled", false).Error)
+
+	w := f.launch(t)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"reason":"not_in_plan"`)
+	assert.Empty(t, f.tt.labBodies)
+}
+
+// A learner whose payment is overdue beyond grace starts nothing.
+func TestLaunchCheck_PaymentOverdue_CannotLaunch(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	longAgo := time.Now().AddDate(0, -3, 0)
+	require.NoError(t, f.db.Model(&paymentModels.UserSubscription{}).Where("user_id = ?", f.learner).
+		Updates(map[string]any{"status": "past_due", "past_due_since": longAgo}).Error)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, false, body["can_launch"])
+	assert.Equal(t, "subscription_past_due", body["reason"])
+}
+
+// An organization's manager checks any member of it, in a class or not, and
+// nobody outside it.
+func TestLaunchCheck_OrganizationManager_ChecksItsMembersOnly(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	manager := "org-manager-" + uuid.NewString()[:8]
+	addOrgMember(t, f.db, f.orgID, manager, "manager")
+	member := "classless-" + uuid.NewString()[:8]
+	addOrgMember(t, f.db, f.orgID, member, "member")
+
+	code, body := f.check(t, manager, member)
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, f.orgID.String(), body["organization_id"])
+
+	code, _ = f.check(t, manager, "outsider-"+uuid.NewString()[:8])
+	assert.Equal(t, http.StatusForbidden, code)
+}
+
+// A platform lab runs in the organization of the learner's class.
+func TestLaunchCheck_PlatformLab_RunsInTheClassOrganization(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("organization_id", nil).Error)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, f.orgID.String(), body["organization_id"])
+	assert.Equal(t, true, body["can_launch"], body)
+}
