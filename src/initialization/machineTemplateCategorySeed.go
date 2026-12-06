@@ -14,18 +14,26 @@ import (
 // delete is soft, the row stays) keeps that id, so the seed finds it and
 // creates nothing.
 type defaultMachineTemplateCategory struct {
-	id          string
-	name        string
-	description string
+	id            string
+	name          string
+	description   string
+	nameEn        string
+	descriptionEn string
 }
 
 var defaultMachineTemplateCategories = []defaultMachineTemplateCategory{
-	{"0193c0de-ca7e-7000-8000-000000000001", "Serveurs", "Serveurs Linux génériques à configurer"},
-	{"0193c0de-ca7e-7000-8000-000000000002", "Postes clients", "Postes de travail des utilisateurs"},
-	{"0193c0de-ca7e-7000-8000-000000000003", "Réseau", "Routeurs, pare-feu et équipements réseau"},
-	{"0193c0de-ca7e-7000-8000-000000000004", "Stockage et partage", "Serveurs de fichiers, NAS et sauvegarde"},
-	{"0193c0de-ca7e-7000-8000-000000000005", "Web", "Serveurs web et reverse proxies"},
-	{"0193c0de-ca7e-7000-8000-000000000006", "Bases de données", "Serveurs de bases de données"},
+	{"0193c0de-ca7e-7000-8000-000000000001", "Serveurs", "Serveurs Linux génériques à configurer",
+		"Servers", "Generic Linux servers to configure"},
+	{"0193c0de-ca7e-7000-8000-000000000002", "Postes clients", "Postes de travail des utilisateurs",
+		"Client workstations", "The users' workstations"},
+	{"0193c0de-ca7e-7000-8000-000000000003", "Réseau", "Routeurs, pare-feu et équipements réseau",
+		"Networking", "Routers, firewalls and network devices"},
+	{"0193c0de-ca7e-7000-8000-000000000004", "Stockage et partage", "Serveurs de fichiers, NAS et sauvegarde",
+		"Storage and file sharing", "File servers, NAS and backup"},
+	{"0193c0de-ca7e-7000-8000-000000000005", "Web", "Serveurs web et reverse proxies",
+		"Web", "Web servers and reverse proxies"},
+	{"0193c0de-ca7e-7000-8000-000000000006", "Bases de données", "Serveurs de bases de données",
+		"Databases", "Database servers"},
 }
 
 // SeedMachineTemplateCategories creates the default categories it never
@@ -37,10 +45,12 @@ func SeedMachineTemplateCategories(db *gorm.DB) error {
 	categories := make([]scenarioModels.MachineTemplateCategory, 0, len(defaultMachineTemplateCategories))
 	for i, category := range defaultMachineTemplateCategories {
 		categories = append(categories, scenarioModels.MachineTemplateCategory{
-			BaseModel:    entityManagementModels.BaseModel{ID: uuid.MustParse(category.id)},
-			Name:         category.name,
-			Description:  category.description,
-			DisplayOrder: i + 1,
+			BaseModel:     entityManagementModels.BaseModel{ID: uuid.MustParse(category.id)},
+			Name:          category.name,
+			Description:   category.description,
+			NameEn:        &category.nameEn,
+			DescriptionEn: &category.descriptionEn,
+			DisplayOrder:  i + 1,
 		})
 	}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&categories).Error
