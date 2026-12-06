@@ -1116,3 +1116,25 @@ func TestMachineTemplatePromote_LibraryTemplate_NothingToDo(t *testing.T) {
 	w := callTemplates(t, promoteRouter(t, db, teacher), http.MethodPost, "/machine-templates/"+template.ID.String()+"/promote", nil)
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }
+
+// Deleting a template a deleted lab's runs ran on keeps the evidence: the
+// row is soft-deleted, and the lab still names it and finds it unscoped.
+func TestMachineTemplateDelete_SoftDelete_PastRunsStillFindTheirTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+	require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: lab.ID, UserID: "learner", Status: "completed", StartedAt: time.Now()}).Error)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
+
+	w := callTemplates(t, machineTemplateRouter(t, db, author, []string{"member"}), http.MethodDelete, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	assert.False(t, templateLive(t, db, *lab.MachineTemplateID))
+	var run models.ScenarioSession
+	require.NoError(t, db.First(&run, "scenario_id = ?", lab.ID).Error)
+	var ranOn models.Scenario
+	require.NoError(t, db.Unscoped().Preload("MachineTemplate", func(tx *gorm.DB) *gorm.DB { return tx.Unscoped() }).First(&ranOn, "id = ?", run.ScenarioID).Error)
+	require.NotNil(t, ranOn.MachineTemplate, "the run's lab still names its template, found unscoped")
+	assert.Equal(t, *lab.MachineTemplateID, ranOn.MachineTemplate.ID)
+}
