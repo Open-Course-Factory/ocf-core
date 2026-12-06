@@ -83,6 +83,10 @@ type QuotaService interface {
 	// size catalog are the whole answer.
 	PlanAllowsSize(plan *models.SubscriptionPlan, sizeKey string) (bool, error)
 
+	// PlanHolds is PlanAllowsSize for a footprint: could cpu and memMB, a lab
+	// run's machines together, EVER fit this plan? A nil plan holds nothing.
+	PlanHolds(plan *models.SubscriptionPlan, cpu, memMB int) bool
+
 	// GetBudgetUsage returns the user's (or org's) current CPU + RAM
 	// footprint under the budget counting rule (OccupiesSlotScope). It is a thin
 	// passthrough over sumActiveResources for callers that need to
@@ -318,7 +322,12 @@ func (s *quotaService) PlanAllowsSize(plan *models.SubscriptionPlan, sizeKey str
 	if !ok {
 		return false, fmt.Errorf("PlanAllowsSize: unknown size %q", sizeKey)
 	}
-	return evaluateBudget(plan, 0, 0, size.CPU, size.MemoryMB).Allowed, nil
+	return s.PlanHolds(plan, size.CPU, size.MemoryMB), nil
+}
+
+// PlanHolds — see interface doc.
+func (s *quotaService) PlanHolds(plan *models.SubscriptionPlan, cpu, memMB int) bool {
+	return plan != nil && evaluateBudget(plan, 0, 0, cpu, memMB).Allowed
 }
 
 // GetBudgetUsage — see interface doc.

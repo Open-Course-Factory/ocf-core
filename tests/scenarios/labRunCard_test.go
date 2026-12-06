@@ -64,7 +64,7 @@ func TestLabRunCard_WeighsTheWholeRunsBudget(t *testing.T) {
 
 	card := f.labCard(t)
 	assert.Equal(t, false, card["launchable"], "one machine fits, two do not")
-	assert.Equal(t, "budget_exhausted", card["block_reason"])
+	assert.Equal(t, "size_over_plan", card["block_reason"], "the plan never holds the two, however little runs")
 }
 
 // The launcher shows how many machines a lab has, its main one included, on
