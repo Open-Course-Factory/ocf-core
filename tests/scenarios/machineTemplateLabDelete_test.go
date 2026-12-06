@@ -1,7 +1,7 @@
 package scenarios_test
 
-// Deleting a lab retires the template it runs on only when that template was
-// the lab's own (LabOwned), is not public, and no other live lab runs on it.
+// Deleting a lab never deletes a template: the lab's own one stays, unused,
+// for its managers to keep, promote or delete.
 
 import (
 	"testing"
@@ -30,13 +30,13 @@ func templateLive(t *testing.T, db *gorm.DB, id uuid.UUID) bool {
 	return live == 1
 }
 
-func TestLabDelete_OwnTemplateRunByNoOtherLab_Retired(t *testing.T) {
+func TestLabDelete_OwnTemplate_KeptUnused(t *testing.T) {
 	db := freshTestDB(t)
 	lab := makeScenario(t, db, "lab", "author", nil, false)
 	assert.True(t, reloadTemplate(t, db, *lab.MachineTemplateID).LabOwned, "a lab's own template is lab-owned")
 
 	deleteLab(t, db, lab)
-	assert.False(t, templateLive(t, db, *lab.MachineTemplateID))
+	assert.True(t, templateLive(t, db, *lab.MachineTemplateID))
 }
 
 func TestLabDelete_PublicTemplate_Kept(t *testing.T) {
@@ -65,9 +65,7 @@ func TestLabDelete_OrganizationTemplate_Kept(t *testing.T) {
 	assert.True(t, templateLive(t, db, shared.ID), "a template made on its own outlives the labs using it")
 }
 
-// The template goes with the last live lab on it: a lab deleted earlier
-// runs on nothing (labs are never restored).
-func TestLabDelete_OwnTemplateAnotherLabRunsOn_RetiredWithTheLastLiveLab(t *testing.T) {
+func TestLabDelete_OwnTemplateAnotherLabRunsOn_KeptAfterTheLastLab(t *testing.T) {
 	db := freshTestDB(t)
 	labA := makeScenario(t, db, "lab-a", "a", nil, false)
 	labB := makeScenario(t, db, "lab-b", "b", nil, false)
@@ -76,11 +74,11 @@ func TestLabDelete_OwnTemplateAnotherLabRunsOn_RetiredWithTheLastLiveLab(t *test
 	deleteLab(t, db, labA)
 	assert.True(t, templateLive(t, db, *labA.MachineTemplateID), "lab B still runs on it")
 	deleteLab(t, db, labB)
-	assert.False(t, templateLive(t, db, *labA.MachineTemplateID))
+	assert.True(t, templateLive(t, db, *labA.MachineTemplateID))
 }
 
-// A frozen copy is kept for its labs: it goes with the last live one.
-func TestLabDelete_LastLabOnAFrozenCopy_CopyRetired(t *testing.T) {
+// A frozen copy is kept too: past runs of its labs ran on it.
+func TestLabDelete_LastLabOnAFrozenCopy_CopyKept(t *testing.T) {
 	db := freshTestDB(t)
 	template := makeTemplate(t, db, "router", nil, false)
 	labA := makeScenario(t, db, "lab-a", "a", nil, false)
@@ -93,6 +91,6 @@ func TestLabDelete_LastLabOnAFrozenCopy_CopyRetired(t *testing.T) {
 	deleteLab(t, db, labA)
 	assert.True(t, templateLive(t, db, frozenID), "lab B still runs on it")
 	deleteLab(t, db, labB)
-	assert.False(t, templateLive(t, db, frozenID))
+	assert.True(t, templateLive(t, db, frozenID))
 	assert.True(t, templateLive(t, db, template.ID), "the live template was made on its own")
 }
