@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	auditModels "soli/formations/src/audit/models"
+	scenarioController "soli/formations/src/scenarios/routes"
 )
 
 type templateAuditDetails struct {
@@ -156,6 +158,94 @@ func TestMachineTemplateAudit_NoOpOrRefusedEdit_NoRow(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"}).Code)
 
 	assert.Empty(t, templateAuditRows(t, db, f.template.ID))
+}
+
+func templateHistoryRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Set("userRoles", roles)
+		c.Next()
+	})
+	r.GET("/api/v1/machine-templates/:id/history", scenarioController.NewMachineTemplateController(db).History)
+	return r
+}
+
+type templateHistoryPage struct {
+	Data []struct {
+		Event         string      `json:"event"`
+		ActorID       *uuid.UUID  `json:"actor_id"`
+		LabIDs        []uuid.UUID `json:"lab_ids"`
+		OtherLabCount int         `json:"other_lab_count"`
+	} `json:"data"`
+	Total       int64 `json:"total"`
+	HasNextPage bool  `json:"hasNextPage"`
+}
+
+func readTemplateHistory(t *testing.T, r *gin.Engine, templateID uuid.UUID, query string) templateHistoryPage {
+	t.Helper()
+	w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+templateID.String()+"/history"+query, nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page templateHistoryPage
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	return page
+}
+
+// The template's author reads its history, newest first, a page at a time.
+func TestMachineTemplateHistory_ItsManager_ReadsNewestFirstByPage(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+	w := callTemplates(t, r, http.MethodPost, "/machine-templates", map[string]any{
+		"name": "router", "title": "Router", "instance_type": "s", "organization_id": orgID,
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	template := createdTemplate(t, db, w.Body.Bytes())
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"setup_script": "echo v2"}).Code)
+
+	page := readTemplateHistory(t, templateHistoryRouter(t, db, teacher, []string{"member"}), template.ID, "?size=1")
+
+	assert.Equal(t, int64(2), page.Total)
+	assert.True(t, page.HasNextPage)
+	require.Len(t, page.Data, 1)
+	assert.Equal(t, string(auditModels.AuditEventMachineTemplateUpdated), page.Data[0].Event, "the newest first")
+	assert.Equal(t, teacher, page.Data[0].ActorID.String())
+}
+
+// The history follows the edit rule: a colleague who may not edit the
+// template is refused, a learner who cannot read it is told it is not there.
+func TestMachineTemplateHistory_WhoMayNotManageIt_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
+	learner := seedTemplateAuthorIn(t, db, orgID, "member", true)
+	path := "/machine-templates/" + labTemplateID(t, db, lab.ID).String() + "/history"
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, templateHistoryRouter(t, db, colleague, []string{"member"}), http.MethodGet, path, nil).Code,
+		"another teacher's lab machine")
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, templateHistoryRouter(t, db, learner, []string{"member"}), http.MethodGet, path, nil).Code)
+	assert.Equal(t, http.StatusOK, callTemplates(t, templateHistoryRouter(t, db, uuid.NewString(), []string{"administrator"}), http.MethodGet, path, nil).Code)
+}
+
+// A change applied to a lab of another organization names only the labs the
+// reader may see, and counts the others, as the template's usage does.
+func TestMachineTemplateHistory_ForeignLabs_CountedNotNamed(t *testing.T) {
+	db := freshTestDB(t)
+	f := sharedTemplateInUse(t, db)
+	manager := seedTemplateAuthorIn(t, db, *f.template.OrganizationID, "manager", true)
+	r := machineTemplateRouter(t, db, manager, []string{"member"})
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+f.template.ID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"}).Code)
+
+	page := readTemplateHistory(t, templateHistoryRouter(t, db, manager, []string{"member"}), f.template.ID, "")
+
+	require.Len(t, page.Data, 1)
+	assert.Equal(t, []uuid.UUID{f.ownLab.ID}, page.Data[0].LabIDs)
+	assert.Equal(t, 1, page.Data[0].OtherLabCount)
 }
 
 // freezeErr is the error of models.FreezeForItsLabs, for tests that do not

@@ -3,10 +3,12 @@ package scenarioHooks
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	auditModels "soli/formations/src/audit/models"
 	auditServices "soli/formations/src/audit/services"
 	"soli/formations/src/entityManagement/hooks"
+	groupServices "soli/formations/src/groups/services"
 	"soli/formations/src/scenarios/models"
 
 	"github.com/google/uuid"
@@ -89,4 +91,92 @@ func (h *machineTemplateAuditHook) Execute(ctx *hooks.HookContext) error {
 		event = auditModels.AuditEventMachineTemplateDeleted
 	}
 	return auditTemplateChange(h.db, event, ctx.UserID, template, templateAuditDetails{})
+}
+
+// MachineTemplateHistoryEntry is one audit row of a template, as one who may
+// manage it reads it: the labs it reached that they may see, and how many
+// others, as the template's usage shows them.
+type MachineTemplateHistoryEntry struct {
+	Event              string      `json:"event"`
+	At                 time.Time   `json:"at"`
+	ActorID            *uuid.UUID  `json:"actor_id"`
+	LabIDs             []uuid.UUID `json:"lab_ids"`
+	OtherLabCount      int         `json:"other_lab_count"`
+	FrozenTemplateID   *uuid.UUID  `json:"frozen_template_id,omitempty"`
+	PreviousTemplateID *uuid.UUID  `json:"previous_template_id,omitempty"`
+}
+
+// MachineTemplateHistoryFor is a page of the template's audit rows, newest
+// first, and how many rows it has in all.
+func MachineTemplateHistoryFor(db *gorm.DB, templateID uuid.UUID, userID string, roles []string, page, pageSize int) ([]MachineTemplateHistoryEntry, int64, error) {
+	rows := db.Model(&auditModels.AuditLog{}).Where("target_type = ? AND target_id = ?", "machine_template", templateID)
+	var total int64
+	if err := rows.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var logs []auditModels.AuditLog
+	if err := rows.Order("created_at DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&logs).Error; err != nil {
+		return nil, 0, err
+	}
+	visible := labVisibilityCache{db: db, groupSvc: groupServices.NewGroupService(db), userID: userID, roles: roles, seen: map[uuid.UUID]bool{}}
+	entries := make([]MachineTemplateHistoryEntry, 0, len(logs))
+	for _, row := range logs {
+		entry, err := historyEntry(row, &visible)
+		if err != nil {
+			return nil, 0, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, total, nil
+}
+
+func historyEntry(row auditModels.AuditLog, visible *labVisibilityCache) (MachineTemplateHistoryEntry, error) {
+	var details templateAuditDetails
+	if err := json.Unmarshal([]byte(row.Metadata), &details); err != nil {
+		return MachineTemplateHistoryEntry{}, err
+	}
+	entry := MachineTemplateHistoryEntry{Event: string(row.EventType), At: row.CreatedAt, ActorID: row.ActorID, LabIDs: []uuid.UUID{},
+		FrozenTemplateID: details.FrozenTemplateID, PreviousTemplateID: details.PreviousTemplateID}
+	for _, labID := range details.LabIDs {
+		seen, err := visible.lab(labID)
+		if err != nil {
+			return MachineTemplateHistoryEntry{}, err
+		}
+		if seen {
+			entry.LabIDs = append(entry.LabIDs, labID)
+		} else {
+			entry.OtherLabCount++
+		}
+	}
+	return entry, nil
+}
+
+// labVisibilityCache answers labVisibleTo once per lab of a history page,
+// for labs since deleted too; a lab gone from the database is not seen.
+// ponytail: one query per lab of the page; batch them if pages get long.
+type labVisibilityCache struct {
+	db       *gorm.DB
+	groupSvc groupServices.GroupService
+	userID   string
+	roles    []string
+	seen     map[uuid.UUID]bool
+}
+
+func (c *labVisibilityCache) lab(labID uuid.UUID) (bool, error) {
+	if seen, known := c.seen[labID]; known {
+		return seen, nil
+	}
+	var labs []models.Scenario
+	if err := c.db.Unscoped().Select(labVisibilityColumns).Where("id = ?", labID).Limit(1).Find(&labs).Error; err != nil {
+		return false, err
+	}
+	seen := false
+	if len(labs) == 1 {
+		var err error
+		if seen, err = labVisibleTo(c.db, c.groupSvc, &labs[0], c.userID, c.roles); err != nil {
+			return false, err
+		}
+	}
+	c.seen[labID] = seen
+	return seen, nil
 }

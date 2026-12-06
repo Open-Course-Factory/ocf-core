@@ -179,6 +179,37 @@ func (c *machineTemplateController) Promote(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
+// History godoc
+// @Summary A machine template's change history
+// @Description The template's audit rows, newest first: who created, edited, froze or deleted it, and which labs each change reached (the labs the caller can see, and how many others), or which lab moved onto it. For those who may manage the template, as an edit is.
+// @Tags machine-templates
+// @Produce json
+// @Param id path string true "Machine template ID"
+// @Param page query int false "Page number (default 1)"
+// @Param size query int false "Page size (default 20, max 100)"
+// @Success 200 {object} entityManagementController.PaginationResponse
+// @Failure 403 {object} errors.APIError
+// @Failure 404 {object} errors.APIError
+// @Security Bearer
+// @Router /machine-templates/{id}/history [get]
+func (c *machineTemplateController) History(ctx *gin.Context) {
+	template, ok := c.loadManageableTemplate(ctx)
+	if !ok {
+		return
+	}
+	page, pageSize := entityManagementController.OffsetPageParams(ctx)
+	entries, total, err := scenarioHooks.MachineTemplateHistoryFor(c.db, template.ID, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), page, pageSize)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the machine template's history")
+		return
+	}
+	data := make([]any, len(entries))
+	for i := range entries {
+		data[i] = entries[i]
+	}
+	ctx.JSON(http.StatusOK, entityManagementController.NewPaginationResponse(data, total, page, pageSize))
+}
+
 // loadManageableTemplate answers 404 for a template the caller may not read
 // and 403 for one they may not manage. On failure it has answered the
 // request, and reports false.
