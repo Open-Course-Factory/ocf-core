@@ -117,6 +117,12 @@ type MachineTemplateOutput struct {
 	CompatibleInstanceTypes []ScenarioInstanceTypeOutput `json:"compatible_instance_types"`
 	CreatedAt               time.Time                    `json:"created_at"`
 	UpdatedAt               time.Time                    `json:"updated_at"`
+
+	// Distribution is the catalogue distribution a launch of the template
+	// would get now (services.TemplateDistribution); absent when the
+	// catalogue cannot tell. A lab's own template names only a size and an
+	// os type: this is where its distribution shows.
+	Distribution string `json:"distribution,omitempty"`
 }
 
 // CreateOrgMachineTemplateInput is a new template of the organization the

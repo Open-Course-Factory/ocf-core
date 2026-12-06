@@ -156,6 +156,14 @@ var ErrBackendCatalogUnavailable = stderrors.New("backend catalog unavailable")
 // this scenario's os_type, size and features".
 var ErrDeclaredImageUnavailable = stderrors.New("declared instance type unavailable")
 
+// TemplateDistribution is the distribution a launch of template would get
+// from distributions: the launch's own choice (resolveDistribution), with the
+// template as a lab's main machine.
+func TemplateDistribution(template *models.MachineTemplate, distributions []terminalDto.TTDistribution, sizes []terminalDto.TTSize) (string, error) {
+	name, _, _, err := resolveDistribution(models.Scenario{Machines: models.MainMachineOn(template)}, distributions, sizes)
+	return name, err
+}
+
 // resolveDistribution finds a compatible distribution for a scenario.
 // Returns the distribution name, the size key, and the features map.
 //
