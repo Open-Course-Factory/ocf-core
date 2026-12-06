@@ -185,3 +185,24 @@ func restoreRunBeforeRebuild(db *gorm.DB, sessionID uuid.UUID) (bool, error) {
 		})
 	return result.RowsAffected > 0, result.Error
 }
+
+// stalledTemplateBootTimeout is how long a template machine's setup may stay
+// running_setup before it is written off: the setup's own timeout, plus the
+// margin a lab run's setup gets for the same reason.
+var stalledTemplateBootTimeout = time.Duration(bgScriptTimeoutInitial)*time.Second + stuckProvisioningReapMargin
+
+// FailStalledTemplateBoots writes off the template boots whose setup no
+// goroutine can still be running — a restart of the API kills it — so the
+// front stops waiting on them, with the exit status of a setup that could not
+// run. Returns how many it wrote off.
+func FailStalledTemplateBoots(db *gorm.DB) (int64, error) {
+	couldNotRun := -1
+	result := db.Model(&models.MachineTemplateBoot{}).
+		Where("status = ? AND updated_at < ?", models.MachineTemplateBootRunningSetup, time.Now().Add(-stalledTemplateBootTimeout)).
+		Updates(map[string]any{
+			"status":          models.MachineTemplateBootFailed,
+			"setup_output":    "The setup was interrupted",
+			"setup_exit_code": couldNotRun,
+		})
+	return result.RowsAffected, result.Error
+}
