@@ -672,4 +672,20 @@ func TestTemplateUse_Postgres(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, lastRun)
 	assert.WithinDuration(t, started, *lastRun, time.Second)
+	var mayRunOn []string
+	require.NoError(t, models.TemplatesALabMayRunOn(db, &lab).Pluck("machine_templates.id", &mayRunOn).Error)
+	assert.ElementsMatch(t, []string{used.ID.String(), unused.ID.String()}, mayRunOn)
+}
+
+// The editor's list for a lab holds the own template of each of its machines.
+func TestMachineTemplateList_ForLab_EveryMachinesOwnTemplate(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
+	require.NoError(t, f.db.Create(&router).Error)
+	routersOwn, err := models.GiveMachineItsOwnTemplate(f.db, f.lab, router)
+	require.NoError(t, err)
+
+	ids := listTemplateIDs(t, machineTemplateRouter(t, f.db, f.author, []string{"member"}), "/machine-templates?for_lab="+f.lab.ID.String())
+	assert.Contains(t, ids, routersOwn)
+	assert.Contains(t, ids, f.lab.MainMachine().MachineTemplateID)
 }
