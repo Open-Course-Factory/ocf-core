@@ -129,16 +129,25 @@ func (s *ScenarioProvisioningService) Resolve(
 // ClassAssignmentBackend is the backend the class's assignment of the scenario
 // names; "" when it names none, or the class has no active assignment of it.
 func (s *ScenarioProvisioningService) ClassAssignmentBackend(groupID, scenarioID uuid.UUID) (string, error) {
-	var backends []string
-	err := s.db.Model(&models.ScenarioAssignment{}).
-		Where("scenario_id = ? AND group_id = ? AND scope = ? AND is_active = ?", scenarioID, groupID, "group", true).
-		Order("created_at DESC").
-		Limit(1).
-		Pluck("backend", &backends).Error
-	if err != nil || len(backends) == 0 {
+	assignment, err := ClassAssignment(s.db, groupID, scenarioID)
+	if err != nil || assignment == nil {
 		return "", err
 	}
-	return backends[0], nil
+	return assignment.Backend, nil
+}
+
+// ClassAssignment is the class's active assignment of the scenario, the most
+// recent one; nil when the scenario is not assigned to the class.
+func ClassAssignment(db *gorm.DB, groupID, scenarioID uuid.UUID) (*models.ScenarioAssignment, error) {
+	var assignments []models.ScenarioAssignment
+	err := db.Where("scenario_id = ? AND group_id = ? AND scope = ? AND is_active = ?", scenarioID, groupID, "group", true).
+		Order("created_at DESC").
+		Limit(1).
+		Find(&assignments).Error
+	if err != nil || len(assignments) == 0 {
+		return nil, err
+	}
+	return &assignments[0], nil
 }
 
 // ErrBackendCatalogUnavailable marks a resolution that failed because no
