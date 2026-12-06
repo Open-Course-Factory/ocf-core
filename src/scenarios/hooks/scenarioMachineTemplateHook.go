@@ -127,7 +127,7 @@ func (h *ScenarioMachineTemplateHook) requireTemplateTheLabMayRunOn(ctx *hooks.H
 	}
 	var template models.MachineTemplate
 	if readable {
-		if err := h.db.Select("id", "organization_id", "is_public", "frozen_at").First(&template, "id = ?", templateID).Error; err != nil {
+		if err := h.db.Select("id", "organization_id", "is_public", "frozen_at", "lab_owned").First(&template, "id = ?", templateID).Error; err != nil {
 			return err
 		}
 	}
@@ -137,6 +137,24 @@ func (h *ScenarioMachineTemplateHook) requireTemplateTheLabMayRunOn(ctx *hooks.H
 	}
 	if template.FrozenAt != nil {
 		return entityErrors.NewValidationError("machine_template_id", "A frozen machine template keeps the labs that ran on it: pick a live one")
+	}
+	return refuseAnotherLabsOwnTemplate(h.db, template, lab.ID)
+}
+
+// refuseAnotherLabsOwnTemplate refuses running a lab on a template another
+// live lab owns: that is the other lab's machine, which its teacher alone
+// edits (CanManageMachineTemplate), and through this lab anyone who edits it
+// would. A template of one's own, or none's any more, is fine.
+func refuseAnotherLabsOwnTemplate(db *gorm.DB, template models.MachineTemplate, labID uuid.UUID) error {
+	if !template.LabOwned {
+		return nil
+	}
+	var otherLabs int64
+	if err := models.LabsRunningOn(db, template.ID).Where("scenarios.id <> ?", labID).Count(&otherLabs).Error; err != nil {
+		return err
+	}
+	if otherLabs > 0 {
+		return entityErrors.NewForbiddenError("This machine template is another lab's own machine: copy it into a template of your own to run your lab on it")
 	}
 	return nil
 }
