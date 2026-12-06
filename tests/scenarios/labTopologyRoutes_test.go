@@ -593,3 +593,30 @@ func TestLabMachines_AnotherLabsOwnTemplate_Refused(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "another lab's own machine")
 	assert.Equal(t, int64(1), f.countMachines(t))
 }
+
+// Any machine's own template follows its lab, not only the main one's: a
+// colleague who teaches in the organization may not change it.
+func TestLabMachines_ColleagueOnAnotherMachinesOwnTemplate_Forbidden(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	colleague := seedTemplateAuthorIn(t, f.db, *f.lab.OrganizationID, "teacher", true)
+	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
+	require.NoError(t, f.db.Create(&router).Error)
+	ownID, err := models.GiveMachineItsOwnTemplate(f.db, f.lab, router)
+	require.NoError(t, err)
+	r := machineTemplateRouter(t, f.db, colleague, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+ownID.String(), map[string]any{"setup_script": "echo theirs", "mode": "all"})
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "another lab's own machine")
+
+	w = callTemplates(t, r, http.MethodGet, "/machine-templates/"+ownID.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out struct {
+		CanManage bool `json:"can_manage"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.False(t, out.CanManage)
+
+	author := machineTemplateRouter(t, f.db, f.author, []string{"member"})
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, author, http.MethodPatch, "/machine-templates/"+ownID.String(), map[string]any{"setup_script": "echo mine", "mode": "all"}).Code)
+}
