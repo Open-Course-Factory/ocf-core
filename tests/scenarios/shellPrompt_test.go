@@ -2,6 +2,7 @@ package scenarios_test
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -64,6 +65,49 @@ func TestShellPrompt_ValueWithSingleQuote_LoginShellGetsItVerbatim(t *testing.T)
 	out, err := exec.Command("bash", "-c", `. "$1"; printf %s "$PS1"`, "_", profile).Output()
 	require.NoError(t, err)
 	assert.Equal(t, debianPrompt, string(out))
+}
+
+// runPromptWrite runs the run's prompt write against files in a temp dir in
+// place of the container's.
+func runPromptWrite(t *testing.T, write, profile, bashrc string) {
+	t.Helper()
+	command := strings.ReplaceAll(write, services.ShellPromptProfilePath, profile)
+	command = strings.ReplaceAll(command, services.ShellPromptBashrcPath, bashrc)
+	require.NoError(t, exec.Command("/bin/sh", "-c", command).Run())
+}
+
+func TestShellPrompt_BashrcSetsItsOwnPrompt_TemplatePromptWinsOnce(t *testing.T) {
+	verifySvc := &bgTrackingVerificationService{}
+	startShellPromptScenario(t, verifySvc, debianPrompt)
+	writes := promptWrites(verifySvc.execCalls)
+	require.Len(t, writes, 1)
+
+	dir := t.TempDir()
+	profile, bashrc := filepath.Join(dir, "zz-ocf-prompt.sh"), filepath.Join(dir, ".bashrc")
+	require.NoError(t, os.WriteFile(bashrc, []byte("PS1='\\u@\\h:\\w\\$ '\n"), 0o644))
+	runPromptWrite(t, writes[0], profile, bashrc)
+	runPromptWrite(t, writes[0], profile, bashrc) // a rebuild writes it again
+
+	out, err := exec.Command("bash", "-c", `. "$1"; printf %s "$PS1"`, "_", bashrc).Output()
+	require.NoError(t, err)
+	assert.Equal(t, debianPrompt, string(out), "an image whose ~/.bashrc sets PS1 (Ubuntu) must still show the template's prompt")
+	content, err := os.ReadFile(bashrc)
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(content), ". "+profile), "the bashrc sources the prompt once, however many times it is written")
+}
+
+func TestShellPrompt_NoBashrc_WritesThePromptAndCreatesNone(t *testing.T) {
+	verifySvc := &bgTrackingVerificationService{}
+	startShellPromptScenario(t, verifySvc, debianPrompt)
+	writes := promptWrites(verifySvc.execCalls)
+	require.Len(t, writes, 1)
+
+	dir := t.TempDir()
+	profile, bashrc := filepath.Join(dir, "zz-ocf-prompt.sh"), filepath.Join(dir, ".bashrc")
+	runPromptWrite(t, writes[0], profile, bashrc)
+
+	assert.FileExists(t, profile)
+	assert.NoFileExists(t, bashrc, "an image without bash (Alpine) gets no bashrc")
 }
 
 func TestShellPrompt_EmptyValue_WritesNothing(t *testing.T) {
