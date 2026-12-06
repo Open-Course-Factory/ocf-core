@@ -18,6 +18,7 @@ package terminalController
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -226,6 +227,8 @@ type SupervisionSession struct {
 	terminalModels.Terminal
 	UserName  string `json:"user_name"`
 	UserEmail string `json:"user_email"`
+	// LabTitle is the title of the lab a machine of a lab run plays.
+	LabTitle string `json:"lab_title,omitempty"`
 }
 
 // ListGroupSupervisionSessions returns the live member terminal sessions of a
@@ -260,10 +263,14 @@ func ListGroupSupervisionSessions(db *gorm.DB, groupID, callerUserID string, isA
 		userIDs = append(userIDs, t.UserID)
 	}
 	identityOf := newIdentityResolver(userIDs)
+	titles, err := terminalModels.LabRunTitles(db, terminals)
+	if err != nil {
+		slog.Warn("could not read the titles of the lab runs supervised", "err", err)
+	}
 	out := make([]SupervisionSession, 0, len(terminals))
 	for _, t := range terminals {
 		id := identityOf(t.UserID)
-		out = append(out, SupervisionSession{Terminal: t, UserName: id.name, UserEmail: id.email})
+		out = append(out, SupervisionSession{Terminal: t, UserName: id.name, UserEmail: id.email, LabTitle: titles[t.LabRunID]})
 	}
 	return out, true
 }
