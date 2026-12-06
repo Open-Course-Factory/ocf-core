@@ -438,10 +438,15 @@ type Terminal struct {
 	// is still told from the run's own. Empty for a container, and until the
 	// tab first connects.
 	LocalBoot string `gorm:"type:varchar(128);default:''" json:"-"`
-	// MachineTemplateID is the machine template a lab's session was built
-	// from, nil for a session no lab composed: the record of which machine
-	// the learner had, kept with the row after the session ends.
+	// MachineTemplateID is the machine template a lab's or a template's
+	// session was built from, nil for a session composed by hand: the record
+	// of which machine the learner had, kept with the row after the session
+	// ends.
 	MachineTemplateID *uuid.UUID `gorm:"type:uuid" json:"machine_template_id,omitempty"`
+	// MachineTemplateRecipeHash is the template's recipe hash when the
+	// session started: which version of it the learner had. An edit applied
+	// to every lab keeps the template's id, so the id alone cannot tell.
+	MachineTemplateRecipeHash string `gorm:"type:varchar(16);default:''" json:"-"`
 	// TemplateBuild is the template build tt-backend copied the container
 	// from: its setup script has already run in it. Empty for a container
 	// built from its distribution.

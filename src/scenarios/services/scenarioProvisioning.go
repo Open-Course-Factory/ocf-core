@@ -150,6 +150,7 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 	}
 	if templateID := machine.ID; templateID != uuid.Nil {
 		input.MachineTemplateID = &templateID
+		input.MachineTemplateRecipeHash = machine.RecipeHash
 	}
 	if orgID != nil {
 		input.OrganizationID = orgID.String()
