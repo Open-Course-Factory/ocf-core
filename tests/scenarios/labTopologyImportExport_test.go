@@ -155,15 +155,16 @@ func TestLabTopology_Import_SwitchOff_RefusedAndNothingWritten(t *testing.T) {
 	assert.Zero(t, countLabRows(t, db, &models.Scenario{}), "nothing of the file is written")
 }
 
-func TestLabTopology_Import_OverThePlanCap_Refused(t *testing.T) {
+// No plan caps a lab's machines: its budget is weighed at launch.
+func TestLabTopology_Import_MoreMachinesThanThePlanOnceAllowed_Accepted(t *testing.T) {
 	db := freshTestDB(t)
 	enableNetworkLabs(t, db)
 	author, orgID := seedLabAuthorWithMachineCap(t, db, 2)
 
-	_, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), author, []string{"member"}, &orgID)
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), author, []string{"member"}, &orgID)
 
-	require.ErrorIs(t, err, services.ErrLabTopologyRefused)
-	assert.Contains(t, err.Error(), "may not have 3 machines")
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, countLabRows(t, db.Where("scenario_id = ?", lab.ID), &models.ScenarioMachine{}))
 }
 
 func TestLabTopology_OrgImportJSON_SwitchOff_Answers403(t *testing.T) {

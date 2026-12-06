@@ -37,7 +37,7 @@ func TestUsersMeFeatures_OrgContext_SaysWhetherTheUserMayAuthorMachineTemplates(
 }
 
 func TestUsersMeFeatures_OrgContext_GivesTheLabMachinesCap(t *testing.T) {
-	for switchOn, want := range map[bool]int{false: 1, true: 4} {
+	for switchOn, want := range map[bool]int{false: 1, true: terminalServices.LabMachinesCeiling} {
 		db := freshTestDB(t)
 		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "x", Enabled: true}).Error)
 		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MultiMachineLabsFeatureKey, Name: "y", Enabled: switchOn}).Error)

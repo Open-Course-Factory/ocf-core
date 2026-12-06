@@ -124,7 +124,8 @@ func TestLabMachines_SwitchOff_NoSecondMachine(t *testing.T) {
 	assert.Equal(t, int64(1), f.countMachines(t), "the lab keeps its main machine alone")
 }
 
-func TestLabMachines_SwitchOn_ThePlanCapsTheMachines(t *testing.T) {
+// No plan caps a lab's machines: its budget is weighed at launch.
+func TestLabMachines_SwitchOn_NoPlanCapsTheMachines(t *testing.T) {
 	f := newLabTopologyFixture(t, true, 2)
 	r := f.as(t, f.author)
 
@@ -133,9 +134,9 @@ func TestLabMachines_SwitchOn_ThePlanCapsTheMachines(t *testing.T) {
 	assert.Equal(t, "client", body["name"])
 	assert.Equal(t, f.template.ID.String(), body["machine_template_id"])
 
-	code, _ = f.addMachine(t, r, "server", 2)
-	assert.Equal(t, http.StatusForbidden, code, "a third machine is over the plan's two")
-	assert.Equal(t, int64(2), f.countMachines(t))
+	code, body = f.addMachine(t, r, "server", 2)
+	assert.Equal(t, http.StatusCreated, code, body)
+	assert.Equal(t, int64(3), f.countMachines(t))
 }
 
 func TestLabMachines_Administrator_BoundByTheSwitchNotByThePlan(t *testing.T) {

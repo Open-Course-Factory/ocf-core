@@ -380,8 +380,7 @@ func TestLaunchLab_Refusals_BeforeAnythingStarts(t *testing.T) {
 		maxMachines      int
 		reason           string
 	}{
-		"switch off":            {false, 2, "multi_machine_labs_off"},
-		"plan allows 1 machine": {true, 1, "too_many_machines"},
+		"switch off": {false, 2, "multi_machine_labs_off"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -397,6 +396,17 @@ func TestLaunchLab_Refusals_BeforeAnythingStarts(t *testing.T) {
 			assert.Zero(t, runs)
 		})
 	}
+}
+
+// A plan caps a lab by its budget alone: one that once allowed a single
+// machine per lab launches a lab of two that fits.
+func TestLaunchLab_PlanOfOneMachinePerLab_LaunchesWhenTheBudgetFits(t *testing.T) {
+	f := newLabRunFixture(t, true, 1)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Len(t, f.labTerminals(t), 2)
 }
 
 func TestLaunchLab_TTBackendBusyWithAnotherRun_AsksToRetryAndCountsNothing(t *testing.T) {

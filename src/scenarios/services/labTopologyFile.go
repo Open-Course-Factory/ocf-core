@@ -56,7 +56,7 @@ func requireTopologyAllowed(db *gorm.DB, userID string, roles []string, orgID *u
 
 // requireNetworkAllowed asks the owners of the multi_machine_labs switch, of
 // the machine template authoring right (CanAuthorMachineTemplates: every
-// machine but the main one is a picked template) and of the plan cap
+// machine but the main one is a picked template) and of the machine count
 // (MayHaveLabMachines) about a lab of that many machines, switches and
 // cables, for the user in the organization the lab goes to: an import or a
 // copy. A single machine on no switch only meets the cap.
@@ -68,8 +68,8 @@ func requireNetworkAllowed(db *gorm.DB, userID string, roles []string, orgID *uu
 	if isNetwork && !terminalServices.CanAuthorMachineTemplates(db, userID, roles, orgID) {
 		return fmt.Errorf("%w: a lab's other machines are machine templates, which take the right to author them in the lab's organization: a teacher role and a plan that includes machine templates", ErrLabTopologyRefused)
 	}
-	if !terminalServices.MayHaveLabMachines(db, userID, roles, orgID, machines) {
-		return fmt.Errorf("%w: a lab may not have %d machines on your plan", ErrLabTopologyRefused, machines)
+	if !terminalServices.MayHaveLabMachines(db, machines) {
+		return fmt.Errorf("%w: a lab may not have %d machines", ErrLabTopologyRefused, machines)
 	}
 	return nil
 }
