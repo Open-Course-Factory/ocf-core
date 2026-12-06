@@ -64,6 +64,10 @@ type UserEffectiveFeaturesOutput struct {
 	// organization: the platform switch, the user's role and the plan there.
 	// Only answered with an organization_id; false without one.
 	CanAuthorMachineTemplates bool `json:"can_author_machine_templates"`
+
+	// AuthorsMachineTemplatesSomewhere is CanAuthorMachineTemplates in at
+	// least one of the user's organizations, whatever organization_id says.
+	AuthorsMachineTemplatesSomewhere bool `json:"authors_machine_templates_somewhere"`
 }
 
 type OrganizationFeatureSourceInfo struct {
