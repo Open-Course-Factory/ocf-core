@@ -389,6 +389,9 @@ type UserKeyMissing struct {
 type BulkStartError struct {
 	UserID string `json:"user_id"`
 	Error  string `json:"error"`
+	// Reason is the refusal's code when it has one (disk_quota_exceeded), for
+	// the trainer's language; Error is then the refusal's own sentence.
+	Reason string `json:"reason,omitempty"`
 }
 
 // CalculateGrade computes the weighted grade for a session as a percentage in
@@ -559,6 +562,7 @@ type memberOutcome struct {
 	local    bool // left to the learner: their run goes to their own browser
 	noKey    *UserKeyMissing
 	failure  string // non-empty: the error to report for this learner
+	reason   string // the failure's refusal code, when it has one
 	userID   string
 }
 
@@ -572,7 +576,7 @@ func (r *BulkStartResult) record(o memberOutcome) {
 		r.NoKey++
 		r.NoKeyUsers = append(r.NoKeyUsers, *o.noKey)
 	case o.failure != "":
-		r.Errors = append(r.Errors, BulkStartError{UserID: o.userID, Error: o.failure})
+		r.Errors = append(r.Errors, BulkStartError{UserID: o.userID, Error: o.failure, Reason: o.reason})
 	case o.local:
 		r.Skipped++
 		r.SkippedUsers = append(r.SkippedUsers, SkippedLearner{UserID: o.userID, Reason: LocalMachineReason})
@@ -613,8 +617,8 @@ func (s *TeacherDashboardService) startScenarioForMember(run bulkStartRun, userI
 	}
 
 	terminalSessionID, failure := s.createRunContainer(run, userID)
-	if failure != "" {
-		out.failure = failure
+	if failure.Error != "" {
+		out.failure, out.reason = failure.Error, failure.Reason
 		return out
 	}
 
@@ -746,12 +750,12 @@ func (s *TeacherDashboardService) ensureTerminalKey(userID string) *UserKeyMissi
 }
 
 // createRunContainer builds the learner's machine, or returns "" when the
-// scenario needs none. The second value is non-empty when it could not be
-// built, and is the error to report for this learner.
-func (s *TeacherDashboardService) createRunContainer(run bulkStartRun, userID string) (string, string) {
+// scenario needs none. The failure has an Error when it could not be built:
+// what to report for this learner.
+func (s *TeacherDashboardService) createRunContainer(run bulkStartRun, userID string) (string, BulkStartError) {
 	if !run.provisioning.CreatesTerminal() {
 		utils.Debug("BulkStartScenario - No distribution resolved, skipping terminal creation for member %s", userID)
-		return "", ""
+		return "", BulkStartError{}
 	}
 
 	utils.Debug("BulkStartScenario - Creating terminal for member %s (distribution=%s size=%s)",
@@ -771,13 +775,13 @@ func (s *TeacherDashboardService) createRunContainer(run bulkStartRun, userID st
 		GetUserEffectivePlan(userID, run.orgID)
 	if planErr != nil {
 		utils.Warn("BulkStartScenario - Failed to resolve plan for user %s: %v", userID, planErr)
-		return "", "failed to resolve subscription plan"
+		return "", BulkStartError{Error: "failed to resolve subscription plan"}
 	}
 
 	composedInput, inputErr := run.provisioning.ComposedSessionInput(s.db, userID, &run.scenario, run.terms, run.orgID, planResult.Plan)
 	if inputErr != nil {
 		utils.Warn("BulkStartScenario - Failed to compose the terminal for user %s: %v", userID, inputErr)
-		return "", "failed to create terminal session"
+		return "", BulkStartError{Error: "failed to create terminal session"}
 	}
 	composedInput.Backend = s.memberBackend(run, planResult.Plan)
 	composedInput.Expiry = run.sessionExpirySecs
@@ -785,10 +789,20 @@ func (s *TeacherDashboardService) createRunContainer(run bulkStartRun, userID st
 	terminalResp, termErr := s.terminalService.StartComposedSession(userID, composedInput, planResult.Plan)
 	if termErr != nil {
 		utils.Warn("BulkStartScenario - Failed to create terminal for user %s: %v", userID, termErr)
-		return "", "failed to create terminal session"
+		return "", terminalStartFailure(termErr)
 	}
 	utils.Debug("BulkStartScenario - Terminal created for member %s: sessionID=%s", userID, terminalResp.SessionID)
-	return terminalResp.SessionID, ""
+	return terminalResp.SessionID, BulkStartError{}
+}
+
+// terminalStartFailure is a learner's terminal that could not start, as the
+// class start reports it: a refusal with a code keeps its code and sentence,
+// anything else stays generic (its text names hosts and endpoints).
+func terminalStartFailure(err error) BulkStartError {
+	if exceeded, ok := errors.AsType[*terminalModels.DiskQuotaExceededError](err); ok {
+		return BulkStartError{Error: exceeded.Error(), Reason: terminalModels.DiskQuotaExceededReason}
+	}
+	return BulkStartError{Error: "failed to create terminal session"}
 }
 
 // ResetGroupScenarioSessions abandons every open run of this scenario held by
