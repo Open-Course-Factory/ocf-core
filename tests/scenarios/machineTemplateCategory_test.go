@@ -115,6 +115,25 @@ func TestMachineTemplateEdit_Category_SavedWithoutAModeAndRead(t *testing.T) {
 	assert.Nil(t, reloadTemplate(t, db, *lab.MachineTemplateID).CategoryID)
 }
 
+func TestMachineTemplateEdit_NullCategory_TakesItOff(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	category := makeCategory(t, db, "Réseau")
+	require.NoError(t, db.Model(&template).Update("category_id", category.ID).Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"category_id": nil})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Nil(t, reloadTemplate(t, db, template.ID).CategoryID)
+
+	require.NoError(t, db.Model(&template).Update("category_id", category.ID).Error)
+	w = callTemplates(t, r, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "Edge"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.NotNil(t, reloadTemplate(t, db, template.ID).CategoryID, "an edit that does not name the category keeps it")
+}
+
 func TestMachineTemplateEdit_UnknownCategory_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
