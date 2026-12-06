@@ -342,6 +342,38 @@ func TestMachineTemplateAudit_LabMachineEditKeepingItsTemplate_NoRow(t *testing.
 	assert.Len(t, templateAuditRows(t, f.db, f.template.ID), 1, "the add alone")
 }
 
+// A lab's own machine is still edited through the lab: that edit of its
+// template is recorded as one on the template is.
+func TestMachineTemplateAudit_MachineEditThroughTheLab_OneRow(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"setup_script": "echo mine"}).Code)
+
+	rows := templateAuditRows(t, db, labTemplateID(t, db, lab.ID))
+	require.Len(t, rows, 1)
+	assert.Equal(t, auditModels.AuditEventMachineTemplateAppliedToLabs, rows[0].EventType)
+	assert.Equal(t, teacher, rows[0].ActorID.String())
+	assert.Equal(t, []uuid.UUID{lab.ID}, auditDetails(t, rows[0]).LabIDs)
+}
+
+// A lab save that names the machine's fields without changing them records
+// nothing.
+func TestMachineTemplateAudit_LabSaveWithTheSameMachine_NoRow(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	templateID := labTemplateID(t, db, lab.ID)
+	current := reloadTemplate(t, db, templateID).SetupScript
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"setup_script": current, "title": "Renamed"}).Code)
+
+	assert.Empty(t, templateAuditRows(t, db, templateID))
+}
+
 // freezeErr is the error of models.FreezeForItsLabs, for tests that do not
 // need the frozen copy's id.
 func freezeErr(_ uuid.UUID, err error) error { return err }
