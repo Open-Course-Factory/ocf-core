@@ -93,7 +93,7 @@ func TestTemplateBuild_PrebuildSaved_AsksForTheMachineARunGets(t *testing.T) {
 	assert.Equal(t, "debian-12", request.Distribution)
 	assert.Equal(t, "s", request.Size, "sized as a session is: lowercase")
 	assert.Equal(t, map[string]bool{"network": true}, request.Features, "the build gets its build features")
-	assert.Equal(t, "set -e\napt-get install -y nginx", request.Script, "as a run executes it")
+	assert.Equal(t, asRun("apt-get install -y nginx"), request.Script, "as a run executes it")
 }
 
 func TestTemplateBuild_PrebuildSaved_TemplateShowsItsBuilds(t *testing.T) {

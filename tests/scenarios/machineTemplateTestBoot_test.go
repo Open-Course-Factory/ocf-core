@@ -135,7 +135,7 @@ func TestMachineTemplateTestBoot_RunsTheSetupScriptAsARunDoes(t *testing.T) {
 
 	require.Len(t, rec.execs, 1)
 	assert.Equal(t, out.SessionID, rec.execs[0]["session_id"])
-	assert.Equal(t, []any{"/bin/bash", "-c", "#!/bin/bash\nset -e\napt-get install -y nginx"}, rec.execs[0]["command"], "the run's interpreter and set -e")
+	assert.Equal(t, []any{"/bin/bash", "-c", "#!/bin/bash\n" + asRun("apt-get install -y nginx")}, rec.execs[0]["command"], "the run's interpreter and set -e")
 	assert.Equal(t, map[string]any{"OCF_SESSION_USER": "1000"}, rec.execs[0]["env"])
 	assert.NotNil(t, rec.gotBody["build_features"], "the build window opens for the script")
 	assert.Equal(t, []string{out.SessionID}, rec.buildCompleted, "and closes after it")
