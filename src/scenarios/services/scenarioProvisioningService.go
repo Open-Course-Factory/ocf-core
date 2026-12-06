@@ -52,33 +52,54 @@ func (s *ScenarioProvisioningService) ScenarioForProvisioning(scenarioID uuid.UU
 }
 
 // Resolve picks the backend, distribution, size and features for a scenario
-// already in hand.
-//
-// The backends tried are those the context's backend policy allows — the
-// organization's settings, else the plan's (plan may be nil). An empty
-// preferredBackend lets the system try each allowed backend, online ones only
-// and the least loaded first; a named one is the only backend tried, and must
-// be allowed: which host to build on is the caller's call, while what to
-// build on it is the scenario's.
+// already in hand, among the backends Catalogs settles.
 func (s *ScenarioProvisioningService) Resolve(
 	scenario models.Scenario,
 	orgID *uuid.UUID,
 	plan *paymentModels.SubscriptionPlan,
 	preferredBackend string,
 ) (ScenarioProvisioning, error) {
-	policy, err := s.terminalService.BackendPolicyFor(orgID, plan)
+	catalogs, err := s.Catalogs(orgID, plan, preferredBackend)
 	if err != nil {
 		return ScenarioProvisioning{}, err
 	}
+	return catalogs.Resolve(scenario)
+}
+
+// ProvisioningCatalogs is what resolutions in one context read: the backends
+// a run may go to and their catalogs, each read once however many scenarios
+// are resolved against them.
+type ProvisioningCatalogs struct {
+	terminalService  ttServices.TerminalTrainerService
+	preferredBackend string
+	// Backends are the allowed, online ones, the least loaded first.
+	Backends []string
+	// Sizes is the size catalog, nil when it could not be read.
+	Sizes            []terminalDto.TTSize
+	distributions    map[string][]terminalDto.TTDistribution
+	distributionErrs map[string]error
+}
+
+// Catalogs settles the backends a run in the context may go to: those the
+// context's backend policy allows — the organization's settings, else the
+// plan's (plan may be nil). An empty preferredBackend lets each allowed
+// backend be tried, online ones only and the least loaded first; a named one
+// is the only backend tried, and must be allowed: which host to build on is
+// the caller's call, while what to build on it is the scenario's.
+func (s *ScenarioProvisioningService) Catalogs(orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, preferredBackend string) (*ProvisioningCatalogs, error) {
+	policy, err := s.terminalService.BackendPolicyFor(orgID, plan)
+	if err != nil {
+		return nil, err
+	}
 	candidateBackends, err := policy.Candidates(preferredBackend)
 	if err != nil {
-		return ScenarioProvisioning{}, err
+		return nil, err
 	}
 	// Online hosts only, the least loaded first, so the first that can build
 	// the scenario is also the one with the most room.
 	candidateBackends = s.terminalService.RankBackends(candidateBackends)
 	if len(candidateBackends) == 0 {
-		return ScenarioProvisioning{}, fmt.Errorf("%w: %w", ErrBackendCatalogUnavailable, ttServices.ErrBackendOffline)
+		return nil, fmt.Errorf("%w: %w", ErrBackendCatalogUnavailable, ttServices.ErrBackendOffline)
 	}
 
 	// Fetch the size catalog once (cached 60s in the service) so resolveDistribution
@@ -91,28 +112,54 @@ func (s *ScenarioProvisioningService) Resolve(
 		slog.Warn("failed to fetch sizes catalog, scenario size fallback disabled", "err", sizesErr)
 		sizes = nil
 	}
+	return &ProvisioningCatalogs{
+		terminalService: s.terminalService, preferredBackend: preferredBackend,
+		Backends: candidateBackends, Sizes: sizes,
+		distributions: map[string][]terminalDto.TTDistribution{}, distributionErrs: map[string]error{},
+	}, nil
+}
 
-	// Try each candidate backend. A backend whose catalog cannot be read is a
-	// different failure from one that simply has nothing suitable — the first is
-	// an outage, the second a scenario nobody can run here — and callers answer
-	// them with different status codes, so the two are kept apart.
+// Distributions is backend's distribution catalog, read from it once.
+func (c *ProvisioningCatalogs) Distributions(backend string) ([]terminalDto.TTDistribution, error) {
+	if distributions, read := c.distributions[backend]; read {
+		return distributions, nil
+	}
+	if err, failed := c.distributionErrs[backend]; failed {
+		return nil, err
+	}
+	distributions, err := c.terminalService.GetDistributions(backend)
+	if err != nil {
+		c.distributionErrs[backend] = err
+		return nil, err
+	}
+	c.distributions[backend] = distributions
+	return distributions, nil
+}
+
+// Resolve picks the backend, distribution, size and features for a scenario
+// already in hand: the first backend that can build it.
+func (c *ProvisioningCatalogs) Resolve(scenario models.Scenario) (ScenarioProvisioning, error) {
+	// A backend whose catalog cannot be read is a different failure from one
+	// that simply has nothing suitable — the first is an outage, the second a
+	// scenario nobody can run here — and callers answer them with different
+	// status codes, so the two are kept apart.
 	var lastErr error
 	reachedNoCatalog := true
-	for _, b := range candidateBackends {
-		distributions, distErr := s.terminalService.GetDistributions(b)
+	for _, b := range c.Backends {
+		distributions, distErr := c.Distributions(b)
 		if distErr != nil {
 			lastErr = distErr
 			continue
 		}
 		reachedNoCatalog = false
-		resolvedDist, resolvedSize, resolvedFeatures, resolveErr := resolveDistribution(scenario, distributions, sizes)
+		resolvedDist, resolvedSize, resolvedFeatures, resolveErr := resolveDistribution(scenario, distributions, c.Sizes)
 		if resolveErr != nil {
 			lastErr = resolveErr
 			continue
 		}
 		return ScenarioProvisioning{
 			Backend:       b,
-			AutoPlaced:    preferredBackend == "",
+			AutoPlaced:    c.preferredBackend == "",
 			Distribution:  resolvedDist,
 			Size:          resolvedSize,
 			Features:      resolvedFeatures,
