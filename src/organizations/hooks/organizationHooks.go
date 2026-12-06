@@ -37,7 +37,7 @@ var adminOnlyOrganizationFields = []string{
 // OrganizationAdminOnlyFieldsHook drops adminOnlyOrganizationFields from a
 // non-administrator's create or update, silently: the owner's edit form
 // sends the limits back unchanged, and the rest of its edit must still apply.
-// An extra-disk quota is never negative, whoever sets it.
+// An extra-disk quota is checked whoever sets it.
 type OrganizationAdminOnlyFieldsHook struct {
 	hooks.BaseHook
 }
@@ -57,7 +57,7 @@ func NewOrganizationAdminOnlyFieldsHook() hooks.Hook {
 func (h *OrganizationAdminOnlyFieldsHook) Execute(ctx *hooks.HookContext) error {
 	if updateMap, ok := ctx.NewEntity.(map[string]any); ok {
 		if quota, ok := updateMap["extra_disk_quota_gb"].(int); ok && quota < 0 {
-			return entityErrors.NewValidationError("extra_disk_quota_gb", "must be 0 or more")
+			return entityErrors.NewValidationError("extra_disk_quota_gb", "must be 0 or more, or -1 for the platform default")
 		}
 	}
 	if ctx.IsAdmin() {
