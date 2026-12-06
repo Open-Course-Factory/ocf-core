@@ -322,7 +322,7 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, "name", input.Name)
 	setUpdate(updates, "title", input.Title)
 	setUpdate(updates, "description", input.Description)
-	setUpdate(updates, "category_id", input.CategoryID)
+	updates["category_id"] = categoryIDEdit(input.CategoryID)
 	setUpdate(updates, "is_public", input.IsPublic)
 	setUpdate(updates, "kind", input.Kind)
 	setUpdate(updates, "ports", input.Ports)
@@ -344,6 +344,17 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, models.MachineTemplateImagesKey, input.CompatibleInstanceTypes)
 	setUpdate(updates, models.MachineTemplateEditModeKey, input.Mode)
 	return updates
+}
+
+// categoryIDEdit is the category an edit sends, "" for none. It is set
+// whether or not the edit names it: a JSON null decodes to nil like a missing
+// field, and the generic PATCH keeps only the fields the request named
+// (RetainRequestedFields), so null takes the category off like "".
+func categoryIDEdit(categoryID *string) string {
+	if categoryID == nil {
+		return ""
+	}
+	return *categoryID
 }
 
 func setUpdate[T any](updates map[string]any, column string, value *T) {

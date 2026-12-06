@@ -49,7 +49,7 @@ type MachineImageInput struct {
 // EditMachineTemplateInput changes a machine template. The organization and
 // the author are not editable. Mode says what happens to the labs running on
 // the template (MachineTemplateEditMode*); a template no lab uses needs none.
-// EditMachineTemplateInput: a category_id of "" takes the category off.
+// EditMachineTemplateInput: a category_id of "" or null takes the category off.
 type EditMachineTemplateInput struct {
 	Name             *string               `json:"name" mapstructure:"name"`
 	Title            *string               `json:"title" mapstructure:"title"`
