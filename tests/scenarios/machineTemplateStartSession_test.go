@@ -260,3 +260,34 @@ func TestMachineTemplateStartSession_FailingSetup_SessionAndSetupResultAnswered(
 	assert.Equal(t, "Reading package lists...\nE: Unable to locate package nope", out.SetupOutput)
 	assert.False(t, out.SetupFromBuild)
 }
+
+// The session's row keeps which template, and which version of it, the
+// learner had: an edit applied to every lab later keeps the template's id but
+// not its recipe, and must not rewrite that record.
+func TestMachineTemplateStartSession_RecordsTheTemplateAndItsRecipeHash(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	seedPersistenceUserKey(t, db, author)
+	template := models.MachineTemplate{Name: "web", Title: "Web", OrganizationID: &orgID, InstanceType: "S", OsType: "deb"}
+	require.NoError(t, db.Create(&template).Error)
+	ttSrv, _ := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, author, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out templateSessionAnswer
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+
+	startedOn := reloadTemplate(t, db, template.ID).RecipeHash
+	require.NotEmpty(t, startedOn)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", template.ID).Update("setup_script", "echo v2").Error)
+	require.NoError(t, models.RefreshRecipeHash(db, template.ID))
+	require.NotEqual(t, startedOn, reloadTemplate(t, db, template.ID).RecipeHash)
+
+	var terminal terminalModels.Terminal
+	require.NoError(t, db.First(&terminal, "session_id = ?", out.SessionID).Error)
+	require.NotNil(t, terminal.MachineTemplateID)
+	assert.Equal(t, template.ID, *terminal.MachineTemplateID)
+	assert.Equal(t, startedOn, terminal.MachineTemplateRecipeHash)
+}

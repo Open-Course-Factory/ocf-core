@@ -723,6 +723,8 @@ func newTerminalRow(userID string, orgID *uuid.UUID, userKey *models.UserTermina
 		SizeCPU:              input.SizeCPU,
 		SizeMemoryMB:         input.SizeMemoryMB,
 		MachineTemplateID:    input.MachineTemplateID,
+		// Which version of that template: an edit keeps its id, not its recipe.
+		MachineTemplateRecipeHash: input.MachineTemplateRecipeHash,
 		// Only a session composed with the network feature has internet to
 		// cut; tt-backend ignores the flag on the others.
 		NetworkDisabled: input.NetworkDisabled && input.Features["network"],
