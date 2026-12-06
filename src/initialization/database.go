@@ -278,6 +278,11 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := MigrateScenarioMachineTemplates(db); err != nil {
 		log.Fatalf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
 	}
+	// Logged, and startup goes on: labs keep running, and a template left on
+	// its old hash keeps copying its old build until the next start.
+	if err := RefreshRecipeHashes(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] refresh the recipe hashes: %v", err)
+	}
 	// Logged, and startup goes on, but a surviving key breaks every freeze,
 	// copy and image edit: each writes image rows that name no lab, which the
 	// key refuses. Labs keep running. (Only Postgres has the key: the SQLite

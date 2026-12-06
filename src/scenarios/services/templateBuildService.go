@@ -152,7 +152,7 @@ func (s *TemplateBuildService) buildRequest(template models.MachineTemplate, bac
 		InstanceKind: sessionInstanceKind(template.InstanceKind),
 		Size:         catalog.NormalizeSizeKey(size),
 		Features:     features,
-		Script:       scriptAsRunExecutes(template.SetupScript),
+		Script:       models.ScriptAsRun(template.SetupScript),
 		Env:          provisioningEnv(&models.Scenario{MachineTemplate: &template}, ""),
 	}, nil
 }
