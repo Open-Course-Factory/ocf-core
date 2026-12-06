@@ -330,12 +330,11 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		// Budget gate: the run's machines must fit in the user's remaining
 		// CPU/RAM budget together. A machine in the browser reserves none.
 		if budgetGateActive && item.Launchable && !provisioning.IsLocal() && provisioning.Size != "" {
-			fits, fitErr := judge.runFitsBudget(s, provisioning)
-			if fitErr != nil {
+			if reason, fitErr := judge.budgetMiss(s, provisioning); fitErr != nil {
 				slog.Warn("budget fit check failed for scenario", "scenario", s.Name, "err", fitErr)
-			} else if !fits {
+			} else if reason != "" {
 				item.Launchable = false
-				item.BlockReason = blockReasonForBudgetMiss(quotaSvc, resolvedPlan, provisioning.Size, s.Name)
+				item.BlockReason = reason
 			}
 		}
 
@@ -569,25 +568,27 @@ func respondProvisioningFailure(ctx *gin.Context, scenarioName string, err error
 	errors.Respond(ctx, http.StatusConflict, "No compatible environment available for this scenario")
 }
 
-// blockReasonForBudgetMiss names WHY the machine does not fit. A size larger
-// than the plan's own maximum never fits, however much the learner stops, so
-// reporting it as an exhausted budget sent them hunting for sessions they did
-// not have — the launcher told a learner with nothing running that their
-// "budget is fully used by your current sessions".
+// budgetMissReason names WHY a run of footprint does not fit, "" when it
+// does. A run larger than the plan itself never fits, however much the
+// learner stops, so reporting it as an exhausted budget sent them hunting for
+// sessions they did not have — the launcher told a learner with nothing
+// running that their "budget is fully used by your current sessions". A lab's
+// machines are weighed together: no plan caps their count, its budget does.
 //
-// The plan-capacity question belongs to the quota service, which owns the
-// arithmetic; this only chooses which of its two answers to name. A failure to
-// decide keeps the conservative, older reason.
-func blockReasonForBudgetMiss(quotaSvc paymentServices.QuotaService, plan *paymentModels.SubscriptionPlan, sizeKey string, scenarioName string) string {
-	allowed, err := quotaSvc.PlanAllowsSize(plan, sizeKey)
+// The arithmetic belongs to the quota service; this only chooses which of its
+// answers to name.
+func budgetMissReason(quota paymentServices.QuotaService, userID string, plan *paymentModels.SubscriptionPlan, footprint runFootprint) (string, error) {
+	if !quota.PlanHolds(plan, footprint.CPU, footprint.MemoryMB) {
+		return blockReasonSizeOverPlan, nil
+	}
+	check, err := quota.CheckBudget(userID, nil, plan, footprint.CPU, footprint.MemoryMB)
 	if err != nil {
-		slog.Warn("plan capacity check failed for scenario", "scenario", scenarioName, "err", err)
-		return blockReasonBudgetExhausted
+		return "", err
 	}
-	if !allowed {
-		return blockReasonSizeOverPlan
+	if !check.Allowed {
+		return blockReasonBudgetExhausted, nil
 	}
-	return blockReasonBudgetExhausted
+	return "", nil
 }
 
 // LaunchScenario godoc
@@ -897,26 +898,41 @@ func (sc *scenarioLaunchController) containerFits(quota paymentServices.QuotaSer
 	}
 }
 
-// runFitsBudget says the learner's remaining budget takes every machine of a
-// run of s at once, main being its main machine's provisioning.
-func (j cardJudge) runFitsBudget(s models.Scenario, main services.ScenarioProvisioning) (bool, error) {
-	sizes, err := j.sc.provisioningService.RunSizes(&s, main, j.orgID, j.plan)
+// budgetMiss is why the learner's budget does not take every machine of a
+// run of s at once (budgetMissReason), main being its main machine's
+// provisioning; "" when it does.
+func (j cardJudge) budgetMiss(s models.Scenario, main services.ScenarioProvisioning) (string, error) {
+	footprint, err := j.sc.footprintOf(&s, main, j.orgID, j.plan)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	cpu, memMB := 0, 0
+	return budgetMissReason(j.quota, j.userID, j.plan, footprint)
+}
+
+// runFootprint is what a run's machines reserve together.
+type runFootprint struct {
+	Machines int `json:"machines"`
+	CPU      int `json:"cpu"`
+	MemoryMB int `json:"memory_mb"`
+}
+
+// footprintOf sums the sizes every machine of a run of s takes, main being
+// its main machine's provisioning: the amount the launch's budget check
+// weighs (StartLabRun sums the same sizes).
+func (sc *scenarioLaunchController) footprintOf(s *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (runFootprint, error) {
+	sizes, err := sc.provisioningService.RunSizes(s, main, orgID, plan)
+	if err != nil {
+		return runFootprint{}, err
+	}
+	footprint := runFootprint{Machines: len(sizes)}
 	for _, key := range sizes {
 		size, ok := catalog.LookupSize(key)
 		if !ok {
-			return false, fmt.Errorf("unknown size %q", key)
+			return runFootprint{}, fmt.Errorf("unknown size %q", key)
 		}
-		cpu, memMB = cpu+size.CPU, memMB+size.MemoryMB
+		footprint.CPU, footprint.MemoryMB = footprint.CPU+size.CPU, footprint.MemoryMB+size.MemoryMB
 	}
-	check, err := j.quota.CheckBudget(j.userID, nil, j.plan, cpu, memMB)
-	if err != nil {
-		return false, err
-	}
-	return check.Allowed, nil
+	return footprint, nil
 }
 
 // quotaService is the budget engine the launch's own check uses.
