@@ -52,10 +52,10 @@ type templateSessionAnswer struct {
 	Status     string `json:"status"`
 }
 
-func TestMachineTemplateStartSession_LearnerOfTheOrg_StartsTheTemplatesMachine(t *testing.T) {
+func TestMachineTemplateStartSession_AuthorOfTheOrg_StartsItsLibraryTemplate(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	learner, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	seedPersistenceUserKey(t, db, learner)
 	template := models.MachineTemplate{Name: "router", Title: "Router", OrganizationID: &orgID, InstanceType: "S", OsType: "deb",
 		Hostname: "edge", InstanceKind: models.InstanceKindVM, Kind: models.MachineKindRouter}
@@ -103,15 +103,15 @@ func TestMachineTemplateStartSession_TemplateNoSessionMayStartThere_NotFoundAndN
 		t.Run(tc.name, func(t *testing.T) {
 			db := freshTestDB(t)
 			switchMachineTemplates(t, db, true)
-			learner, orgID := seedTemplateAuthor(t, db, "member", false)
-			seedPersistenceUserKey(t, db, learner)
+			author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+			seedPersistenceUserKey(t, db, author)
 			template := tc.template(orgID, createTestOrg(t, db, "other"))
 			template.InstanceType, template.Kind, template.InstanceKind = "S", models.MachineKindServer, models.InstanceKindContainer
 			require.NoError(t, db.Create(&template).Error)
 			ttSrv, rec := newPersistenceTTBackend(t)
 			configureTTServerForPersistence(t, ttSrv.URL)
 
-			w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+			w := startTemplateSession(t, db, author, template.ID.String(), map[string]any{"organization_id": orgID.String()})
 			assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 			assert.Zero(t, rec.calls)
 		})
@@ -148,7 +148,7 @@ func TestMachineTemplateStartSession_SwitchOff_ForbiddenAndNoMachine(t *testing.
 func TestMachineTemplateStartSession_SetupScriptRunsAsATestBootRunsIt(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	learner, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	seedPersistenceUserKey(t, db, learner)
 	template := models.MachineTemplate{Name: "web", Title: "Web", OrganizationID: &orgID, InstanceType: "S", OsType: "deb",
 		BuildFeatures: `["network"]`, SetupScript: "#!/bin/bash\napt-get install -y nginx"}
@@ -212,4 +212,21 @@ func TestMachineTemplateStartSession_PastDueBeyondGrace_PaymentRequired(t *testi
 
 	w := startTemplateSession(t, db, userID, template.ID.String(), nil)
 	assert.Equal(t, http.StatusPaymentRequired, w.Code, w.Body.String())
+}
+
+// A library template's disk is the starting state of the labs running on it,
+// so one who does not author templates in the organization starts public
+// templates only.
+func TestMachineTemplateStartSession_LearnerOnTheirOrgsTemplate_NotFoundAndNoMachine(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", true)
+	seedPersistenceUserKey(t, db, learner)
+	template := makeTemplate(t, db, "exam-machine", &orgID, false)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+	assert.Zero(t, rec.calls)
 }
