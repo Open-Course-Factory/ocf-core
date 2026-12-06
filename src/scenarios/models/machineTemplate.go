@@ -283,6 +283,28 @@ func TemplatesInUse(db *gorm.DB) *gorm.DB {
 	return db.Model(&Scenario{}).Select("scenarios.machine_template_id").Where("scenarios.machine_template_id IS NOT NULL")
 }
 
+// TemplatesOfLab are the ids of the templates lab runs on.
+func TemplatesOfLab(db *gorm.DB, labID uuid.UUID) *gorm.DB {
+	return db.Model(&Scenario{}).Select("scenarios.machine_template_id").
+		Where("scenarios.id = ? AND scenarios.machine_template_id IS NOT NULL", labID)
+}
+
+// TemplatesALabMayRunOn are the templates lab may run on, the one rule the
+// lab's template pick checks (RequireTemplateTheLabMayRunOn) and the editor
+// lists: not frozen (a frozen version is only reached by freezing), public or
+// of the lab's organization, and a lab's own template only for its own lab;
+// any other lab picks it once it is in the library.
+func TemplatesALabMayRunOn(db *gorm.DB, lab *Scenario) *gorm.DB {
+	templates := db.Model(&MachineTemplate{}).Where("machine_templates.frozen_at IS NULL")
+	if lab.OrganizationID == nil {
+		templates = templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id IS NULL", true)
+	} else {
+		templates = templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id = ?", true, *lab.OrganizationID)
+	}
+	return templates.Where("machine_templates.lab_owned = ? OR machine_templates.id IN (?)", false,
+		TemplatesOfLab(db.Session(&gorm.Session{NewDB: true}), lab.ID))
+}
+
 // LastRunOn is when the latest run of a lab on the template started, the
 // runs of deleted labs included; nil when none ran.
 // ponytail: a run records no template, so its lab's current one stands for

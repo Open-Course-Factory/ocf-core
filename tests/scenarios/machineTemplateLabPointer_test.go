@@ -217,3 +217,19 @@ func TestScenarioPatch_PointAtAnotherLabsOwnTemplate_Refused(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "another lab's own machine")
 	assert.Equal(t, *mine.MachineTemplateID, labTemplateID(t, db, mine.ID))
 }
+
+// A lab's own template stays its lab's after the lab is gone: another lab
+// picks it once it is in the library (promote), not before.
+func TestScenarioPatch_PointAtAnUnusedLabsOwnTemplate_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	gone := makeScenario(t, db, "gone", teacher, &orgID, false)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", gone.ID).Error)
+	mine := makeScenario(t, db, "mine", teacher, &orgID, false)
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/scenarios/"+mine.ID.String(), map[string]any{"machine_template_id": *gone.MachineTemplateID})
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Equal(t, *mine.MachineTemplateID, labTemplateID(t, db, mine.ID))
+}
