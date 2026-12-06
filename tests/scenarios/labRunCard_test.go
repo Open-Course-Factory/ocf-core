@@ -46,28 +46,17 @@ func (f labRunFixture) labCard(t *testing.T) map[string]any {
 	return nil
 }
 
-func TestLabRunCard_SaysWhatTheLaunchWouldRefuse(t *testing.T) {
-	cases := map[string]struct {
-		multiMachineLabs bool
-		maxMachines      int
-		reason           string
-	}{
-		"switch off": {false, 2, "multi_machine_labs_off"},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			f := newLabRunFixture(t, c.multiMachineLabs, c.maxMachines)
+func TestLabRunCard_SwitchOff_SaysWhatTheLaunchWouldRefuse(t *testing.T) {
+	f := newLabRunFixture(t, false)
 
-			card := f.labCard(t)
+	card := f.labCard(t)
 
-			assert.Equal(t, false, card["launchable"])
-			assert.Equal(t, c.reason, card["block_reason"])
-		})
-	}
+	assert.Equal(t, false, card["launchable"])
+	assert.Equal(t, "multi_machine_labs_off", card["block_reason"])
 }
 
 func TestLabRunCard_WeighsTheWholeRunsBudget(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	assert.Equal(t, true, f.labCard(t)["launchable"])
 
 	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
@@ -81,7 +70,7 @@ func TestLabRunCard_WeighsTheWholeRunsBudget(t *testing.T) {
 // The launcher shows how many machines a lab has, its main one included, on
 // the card and in the scenario list.
 func TestLabMachineCount_OnTheCardAndTheScenarioOutput(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 
 	assert.EqualValues(t, 2, f.labCard(t)["machine_count"])
 
@@ -95,7 +84,7 @@ func TestLabMachineCount_OnTheCardAndTheScenarioOutput(t *testing.T) {
 // The organization's scenario list counts every machine of a lab, not its
 // main one alone.
 func TestLabMachineCount_InTheOrganizationsScenarioList(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	orgID := uuid.New()
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("organization_id", orgID).Error)
 	gin.SetMode(gin.TestMode)

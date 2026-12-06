@@ -42,7 +42,7 @@ func TestUsersMeFeatures_OrgContext_GivesTheLabMachinesCap(t *testing.T) {
 		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "x", Enabled: true}).Error)
 		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MultiMachineLabsFeatureKey, Name: "y", Enabled: switchOn}).Error)
 		const userID = "lab-author"
-		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Réseau", Priority: 20, IsCatalog: true, MaxMachinesPerLab: 4})
+		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Réseau", Priority: 20, IsCatalog: true})
 		createUserSubscription(t, db, userID, plan)
 		org := createTeamOrgWithoutSubscription(t, db, "network-org", userID)
 

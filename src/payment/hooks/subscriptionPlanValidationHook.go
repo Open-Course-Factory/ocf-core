@@ -92,25 +92,7 @@ func (h *SubscriptionPlanValidationHook) Execute(ctx *hooks.HookContext) error {
 		}
 	}
 
-	if max, stated := maxMachinesPerLabField(ctx.NewEntity); stated && max < 1 {
-		return entityErrors.NewValidationError("max_machines_per_lab",
-			"must be at least 1, a plan whose labs may have no machine cannot run any lab")
-	}
-
 	return nil
-}
-
-// maxMachinesPerLabField reads a stated max_machines_per_lab. On create, 0 is
-// the field left out (the column default, 1, applies), so only a negative
-// value is stated; on update only a key in the patch is.
-func maxMachinesPerLabField(entity any) (int, bool) {
-	switch v := entity.(type) {
-	case *models.SubscriptionPlan:
-		return v.MaxMachinesPerLab, v.MaxMachinesPerLab != 0
-	case map[string]any:
-		return intField(v, "max_machines_per_lab")
-	}
-	return 0, false
 }
 
 // localMachinesField reads the stated local_machines value from either shape

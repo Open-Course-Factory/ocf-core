@@ -23,15 +23,15 @@ func switchMultiMachineLabs(t *testing.T, db *gorm.DB, on bool) {
 	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MultiMachineLabsFeatureKey, Name: "x", Enabled: on}).Error)
 }
 
-// seedLabAuthorWithMachineCap makes a teacher of a team organization whose own
-// plan allows labs of maxMachines machines.
-func seedLabAuthorWithMachineCap(t *testing.T, db *gorm.DB, maxMachines int) (string, uuid.UUID) {
+// seedLabAuthor makes a teacher of a team organization whose own plan
+// includes machine templates.
+func seedLabAuthor(t *testing.T, db *gorm.DB) (string, uuid.UUID) {
 	t.Helper()
 	userID := "author-" + uuid.NewString()[:8]
 	orgID := createTestOrg(t, db, "someone-else")
 	addOrgMember(t, db, orgID, userID, "teacher")
 	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
-		MaxMachinesPerLab: maxMachines, MachineTemplatesEnabled: true}
+		MachineTemplatesEnabled: true}
 	require.NoError(t, db.Create(plan).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID, Status: "active",
 		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
@@ -66,9 +66,9 @@ func TestMayHaveLabMachines_EitherSwitchOff_OnlyOneMachine(t *testing.T) {
 	}
 }
 
-func seedLabAuthorWithoutTemplateRight(t *testing.T, db *gorm.DB, maxMachines int) (string, uuid.UUID) {
+func seedLabAuthorWithoutTemplateRight(t *testing.T, db *gorm.DB) (string, uuid.UUID) {
 	t.Helper()
-	userID, orgID := seedLabAuthorWithMachineCap(t, db, maxMachines)
+	userID, orgID := seedLabAuthor(t, db)
 	require.NoError(t, db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)",
 		db.Model(&paymentModels.UserSubscription{}).Select("subscription_plan_id").Where("user_id = ?", userID)).
 		Update("machine_templates_enabled", false).Error)

@@ -65,10 +65,10 @@ type UserEffectiveFeaturesOutput struct {
 	// Only answered with an organization_id; false without one.
 	CanAuthorMachineTemplates bool `json:"can_author_machine_templates"`
 
-	// MaxMachinesPerLab is LabMachinesCap in the requested organization: how
-	// many machines the user's labs there may have, 1 with the
-	// multi_machine_labs switch off. Only answered with an organization_id; 0
-	// without one.
+	// MaxMachinesPerLab is LabMachinesCap: how many machines a lab may have,
+	// LabMachinesCeiling with the multi_machine_labs switch on, 1 with it off.
+	// No plan caps it; a lab's budget is weighed at launch. Only answered with
+	// an organization_id; 0 without one.
 	MaxMachinesPerLab int `json:"max_machines_per_lab"`
 }
 

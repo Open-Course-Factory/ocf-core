@@ -70,8 +70,8 @@ func labTopologyRouter(t *testing.T, db *gorm.DB, userID string, roles []string)
 	return r
 }
 
-// labTopologyFixture is a lab whose author's plan allows maxMachines machines
-// per lab, the machine_templates switch on and multi_machine_labs as given.
+// labTopologyFixture is a lab whose author may author machine templates, the
+// machine_templates switch on and multi_machine_labs as given.
 type labTopologyFixture struct {
 	db       *gorm.DB
 	author   string
@@ -79,12 +79,12 @@ type labTopologyFixture struct {
 	template models.MachineTemplate // a template of the lab's organization, two ports
 }
 
-func newLabTopologyFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labTopologyFixture {
+func newLabTopologyFixture(t *testing.T, multiMachineLabs bool) labTopologyFixture {
 	t.Helper()
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
 	switchMultiMachineLabs(t, db, multiMachineLabs)
-	author, orgID := seedLabAuthorWithMachineCap(t, db, maxMachines)
+	author, orgID := seedLabAuthor(t, db)
 	template := makeTemplate(t, db, "router", &orgID, false)
 	template.Ports = []models.MachinePort{{Name: "wan"}, {Name: "lan"}}
 	require.NoError(t, db.Save(&template).Error)
@@ -116,7 +116,7 @@ func (f labTopologyFixture) countMachines(t *testing.T) int64 {
 }
 
 func TestLabMachines_SwitchOff_NoSecondMachine(t *testing.T) {
-	f := newLabTopologyFixture(t, false, 4)
+	f := newLabTopologyFixture(t, false)
 
 	code, _ := f.addMachine(t, f.as(t, f.author), "client", 1)
 
@@ -126,7 +126,7 @@ func TestLabMachines_SwitchOff_NoSecondMachine(t *testing.T) {
 
 // No plan caps a lab's machines: its budget is weighed at launch.
 func TestLabMachines_SwitchOn_NoPlanCapsTheMachines(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 2)
+	f := newLabTopologyFixture(t, true)
 	r := f.as(t, f.author)
 
 	code, body := f.addMachine(t, r, "client", 1)
@@ -140,7 +140,7 @@ func TestLabMachines_SwitchOn_NoPlanCapsTheMachines(t *testing.T) {
 }
 
 func TestLabMachines_Administrator_BoundByTheSwitchNotByThePlan(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 1)
+	f := newLabTopologyFixture(t, true)
 	r := f.as(t, "admin-1", "administrator")
 
 	for i, name := range []string{"one", "two", "three"} {
@@ -151,7 +151,7 @@ func TestLabMachines_Administrator_BoundByTheSwitchNotByThePlan(t *testing.T) {
 }
 
 func TestLabMachines_SomeoneWhoDoesNotManageTheLab_Refused(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 4)
+	f := newLabTopologyFixture(t, true)
 
 	code, _ := f.addMachine(t, f.as(t, "learner-1"), "client", 1)
 
@@ -183,7 +183,7 @@ func TestLabMachines_ShapeChecked(t *testing.T) {
 	}
 	for name, attempt := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := newLabTopologyFixture(t, true, 8)
+			f := newLabTopologyFixture(t, true)
 			code, want := attempt(t, f, f.as(t, f.author))
 			assert.Equal(t, want, code)
 			assert.Equal(t, int64(1), f.countMachines(t), "the lab keeps its main machine alone")
@@ -192,7 +192,7 @@ func TestLabMachines_ShapeChecked(t *testing.T) {
 }
 
 func TestLabMachines_MainMachine_RenamedAndPlaced(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	main := f.lab.MainMachine()
 
 	w := callTemplates(t, f.as(t, f.author), http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+main.ID.String(),
@@ -206,7 +206,7 @@ func TestLabMachines_MainMachine_RenamedAndPlaced(t *testing.T) {
 }
 
 func TestLabMachines_TemplateOfAnotherOrganization_Refused(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	otherOrg := createTestOrg(t, f.db, "someone-else")
 	foreign := makeTemplate(t, f.db, "foreign", &otherOrg, false)
 
@@ -228,7 +228,7 @@ func (f labTopologyFixture) addSwitch(t *testing.T, r *gin.Engine, name, kind st
 }
 
 func TestLabSwitches_SwitchOff_RefusedToAdministratorsToo(t *testing.T) {
-	f := newLabTopologyFixture(t, false, 8)
+	f := newLabTopologyFixture(t, false)
 
 	code, _ := f.addSwitch(t, f.as(t, "admin-1", "administrator"), "lan", models.SwitchKindLab)
 
@@ -236,7 +236,7 @@ func TestLabSwitches_SwitchOff_RefusedToAdministratorsToo(t *testing.T) {
 }
 
 func TestLabSwitches_KindDefaultsToLab(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 
 	code, body := f.addSwitch(t, f.as(t, f.author), "lan", "")
 
@@ -256,7 +256,7 @@ func TestLabSwitches_ShapeChecked(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := newLabTopologyFixture(t, true, 8)
+			f := newLabTopologyFixture(t, true)
 			r := f.as(t, f.author)
 			if c.existing != "" {
 				code, body := f.addSwitch(t, r, c.existing, c.kind)
@@ -277,7 +277,7 @@ type cableFixture struct {
 }
 
 func newCableFixture(t *testing.T) cableFixture {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	r := f.as(t, f.author)
 	code, router := f.addMachine(t, r, "router", 1)
 	require.Equal(t, http.StatusCreated, code, router)
@@ -447,7 +447,7 @@ func TestLabMachines_StepsFollowTheirMachine(t *testing.T) {
 // A machine moves to another template under the lab PATCH's rule
 // (RequireTemplateTheLabMayRunOn): live, of the lab's organization or public.
 func TestLabMachines_TemplateChange_SameRuleAsTheLab(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	r := f.as(t, f.author)
 	code, body := f.addMachine(t, r, "client", 1)
 	require.Equal(t, http.StatusCreated, code, body)
@@ -491,7 +491,7 @@ func (f labTopologyFixture) cableTheMainMachine(t *testing.T) {
 // The lab PATCH moves the main machine to another template under the machine
 // PATCH's rule: the new template has the ports its cables plug into.
 func TestLabTopology_LabPatchRepoint_TemplateWithoutACabledPort_Conflict(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	f.cableTheMainMachine(t)
 	before := labTemplateID(t, f.db, f.lab.ID)
 
@@ -510,7 +510,7 @@ func TestLabTopology_LabPatchRepoint_TemplateWithoutACabledPort_Conflict(t *test
 // A template edit that drops a port a lab's cable plugs into is refused: the
 // lab would no longer run.
 func TestMachineTemplateEdit_DroppingACabledPort_Conflict(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	f.cableTheMainMachine(t)
 	templateID := labTemplateID(t, f.db, f.lab.ID)
 	r := machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"})
@@ -584,7 +584,7 @@ func TestLabTopology_ListFilteredOnALab_OnlyToThoseWhoSeeIt(t *testing.T) {
 // A colleague's lab machine is theirs: no machine of this lab runs on its
 // own template, or this lab's teacher would edit it from here.
 func TestLabMachines_AnotherLabsOwnTemplate_Refused(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	colleaguesLab := makeScenario(t, f.db, "colleagues-lab", "colleague", f.lab.OrganizationID, false)
 
 	w := callTemplates(t, f.as(t, f.author), http.MethodPost, ems.ResourceBasePath("ScenarioMachine"), map[string]any{
@@ -599,7 +599,7 @@ func TestLabMachines_AnotherLabsOwnTemplate_Refused(t *testing.T) {
 // Any machine's own template follows its lab, not only the main one's: a
 // colleague who teaches in the organization may not change it.
 func TestLabMachines_ColleagueOnAnotherMachinesOwnTemplate_Forbidden(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	colleague := seedTemplateAuthorIn(t, f.db, *f.lab.OrganizationID, "teacher", true)
 	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
 	require.NoError(t, f.db.Create(&router).Error)
@@ -626,7 +626,7 @@ func TestLabMachines_ColleagueOnAnotherMachinesOwnTemplate_Forbidden(t *testing.
 // A template only a secondary machine runs on is in use: the managers'
 // unused list counts every machine of a lab, not only its main one.
 func TestMachineTemplateList_Unused_ASecondaryMachinesTemplateIsUsed(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
 	require.NoError(t, f.db.Create(&router).Error)
 	unpicked := makeTemplate(t, f.db, "unpicked", f.lab.OrganizationID, false)
@@ -639,7 +639,7 @@ func TestMachineTemplateList_Unused_ASecondaryMachinesTemplateIsUsed(t *testing.
 // A machine removed from a lab stops crediting its template with the lab's
 // runs: only runs started while it was there count.
 func TestLastRunOn_RemovedMachine_LaterRunsDoNotCount(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
 	require.NoError(t, f.db.Create(&router).Error)
 	whileThere := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
@@ -681,7 +681,7 @@ func TestTemplateUse_Postgres(t *testing.T) {
 
 // The editor's list for a lab holds the own template of each of its machines.
 func TestMachineTemplateList_ForLab_EveryMachinesOwnTemplate(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
 	require.NoError(t, f.db.Create(&router).Error)
 	routersOwn, err := models.GiveMachineItsOwnTemplate(f.db, f.lab, router)
@@ -695,7 +695,7 @@ func TestMachineTemplateList_ForLab_EveryMachinesOwnTemplate(t *testing.T) {
 // A run machine records the template it started on: that template is the one
 // credited, even once its lab has moved to another.
 func TestLastRunOn_CreditsTheTemplateTheRunMachineStartedOn(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	before := makeTemplate(t, f.db, "before", f.lab.OrganizationID, false)
 	started := time.Now().Add(-time.Hour).Truncate(time.Second)
 	terminal := terminalModels.Terminal{SessionID: "run-on-before", UserID: "learner", State: terminalModels.StateDeleted,

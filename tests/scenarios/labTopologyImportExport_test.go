@@ -159,7 +159,7 @@ func TestLabTopology_Import_SwitchOff_RefusedAndNothingWritten(t *testing.T) {
 func TestLabTopology_Import_MoreMachinesThanThePlanOnceAllowed_Accepted(t *testing.T) {
 	db := freshTestDB(t)
 	enableNetworkLabs(t, db)
-	author, orgID := seedLabAuthorWithMachineCap(t, db, 2)
+	author, orgID := seedLabAuthor(t, db)
 
 	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), author, []string{"member"}, &orgID)
 
@@ -170,7 +170,7 @@ func TestLabTopology_Import_MoreMachinesThanThePlanOnceAllowed_Accepted(t *testi
 func TestLabTopology_OrgImportJSON_SwitchOff_Answers403(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	author, orgID := seedLabAuthorWithMachineCap(t, db, 4)
+	author, orgID := seedLabAuthor(t, db)
 	body, err := json.Marshal(networkLabInput())
 	require.NoError(t, err)
 
@@ -336,7 +336,7 @@ func TestLabTopology_Import_InlineMachineOfALongLab_NameTrimmed(t *testing.T) {
 // The main machine's ports travel with the scenario's own machine fields: a
 // lab cabled on one of them exports a file that imports the same network.
 func TestLabTopology_MainMachinePorts_ExportThenImport(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 8)
+	f := newLabTopologyFixture(t, true)
 	require.NoError(t, scenarioHooks.NewScenarioMachineTemplateHook(f.db).Execute(&hooks.HookContext{
 		EntityName: "Scenario", HookType: hooks.BeforeUpdate, OldEntity: f.lab,
 		NewEntity: map[string]any{"machine_template_id": f.template.ID}, // ports wan, lan
@@ -507,7 +507,7 @@ func TestLabTopology_Export_SortsSwitchesAndCables(t *testing.T) {
 func TestLabTopology_Import_WithoutTheTemplateAuthoringRight_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	enableNetworkLabs(t, db)
-	author, orgID := seedLabAuthorWithoutTemplateRight(t, db, 4)
+	author, orgID := seedLabAuthorWithoutTemplateRight(t, db)
 	seeder := services.NewScenarioSeedService(db)
 
 	_, _, err := seeder.SeedScenario(networkLabInput(), author, []string{"member"}, &orgID)
