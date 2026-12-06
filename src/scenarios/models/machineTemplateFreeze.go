@@ -18,8 +18,10 @@ var ErrNoLabToFreezeFor = errors.New("no lab runs on this machine template any m
 // it, in every organization: a frozen copy, with the template's images, that
 // each of their machines on it now runs on. They keep their machine whoever
 // edits the template next. One transaction: no lab is left between the two.
-func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) error {
-	return db.Transaction(func(tx *gorm.DB) error {
+// It returns the frozen copy's id.
+func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) (uuid.UUID, error) {
+	var frozenID uuid.UUID
+	err := db.Transaction(func(tx *gorm.DB) error {
 		var images []ScenarioInstanceType
 		if err := tx.Where("machine_template_id = ?", template.ID).Order("priority").Find(&images).Error; err != nil {
 			return err
@@ -35,8 +37,10 @@ func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) err
 		if moved.RowsAffected == 0 {
 			return ErrNoLabToFreezeFor // rolls the copy back
 		}
+		frozenID = frozen.ID
 		return nil
 	})
+	return frozenID, err
 }
 
 // frozenVersionOf is template as it stands, named after the day it was

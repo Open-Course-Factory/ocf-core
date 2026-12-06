@@ -264,23 +264,32 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 		}
 	}
 	err = h.db.Transaction(func(tx *gorm.DB) error {
+		// Read before a freeze moves the labs to the frozen copy.
+		audit, err := labsReachedBy(tx, old.ID)
+		if err != nil {
+			return err
+		}
 		if freeze {
-			if err := models.FreezeForItsLabs(tx, old, time.Now()); err != nil {
+			frozenID, err := models.FreezeForItsLabs(tx, old, time.Now())
+			if err != nil {
 				return err
 			}
+			audit.FrozenTemplateID = &frozenID
 		}
 		if newImages != nil {
 			if err := models.ReplaceTemplateImages(tx, old.ID, uuid.Nil, *newImages); err != nil {
 				return err
 			}
 		}
-		if len(updates) == 0 {
-			return nil
+		if len(updates) > 0 {
+			if err := tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error; err != nil {
+				return err
+			}
 		}
-		return tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error
+		return auditTemplateChange(tx, templateEditEvent(audit), ctx.UserID, old, audit)
 	})
-	// Saved here, with the freeze and the images: the generic UPDATE that
-	// follows the hooks has nothing left to write.
+	// Saved here, with the freeze, the images and the audit row: the generic
+	// UPDATE that follows the hooks has nothing left to write.
 	clear(updates)
 	if errors.Is(err, models.ErrNoLabToFreezeFor) {
 		return entityErrors.NewConflictError("Someone saved this machine template meanwhile: reload it and save again")
