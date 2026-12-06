@@ -58,6 +58,7 @@ func RegisterEntities() {
 	scenarioRegistration.RegisterScenarioFlag(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioAssignment(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioInstanceType(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterMachineTemplateCategory(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterMachineTemplate(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterTemplateBuild(ems.GlobalEntityRegistrationService)
 
