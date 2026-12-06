@@ -283,6 +283,22 @@ func TemplatesInUse(db *gorm.DB) *gorm.DB {
 	return db.Model(&Scenario{}).Select("scenarios.machine_template_id").Where("scenarios.machine_template_id IS NOT NULL")
 }
 
+// LastRunOn is when the latest run of a lab on the template started, the
+// runs of deleted labs included; nil when none ran.
+// ponytail: a run records no template, so its lab's current one stands for
+// it: a lab moved to another template, or onto a frozen copy, credits that one
+// with its past runs. Exact once each run machine records its template.
+func LastRunOn(db *gorm.DB, templateID uuid.UUID) (*time.Time, error) {
+	var started []time.Time
+	err := db.Model(&ScenarioSession{}).Joins("JOIN scenarios ON scenarios.id = scenario_sessions.scenario_id").
+		Where("scenarios.machine_template_id = ?", templateID).
+		Order("scenario_sessions.started_at DESC").Limit(1).Pluck("scenario_sessions.started_at", &started).Error
+	if err != nil || len(started) == 0 {
+		return nil, err
+	}
+	return &started[0], nil
+}
+
 // TemplateSharedBeyond says whether the template is more than lab's own:
 // public, frozen, or run by another live lab (LabsRunningOn). Such a template is never written
 // through one lab: the lab PATCH refuses, a re-import copies it.

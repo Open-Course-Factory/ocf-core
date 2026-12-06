@@ -73,8 +73,25 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 	rights := templateRightsLike(c, db, models.MachineTemplate{BaseModel: entityManagementModels.BaseModel{ID: output.ID},
 		OrganizationID: output.OrganizationID, IsPublic: output.IsPublic, LabOwned: output.LabOwned, CreatedByID: output.CreatedByID})
 	output.CanManage, output.CanApplyToAll = rights.manage, rights.applyToAll
+	if err := settleTemplateUse(db, &output); err != nil {
+		return err
+	}
 	*wrapper = output
 	return nil
+}
+
+// settleTemplateUse sets used_by_labs and last_used_at, read from the labs
+// on the template and their runs (models.LabsRunningOn, LastRunOn).
+// ponytail: two queries per template read; one grouped query each for the
+// list if pages grow.
+func settleTemplateUse(db *gorm.DB, output *dto.MachineTemplateOutput) error {
+	var labs int64
+	if err := models.LabsRunningOn(db, output.ID).Count(&labs).Error; err != nil {
+		return err
+	}
+	lastRun, err := models.LastRunOn(db, output.ID)
+	output.UsedByLabs, output.LastUsedAt = int(labs), lastRun
+	return err
 }
 
 const templateRightsMemoKey = "machine_template_rights"
