@@ -1201,3 +1201,30 @@ func TestPreviewLab_BudgetRefusal_AnsweredAsALaunch(t *testing.T) {
 		})
 	}
 }
+
+// The lab drawn on the run's page lists each machine's equipment: the
+// distribution and size it was started with.
+func TestLabRun_Info_ListsEachMachinesEquipment(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.ID.String()+"/info", nil))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Lab struct {
+			Machines []map[string]any `json:"machines"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	require.Len(t, info.Lab.Machines, 2)
+	for _, machine := range info.Lab.Machines {
+		assert.Equal(t, "debian", machine["distribution"], "machine %v", machine["name"])
+		assert.Equal(t, "S", machine["size"], "machine %v", machine["name"])
+		assert.EqualValues(t, 1, machine["vcpu"], "machine %v", machine["name"])
+		assert.EqualValues(t, 512, machine["memory_mb"], "machine %v", machine["name"])
+	}
+}

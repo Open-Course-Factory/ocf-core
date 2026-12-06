@@ -776,6 +776,12 @@ type RunLabMachine struct {
 	Y     float64 `json:"y"`
 	// TerminalSessionID is the machine's terminal, which the console opens.
 	TerminalSessionID string `json:"terminal_session_id"`
+	// The equipment the machine was started with: its distribution's
+	// catalogue name, its size, and that size's vCPUs and memory.
+	Distribution string  `json:"distribution,omitempty"`
+	Size         string  `json:"size,omitempty"`
+	VCPU         float64 `json:"vcpu,omitempty"`
+	MemoryMB     int     `json:"memory_mb,omitempty"`
 }
 
 // RunLabSwitch is one switch of a lab run: kind lab or internet.
