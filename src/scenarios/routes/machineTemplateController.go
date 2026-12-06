@@ -1,6 +1,7 @@
 package scenarioController
 
 import (
+	"log/slog"
 	"net/http"
 
 	"soli/formations/src/auth/errors"
@@ -58,15 +59,19 @@ func (c *machineTemplateController) OrgCreate(ctx *gin.Context) {
 }
 
 // createTemplate runs the create hooks (who may author it, its shape, its
-// author), saves the template and answers 201 with it.
+// author), saves the template, runs the after-create hooks (its audit row)
+// and answers 201 with it.
 func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *models.MachineTemplate) {
-	if err := runMachineTemplateBeforeCreateHooks(ctx, template); err != nil {
+	if err := runMachineTemplateCreateHooks(ctx, hooks.BeforeCreate, template); err != nil {
 		entityManagementController.HandleEntityError(ctx, err)
 		return
 	}
 	if err := c.db.Create(template).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to create the machine template")
 		return
+	}
+	if err := runMachineTemplateCreateHooks(ctx, hooks.AfterCreate, template); err != nil {
+		slog.Warn("after_create hooks failed for a machine template", "template_id", template.ID, "err", err) // as the generic POST
 	}
 	output := scenarioRegistration.MachineTemplateToOutput(template)
 	output.CanManage = true // the hooks just checked the caller authors it
@@ -134,12 +139,12 @@ func (c *machineTemplateController) requireReadable(ctx *gin.Context, templateID
 	return true
 }
 
-// runMachineTemplateBeforeCreateHooks runs the checks the generic POST runs,
+// runMachineTemplateCreateHooks runs the create hooks the generic POST runs,
 // so a create route of its own cannot skip them.
-func runMachineTemplateBeforeCreateHooks(ctx *gin.Context, template *models.MachineTemplate) error {
+func runMachineTemplateCreateHooks(ctx *gin.Context, hookType hooks.HookType, template *models.MachineTemplate) error {
 	return hooks.GlobalHookRegistry.ExecuteHooks(&hooks.HookContext{
 		EntityName: "MachineTemplate",
-		HookType:   hooks.BeforeCreate,
+		HookType:   hookType,
 		NewEntity:  template,
 		UserID:     ctx.GetString("userId"),
 		UserRoles:  ctx.GetStringSlice("userRoles"),
