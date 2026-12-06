@@ -323,19 +323,25 @@ func TemplatesOfLab(db *gorm.DB, labID uuid.UUID) *gorm.DB {
 		Where("scenarios.id = ? AND scenarios.machine_template_id IS NOT NULL", labID)
 }
 
+// TemplatesUsableIn are the templates a machine of the organization orgID
+// (nil: of the platform) may be built from: public ones and that
+// organization's, never a frozen copy (a frozen version is only reached by
+// freezing). Labs and template sessions both start from it.
+func TemplatesUsableIn(db *gorm.DB, orgID *uuid.UUID) *gorm.DB {
+	templates := db.Model(&MachineTemplate{}).Where("machine_templates.frozen_at IS NULL")
+	if orgID == nil {
+		return templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id IS NULL", true)
+	}
+	return templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id = ?", true, *orgID)
+}
+
 // TemplatesALabMayRunOn are the templates lab may run on, the one rule the
 // lab's template pick checks (RequireTemplateTheLabMayRunOn) and the editor
-// lists: not frozen (a frozen version is only reached by freezing), public or
-// of the lab's organization, and a lab's own template only for its own lab;
-// any other lab picks it once it is in the library.
+// lists: those usable in its organization (TemplatesUsableIn), and a lab's
+// own template only for its own lab; any other lab picks it once it is in
+// the library.
 func TemplatesALabMayRunOn(db *gorm.DB, lab *Scenario) *gorm.DB {
-	templates := db.Model(&MachineTemplate{}).Where("machine_templates.frozen_at IS NULL")
-	if lab.OrganizationID == nil {
-		templates = templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id IS NULL", true)
-	} else {
-		templates = templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id = ?", true, *lab.OrganizationID)
-	}
-	return templates.Where("machine_templates.lab_owned = ? OR machine_templates.id IN (?)", false,
+	return TemplatesUsableIn(db, lab.OrganizationID).Where("machine_templates.lab_owned = ? OR machine_templates.id IN (?)", false,
 		TemplatesOfLab(db.Session(&gorm.Session{NewDB: true}), lab.ID))
 }
 
@@ -393,11 +399,6 @@ func RewriteLabMachine(tx *gorm.DB, lab *Scenario, machine map[string]any, image
 	}
 	return ReplaceTemplateImages(tx, *lab.MachineTemplateID, lab.ID, images)
 }
-
-// InTheLibrary is the SQL condition of a library template, the kind members
-// read and start sessions of: no lab's own template, no frozen copy. Its one
-// placeholder takes false.
-const InTheLibrary = "machine_templates.lab_owned = ? AND machine_templates.frozen_at IS NULL"
 
 // GiveLabItsOwnTemplate repoints lab at a new template of its own, a copy of
 // the machine it runs on now, images included, in lab's organization.
