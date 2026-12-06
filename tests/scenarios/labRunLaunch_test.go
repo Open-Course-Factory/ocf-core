@@ -1153,3 +1153,51 @@ func TestLaunchLab_BudgetRefusal_SaysHowManyMachinesFit(t *testing.T) {
 	assert.Equal(t, 1, body.Lab.Fits)
 	assert.Equal(t, "S", body.Lab.Size)
 }
+
+// previewLab previews the lab as its author (an administrator here) would.
+func (f labRunFixture) previewLab(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	w := httptest.NewRecorder()
+	setupPreviewRouterWithAdminStub(t, f.db, f.learner).ServeHTTP(w,
+		httptest.NewRequest(http.MethodPost, "/api/v1/scenarios/"+f.lab.ID.String()+"/preview", nil))
+	f.waitForTheBuild(t)
+	return w
+}
+
+// A preview of a lab refused for its budget is answered as a launch is: the
+// structured 403 that says how many machines fit.
+func TestPreviewLab_BudgetRefusal_AnsweredAsALaunch(t *testing.T) {
+	cases := map[string]func(f labRunFixture){
+		"the plan's budget": func(f labRunFixture) {
+			require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+				Updates(map[string]any{"max_cpu": 1000, "max_memory_mb": 600}).Error)
+		},
+		"tt-backend's key budget": func(f labRunFixture) {
+			f.tt.labRefusals = 2 // refused, refreshed, refused again
+			require.NoError(t, f.db.Model(&terminalModels.UserTerminalKey{}).Where("user_id = ?", f.learner).
+				Update("terminal_trainer_key_id", 7).Error)
+		},
+	}
+	for name, refuse := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newLabRunFixture(t, true, 2)
+			refuse(f)
+
+			w := f.previewLab(t)
+
+			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+			var body struct {
+				Reason string `json:"reason"`
+				Lab    *struct {
+					Machines int    `json:"machines"`
+					Size     string `json:"size"`
+				} `json:"lab"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.Equal(t, "budget_exhausted", body.Reason)
+			require.NotNil(t, body.Lab, w.Body.String())
+			assert.Equal(t, 2, body.Lab.Machines)
+			assert.Equal(t, "S", body.Lab.Size)
+		})
+	}
+}
