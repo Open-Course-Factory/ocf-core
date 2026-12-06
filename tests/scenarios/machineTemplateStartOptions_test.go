@@ -13,6 +13,7 @@ import (
 
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	paymentMiddleware "soli/formations/src/payment/middleware"
+	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
 )
 
@@ -101,4 +102,72 @@ func TestMachineTemplateStartOptions_SwitchOff_None(t *testing.T) {
 	configureTTServerForPersistence(t, ttSrv.URL)
 
 	assert.Empty(t, templateStartOptions(t, db, learner, orgID.String()))
+}
+
+// serveCatalog answers the fake tt-backend's distributions and features
+// with the test's own, counting the distribution reads.
+func serveCatalog(rec *persistenceRecorder, distribution map[string]any, features []map[string]any) *int {
+	distributionReads := 0
+	rec.intercept = func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/1.0/distributions":
+			distributionReads++
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode([]map[string]any{distribution})
+			return true
+		case "/1.0/features":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(features)
+			return true
+		}
+		return false
+	}
+	return &distributionReads
+}
+
+func TestMachineTemplateStartOptions_RefusalsAsAStartRefuses(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true) // plan without network, 1024 MiB
+	tooSmall := models.MachineTemplate{Name: "tiny", OrganizationID: &orgID, InstanceType: "XS",
+		CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "ubuntu"}}}
+	online := models.MachineTemplate{Name: "online", OrganizationID: &orgID, InstanceType: "S", RequiredFeatures: `["network"]`}
+	fits := models.MachineTemplate{Name: "fits", OrganizationID: &orgID, InstanceType: "S"}
+	for _, template := range []*models.MachineTemplate{&tooSmall, &online, &fits} {
+		require.NoError(t, db.Create(template).Error)
+	}
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+	distributionReads := serveCatalog(rec,
+		map[string]any{"name": "ubuntu", "prefix": "ubu", "os_type": "deb", "min_size_key": "S", "default_size_key": "S", "supported_features": []string{"network"}},
+		[]map[string]any{{"key": "network", "name": "Network"}})
+
+	byTemplate := map[string]startOption{}
+	for _, option := range templateStartOptions(t, db, author, orgID.String()) {
+		byTemplate[option.TemplateID] = option
+	}
+	assert.Equal(t, "min_size", byTemplate[tooSmall.ID.String()].Reason)
+	assert.False(t, byTemplate[tooSmall.ID.String()].Allowed)
+	assert.Equal(t, "plan_disabled", byTemplate[online.ID.String()].Reason)
+	require.Len(t, byTemplate[online.ID.String()].Features, 1)
+	assert.Equal(t, "network", byTemplate[online.ID.String()].Features[0].Key)
+	assert.False(t, byTemplate[online.ID.String()].Features[0].Allowed)
+	assert.True(t, byTemplate[fits.ID.String()].Allowed, byTemplate[fits.ID.String()].Reason)
+	assert.Equal(t, 1, *distributionReads, "one read of the backend's catalog for the whole list")
+}
+
+func TestMachineTemplateStartOptions_BudgetExhausted(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	userID := "template-options-budget-user"
+	seedBudgetExhaustedUser(t, db, userID, "unused-lab") // 256 MiB
+	big := makeTemplate(t, db, "big", nil, true)
+	require.NoError(t, db.Model(&big).Update("instance_type", "M").Error)
+	ttSrv, _ := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	options := templateStartOptions(t, db, userID, "")
+	require.Len(t, options, 1)
+	assert.False(t, options[0].Allowed)
+	assert.Contains(t, []string{"budget_exhausted", "size_over_plan"}, options[0].Reason)
 }
