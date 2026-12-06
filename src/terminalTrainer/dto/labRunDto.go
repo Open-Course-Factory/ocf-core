@@ -41,6 +41,14 @@ type TTLabSession struct {
 	Name string `json:"name"`
 }
 
+// LabState is what tt-backend says of a lab run's cables: each port's state,
+// and whether its backend lets a learner cut them (Incus 6.21+); nil when
+// tt-backend does not say.
+type LabState struct {
+	RewiringSupported *bool          `json:"rewiring_supported"`
+	Ports             []LabPortState `json:"ports"`
+}
+
 // LabPortState is one port of a machine of a lab run and whether it is
 // connected, as tt-backend's LabNICState.
 type LabPortState struct {

@@ -119,9 +119,9 @@ func (p *terminalProxyClient) deleteLab(labRunID, userAPIKey string) error {
 	return err
 }
 
-// labPortStates reads the state of every port of a lab run (GET
-// /1.0/labs/{id}).
-func (p *terminalProxyClient) labPortStates(labRunID, userAPIKey string) ([]dto.LabPortState, error) {
+// labState reads the state of every port of a lab run, and whether its
+// backend can cut them (GET /1.0/labs/{id}).
+func (p *terminalProxyClient) labState(labRunID, userAPIKey string) (*dto.LabState, error) {
 	endpoint := fmt.Sprintf("%s/%s/labs/%s", p.baseURL, p.apiVersion, url.PathEscape(labRunID))
 	opts := utils.DefaultHTTPClientOptions()
 	utils.ApplyOptions(&opts, utils.WithAPIKey(userAPIKey))
@@ -129,13 +129,11 @@ func (p *terminalProxyClient) labPortStates(labRunID, userAPIKey string) ([]dto.
 	if err != nil {
 		return nil, err
 	}
-	var state struct {
-		Ports []dto.LabPortState `json:"ports"`
-	}
+	var state dto.LabState
 	if err := resp.DecodeJSON(&state); err != nil {
 		return nil, utils.ExternalAPIError("Terminal Trainer", "decode lab state", err)
 	}
-	return state.Ports, nil
+	return &state, nil
 }
 
 // setLabPort plugs a machine's port into its switch, or unplugs it.

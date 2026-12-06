@@ -49,7 +49,7 @@ type scenarioController struct {
 
 // labPortReader reads whether each port of a lab run is connected.
 type labPortReader interface {
-	LabPortStates(sessionID string) ([]terminalDto.LabPortState, error)
+	LabState(sessionID string) (*terminalDto.LabState, error)
 }
 
 // NewScenarioController creates a new scenario controller with its service dependencies
@@ -645,17 +645,18 @@ func (sc *scenarioController) GetLocalMachineApps(ctx *gin.Context) {
 }
 
 // drawCableStates says on each cable of lab whether it is connected, as
-// tt-backend reads it. When tt-backend cannot tell, the cables say nothing
-// rather than a guess.
+// tt-backend reads it, and on the lab whether its backend can cut them. When
+// tt-backend cannot tell, the lab says nothing rather than a guess.
 func (sc *scenarioController) drawCableStates(lab *dto.RunLab, runTerminalID string) {
-	states, err := sc.labPorts.LabPortStates(runTerminalID)
+	state, err := sc.labPorts.LabState(runTerminalID)
 	if err != nil {
 		slog.Warn("could not read the lab run's port states", "terminal_session_id", runTerminalID, "err", err)
 		return
 	}
-	connected := make(map[string]bool, len(states))
-	for _, state := range states {
-		connected[state.Machine+"/"+state.Port] = state.Connected
+	lab.RewiringSupported = state.RewiringSupported
+	connected := make(map[string]bool, len(state.Ports))
+	for _, port := range state.Ports {
+		connected[port.Machine+"/"+port.Port] = port.Connected
 	}
 	for i, cable := range lab.Cables {
 		if state, known := connected[cable.Machine+"/"+cable.Port]; known {
