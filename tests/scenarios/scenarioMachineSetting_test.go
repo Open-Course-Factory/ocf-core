@@ -185,3 +185,28 @@ func TestScenarioMachineBoot_ImportRefusesAppend(t *testing.T) {
 	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil)
 	require.ErrorContains(t, err, "append")
 }
+
+// tt-backend records a command by cutting the console line after the prompt's
+// last "$ ", "# ", "> " or "% " (stripPrompt). A prompt without one of those
+// endings would be recorded as part of every command the learner types.
+func TestScenarioShellPromptProblem_NeedsAnEndingTheRecorderCuts(t *testing.T) {
+	for _, prompt := range []string{"", `\u@\h:\w\$ `, "routeur # ", "R1> ", "zsh% "} {
+		assert.Empty(t, models.ScenarioShellPromptProblem(prompt), "%q is a prompt the recorder cuts", prompt)
+	}
+	for _, prompt := range []string{"[routeur] ", `\u@\h:\w\$`, "routeur:"} {
+		assert.NotEmpty(t, models.ScenarioShellPromptProblem(prompt), "%q has no ending the recorder cuts", prompt)
+	}
+}
+
+func TestScenarioMachineHook_RefusesAPromptTheRecorderCannotCut(t *testing.T) {
+	h := scenarioHooks.NewScenarioMachineHook()
+	run := func(hookType hooks.HookType, entity any) error {
+		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
+	}
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{ShellPrompt: "routeur # "}}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{MachineTemplate: &models.MachineTemplate{ShellPrompt: "[routeur] "}}))
+
+	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"shell_prompt": "routeur # "}))
+	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"shell_prompt": ""}), "clearing it keeps the image's prompt")
+	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"shell_prompt": "[routeur] "}))
+}
