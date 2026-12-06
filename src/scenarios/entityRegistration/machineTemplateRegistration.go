@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
@@ -37,7 +36,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				DtoToModel: MachineTemplateFromCreateInput,
 				DtoToMap:   MachineTemplateUpdates,
 			},
-			DefaultIncludes: []string{"CompatibleInstanceTypes"},
+			DefaultIncludes: []string{"CompatibleInstanceTypes", "Category"},
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
@@ -217,7 +216,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		Name:                    model.Name,
 		Title:                   model.Title,
 		Description:             model.Description,
-		Category:                model.Category,
+		Category:                categoryRef(model.Category),
 		OrganizationID:          model.OrganizationID,
 		CreatedByID:             model.CreatedByID,
 		IsPublic:                model.IsPublic,
@@ -248,6 +247,15 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 	}
 }
 
+// categoryRef is the template's category as outputs name it, nil without
+// one (or once deleted).
+func categoryRef(category *models.MachineTemplateCategory) *dto.MachineTemplateCategoryRef {
+	if category == nil {
+		return nil
+	}
+	return &dto.MachineTemplateCategoryRef{ID: category.ID, Name: category.Name}
+}
+
 // orEmpty answers none as an empty list: a client reads [] where a legacy row
 // or an unset field holds null.
 func orEmpty[T any](items []T) []T {
@@ -266,7 +274,7 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 		Name:                    input.Name,
 		Title:                   input.Title,
 		Description:             input.Description,
-		Category:                strings.TrimSpace(input.Category),
+		CategoryID:              input.CategoryID,
 		OrganizationID:          input.OrganizationID,
 		IsPublic:                input.IsPublic,
 		Kind:                    input.Kind,
@@ -314,9 +322,7 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, "name", input.Name)
 	setUpdate(updates, "title", input.Title)
 	setUpdate(updates, "description", input.Description)
-	if input.Category != nil {
-		updates["category"] = strings.TrimSpace(*input.Category)
-	}
+	setUpdate(updates, "category_id", input.CategoryID)
 	setUpdate(updates, "is_public", input.IsPublic)
 	setUpdate(updates, "kind", input.Kind)
 	setUpdate(updates, "ports", input.Ports)
