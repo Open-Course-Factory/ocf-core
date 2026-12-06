@@ -260,8 +260,8 @@ func (tt *labTTBackend) answerLabState(w http.ResponseWriter, labID string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": labID, "ports": ports})
 }
 
-// labRunFixture is a learner whose plan allows labs of maxMachines machines,
-// both platform switches on, and a public lab: the main machine and a router
+// labRunFixture is a learner whose plan holds a lab of two S machines, the
+// machine_templates switch on, multi_machine_labs as given, and a public lab: the main machine and a router
 // on a LAN switch, its one step run on the router.
 type labRunFixture struct {
 	db      *gorm.DB
@@ -270,7 +270,7 @@ type labRunFixture struct {
 	tt      *labTTBackend
 }
 
-func newLabRunFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labRunFixture {
+func newLabRunFixture(t *testing.T, multiMachineLabs bool) labRunFixture {
 	t.Helper()
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
@@ -278,7 +278,7 @@ func newLabRunFixture(t *testing.T, multiMachineLabs bool, maxMachines int) labR
 	learner := "lab-learner-" + uuid.NewString()[:8]
 	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()}, Name: "Lab plan " + learner,
 		Priority: 10, MaxSessionDurationMinutes: 60, MaxCPU: 8000, MaxMemoryMB: 8192, IsActive: true,
-		BillingInterval: "month", Currency: "eur", MaxMachinesPerLab: maxMachines, NetworkAccessEnabled: true}
+		BillingInterval: "month", Currency: "eur", NetworkAccessEnabled: true}
 	require.NoError(t, db.Create(plan).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: learner, SubscriptionPlanID: plan.ID, Status: "active",
 		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
@@ -336,7 +336,7 @@ func (f labRunFixture) labTerminals(t *testing.T) map[string]terminalModels.Term
 }
 
 func TestLaunchLab_SeveralMachines_OneLabRunAndATerminalPerMachine(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 
 	w := f.launch(t)
 
@@ -360,7 +360,7 @@ func TestLaunchLab_SeveralMachines_OneLabRunAndATerminalPerMachine(t *testing.T)
 }
 
 func TestLaunchLab_OneMachineOnNoSwitch_KeepsTheLoneSession(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioCable{}).Error)
 	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioSwitch{}).Error)
 	require.NoError(t, f.db.Where("scenario_id = ? AND name = ?", f.lab.ID, "router").Delete(&models.ScenarioMachine{}).Error)
@@ -374,34 +374,23 @@ func TestLaunchLab_OneMachineOnNoSwitch_KeepsTheLoneSession(t *testing.T) {
 	assert.Empty(t, f.labTerminals(t))
 }
 
-func TestLaunchLab_Refusals_BeforeAnythingStarts(t *testing.T) {
-	cases := map[string]struct {
-		multiMachineLabs bool
-		maxMachines      int
-		reason           string
-	}{
-		"switch off": {false, 2, "multi_machine_labs_off"},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			f := newLabRunFixture(t, c.multiMachineLabs, c.maxMachines)
+func TestLaunchLab_SwitchOff_RefusedBeforeAnythingStarts(t *testing.T) {
+	f := newLabRunFixture(t, false)
 
-			w := f.launch(t)
+	w := f.launch(t)
 
-			require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-			assert.Contains(t, w.Body.String(), c.reason)
-			assert.Empty(t, f.tt.labBodies, "tt-backend is never asked")
-			var runs int64
-			require.NoError(t, f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Count(&runs).Error)
-			assert.Zero(t, runs)
-		})
-	}
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "multi_machine_labs_off")
+	assert.Empty(t, f.tt.labBodies, "tt-backend is never asked")
+	var runs int64
+	require.NoError(t, f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Count(&runs).Error)
+	assert.Zero(t, runs)
 }
 
-// A plan caps a lab by its budget alone: one that once allowed a single
-// machine per lab launches a lab of two that fits.
-func TestLaunchLab_PlanOfOneMachinePerLab_LaunchesWhenTheBudgetFits(t *testing.T) {
-	f := newLabRunFixture(t, true, 1)
+// No plan caps a lab's machine count: a lab of two launches when both fit
+// the budget.
+func TestLaunchLab_SeveralMachines_LaunchWhenTheBudgetFits(t *testing.T) {
+	f := newLabRunFixture(t, true)
 
 	w := f.launch(t)
 
@@ -410,7 +399,7 @@ func TestLaunchLab_PlanOfOneMachinePerLab_LaunchesWhenTheBudgetFits(t *testing.T
 }
 
 func TestLaunchLab_TTBackendBusyWithAnotherRun_AsksToRetryAndCountsNothing(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.tt.labStatus, f.tt.labStatusBody = http.StatusTooManyRequests, `{"error":"lab_run_in_progress"}`
 
 	w := f.launch(t)
@@ -426,7 +415,7 @@ func TestLaunchLab_TTBackendBusyWithAnotherRun_AsksToRetryAndCountsNothing(t *te
 // The run is weighed as a whole: two machines of size S against a budget
 // that holds one.
 func TestLaunchLab_BudgetForOneMachineOnly_Refused(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
 		Updates(map[string]any{"max_cpu": 1000, "max_memory_mb": 600}).Error)
 
@@ -440,7 +429,7 @@ func TestLaunchLab_BudgetForOneMachineOnly_Refused(t *testing.T) {
 // Ending the run's terminal ends the whole lab run: one DELETE /1.0/labs/{id},
 // every machine's row deleted so none keeps its budget.
 func TestLabRun_DeletingTheMainTerminal_DeletesTheWholeRun(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	terminals := f.labTerminals(t)
 	main := terminals[f.lab.MainMachine().Name]
@@ -457,7 +446,7 @@ func TestLabRun_DeletingTheMainTerminal_DeletesTheWholeRun(t *testing.T) {
 // Each machine is built by its own template's setup script; a step's scripts
 // run on the machine it names.
 func TestLaunchLab_SetupAndStepScriptsRunOnTheirMachine(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 
@@ -474,7 +463,7 @@ func TestLaunchLab_SetupAndStepScriptsRunOnTheirMachine(t *testing.T) {
 }
 
 func TestLabRun_VerifyRunsOnTheStepsMachine(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
@@ -492,7 +481,7 @@ func TestLabRun_VerifyRunsOnTheStepsMachine(t *testing.T) {
 
 // Every machine gives back its build-time features once the run is built.
 func TestLaunchLab_EveryMachineEndsItsBuildWindow(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 
@@ -526,7 +515,7 @@ func (f labRunFixture) setPort(t *testing.T, runID uuid.UUID, userID, machine, p
 }
 
 func TestLabRun_Rewiring_OnlyWhenTheLabAllowsIt(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
@@ -546,7 +535,7 @@ func TestLabRun_Rewiring_OnlyWhenTheLabAllowsIt(t *testing.T) {
 // The learner page draws the lab and opens one terminal per machine from the
 // run's info.
 func TestLabRun_SessionInfo_DescribesTheLabAndItsTerminals(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
@@ -593,7 +582,7 @@ func TestLabRun_SessionInfo_DescribesTheLabAndItsTerminals(t *testing.T) {
 // The teacher dashboard lists each lab run's machines, read for many runs at
 // once: the main machine first.
 func TestRunMachinesOf_ListsEachLabRunsMachines(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	terminals := f.labTerminals(t)
 	main := terminals[f.lab.MainMachine().Name].SessionID
@@ -611,7 +600,7 @@ func TestRunMachinesOf_ListsEachLabRunsMachines(t *testing.T) {
 // Any machine's terminal leads to its run: the console of the router finds
 // the run as the main machine's does.
 func TestLabRun_FindSessionByAnyMachinesTerminal(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
@@ -626,7 +615,7 @@ func TestLabRun_FindSessionByAnyMachinesTerminal(t *testing.T) {
 // A class start creates one machine per learner: a lab of several machines is
 // launched by each learner instead, never half-started.
 func TestBulkStart_LabOfSeveralMachines_Refused(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	tt := newCapturingTTService()
 	dashSvc := services.NewTeacherDashboardService(f.db, tt,
 		services.NewScenarioSessionService(f.db, &mockFlagService{}, &mockVerificationService{}))
@@ -641,7 +630,7 @@ func TestBulkStart_LabOfSeveralMachines_Refused(t *testing.T) {
 
 // Each machine gets its own template's shell prompt, as the main machine does.
 func TestLaunchLab_EachMachineGetsItsTemplatesShellPrompt(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 
@@ -657,7 +646,7 @@ func TestLaunchLab_EachMachineGetsItsTemplatesShellPrompt(t *testing.T) {
 
 // The learner page opens the current step on the machine it runs on.
 func TestLabRun_CurrentStepNamesItsMachine(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
@@ -688,7 +677,7 @@ func (f labRunFixture) waitForTheBuild(t *testing.T) {
 
 // A lab that keeps port exposure off keeps it off on every machine.
 func TestLabRun_PortExposure_RefusedOnEveryMachineOfALabThatForbidsIt(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Create(&configModels.Feature{Key: terminalServices.PortExposureFeatureKey, Name: "x", Enabled: true}).Error)
 	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
 		Update("port_exposure_enabled", true).Error)
@@ -720,7 +709,7 @@ func (c *consoleRecorder) WriteToConsole(sessionID, text string) error {
 // A step's pending foreground script waits for its own machine's console: the
 // main machine's attaching first leaves it pending.
 func TestLabRun_PendingForeground_TypedOnlyIntoItsMachinesConsole(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).
 		Update("foreground_script", "echo router-fg").Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
@@ -739,7 +728,7 @@ func TestLabRun_PendingForeground_TypedOnlyIntoItsMachinesConsole(t *testing.T) 
 // A key whose tt-backend budget fell behind the plan is refreshed and the lab
 // run asked once more, as a lone session is.
 func TestLaunchLab_KeyBudgetRefusal_RefreshedAndRetriedOnce(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.tt.labRefusals = 1
 	require.NoError(t, f.db.Model(&terminalModels.UserTerminalKey{}).Where("user_id = ?", f.learner).
 		Update("terminal_trainer_key_id", 7).Error)
@@ -753,7 +742,7 @@ func TestLaunchLab_KeyBudgetRefusal_RefreshedAndRetriedOnce(t *testing.T) {
 // Every action of a step runs on the step's machine, with that machine's
 // environment: the router's session user, the author's verify test.
 func TestLabRun_StepActionsRunOnTheStepsMachineWithItsEnvironment(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	routerUID := 1001
 	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("session_user", routerUID).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
@@ -779,7 +768,7 @@ func TestLabRun_StepActionsRunOnTheStepsMachineWithItsEnvironment(t *testing.T) 
 
 // The run's machines land on one host together: their summed RAM must fit it.
 func TestLaunchLab_HostWithRoomForOneMachineOnly_Refused(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.tt.ramAvailableGB = 2.2 // spare 2.2 - 5% of 32 GB = 0.6 GB: one S (512 MiB), not two
 
 	w := f.launch(t)
@@ -791,7 +780,7 @@ func TestLaunchLab_HostWithRoomForOneMachineOnly_Refused(t *testing.T) {
 // A run abandoned before its machines are set up sets none of them up: here,
 // while the main machine's shell prompt is written.
 func TestLabRun_AbandonedBeforeTheSetups_NoOtherMachineBuilt(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	mainPrompt := base64.StdEncoding.EncodeToString([]byte("PS1='main$ '\n"))
 	f.tt.onExec = func(script string) {
 		if strings.Contains(script, mainPrompt) {
@@ -805,7 +794,7 @@ func TestLabRun_AbandonedBeforeTheSetups_NoOtherMachineBuilt(t *testing.T) {
 
 // The wait the learner is told covers every machine's setup.
 func TestLabRun_ProvisioningTimeout_CoversTheOtherMachinesSetups(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	svc := services.NewScenarioSessionService(f.db, services.NewFlagService(), services.NewVerificationService())
 	run := models.ScenarioSession{ScenarioID: f.lab.ID, UserID: f.learner, Status: "provisioning", CurrentStep: 0}
 	lab := svc.CurrentStepProvisioningTimeout(&run)
@@ -820,7 +809,7 @@ func TestLabRun_ProvisioningTimeout_CoversTheOtherMachinesSetups(t *testing.T) {
 // finds every machine gone, the run is offered a rebuild, as a lone run whose
 // container vanished.
 func TestLabRun_EveryMachineGoneOnTtBackend_RunOfferedARebuild(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 
 	_, err := terminalServices.NewTerminalTrainerService(f.db).SyncUserSessions(f.learner)
@@ -838,7 +827,7 @@ func TestLabRun_EveryMachineGoneOnTtBackend_RunOfferedARebuild(t *testing.T) {
 // Rebuilding a lab run whose main machine is gone ends what is left of the old
 // lab first: its other machines would hold their budget for nothing.
 func TestLabRun_Rebuild_EndsTheOldLabFirst(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	old := f.labTerminals(t)
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", old["main"].SessionID).
@@ -874,7 +863,7 @@ func TestLaunchLab_TTBackendRefusals(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := newLabRunFixture(t, true, 2)
+			f := newLabRunFixture(t, true)
 			f.tt.labStatus, f.tt.labStatusBody = c.status, c.body
 
 			w := f.launch(t)
@@ -891,7 +880,7 @@ func TestLaunchLab_TTBackendRefusals(t *testing.T) {
 // A crash-traps lab hands its flags to every machine: any of them may be the
 // one its setup reads them on.
 func TestLabRun_CrashTraps_ConfigOnEveryMachine(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).
 		Updates(map[string]any{"crash_traps": true, "flags_enabled": true}).Error)
 	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("has_flag", true).Error)
@@ -915,7 +904,7 @@ func TestRunLabOf_TerminalRowGone_NoLab(t *testing.T) {
 // A cable is rewired only on a run whose machines are built and running, on a
 // lab tt-backend still has.
 func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
@@ -935,7 +924,7 @@ func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
 // A machine of the lab no image fits fails the launch as a lone session's
 // machine does: no compatible environment.
 func TestLaunchLab_AMachineNoImageFits_RefusedAsALoneSession(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("os_type", "nowhere").Error)
 
 	w := f.launch(t)
@@ -946,7 +935,7 @@ func TestLaunchLab_AMachineNoImageFits_RefusedAsALoneSession(t *testing.T) {
 
 // The class start of a lab run says why, with a reason the page can name.
 func TestBulkStart_LabOfSeveralMachines_RefusedWithItsReason(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	group := groupModels.ClassGroup{Name: "lab-class-http", DisplayName: "Lab class", OwnerUserID: f.learner}
 	require.NoError(t, f.db.Omit("Metadata").Create(&group).Error)
 
@@ -961,7 +950,7 @@ func TestBulkStart_LabOfSeveralMachines_RefusedWithItsReason(t *testing.T) {
 // tt-backend answering a lab without one of its machines: the run is not
 // half-written, and the lab tt-backend made is deleted.
 func TestLaunchLab_AnswerMissingAMachine_LabDeletedAndNothingCounts(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.tt.labStatus, f.tt.labStatusBody = http.StatusOK, `{"lab_id":"lab-half","sessions":[{"id":"sess-main","name":"main","status":0}]}`
 
 	w := f.launch(t)
@@ -976,7 +965,7 @@ func TestLaunchLab_AnswerMissingAMachine_LabDeletedAndNothingCounts(t *testing.T
 // Stopping any machine of a lab run ends the whole lab: every machine's row,
 // and the ports any of them published.
 func TestLabRun_StopOneMachine_EndsTheLabAndItsExposedPorts(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	machines := f.labTerminals(t)
 	router := machines["router"]
@@ -996,7 +985,7 @@ func TestLabRun_StopOneMachine_EndsTheLabAndItsExposedPorts(t *testing.T) {
 
 // Rewiring a run that is no lab run is refused: it has no cable to change.
 func TestLabRun_Rewiring_LoneRunRefused(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
@@ -1013,7 +1002,7 @@ func TestLabRun_Rewiring_LoneRunRefused(t *testing.T) {
 // Every machine of a lab run is set up at once, the main one included: the
 // main machine's setup is still running when the router's starts.
 func TestLabRun_MainSetupRunsBesideTheOtherMachines(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	routerStarted := make(chan struct{})
 	var once sync.Once
 	sawRouterDuringMain := false
@@ -1037,7 +1026,7 @@ func TestLabRun_MainSetupRunsBesideTheOtherMachines(t *testing.T) {
 
 // A completed lab run can still be ended: its machines stop, its result stays.
 func TestLabRun_EndACompletedRun_StopsItsMachinesAndKeepsTheResult(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
@@ -1066,7 +1055,7 @@ func TestLabRun_EndACompletedRun_StopsItsMachinesAndKeepsTheResult(t *testing.T)
 // Each machine's terminal records the template it was built from: the
 // evidence of which machine the learner had.
 func TestLabRun_EachMachineRecordsItsTemplate(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var machines []models.ScenarioMachine
 	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Find(&machines).Error)
@@ -1081,7 +1070,7 @@ func TestLabRun_EachMachineRecordsItsTemplate(t *testing.T) {
 // A learner reads a session's name: the lab's title, and the machine's for a
 // lab of several, never an internal prefix.
 func TestLabRun_SessionsAreNamedAfterTheLabAndTheirMachine(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 
 	terminals := f.labTerminals(t)
@@ -1118,7 +1107,7 @@ func (f labRunFixture) labCables(t *testing.T, runID uuid.UUID) map[string]bool 
 // A cable the learner unplugged is drawn unplugged after a reload, until it
 // is plugged back.
 func TestLabRun_Info_SaysWhichCablesAreConnected(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
@@ -1135,7 +1124,7 @@ func TestLabRun_Info_SaysWhichCablesAreConnected(t *testing.T) {
 // tt-backend unable to say which cables are connected: the lab is drawn
 // without the state, never with a guessed one.
 func TestLabRun_Info_TtBackendCannotTell_NoCableState(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
@@ -1147,7 +1136,7 @@ func TestLabRun_Info_TtBackendCannotTell_NoCableState(t *testing.T) {
 // A lab run refused for its budget says how many machines it needs, and how
 // many of its largest size the learner's remaining budget still takes.
 func TestLaunchLab_BudgetRefusal_SaysHowManyMachinesFit(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
 		Updates(map[string]any{"max_cpu": 1000, "max_memory_mb": 600}).Error)
 
@@ -1193,7 +1182,7 @@ func TestPreviewLab_BudgetRefusal_AnsweredAsALaunch(t *testing.T) {
 	}
 	for name, refuse := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := newLabRunFixture(t, true, 2)
+			f := newLabRunFixture(t, true)
 			refuse(f)
 
 			w := f.previewLab(t)
@@ -1218,7 +1207,7 @@ func TestPreviewLab_BudgetRefusal_AnsweredAsALaunch(t *testing.T) {
 // The lab drawn on the run's page lists each machine's equipment: the
 // distribution and size it was started with.
 func TestLabRun_Info_ListsEachMachinesEquipment(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
