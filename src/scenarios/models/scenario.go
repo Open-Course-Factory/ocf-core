@@ -295,6 +295,21 @@ func (s Scenario) MachineCount() int {
 	return len(s.Machines)
 }
 
+// ExtraDiskGB is the GB of extra disks a run of the lab creates: every
+// machine's template's disks. The machines' templates must be loaded.
+func (s Scenario) ExtraDiskGB() int {
+	total := 0
+	for _, machine := range s.Machines {
+		if machine.MachineTemplate == nil {
+			continue
+		}
+		for _, disk := range machine.MachineTemplate.Disks {
+			total += disk.SizeGB
+		}
+	}
+	return total
+}
+
 // MachineSetting is the scenario's Machine value, empty read as Incus (the
 // column default).
 func (s Scenario) MachineSetting() string {
