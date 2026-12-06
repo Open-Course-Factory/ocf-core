@@ -3,6 +3,7 @@ package scenarioRegistration
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"soli/formations/src/auth/access"
@@ -13,6 +14,9 @@ import (
 	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -55,15 +59,17 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope, "unused", "for_lab")
-	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateCanManage)
+	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateOutput)
 }
 
-// settleMachineTemplateCanManage sets can_manage and can_apply_to_all on
-// each template read (scenarioHooks.CanManageMachineTemplate,
-// CanApplyEditToAllLabs). The answers depend on the organization and the
-// publication only, so a list asks once for each pair (memo kept on the
-// request); a lab's own template follows its lab, so it is asked alone.
-func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
+// settleMachineTemplateOutput sets what a template read needs the request
+// for: the caller's rights on it and its distribution.
+//
+// The rights (can_manage, can_apply_to_all: scenarioHooks.CanManageMachineTemplate,
+// CanApplyEditToAllLabs) depend on the organization and the publication
+// only, so a list asks once for each pair (memo kept on the request); a
+// lab's own template follows its lab, so it is asked alone.
+func settleMachineTemplateOutput(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 	wrapper, ok := dtoPtr.(*any)
 	if !ok {
 		return nil
@@ -78,6 +84,7 @@ func settleMachineTemplateCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) err
 	if err := settleTemplateUse(db, &output); err != nil {
 		return err
 	}
+	output.Distribution = TemplateDistributionFor(c, db, output.ID)
 	*wrapper = output
 	return nil
 }
@@ -94,6 +101,55 @@ func settleTemplateUse(db *gorm.DB, output *dto.MachineTemplateOutput) error {
 	lastRun, err := models.LastRunOn(db, output.ID)
 	output.UsedByLabs, output.LastUsedAt = int(labs), lastRun
 	return err
+}
+
+const templateCatalogueMemoKey = "machine_template_catalogue"
+
+// templateCatalogue is tt-backend's catalogue, read once for a request.
+type templateCatalogue struct {
+	distributions []terminalDto.TTDistribution
+	sizes         []terminalDto.TTSize
+	err           error
+}
+
+// TemplateDistributionFor is the distribution a launch of the template would
+// get (services.TemplateDistribution), "" when the catalogue cannot tell:
+// what every template output says, read or created.
+//
+// ponytail: reads tt-backend's default catalogue; a template may resolve to
+// another distribution on another backend, where the launch decides.
+func TemplateDistributionFor(c *gin.Context, db *gorm.DB, templateID uuid.UUID) string {
+	catalogue := requestCatalogue(c, db)
+	if catalogue.err != nil {
+		return ""
+	}
+	var template models.MachineTemplate
+	if err := db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", templateID).Error; err != nil {
+		return ""
+	}
+	distribution, err := services.TemplateDistribution(&template, catalogue.distributions, catalogue.sizes)
+	if err != nil {
+		return ""
+	}
+	return distribution
+}
+
+// requestCatalogue is tt-backend's catalogue for this request: one read for a
+// whole list.
+func requestCatalogue(c *gin.Context, db *gorm.DB) templateCatalogue {
+	if memo, ok := c.Get(templateCatalogueMemoKey); ok {
+		return memo.(templateCatalogue)
+	}
+	tt := terminalServices.NewTerminalTrainerService(db)
+	catalogue := templateCatalogue{}
+	catalogue.distributions, catalogue.err = tt.GetDistributions("")
+	if catalogue.err == nil {
+		catalogue.sizes, _ = tt.GetCatalogSizes() // no sizes: the stored size is kept, as at launch
+	} else {
+		slog.Warn("could not read the catalogue to name the templates' distributions", "err", catalogue.err)
+	}
+	c.Set(templateCatalogueMemoKey, catalogue)
+	return catalogue
 }
 
 const templateRightsMemoKey = "machine_template_rights"
