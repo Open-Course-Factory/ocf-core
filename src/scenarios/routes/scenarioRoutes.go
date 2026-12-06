@@ -32,6 +32,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	scenarioRoutes.POST("/:id/duplicate", middleware.AuthManagement(), controller.DuplicateScenario)
 	scenarioRoutes.POST("/:id/preview", middleware.AuthManagement(), launchController.PreviewScenario)
 	scenarioRoutes.GET("/:id/translation-coverage", middleware.AuthManagement(), controller.GetTranslationCoverage)
+	scenarioRoutes.GET("/:id/launch-check", middleware.AuthManagement(), launchController.LaunchCheck)
 	// Catalogue-wide, so it sits beside the scenarios rather than under one of
 	// them: the faults it reports are the kind nobody goes looking for on a
 	// scenario they already believe is fine.

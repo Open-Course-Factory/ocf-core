@@ -791,6 +791,17 @@ func TestSetupScenarioPermissions_ScenarioHealthForManagers(t *testing.T) {
 	assertPolicy(t, ps, "administrator", "/api/v1/scenarios/:id/health", "GET")
 }
 
+// A trainer checks whether a learner of theirs can launch a lab they manage;
+// the controller checks both. Operators keep the gateway too.
+func TestSetupScenarioPermissions_LaunchCheckForTrainers(t *testing.T) {
+	mock := mocks.NewMockEnforcer()
+	scenarioController.RegisterScenarioPermissions(mock)
+	ps := collectPolicies(mock)
+
+	assertPolicy(t, ps, "member", "/api/v1/scenarios/:id/launch-check", "GET")
+	assertPolicy(t, ps, "administrator", "/api/v1/scenarios/:id/launch-check", "GET")
+}
+
 // Authors read other scenarios' steps and copy them into their own; the
 // controller checks visibility, authorship and the copy rule. Operators keep
 // the gateway too.
