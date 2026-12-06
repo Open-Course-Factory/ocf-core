@@ -2,6 +2,7 @@ package services
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -44,8 +45,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 		return nil, err
 	}
 	if rejection != nil {
-		rejection.Lab = labBudgetShortfall(inputs, rejection)
-		return nil, rejection
+		return nil, withLabShortfall(rejection, inputs)
 	}
 	body := labRunBody(run, inputs, plan)
 	created, err := withKeyBudgetRetry(c.syncKeyBudget, userID, func() (*dto.TTLabResponse, error) {
@@ -53,7 +53,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	})
 	if err != nil {
 		c.releaseReservations(reservations)
-		return nil, err
+		return nil, withLabShortfall(err, inputs)
 	}
 	if err := c.finalizeLabRun(reservations, run, created); err != nil {
 		c.releaseReservations(reservations)
@@ -63,6 +63,18 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 		return nil, err
 	}
 	return c.startedSessionResponse(reservations[0], inputs[0].DistributionPrefix), nil
+}
+
+// withLabShortfall gives a budget refusal of the run, ocf-core's or
+// tt-backend's for the key, the run's shortfall (LabBudgetShortfall), so both
+// are answered alike; any other error is returned as is. tt-backend's says
+// nothing of what remains: none of the run's machines fits there.
+func withLabShortfall(err error, inputs []dto.CreateComposedSessionInput) error {
+	var rejection *BudgetRejection
+	if errors.As(err, &rejection) {
+		rejection.Lab = labBudgetShortfall(inputs, rejection)
+	}
+	return err
 }
 
 // labBudgetShortfall weighs the run's largest machine, by the sizes the
