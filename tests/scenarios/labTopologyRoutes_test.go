@@ -633,3 +633,20 @@ func TestMachineTemplateList_Unused_ASecondaryMachinesTemplateIsUsed(t *testing.
 	assert.Equal(t, []uuid.UUID{unpicked.ID}, ids)
 	assert.Equal(t, 1, readTemplateUse(t, machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"}), f.template.ID).UsedByLabs)
 }
+
+// A machine removed from a lab stops crediting its template with the lab's
+// runs: only runs started while it was there count.
+func TestLastRunOn_RemovedMachine_LaterRunsDoNotCount(t *testing.T) {
+	f := newLabTopologyFixture(t, true, 8)
+	router := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "router", Order: 1, MachineTemplateID: f.template.ID}
+	require.NoError(t, f.db.Create(&router).Error)
+	whileThere := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	require.NoError(t, f.db.Create(&models.ScenarioSession{ScenarioID: f.lab.ID, UserID: "learner", Status: "completed", StartedAt: whileThere}).Error)
+	require.NoError(t, f.db.Delete(&router).Error)
+	require.NoError(t, f.db.Create(&models.ScenarioSession{ScenarioID: f.lab.ID, UserID: "learner", Status: "active", StartedAt: time.Now().Add(time.Minute)}).Error)
+
+	lastRun, err := models.LastRunOn(f.db, f.template.ID)
+	require.NoError(t, err)
+	require.NotNil(t, lastRun)
+	assert.WithinDuration(t, whileThere, *lastRun, time.Second)
+}
