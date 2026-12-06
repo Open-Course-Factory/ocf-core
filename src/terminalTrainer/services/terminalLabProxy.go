@@ -21,6 +21,17 @@ var ErrLabRunStarting = errors.New("a lab is already starting for you: retry in 
 // ErrLabGone is tt-backend no longer having the lab, its machine or its port.
 var ErrLabGone = errors.New("this lab is no longer running")
 
+// RewiringUnsupported is tt-backend refusing a lab cable cut because the
+// run's backend runs Incus older than 6.21 (its 409 cable_cut_unsupported):
+// Message is its own words, naming the server's version.
+type RewiringUnsupported struct {
+	Message string
+}
+
+func (e *RewiringUnsupported) Error() string {
+	return e.Message
+}
+
 // LabRunRefused is tt-backend refusing a lab run it cannot build (its 400):
 // Reason is its own words, safe to show the learner.
 type LabRunRefused struct {
@@ -137,5 +148,24 @@ func (p *terminalProxyClient) setLabPort(labRunID, machine, port string, connect
 	if resp != nil && resp.StatusCode == http.StatusNotFound {
 		return ErrLabGone
 	}
+	if refusal := rewiringRefusalIn(resp); refusal != nil {
+		return refusal
+	}
 	return err
+}
+
+// rewiringRefusalIn reads tt-backend's refusal of a cable cut on a backend
+// too old to cut it as a real cable, nil for any other answer.
+func rewiringRefusalIn(resp *utils.HTTPResponse) error {
+	if resp == nil || resp.StatusCode != http.StatusConflict {
+		return nil
+	}
+	var answer struct {
+		Code  string `json:"code"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(resp.Body, &answer) != nil || answer.Code != "cable_cut_unsupported" {
+		return nil
+	}
+	return &RewiringUnsupported{Message: shownRefusal(answer.Error)}
 }
