@@ -913,16 +913,23 @@ func TestMachineTemplateList_LabOwnedTemplates_CanManageFollowsEachLab(t *testin
 	assert.Equal(t, [2]bool{false, false}, rights[*theirs.MachineTemplateID])
 }
 
-// A lab's own template no lab runs on any more, awaiting retirement, follows
-// its organization: any of its template authors may clean it up.
-func TestMachineTemplateDelete_LabOwnedTemplateNoLabRunsOn_ByATeacher_Deleted(t *testing.T) {
+// A lab's own template outlives its lab, unused: it then follows the rule
+// its lab followed, its author or a manager of the organization. A colleague
+// teaching there does not get a deleted lab's machine to rewrite.
+func TestMachineTemplate_UnusedLabOwnedTemplate_ItsAuthorOrAManagerOnly(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
-	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
-	template := makeTemplate(t, db, "leftover", &orgID, false)
-	require.NoError(t, db.Model(&template).Update("lab_owned", true).Error)
-	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
+	manager := seedTemplateAuthorIn(t, db, orgID, "manager", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+	require.NoError(t, db.Delete(&models.Scenario{}, "id = ?", lab.ID).Error)
+	path := "/machine-templates/" + lab.MachineTemplateID.String()
 
-	w := callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil)
-	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	w := callTemplates(t, machineTemplateRouter(t, db, colleague, []string{"member"}), http.MethodPatch, path, map[string]any{"setup_script": "echo theirs"})
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	for _, editor := range []string{author, manager} {
+		w = callTemplates(t, machineTemplateRouter(t, db, editor, []string{"member"}), http.MethodPatch, path, map[string]any{"setup_script": "echo " + editor})
+		assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	}
 }
