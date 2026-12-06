@@ -38,14 +38,13 @@ func seedLabAuthorWithMachineCap(t *testing.T, db *gorm.DB, maxMachines int) (st
 	return userID, orgID
 }
 
-func TestMayHaveLabMachines_PlanCapsTheCountWhileBothSwitchesAreOn(t *testing.T) {
+func TestMayHaveLabMachines_BothSwitchesOn_UpToThePlatformCeiling(t *testing.T) {
 	db := freshTestDB(t)
 	switchMachineTemplates(t, db, true)
 	switchMultiMachineLabs(t, db, true)
-	userID, orgID := seedLabAuthorWithMachineCap(t, db, 3)
 
-	assert.True(t, terminalServices.MayHaveLabMachines(db, userID, []string{"member"}, &orgID, 3))
-	assert.False(t, terminalServices.MayHaveLabMachines(db, userID, []string{"member"}, &orgID, 4))
+	assert.True(t, terminalServices.MayHaveLabMachines(db, terminalServices.LabMachinesCeiling))
+	assert.False(t, terminalServices.MayHaveLabMachines(db, terminalServices.LabMachinesCeiling+1))
 }
 
 func TestMayHaveLabMachines_EitherSwitchOff_OnlyOneMachine(t *testing.T) {
@@ -60,37 +59,13 @@ func TestMayHaveLabMachines_EitherSwitchOff_OnlyOneMachine(t *testing.T) {
 				switchMachineTemplates(t, db, switches[0])
 				switchMultiMachineLabs(t, db, switches[1])
 			}
-			userID, orgID := seedLabAuthorWithMachineCap(t, db, 8)
 
-			assert.True(t, terminalServices.MayHaveLabMachines(db, userID, []string{"member"}, &orgID, 1), "a one-machine lab is every lab today")
-			assert.False(t, terminalServices.MayHaveLabMachines(db, userID, []string{"member"}, &orgID, 2))
-			assert.False(t, terminalServices.MayHaveLabMachines(db, "admin-1", []string{"administrator"}, &orgID, 2),
-				"the switch applies to administrators too")
+			assert.True(t, terminalServices.MayHaveLabMachines(db, 1), "a one-machine lab is every lab today")
+			assert.False(t, terminalServices.MayHaveLabMachines(db, 2))
 		})
 	}
 }
 
-func TestMayHaveLabMachines_Administrator_NotCappedByAPlan(t *testing.T) {
-	db := freshTestDB(t)
-	switchMachineTemplates(t, db, true)
-	switchMultiMachineLabs(t, db, true)
-	_, orgID := seedLabAuthorWithMachineCap(t, db, 1)
-
-	assert.True(t, terminalServices.MayHaveLabMachines(db, "admin-1", []string{"administrator"}, &orgID, 12))
-}
-
-func TestMayHaveLabMachines_NoPlan_OnlyOneMachine(t *testing.T) {
-	db := freshTestDB(t)
-	switchMachineTemplates(t, db, true)
-	switchMultiMachineLabs(t, db, true)
-	orgID := createTestOrg(t, db, "someone-else")
-
-	assert.True(t, terminalServices.MayHaveLabMachines(db, "nobody", []string{"member"}, &orgID, 1))
-	assert.False(t, terminalServices.MayHaveLabMachines(db, "nobody", []string{"member"}, &orgID, 2))
-}
-
-// seedLabAuthorWithoutTemplateRight is a teacher whose plan allows maxMachines
-// machines per lab but no machine template authoring.
 func seedLabAuthorWithoutTemplateRight(t *testing.T, db *gorm.DB, maxMachines int) (string, uuid.UUID) {
 	t.Helper()
 	userID, orgID := seedLabAuthorWithMachineCap(t, db, maxMachines)
@@ -102,11 +77,3 @@ func seedLabAuthorWithoutTemplateRight(t *testing.T, db *gorm.DB, maxMachines in
 
 // The cap is the plan's alone: launching a lab asks it too, and learners
 // author nothing.
-func TestLabMachinesCap_IsThePlansAlone(t *testing.T) {
-	db := freshTestDB(t)
-	switchMachineTemplates(t, db, true)
-	switchMultiMachineLabs(t, db, true)
-	userID, orgID := seedLabAuthorWithoutTemplateRight(t, db, 4)
-
-	assert.Equal(t, 4, terminalServices.LabMachinesCap(db, userID, []string{"member"}, &orgID))
-}

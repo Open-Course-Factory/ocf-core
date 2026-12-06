@@ -82,7 +82,8 @@ func TestDuplicateScenario_LabOwnedMachine_GetsACopyOfItsTemplate(t *testing.T) 
 // A copy is held to the import's rules, for the duplicating user in the
 // target organization: the platform switch for any network, the plan's cap
 // on machines. An administrator is bound by the switch, not by the plan.
-func TestDuplicateScenario_NetworkLab_HeldToTheSwitchAndThePlan(t *testing.T) {
+// No plan caps a lab's machines: its budget is weighed at launch.
+func TestDuplicateScenario_NetworkLab_HeldToTheSwitchAlone(t *testing.T) {
 	db := freshTestDB(t)
 	enableNetworkLabs(t, db)
 	source, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil) // 3 machines
@@ -91,10 +92,7 @@ func TestDuplicateScenario_NetworkLab_HeldToTheSwitchAndThePlan(t *testing.T) {
 	duplicator := services.NewScenarioDuplicateService(db)
 
 	_, err = duplicator.DuplicateScenario(source.ID, author, []string{"member"}, &orgID)
-	require.ErrorIs(t, err, services.ErrLabTopologyRefused, "3 machines over a plan of 2")
-
-	_, err = duplicator.DuplicateScenario(source.ID, "admin-1", administrator, &orgID)
-	require.NoError(t, err, "an administrator is not bound by the plan")
+	require.NoError(t, err, "3 machines on a plan that once allowed 2")
 
 	require.NoError(t, db.Model(&configModels.Feature{}).Where("key = ?", terminalServices.MultiMachineLabsFeatureKey).Update("enabled", false).Error)
 	labs := countLabRows(t, db, &models.Scenario{})

@@ -52,8 +52,7 @@ func TestLabRunCard_SaysWhatTheLaunchWouldRefuse(t *testing.T) {
 		maxMachines      int
 		reason           string
 	}{
-		"switch off":            {false, 2, "multi_machine_labs_off"},
-		"plan allows 1 machine": {true, 1, "too_many_machines"},
+		"switch off": {false, 2, "multi_machine_labs_off"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
