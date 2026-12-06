@@ -1,6 +1,7 @@
 package scenarioHooks
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -82,8 +83,9 @@ func (h *machineTemplateCategoryDeleteHook) Execute(ctx *hooks.HookContext) erro
 }
 
 // machineTemplateCategoryRefHook checks the category a template is saved
-// under exists. On an edit it also turns the sent id into what the column
-// holds: an empty string takes the category off.
+// under exists. A created template carries it, so the create answer names
+// it. On an edit it turns the sent id into what the column holds: an empty
+// string takes the category off.
 type machineTemplateCategoryRefHook struct {
 	db *gorm.DB
 	hooks.BaseHook
@@ -92,36 +94,44 @@ type machineTemplateCategoryRefHook struct {
 func (h *machineTemplateCategoryRefHook) Execute(ctx *hooks.HookContext) error {
 	switch entity := ctx.NewEntity.(type) {
 	case *models.MachineTemplate:
-		return h.requireCategory(entity.CategoryID)
+		if entity.CategoryID == nil {
+			return nil
+		}
+		category, err := h.existingCategory(*entity.CategoryID)
+		entity.Category = category
+		return err
 	case map[string]any:
-		raw, sent := entity["category_id"].(string)
-		if !sent {
-			return nil
-		}
-		if raw == "" {
-			entity["category_id"] = nil
-			return nil
-		}
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			return entityErrors.NewValidationError("category_id", "category_id: not an id")
-		}
-		entity["category_id"] = id
-		return h.requireCategory(&id)
+		return h.settleEditedCategory(entity)
 	}
 	return fmt.Errorf("machine template: unexpected %T", ctx.NewEntity)
 }
 
-func (h *machineTemplateCategoryRefHook) requireCategory(id *uuid.UUID) error {
-	if id == nil {
+func (h *machineTemplateCategoryRefHook) settleEditedCategory(updates map[string]any) error {
+	raw, sent := updates["category_id"].(string)
+	if !sent {
 		return nil
 	}
-	var count int64
-	if err := h.db.Model(&models.MachineTemplateCategory{}).Where("id = ?", *id).Count(&count).Error; err != nil {
-		return err
+	if raw == "" {
+		updates["category_id"] = nil
+		return nil
 	}
-	if count == 0 {
-		return entityErrors.NewValidationError("category_id", "category_id: no such category")
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return entityErrors.NewValidationError("category_id", "category_id: not an id")
 	}
-	return nil
+	updates["category_id"] = id
+	_, err = h.existingCategory(id)
+	return err
+}
+
+func (h *machineTemplateCategoryRefHook) existingCategory(id uuid.UUID) (*models.MachineTemplateCategory, error) {
+	var category models.MachineTemplateCategory
+	err := h.db.First(&category, "id = ?", id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, entityErrors.NewValidationError("category_id", "category_id: no such category")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &category, nil
 }
