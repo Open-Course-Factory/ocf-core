@@ -740,6 +740,9 @@ type MySessionResponse struct {
 	// same step) or "rebuild" (the container is gone: a new one is built as
 	// the learner left it). Empty when the run cannot be resumed.
 	ResumeMode string `json:"resume_mode,omitempty"`
+	// EndsOnStop says stopping the run ends it (crash traps, a preview):
+	// otherwise a stop pauses it, or it is rebuilt where the learner left it.
+	EndsOnStop bool `json:"ends_on_stop"`
 	// OrganizationID and Locale are where and in which language the run is
 	// played, so "Start over" relaunches it there: the organization its
 	// terminal was filed under (else its scenario's), and the locale it was

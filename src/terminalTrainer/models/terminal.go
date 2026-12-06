@@ -264,6 +264,16 @@ func (t *Terminal) LocalAgentHolder(now time.Time) string {
 // tt-backend keeps across a stop, until the reap deadline.
 const PersistenceModePersistent = "persistent"
 
+// StateAfterStop is the state a stop leaves the terminal in: stopped for a
+// persistent lone session, whose container is kept; deleted for any other,
+// an ephemeral one or a machine of a lab run, which lives or ends as a whole.
+func (t *Terminal) StateAfterStop() TerminalState {
+	if t.LabRunID == "" && t.PersistenceMode == PersistenceModePersistent {
+		return StateStopped
+	}
+	return StateDeleted
+}
+
 // ContainerHeldScope filters terminals that still hold a container the learner
 // can come back to — the "is there anything left to resume?" predicate. It is
 // wider than RunningDisplayScope: a non-deleted terminal holds its container

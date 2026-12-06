@@ -141,7 +141,7 @@ func (l *terminalLifecycleService) StopSession(sessionID string) error {
 	if terminal.State == models.StateDeleted {
 		utils.Debug("Session %s was deleted while stopping — leaving it deleted", sessionID)
 	} else {
-		if terminal.PersistenceMode == models.PersistenceModePersistent {
+		if terminal.StateAfterStop() == models.StateStopped {
 			// Persistent : markSessionStopped est la SSOT — même chemin que la
 			// propagation depuis sync (étape 5a) quand tt-backend signale stop.
 			l.sync.markSessionStopped(terminal, idleUntil)
