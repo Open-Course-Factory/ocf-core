@@ -12,12 +12,14 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -241,4 +243,27 @@ func TestMachineTemplateBoot_ReadByStarterAndAuthorsOnly(t *testing.T) {
 	other := makeTemplate(t, db, "other", &orgID, false)
 	assert.Equal(t, http.StatusNotFound, templateBootStatus(t, db, starter, other.ID.String(), boot.ID.String()).Code,
 		"a boot is read under its own template only")
+}
+
+// A restart of the API mid-setup leaves no goroutine on the boot: the sweep
+// writes it off once no setup can still be running, so the front stops
+// waiting, and leaves alone the setups that may still be.
+func TestFailStalledTemplateBoots_OnlyBootsNoSetupCanStillBeRunning(t *testing.T) {
+	db := freshTestDB(t)
+	stalled := models.MachineTemplateBoot{MachineTemplateID: uuid.New(), UserID: "u1", TerminalSessionID: "term-1", Status: models.MachineTemplateBootRunningSetup}
+	running := models.MachineTemplateBoot{MachineTemplateID: uuid.New(), UserID: "u1", TerminalSessionID: "term-2", Status: models.MachineTemplateBootRunningSetup}
+	require.NoError(t, db.Create(&stalled).Error)
+	require.NoError(t, db.Create(&running).Error)
+	require.NoError(t, db.Model(&stalled).UpdateColumn("updated_at", time.Now().Add(-8*time.Minute)).Error)
+
+	failed, err := services.FailStalledTemplateBoots(db)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, failed)
+
+	require.NoError(t, db.First(&stalled, "id = ?", stalled.ID).Error)
+	assert.Equal(t, models.MachineTemplateBootFailed, stalled.Status)
+	require.NotNil(t, stalled.SetupExitCode)
+	assert.Equal(t, -1, *stalled.SetupExitCode, "the front shows the setup failure it shows for a script that could not run")
+	require.NoError(t, db.First(&running, "id = ?", running.ID).Error)
+	assert.Equal(t, models.MachineTemplateBootRunningSetup, running.Status)
 }
