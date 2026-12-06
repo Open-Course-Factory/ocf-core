@@ -180,7 +180,7 @@ func (m *capturingTTService) SetLabPort(string, string, string, bool) error {
 	return errors.New("this stub rewires no lab")
 }
 
-func (m *capturingTTService) LabPortStates(string) ([]ttDto.LabPortState, error) {
+func (m *capturingTTService) LabState(string) (*ttDto.LabState, error) {
 	return nil, errors.New("this stub reads no lab")
 }
 

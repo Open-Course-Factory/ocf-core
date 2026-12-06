@@ -190,7 +190,7 @@ func (m *metricsAwareMockService) SetLabPort(string, string, string, bool) error
 	return errors.New("this stub rewires no lab")
 }
 
-func (m *metricsAwareMockService) LabPortStates(string) ([]dto.LabPortState, error) {
+func (m *metricsAwareMockService) LabState(string) (*dto.LabState, error) {
 	return nil, errors.New("this stub reads no lab")
 }
 

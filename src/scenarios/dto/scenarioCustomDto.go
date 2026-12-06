@@ -728,8 +728,12 @@ type SetLabPortInput struct {
 type RunLab struct {
 	// AllowRewiring says the learner may cut and restore cables
 	// (POST /scenario-sessions/{id}/machines/{name}/ports/{port}).
-	AllowRewiring bool            `json:"allow_rewiring"`
-	Machines      []RunLabMachine `json:"machines"`
+	AllowRewiring bool `json:"allow_rewiring"`
+	// RewiringSupported says whether the run's server can cut a cable as a
+	// real one is cut (Incus 6.21+); false refuses every cut with
+	// cable_cut_unsupported. Absent when tt-backend could not tell.
+	RewiringSupported *bool           `json:"rewiring_supported,omitempty"`
+	Machines          []RunLabMachine `json:"machines"`
 	Switches      []RunLabSwitch  `json:"switches"`
 	Cables        []RunLabCable   `json:"cables"`
 }

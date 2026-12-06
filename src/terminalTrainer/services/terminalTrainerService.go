@@ -151,9 +151,9 @@ type TerminalTrainerService interface {
 	// SetLabPort plugs (connected) or unplugs a port of a machine of the lab
 	// run sessionID is a machine of.
 	SetLabPort(sessionID, machine, port string, connected bool) error
-	// LabPortStates reads whether each port of the lab run sessionID is a
-	// machine of is connected.
-	LabPortStates(sessionID string) ([]dto.LabPortState, error)
+	// LabState reads whether each port of the lab run sessionID is a
+	// machine of is connected, and whether its backend can cut them.
+	LabState(sessionID string) (*dto.LabState, error)
 	// BuildComplete removes the features a session held only while it was
 	// being provisioned. Called once the scenario's setup has run.
 	BuildComplete(sessionID string) error
