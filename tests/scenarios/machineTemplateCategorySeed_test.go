@@ -1,0 +1,33 @@
+package scenarios_test
+
+// The template library starts with a default list of categories. Startup
+// creates the ones it never created, and leaves the administrators' edits and
+// deletions alone.
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"soli/formations/src/initialization"
+	"soli/formations/src/scenarios/models"
+)
+
+func categoryNamesInOrder(t *testing.T, db *gorm.DB) []string {
+	t.Helper()
+	var names []string
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Order("display_order").Pluck("name", &names).Error)
+	return names
+}
+
+func TestSeedMachineTemplateCategories_FreshDatabase_GetsTheDefaultsInOrder(t *testing.T) {
+	db := freshTestDB(t)
+
+	require.NoError(t, initialization.SeedMachineTemplateCategories(db))
+	require.NoError(t, initialization.SeedMachineTemplateCategories(db))
+
+	assert.Equal(t, []string{"Serveurs", "Postes clients", "Réseau", "Stockage et partage", "Web", "Bases de données"},
+		categoryNamesInOrder(t, db))
+}
