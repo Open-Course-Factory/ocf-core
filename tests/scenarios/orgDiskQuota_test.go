@@ -142,3 +142,30 @@ func TestLaunchCheck_LabDisksBeyondTheWholeOrgQuota_CannotLaunch(t *testing.T) {
 	assert.Equal(t, false, body["can_launch"], body)
 	assert.Equal(t, "disk_quota_exceeded", body["reason"], body)
 }
+
+// A test boot judges no launch: the run's start alone refuses it, as it would
+// any lone session whose disks the organization has no room left for.
+func TestMachineTemplateTestBoot_DisksBeyondTheOrgQuota_RefusedWithTheNumbers(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	seedPersistenceUserKey(t, db, teacher)
+	require.NoError(t, db.Model(&orgModels.Organization{}).Where("id = ?", orgID).Update("extra_disk_quota_gb", 6).Error)
+	seedRunWithDisks(t, db, "someone-else", &orgID, 2, terminalModels.StateRunning)
+	template := models.MachineTemplate{Name: "storage", Title: "Storage", OrganizationID: &orgID, InstanceType: "S", OsType: "deb",
+		InstanceKind: models.InstanceKindVM, Disks: []models.MachineDisk{{Name: "raw", SizeGB: 5, Type: "block"}}}
+	require.NoError(t, db.Create(&template).Error)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := testBoot(t, db, teacher, template.ID.String())
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "disk_quota_exceeded", body["reason"])
+	assert.EqualValues(t, 6, body["disk_quota_gb"])
+	assert.EqualValues(t, 2, body["disk_used_gb"])
+	assert.EqualValues(t, 5, body["disk_requested_gb"])
+	assert.Nil(t, rec.gotBody, "tt-backend is never asked for the machine")
+}
