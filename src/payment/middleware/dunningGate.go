@@ -19,7 +19,9 @@ import (
 // launch/preview. Any new path that provisions or resumes a terminal must add
 // the same call, or a past_due customer slips past the dunning gate. It
 // previously lived as a private method on the terminal controller, which is
-// exactly how the scenario launch path shipped without it.
+// exactly how the scenario launch path shipped without it. The scenario launch
+// applies the same rule through PastDueBeyondGrace, inside its launch gate
+// (scenarios/routes judgeLaunch), so its launch check reports it too.
 //
 // It reads the EffectivePlanResult injected by InjectEffectivePlan, so it must
 // run on routes that carry that middleware. It writes a 402 with the stable
@@ -48,6 +50,20 @@ func GatePastDueBeyondGrace(ctx *gin.Context) bool {
 // for handlers that resolve their EffectivePlanResult manually (scenario
 // preview) instead of through InjectEffectivePlan.
 func GatePastDueBeyondGraceForResult(ctx *gin.Context, result *paymentServices.EffectivePlanResult) bool {
+	if !PastDueBeyondGrace(result) {
+		return false
+	}
+	utils.Warn("🚫 Blocking new session for user %s: subscription past_due since %s (grace %d days elapsed)",
+		ctx.GetString("userId"), result.UserSubscription.PastDueSince.Format(time.RFC3339), paymentServices.PastDueGraceDays())
+	ctx.JSON(http.StatusPaymentRequired, PastDueBody())
+	ctx.Abort()
+	return true
+}
+
+// PastDueBeyondGrace is the dunning rule alone: the personal subscription
+// behind result is past_due and its grace window has elapsed. The gate
+// above answers a request with it; a launch check reports it.
+func PastDueBeyondGrace(result *paymentServices.EffectivePlanResult) bool {
 	if result == nil || result.UserSubscription == nil {
 		return false
 	}
@@ -56,17 +72,17 @@ func GatePastDueBeyondGraceForResult(ctx *gin.Context, result *paymentServices.E
 		return false
 	}
 	grace := time.Duration(paymentServices.PastDueGraceDays()) * 24 * time.Hour
-	if time.Since(*sub.PastDueSince) <= grace {
-		return false // still within the grace window
-	}
+	return time.Since(*sub.PastDueSince) > grace
+}
 
-	utils.Warn("🚫 Blocking new session for user %s: subscription past_due since %s (grace %d days elapsed)",
-		ctx.GetString("userId"), sub.PastDueSince.Format(time.RFC3339), paymentServices.PastDueGraceDays())
-	ctx.JSON(http.StatusPaymentRequired, gin.H{
-		"error_code":    "subscription_past_due",
+// PastDueReason is the stable code of a dunning refusal.
+const PastDueReason = "subscription_past_due"
+
+// PastDueBody is the 402 a dunning refusal answers.
+func PastDueBody() gin.H {
+	return gin.H{
+		"error_code":    PastDueReason,
 		"error_message": "Your subscription payment is overdue. Please update your payment method to start new sessions.",
 		"source":        "dunning",
-	})
-	ctx.Abort()
-	return true
+	}
 }

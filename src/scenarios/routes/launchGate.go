@@ -1,0 +1,307 @@
+package scenarioController
+
+import (
+	stderrors "errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"soli/formations/src/auth/errors"
+	paymentMiddleware "soli/formations/src/payment/middleware"
+	paymentModels "soli/formations/src/payment/models"
+	paymentServices "soli/formations/src/payment/services"
+	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+)
+
+// launchHorizon says what a launch is judged against.
+type launchHorizon int
+
+const (
+	// launchNow judges a launch as it would go right now: the learner's run
+	// in progress and the budget their running sessions hold both count.
+	launchNow launchHorizon = iota
+	// launchOnIdleAccount judges it as if the learner ran nothing else:
+	// whether the lab fits them at all, whatever they stop.
+	launchOnIdleAccount
+)
+
+// launchRequest is one learner's launch of one lab, as judgeLaunch weighs it.
+// Every field describes the learner, never whoever asks: a trainer checking
+// for a learner passes the learner's identity and plan.
+type launchRequest struct {
+	UserID string
+	// Admin: a platform administrator runs any lab, assigned or not.
+	Admin    bool
+	Scenario *models.Scenario
+	// OrgID is the organization the run is launched in; its plan pays.
+	OrgID *uuid.UUID
+	Plan  *paymentServices.EffectivePlanResult
+	// Backend is the server the request asks for, "" for any.
+	Backend string
+	// LocalUnavailable: see dto.LaunchScenarioInput.LocalMachineUnavailable.
+	LocalUnavailable string
+	Horizon          launchHorizon
+}
+
+// launchPlacement is where and how an accepted launch builds its run.
+type launchPlacement struct {
+	Decision     services.MachineDecision
+	Provisioning services.ScenarioProvisioning
+}
+
+// launchRefusal is why a launch is refused. Reason is the stable code clients
+// switch on, Message says it to a person; respond answers a launch request
+// with the status and body the launch has always answered.
+type launchRefusal struct {
+	Reason  string
+	Message string
+	status  int
+	body    gin.H
+}
+
+func (r *launchRefusal) respond(ctx *gin.Context) {
+	if r.body != nil {
+		ctx.JSON(r.status, r.body)
+		return
+	}
+	errors.Respond(ctx, r.status, r.Message)
+}
+
+func refuse(status int, reason, message string) *launchRefusal {
+	return &launchRefusal{Reason: reason, Message: message, status: status}
+}
+
+// refuseWithBody is a refusal whose launch answer is a structured body; its
+// message is the body's error_message.
+func refuseWithBody(status int, reason string, body gin.H) *launchRefusal {
+	message, _ := body["error_message"].(string)
+	return &launchRefusal{Reason: reason, Message: message, status: status, body: body}
+}
+
+// Refusal codes the launch never had to name, because it answered them
+// without a reason field. Named for the launch check.
+const (
+	refusalScenarioArchived = "scenario_archived"
+	refusalNoAccess         = "no_access"
+	refusalSessionBlocked   = "session_blocked"
+	refusalNoPlan           = "no_plan"
+	refusalServerConflict   = "server_conflict"
+)
+
+// judgeLaunch is the one owner of "may this learner launch this lab", up to
+// the terminal: what a launch decides before anything exists, in the order it
+// decides it. The launch asks it before building the run; the launch check
+// asks it for a learner without building anything. It has no side effect.
+//
+// What it leaves to the terminal's own start, which only that start can
+// settle: the budget held under its lock (EnforceBudgetTx, weighed here by
+// the check through budgetMissReason on the same sums) and the host's room.
+func (sc *scenarioLaunchController) judgeLaunch(req launchRequest) (launchPlacement, *launchRefusal, error) {
+	if refusal, err := sc.learnerRefusal(req); refusal != nil || err != nil {
+		return launchPlacement{}, refusal, err
+	}
+	if refusal := planRefusal(req.Plan); refusal != nil {
+		return launchPlacement{}, refusal, nil
+	}
+	return sc.placeLaunch(req)
+}
+
+// learnerRefusal is what refuses this learner this lab whatever their plan:
+// an archived lab, no access, a run already under way, a used exam attempt.
+func (sc *scenarioLaunchController) learnerRefusal(req launchRequest) (*launchRefusal, error) {
+	if req.Scenario.IsArchived() {
+		return refuse(http.StatusConflict, refusalScenarioArchived, models.ErrScenarioArchived.Error()), nil
+	}
+	if refusal, err := sc.accessRefusal(req.UserID, req.Admin, req.Scenario.ID); refusal != nil || err != nil {
+		return refusal, err
+	}
+	if req.Horizon == launchNow {
+		exists, err := sc.sessionService.HasResumableRun(req.UserID, req.Scenario.ID)
+		if err != nil {
+			return nil, fmt.Errorf("check for an existing run: %w", err)
+		}
+		if exists {
+			return refuseWithBody(http.StatusConflict, blockReasonSessionExists, sessionExistsBody()), nil
+		}
+	}
+	err := services.RefuseIfExamLocked(sc.db, req.UserID, req.Scenario.ID)
+	if stderrors.Is(err, services.ErrExamAlreadySubmitted) {
+		return refuseWithBody(http.StatusConflict, services.ExamLockReason, examLockedBody()), nil
+	}
+	return nil, err
+}
+
+// accessRefusal refuses a learner the lab was not assigned to; when a block
+// is what removed the access, it says so, with its scope and reason.
+func (sc *scenarioLaunchController) accessRefusal(userID string, admin bool, scenarioID uuid.UUID) (*launchRefusal, error) {
+	if admin {
+		return nil, nil
+	}
+	hasAccess, err := services.CheckScenarioAccess(sc.db, userID, scenarioID)
+	if err != nil || hasAccess {
+		return nil, err
+	}
+	block, err := terminalModels.ScenarioBlockRefusal(sc.db, userID, scenarioID, true)
+	if err != nil {
+		slog.Error("failed to read the blocks on a scenario's assignments", "err", err)
+	}
+	if block != nil {
+		return blockedRefusal(block), nil
+	}
+	return refuse(http.StatusForbidden, refusalNoAccess, "No access to this scenario"), nil
+}
+
+// blockedRefusal is a trainer's block on the learner, answered as the
+// terminal routes answer it (httperrors.WriteSessionStartBlocked).
+func blockedRefusal(block *terminalModels.SessionStartBlockedError) *launchRefusal {
+	return refuseWithBody(http.StatusForbidden, refusalSessionBlocked, gin.H{
+		"error_code":    http.StatusForbidden,
+		"error_message": block.Error(),
+		"scope":         block.Scope,
+		"reason":        block.Reason,
+	})
+}
+
+// planRefusal refuses a learner without a plan, or whose payment is overdue
+// beyond grace (the dunning rule, paymentMiddleware.PastDueBeyondGrace).
+func planRefusal(plan *paymentServices.EffectivePlanResult) *launchRefusal {
+	if plan == nil || plan.Plan == nil {
+		return refuse(http.StatusForbidden, refusalNoPlan, "No active subscription plan")
+	}
+	if paymentMiddleware.PastDueBeyondGrace(plan) {
+		return refuseWithBody(http.StatusPaymentRequired, paymentMiddleware.PastDueReason, paymentMiddleware.PastDueBody())
+	}
+	return nil
+}
+
+// placeLaunch decides where the run goes and what it is built from, on the
+// server the learner's assignment names, and refuses a lab run the platform
+// or a block does not allow.
+func (sc *scenarioLaunchController) placeLaunch(req launchRequest) (launchPlacement, *launchRefusal, error) {
+	backend, assigned, refusal, err := sc.launchBackend(req)
+	if refusal != nil || err != nil {
+		return launchPlacement{}, refusal, err
+	}
+	plan := req.Plan.Plan
+	decision, refusal, err := sc.machineFor(req.Scenario, services.RunRequest{
+		Plan: plan, Assigned: assigned, LocalUnavailable: req.LocalUnavailable,
+		ContainerFits: sc.containerFits(sc.sizeFits(req), *req.Scenario, req.OrgID, plan, backend),
+	})
+	if refusal != nil || err != nil {
+		return launchPlacement{}, refusal, err
+	}
+	provisioning, refusal, err := sc.provisioningFor(*req.Scenario, decision.Machine, req.OrgID, plan, backend)
+	if refusal != nil || err != nil {
+		return launchPlacement{}, refusal, err
+	}
+	if refusal, err := sc.sessionStartRefusal(req, provisioning); refusal != nil || err != nil {
+		return launchPlacement{}, refusal, err
+	}
+	return launchPlacement{Decision: decision, Provisioning: provisioning}, nil, nil
+}
+
+// launchBackend is the server the run goes to: the one the learner's
+// assignment names wins, and asking for another is refused; with none, the
+// requested one ("" lets the system place it). assigned says an assignment
+// brought the run.
+func (sc *scenarioLaunchController) launchBackend(req launchRequest) (string, bool, *launchRefusal, error) {
+	assignedServers, err := sc.assignedBackends(req.UserID, req.OrgID)
+	if err != nil {
+		return "", false, nil, fmt.Errorf("read the assigned backend: %w", err)
+	}
+	backend, assigned := assignedServers[req.Scenario.ID]
+	if backend == "" {
+		return req.Backend, assigned, nil, nil
+	}
+	if req.Backend != "" && req.Backend != backend {
+		return "", false, refuse(http.StatusConflict, refusalServerConflict, "This scenario runs on server "+backend+" for your class"), nil
+	}
+	return backend, assigned, nil, nil
+}
+
+// sizeFits is the budget a container of the run is weighed against: what
+// remains of the learner's right now, or their whole plan on an idle account.
+func (sc *scenarioLaunchController) sizeFits(req launchRequest) func(sizeKey string) (bool, error) {
+	quota := sc.quotaService()
+	plan := req.Plan.Plan
+	if req.Horizon == launchOnIdleAccount {
+		return func(sizeKey string) (bool, error) { return quota.PlanAllowsSize(plan, sizeKey) }
+	}
+	return remainingBudgetFits(quota, req.UserID, plan)
+}
+
+// sessionStartRefusal refuses what the terminal's start would refuse before
+// building anything: a lab run the platform does not allow (labRunRefusal),
+// and a trainer's block in the organization (SessionStartRefusal).
+func (sc *scenarioLaunchController) sessionStartRefusal(req launchRequest, provisioning services.ScenarioProvisioning) (*launchRefusal, error) {
+	if services.IsLabRun(req.Scenario) && !provisioning.IsLocal() {
+		if reason, message := labRunRefusal(sc.db, req.Scenario); reason != "" {
+			return refuseWithBody(http.StatusForbidden, reason, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message}), nil
+		}
+	}
+	err := terminalModels.SessionStartRefusal(sc.db, req.UserID, req.OrgID)
+	if block, ok := stderrors.AsType[*terminalModels.SessionStartBlockedError](err); ok {
+		return blockedRefusal(block), nil
+	}
+	return nil, err
+}
+
+// machineFor asks services.RunMachine where a new run goes, naming its
+// refusals.
+func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req services.RunRequest) (services.MachineDecision, *launchRefusal, error) {
+	decision, err := services.ReadMachineSwitches(sc.db).RunMachine(sc.db, scenario, req)
+	if stderrors.Is(err, services.ErrLocalMachineUnavailable) {
+		return decision, refuseWithBody(http.StatusUnprocessableEntity, blockReasonLocalMachineUnavailable, gin.H{
+			"error_code":    http.StatusUnprocessableEntity,
+			"error_message": err.Error(),
+			"reason":        blockReasonLocalMachineUnavailable,
+		}), nil
+	}
+	if reason := machineBlockReason(err); reason != "" {
+		return decision, refuse(http.StatusUnprocessableEntity, reason, err.Error()), nil
+	}
+	if err != nil {
+		return decision, nil, fmt.Errorf("decide where the run goes: %w", err)
+	}
+	return decision, nil, nil
+}
+
+// provisioningFor is how the run's machine is built: in the learner's
+// browser, or a container Resolve places on backend, naming why it cannot be.
+func (sc *scenarioLaunchController) provisioningFor(scenario models.Scenario, machine string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (services.ScenarioProvisioning, *launchRefusal, error) {
+	if _, err := scenario.Template(); err != nil {
+		return services.ScenarioProvisioning{}, nil, fmt.Errorf("load the scenario's machine: %w", err)
+	}
+	if machine == models.ScenarioMachineLocal {
+		return services.LocalProvisioning(scenario), nil, nil
+	}
+	provisioning, err := sc.provisioningService.Resolve(scenario, orgID, plan, backend)
+	if err != nil {
+		return provisioning, provisioningRefusal(scenario.Name, err), nil
+	}
+	return provisioning, nil, nil
+}
+
+// provisioningRefusal turns a failed resolution into the right refusal. A
+// catalog nobody would serve is an outage the caller can retry (503); a
+// catalog that simply holds nothing suitable is a conflict no retry fixes
+// (409) — before they were told apart, an unreachable tt-backend was
+// reported to a learner as "no compatible environment".
+func provisioningRefusal(scenarioName string, err error) *launchRefusal {
+	reason := blockReasonFor(err)
+	switch reason {
+	case blockReasonServerNotAllowed:
+		return refuse(http.StatusForbidden, reason, err.Error())
+	case blockReasonOffline:
+		slog.Error("backend catalog unavailable for scenario", "scenario", scenarioName, "err", err)
+		return refuse(http.StatusServiceUnavailable, reason, "Terminal service unavailable")
+	default:
+		slog.Error("no compatible distribution for scenario", "scenario", scenarioName, "err", err)
+		return refuse(http.StatusConflict, reason, "No compatible environment available for this scenario")
+	}
+}
