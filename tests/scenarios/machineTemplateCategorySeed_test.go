@@ -51,3 +51,23 @@ func TestSeedMachineTemplateCategories_AdministratorsEditsAndDeletions_Kept(t *t
 	assert.Equal(t, []string{"Serveurs", "Postes clients", "Réseau", "Stockage et partage", "Sites web"},
 		categoryNamesInOrder(t, db))
 }
+
+// A database seeded before the categories had English names gets them; an
+// English name an administrator set stays.
+func TestSeedMachineTemplateCategories_SeededWithoutEnglish_GetsItsEnglishNames(t *testing.T) {
+	db := freshTestDB(t)
+	require.NoError(t, initialization.SeedMachineTemplateCategories(db))
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Where("1 = 1").
+		Updates(map[string]any{"name_en": nil, "description_en": nil}).Error)
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Where("name = ?", "Web").Update("name_en", "Websites").Error)
+
+	require.NoError(t, initialization.SeedMachineTemplateCategories(db))
+
+	var englishNames []string
+	require.NoError(t, db.Model(&models.MachineTemplateCategory{}).Order("display_order").Pluck("name_en", &englishNames).Error)
+	assert.Equal(t, []string{"Servers", "Client workstations", "Networking", "Storage and file sharing", "Websites", "Databases"}, englishNames)
+	var network models.MachineTemplateCategory
+	require.NoError(t, db.First(&network, "name = ?", "Réseau").Error)
+	require.NotNil(t, network.DescriptionEn)
+	assert.Equal(t, "Routers, firewalls and network devices", *network.DescriptionEn)
+}
