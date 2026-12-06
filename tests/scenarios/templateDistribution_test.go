@@ -30,13 +30,13 @@ func (f labRunFixture) templateDistributions(t *testing.T) map[string]any {
 }
 
 func TestMachineTemplateList_NamesEachTemplatesDistribution(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 
 	assert.Equal(t, "debian", f.templateDistributions(t)["router"], "a size and an os type resolve to the catalogue's debian")
 }
 
 func TestMachineTemplateList_CatalogueUnreadable_NoDistribution(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.tt.catalogStatus = http.StatusServiceUnavailable
 
 	distributions := f.templateDistributions(t)

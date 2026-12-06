@@ -88,7 +88,7 @@ func TestDuplicateScenario_NetworkLab_HeldToTheSwitchAlone(t *testing.T) {
 	enableNetworkLabs(t, db)
 	source, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil) // 3 machines
 	require.NoError(t, err)
-	author, orgID := seedLabAuthorWithMachineCap(t, db, 2)
+	author, orgID := seedLabAuthor(t, db)
 	duplicator := services.NewScenarioDuplicateService(db)
 
 	_, err = duplicator.DuplicateScenario(source.ID, author, []string{"member"}, &orgID)
@@ -108,7 +108,7 @@ func TestDuplicateScenario_NetworkLab_WithoutTheTemplateAuthoringRight_Refused(t
 	enableNetworkLabs(t, db)
 	source, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
 	require.NoError(t, err)
-	author, orgID := seedLabAuthorWithoutTemplateRight(t, db, 4)
+	author, orgID := seedLabAuthorWithoutTemplateRight(t, db)
 
 	_, err = services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, author, []string{"member"}, &orgID)
 

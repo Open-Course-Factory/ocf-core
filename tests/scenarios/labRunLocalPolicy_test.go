@@ -33,7 +33,7 @@ func (f labTopologyFixture) setLabMachinePolicy(t *testing.T, policy string) err
 }
 
 func TestLabRunLocalPolicy_ALocalLabTakesNoSecondMachineNorSwitch(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 4)
+	f := newLabTopologyFixture(t, true)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)
 	r := f.as(t, f.author)
 
@@ -44,7 +44,7 @@ func TestLabRunLocalPolicy_ALocalLabTakesNoSecondMachineNorSwitch(t *testing.T) 
 }
 
 func TestLabRunLocalPolicy_ALabRunCannotBeSetToTheBrowser(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 4)
+	f := newLabTopologyFixture(t, true)
 	require.NoError(t, f.setLabMachinePolicy(t, models.ScenarioMachineLocal), "a lone machine may run in the browser")
 
 	code, body := f.addMachine(t, f.as(t, f.author), "client", 1)

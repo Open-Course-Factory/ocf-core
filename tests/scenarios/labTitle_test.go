@@ -24,7 +24,7 @@ import (
 // renamedLabRun is a launched lab run whose terminals the learner renamed.
 func renamedLabRun(t *testing.T) labRunFixture {
 	t.Helper()
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ?", f.learner).Update("name", "my machines").Error)
 	return f

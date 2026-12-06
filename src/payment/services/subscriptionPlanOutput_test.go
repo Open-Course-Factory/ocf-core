@@ -59,7 +59,6 @@ func fullyPopulatedPlan() *models.SubscriptionPlan {
 		PortExposureTTLMinutes:    90,
 		LocalMachines:             models.LocalMachinesAllowed,
 		MachineTemplatesEnabled:   true,
-		MaxMachinesPerLab:         3,
 		DataPersistenceEnabled:    true,
 		SessionSupervisionEnabled: true,
 

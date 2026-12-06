@@ -71,7 +71,7 @@ func (f labRunFixture) routerRequest(t *testing.T) map[string]any {
 }
 
 func TestLabRunInternet_PlanWithNetwork_PlugsTheInternetPort(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.cableRouterToInternet(t)
 
 	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
@@ -83,7 +83,7 @@ func TestLabRunInternet_PlanWithNetwork_PlugsTheInternetPort(t *testing.T) {
 }
 
 func TestLabRunInternet_PlanWithoutNetwork_NoInternetSwitch(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.cableRouterToInternet(t)
 	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
 		Update("network_access_enabled", false).Error)
@@ -95,7 +95,7 @@ func TestLabRunInternet_PlanWithoutNetwork_NoInternetSwitch(t *testing.T) {
 }
 
 func TestLabRunInternet_CutInTheLaunchOrganization_NoInternetPort(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.cableRouterToInternet(t)
 	launchOrg := createTestOrg(t, f.db, "cut-owner")
 	addOrgMember(t, f.db, launchOrg, f.learner, orgModels.OrgRoleMember)
@@ -111,7 +111,7 @@ func TestLabRunInternet_CutInTheLaunchOrganization_NoInternetPort(t *testing.T) 
 }
 
 func TestLabRunInternet_CutInAClassOfThisLab_NoInternetPort(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.cableRouterToInternet(t)
 	class := assignToNewClass(t, f.db, f.learner, f.lab.ID, nil)
 	require.NoError(t, testTools.SeedNetworkCut(f.db, f.learner, class, nil, "cut-manager"))
@@ -125,7 +125,7 @@ func TestLabRunInternet_CutInAClassOfThisLab_NoInternetPort(t *testing.T) {
 // A learner never plugs or unplugs a cable of the internet switch, even in a
 // lab that lets them rewire: the internet is the trainer's to cut.
 func TestLabRunInternet_LearnerCannotRewireTheInternetPort(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	f.cableRouterToInternet(t)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
 	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
@@ -142,7 +142,7 @@ func TestLabRunInternet_LearnerCannotRewireTheInternetPort(t *testing.T) {
 // A trainer's cut named on one machine of a lab run reaches every machine of
 // the run: tt-backend unplugs each one's internet port.
 func TestLabRunInternet_TrainerCutOnOneMachine_ReachesEveryMachine(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.AutoMigrate(&auditModels.AuditLog{}), "a trainer's cut is audited")
 	f.cableRouterToInternet(t)
 	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
@@ -162,7 +162,7 @@ func TestLabRunInternet_TrainerCutOnOneMachine_ReachesEveryMachine(t *testing.T)
 
 // The internet cable is drawn as the trainer left it: unplugged while cut.
 func TestLabRunInternet_Info_DrawsTheCutInternetCableUnplugged(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.AutoMigrate(&auditModels.AuditLog{}), "a trainer's cut is audited")
 	f.cableRouterToInternet(t)
 	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
