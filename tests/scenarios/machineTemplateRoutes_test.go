@@ -848,3 +848,77 @@ func TestMachineTemplateEdit_LabOwnedTemplateModeAll_ByItsTeacher_Edited(t *test
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
 	assert.True(t, out.CanApplyToAll)
 }
+
+// A lab's own template follows its lab's edit rights (CanManageScenario):
+// teaching in the organization lets a teacher run a colleague's lab, never
+// rewrite its machine.
+func TestMachineTemplateEdit_ColleaguesLabOwnedTemplate_Forbidden(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+	r := machineTemplateRouter(t, db, colleague, []string{"member"})
+	path := "/machine-templates/" + lab.MachineTemplateID.String()
+
+	for _, edit := range []map[string]any{{"setup_script": "echo theirs"}, {"setup_script": "echo theirs", "mode": "all"}, {"setup_script": "echo theirs", "mode": "freeze"}} {
+		assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, path, edit).Code, "%v", edit)
+	}
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, path, nil).Code)
+	assert.NotEqual(t, "echo theirs", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+}
+
+func TestMachineTemplateEdit_LabOwnedTemplate_ByAnOrganizationManager_Edited(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	manager := seedTemplateAuthorIn(t, db, orgID, "manager", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+	r := machineTemplateRouter(t, db, manager, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+lab.MachineTemplateID.String(), map[string]any{"setup_script": "echo v2", "mode": "all"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Equal(t, "echo v2", reloadTemplate(t, db, *lab.MachineTemplateID).SetupScript)
+}
+
+// The list says it per template: two lab-owned templates of one
+// organization, by two authors, get two answers.
+func TestMachineTemplateList_LabOwnedTemplates_CanManageFollowsEachLab(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
+	mine := makeScenario(t, db, "mine", author, &orgID, false)
+	theirs := makeScenario(t, db, "theirs", colleague, &orgID, false)
+
+	w := callTemplates(t, machineTemplateRouter(t, db, author, []string{"member"}), http.MethodGet, "/machine-templates", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []struct {
+			ID            uuid.UUID `json:"id"`
+			CanManage     bool      `json:"can_manage"`
+			CanApplyToAll bool      `json:"can_apply_to_all"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	rights := map[uuid.UUID][2]bool{}
+	for _, template := range page.Data {
+		rights[template.ID] = [2]bool{template.CanManage, template.CanApplyToAll}
+	}
+	assert.Equal(t, [2]bool{true, true}, rights[*mine.MachineTemplateID])
+	assert.Equal(t, [2]bool{false, false}, rights[*theirs.MachineTemplateID])
+}
+
+// A lab's own template no lab runs on any more, awaiting retirement, follows
+// its organization: any of its template authors may clean it up.
+func TestMachineTemplateDelete_LabOwnedTemplateNoLabRunsOn_ByATeacher_Deleted(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "leftover", &orgID, false)
+	require.NoError(t, db.Model(&template).Update("lab_owned", true).Error)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodDelete, "/machine-templates/"+template.ID.String(), nil)
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}

@@ -40,14 +40,42 @@ func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, template
 }
 
 // CanManageMachineTemplate is whether the caller may edit or delete the
-// template: CanAuthorMachineTemplates in its organization, and, for a public
+// template: CanAuthorMachineTemplates in its organization; for a public
 // template, which other organizations' labs run on, a platform administrator
-// only. Its own teachers copy it instead.
+// only (its own teachers copy it instead); and for a lab's own template, also
+// the right to edit its lab (managesEveryLabOn).
 func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
 	if template.IsPublic && !access.IsAdmin(roles) {
 		return false
 	}
-	return ttServices.CanAuthorMachineTemplates(db, userID, roles, template.OrganizationID)
+	if !ttServices.CanAuthorMachineTemplates(db, userID, roles, template.OrganizationID) {
+		return false
+	}
+	if !template.LabOwned || access.IsAdmin(roles) {
+		return true
+	}
+	return managesEveryLabOn(db, userID, template.ID)
+}
+
+// managesEveryLabOn says userID may edit (CanManageScenario) every live lab
+// running on the template: a lab's own template follows its lab, so a
+// teacher who runs a colleague's lab never rewrites its machine. Editing it
+// changes every one of them; a frozen copy may serve several. One no lab
+// runs on any more, awaiting retirement, follows its organization alone.
+func managesEveryLabOn(db *gorm.DB, userID string, templateID uuid.UUID) bool {
+	if templateID == uuid.Nil {
+		return false // no template to find the labs of
+	}
+	var labs []models.Scenario
+	if err := models.LabsRunningOn(db, templateID).Select("scenarios.id", "scenarios.created_by_id", "scenarios.organization_id").Find(&labs).Error; err != nil {
+		return false
+	}
+	for i := range labs {
+		if manages, err := CanManageScenario(db, nil, &labs[i], userID); err != nil || !manages {
+			return false
+		}
+	}
+	return true
 }
 
 // CanApplyEditToAllLabs is whether the caller may edit the template under
