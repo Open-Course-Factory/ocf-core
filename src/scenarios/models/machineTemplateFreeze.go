@@ -53,7 +53,7 @@ func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, n
 	// A public template's labs are in other organizations too: they keep
 	// reading the version they ran on.
 	frozen.IsPublic = template.IsPublic
-	frozen.LabOwned = true // kept for its labs: it goes with the last of them
+	frozen.LabOwned = true // kept for its labs, managed through them
 	frozen.CompatibleInstanceTypes = PreferenceOrderedImages(images)
 	return frozen
 }
