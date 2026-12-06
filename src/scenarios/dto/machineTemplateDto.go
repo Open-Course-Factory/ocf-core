@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"soli/formations/src/scenarios/models"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
 
 	"github.com/google/uuid"
 )
@@ -146,6 +147,19 @@ type MachineTemplateTestBootOutput struct {
 	TerminalSessionID string    `json:"terminal_session_id"`
 	ExpiresAt         time.Time `json:"expires_at"`
 	Backend           string    `json:"backend,omitempty"`
+	MachineSetupReport
+}
+
+// MachineTemplateSessionOutput is the session a template session started,
+// as start-composed-session answers it, and how the machine's setup went:
+// the machine is up even when its setup failed.
+type MachineTemplateSessionOutput struct {
+	terminalDto.TerminalSessionResponse
+	MachineSetupReport
+}
+
+// MachineSetupReport is how a template machine's setup script went.
+type MachineSetupReport struct {
 	// SetupOutput is what the setup script printed, stdout then stderr.
 	SetupOutput string `json:"setup_output"`
 	// SetupExitCode is the setup script's exit status: null when the
