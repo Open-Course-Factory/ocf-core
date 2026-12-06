@@ -61,3 +61,22 @@ func TestMachineTemplateAudit_Create_OneRowNamingTheAuthor(t *testing.T) {
 	assert.Equal(t, orgID, *rows[0].OrganizationID)
 	assert.Empty(t, auditDetails(t, rows[0]).LabIDs)
 }
+
+// The organization's create route saves the template itself: it is audited
+// as the generic POST is.
+func TestMachineTemplateAudit_OrgCreate_OneRow(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	r := machineTemplateOrgRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPost, "/organizations/"+orgID.String()+"/machine-templates", map[string]any{
+		"name": "router", "title": "Router", "instance_type": "s",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+
+	rows := templateAuditRows(t, db, createdTemplate(t, db, w.Body.Bytes()).ID)
+	require.Len(t, rows, 1)
+	assert.Equal(t, auditModels.AuditEventMachineTemplateCreated, rows[0].EventType)
+	assert.Equal(t, teacher, rows[0].ActorID.String())
+}
