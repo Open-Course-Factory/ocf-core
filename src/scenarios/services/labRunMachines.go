@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/google/uuid"
@@ -105,6 +106,10 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 	machineNames := map[uuid.UUID]string{}
 	switchNames := map[uuid.UUID]string{}
 	out := &dto.RunLab{AllowRewiring: lab.AllowRewiring, Machines: []dto.RunLabMachine{}, Switches: []dto.RunLabSwitch{}, Cables: []dto.RunLabCable{}}
+	equipment, err := runMachineEquipment(db, terminals)
+	if err != nil {
+		return nil, err
+	}
 	machines := slices.Clone(lab.Machines)
 	slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
 	for _, m := range machines {
@@ -113,8 +118,13 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 		if m.MachineTemplate != nil {
 			kind = m.MachineTemplate.Kind
 		}
-		out.Machines = append(out.Machines, dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
-			TerminalSessionID: terminals[m.Name]})
+		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
+			TerminalSessionID: terminals[m.Name]}
+		if row, ok := equipment[terminals[m.Name]]; ok {
+			machine.Distribution, machine.Size = row.ComposedDistribution, row.MachineSize
+			machine.VCPU, machine.MemoryMB = float64(row.SizeCPU)/1000, row.SizeMemoryMB
+		}
+		out.Machines = append(out.Machines, machine)
 	}
 	for _, sw := range lab.Switches {
 		switchNames[sw.ID] = sw.Name
@@ -125,6 +135,21 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 			Switch: switchNames[c.SwitchID], Vlan: c.Vlan, TaggedVlans: c.TaggedVlans})
 	}
 	return out, nil
+}
+
+// runMachineEquipment are the terminal rows of the run's machines, by session
+// id: what each machine was started with.
+func runMachineEquipment(db *gorm.DB, terminals map[string]string) (map[string]terminalModels.Terminal, error) {
+	var rows []terminalModels.Terminal
+	if err := db.Select("session_id", "composed_distribution", "machine_size", "size_cpu", "size_memory_mb").
+		Where("session_id IN ?", slices.Collect(maps.Values(terminals))).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("load the run's machines: %w", err)
+	}
+	bySession := make(map[string]terminalModels.Terminal, len(rows))
+	for _, row := range rows {
+		bySession[row.SessionID] = row
+	}
+	return bySession, nil
 }
 
 // LabRunMachine is one machine of a lab run and its terminal.
