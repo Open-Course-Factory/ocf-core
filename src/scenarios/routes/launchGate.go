@@ -207,7 +207,34 @@ func (sc *scenarioLaunchController) placeLaunch(req launchRequest) (launchPlacem
 	if refusal := sc.compositionRefusal(plan, provisioning); refusal != nil {
 		return launchPlacement{}, refusal, nil
 	}
+	if refusal, err := sc.diskQuotaRefusal(req, provisioning); refusal != nil || err != nil {
+		return launchPlacement{}, refusal, err
+	}
 	return launchPlacement{Decision: decision, Provisioning: provisioning}, nil, nil
+}
+
+// diskQuotaRefusal weighs the run's extra disks against its organization's
+// quota, by the rule the run's start applies (DiskQuotaVerdict): now, against
+// what the organization's runs hold; on an idle account, the lab's disks
+// alone, since the other runs are not the learner's to end. A machine in the
+// learner's browser has no extra disk.
+func (sc *scenarioLaunchController) diskQuotaRefusal(req launchRequest, provisioning services.ScenarioProvisioning) (*launchRefusal, error) {
+	requestedGB := req.Scenario.ExtraDiskGB()
+	if provisioning.IsLocal() || requestedGB == 0 {
+		return nil, nil
+	}
+	quotaGB, usedGB, err := terminalModels.ExtraDiskUsage(sc.db, req.UserID, req.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	if req.Horizon == launchOnIdleAccount {
+		usedGB = 0
+	}
+	exceeded, ok := stderrors.AsType[*terminalModels.DiskQuotaExceededError](terminalModels.DiskQuotaVerdict(quotaGB, usedGB, requestedGB))
+	if !ok {
+		return nil, nil
+	}
+	return refuseWithBody(http.StatusForbidden, terminalModels.DiskQuotaExceededReason, httperrors.DiskQuotaExceededBody(exceeded)), nil
 }
 
 // launchBackend is the server the run goes to: the one the learner's
