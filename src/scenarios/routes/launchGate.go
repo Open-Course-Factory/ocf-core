@@ -12,7 +12,9 @@ import (
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	"soli/formations/src/terminalTrainer/httperrors"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -202,6 +204,9 @@ func (sc *scenarioLaunchController) placeLaunch(req launchRequest) (launchPlacem
 	if refusal, err := sc.sessionStartRefusal(req, provisioning); refusal != nil || err != nil {
 		return launchPlacement{}, refusal, err
 	}
+	if refusal := sc.compositionRefusal(plan, provisioning); refusal != nil {
+		return launchPlacement{}, refusal, nil
+	}
 	return launchPlacement{Decision: decision, Provisioning: provisioning}, nil, nil
 }
 
@@ -249,6 +254,26 @@ func (sc *scenarioLaunchController) sessionStartRefusal(req launchRequest, provi
 		return blockedRefusal(block), nil
 	}
 	return nil, err
+}
+
+// compositionRefusal refuses a main machine whose size or features the
+// learner's plan does not cover, as the session's own start would
+// (ValidateComposition), with the answer that start gets. Anything else the
+// start refuses there — a key the catalog lacks, options it cannot read — is
+// left to the start.
+func (sc *scenarioLaunchController) compositionRefusal(plan *paymentModels.SubscriptionPlan, provisioning services.ScenarioProvisioning) *launchRefusal {
+	if provisioning.IsLocal() {
+		return nil
+	}
+	options, err := sc.terminalService.GetSessionOptions(plan, provisioning.Distribution, provisioning.Backend)
+	if err != nil {
+		slog.Warn("could not read the session options a launch is checked against", "distribution", provisioning.Distribution, "err", err)
+		return nil
+	}
+	if err := terminalServices.ValidateComposition(options, provisioning.Size, provisioning.Features); err != nil && httperrors.IsPlanRefusal(err) {
+		return refuseWithBody(http.StatusForbidden, blockReasonNotInPlan, notInPlanBody())
+	}
+	return nil
 }
 
 // machineFor asks services.RunMachine where a new run goes, naming its

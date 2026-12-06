@@ -945,14 +945,19 @@ func respondTerminalStartFailure(ctx *gin.Context, userID, scenarioName string, 
 	// The upstream text names hosts and endpoints: the learner gets a
 	// fixed answer, the log keeps the detail.
 	if httperrors.IsPlanRefusal(err) {
-		ctx.JSON(http.StatusForbidden, gin.H{
-			"error_code":    http.StatusForbidden,
-			"error_message": "Your plan does not cover the machine this scenario needs.",
-			"reason":        blockReasonNotInPlan,
-		})
+		ctx.JSON(http.StatusForbidden, notInPlanBody())
 		return
 	}
 	errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
+}
+
+// notInPlanBody refuses a machine the learner's plan does not cover.
+func notInPlanBody() gin.H {
+	return gin.H{
+		"error_code":    http.StatusForbidden,
+		"error_message": "Your plan does not cover the machine this scenario needs.",
+		"reason":        blockReasonNotInPlan,
+	}
 }
 
 // launchResponse is what a launch, a preview or a resume answers: the run, its
