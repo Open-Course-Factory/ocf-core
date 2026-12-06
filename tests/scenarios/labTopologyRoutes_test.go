@@ -650,3 +650,26 @@ func TestLastRunOn_RemovedMachine_LaterRunsDoNotCount(t *testing.T) {
 	require.NotNil(t, lastRun)
 	assert.WithinDuration(t, whileThere, *lastRun, time.Second)
 }
+
+// The template use queries on the production database.
+func TestTemplateUse_Postgres(t *testing.T) {
+	db := postgresSchema(t)
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.ScenarioInstanceType{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSession{}))
+	used := models.MachineTemplate{Name: "used", InstanceType: "s"}
+	unused := models.MachineTemplate{Name: "unused", InstanceType: "s"}
+	require.NoError(t, db.Create(&used).Error)
+	require.NoError(t, db.Create(&unused).Error)
+	lab := models.Scenario{Name: "lab", Title: "Lab", Machines: []models.ScenarioMachine{{Name: "main", MachineTemplateID: used.ID}}}
+	require.NoError(t, db.Create(&lab).Error)
+	started := time.Now().Add(-time.Hour).Truncate(time.Second)
+	require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: lab.ID, UserID: "learner", Status: "completed", StartedAt: started}).Error)
+
+	var unusedIDs []string
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id NOT IN (?)", models.TemplatesInUse(db.Session(&gorm.Session{NewDB: true}))).
+		Where("id IN ?", []string{used.ID.String(), unused.ID.String()}).Pluck("id", &unusedIDs).Error)
+	assert.Equal(t, []string{unused.ID.String()}, unusedIDs)
+	lastRun, err := models.LastRunOn(db, used.ID)
+	require.NoError(t, err)
+	require.NotNil(t, lastRun)
+	assert.WithinDuration(t, started, *lastRun, time.Second)
+}
