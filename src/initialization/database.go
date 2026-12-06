@@ -309,6 +309,10 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := BackfillMachineTemplateIdentity(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
 	}
+	// Without them the library lists its templates unfiled; startup goes on.
+	if err := SeedMachineTemplateCategories(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-CATEGORIES] seed the default categories: %v", err)
+	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines
 	// below: EnsureFreePlanExists keys on the current name and would otherwise
