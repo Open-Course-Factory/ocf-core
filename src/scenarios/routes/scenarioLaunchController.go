@@ -49,6 +49,7 @@ type scenarioLaunchController struct {
 	sessionService      *services.ScenarioSessionService
 	terminalService     terminalServices.TerminalTrainerService
 	provisioningService *services.ScenarioProvisioningService
+	preparations        *labPreparationQueue
 }
 
 // NewScenarioLaunchController creates a launch controller with its service
@@ -72,12 +73,14 @@ func NewScenarioLaunchController(db *gorm.DB) *scenarioLaunchController {
 	// foreground script left pending by a build can finally be typed.
 	terminalServices.SetConsoleAttachedObserver(sessionService.DeliverPendingForeground)
 
-	return &scenarioLaunchController{
+	controller := &scenarioLaunchController{
 		scenarioControllerBase: newScenarioControllerBase(db),
 		provisioningService:    services.NewScenarioProvisioningService(db, terminalService),
 		sessionService:         sessionService,
 		terminalService:        terminalService,
 	}
+	controller.preparations = newLabPreparationQueue(db, controller.launchPreparation)
+	return controller
 }
 
 // GetMySessions godoc
