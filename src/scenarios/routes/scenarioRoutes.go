@@ -114,8 +114,19 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	templateCtrl := NewMachineTemplateController(db)
 	router.POST("/organizations/:id/machine-templates", middleware.AuthManagement(), templateCtrl.OrgCreate)
 	router.GET("/machine-templates/:id/usage", middleware.AuthManagement(), templateCtrl.Usage)
+	router.GET("/machine-templates/:id/builds", middleware.AuthManagement(), templateCtrl.Builds)
 	router.POST("/machine-templates/:id/test-boot", middleware.AuthManagement(), launchController.TestBootMachineTemplate)
 	router.POST("/machine-templates/:id/promote", middleware.AuthManagement(), templateCtrl.Promote)
+	router.GET("/machine-templates/start-options", paymentMiddleware.WithPlanChain(
+		db, entityManagementInterfaces.PlanRequirement{OrgContext: true, RequirePlan: true},
+		[]gin.HandlerFunc{middleware.AuthManagement()},
+		launchController.MachineTemplateStartOptions,
+	)...)
+	router.POST("/machine-templates/:id/start-session", paymentMiddleware.WithPlanChain(
+		db, entityManagementInterfaces.PlanRequirement{OrgContext: true, RequirePlan: true},
+		[]gin.HandlerFunc{middleware.AuthManagement()},
+		launchController.StartMachineTemplateSession,
+	)...)
 
 	// ProjectFile custom routes
 	projectFileCtrl := NewProjectFileController(db)

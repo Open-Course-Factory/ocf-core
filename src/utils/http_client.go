@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -104,7 +105,7 @@ func MakeHTTPRequest(method, url string, body any, opts HTTPClientOptions) (*HTT
 
 	// Debug: Log headers being sent (especially for Terminal Trainer requests)
 	if len(opts.Headers) > 0 {
-		Debug("HTTP %s %s - Headers: %v", method, url, opts.Headers)
+		Debug("HTTP %s %s - Headers: %v", method, url, headersForLog(opts.Headers))
 	}
 
 	// Create HTTP client with timeout
@@ -239,4 +240,18 @@ func ApplyOptions(opts *HTTPClientOptions, optFuncs ...func(*HTTPClientOptions))
 	for _, fn := range optFuncs {
 		fn(opts)
 	}
+}
+
+// headersForLog is headers as the debug log may show them: credentials
+// (Authorization, and any header whose name says key) redacted.
+func headersForLog(headers map[string]string) map[string]string {
+	logged := make(map[string]string, len(headers))
+	for name, value := range headers {
+		lower := strings.ToLower(name)
+		if lower == "authorization" || strings.Contains(lower, "key") {
+			value = "[redacted]"
+		}
+		logged[name] = value
+	}
+	return logged
 }

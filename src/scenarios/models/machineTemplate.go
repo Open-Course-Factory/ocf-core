@@ -28,6 +28,11 @@ type MachineTemplate struct {
 	Name        string `gorm:"type:varchar(255)" json:"name"`
 	Title       string `gorm:"type:varchar(500)" json:"title"`
 	Description string `gorm:"type:text" json:"description,omitempty"`
+	// CategoryID files the template in the library under one of the
+	// categories administrators keep. Labs never see it: changing it asks no
+	// edit mode.
+	CategoryID *uuid.UUID               `gorm:"type:uuid;index" json:"category_id,omitempty"`
+	Category   *MachineTemplateCategory `gorm:"foreignKey:CategoryID;constraint:OnDelete:SET NULL" json:"-"`
 	// OrganizationID is the organization whose teachers edit the template; nil
 	// is a platform template only administrators edit.
 	OrganizationID *uuid.UUID `gorm:"type:uuid;index" json:"organization_id,omitempty"`
@@ -55,6 +60,18 @@ type MachineTemplate struct {
 	// (CanManageMachineTemplate) and never deleted with it: once no lab runs
 	// on it, it is unused, for its managers to keep, promote or delete.
 	LabOwned bool `gorm:"default:false" json:"lab_owned"`
+	// Prebuild asks every backend to keep a build of the machine, its setup
+	// script already run, that runs copy instead of building it each time.
+	// A build keeps the disk as the script leaves it when it exits, not what
+	// the script left running, and the script runs under the hostname
+	// tpl-<hash>: state derived from $(hostname) belongs in a step. A
+	// template whose runs cannot copy a build refuses it
+	// (WhyRunsCannotCopyABuild).
+	Prebuild bool `gorm:"default:false" json:"prebuild"`
+	// RecipeHash names what a build bakes (ComputeRecipeHash): the disk as
+	// the setup script leaves it, nothing it left running. The server keeps
+	// it current on every write; no client sets it.
+	RecipeHash string `gorm:"type:varchar(16);index" json:"-"`
 	// FrozenAt is set on a copy kept for the labs that ran on a template
 	// before its author changed it. A frozen template is never edited, only
 	// copied.
@@ -183,6 +200,7 @@ func (t MachineTemplate) MachineCopy() *MachineTemplate {
 		InstanceKind:     t.InstanceKind,
 		BrowserReady:     t.BrowserReady,
 		Disks:            slices.Clone(t.Disks),
+		Prebuild:         t.Prebuild,
 	}
 }
 
@@ -194,6 +212,12 @@ func (t MachineTemplate) WithEdit(updates map[string]any) (MachineTemplate, erro
 	columns := maps.Clone(updates)
 	delete(columns, MachineTemplateImagesKey)
 	delete(columns, MachineTemplateEditModeKey)
+	// mapstructure leaves a field alone on a nil value: a category taken off
+	// is said here.
+	if category, sent := columns["category_id"]; sent && category == nil {
+		t.CategoryID = nil
+		delete(columns, "category_id")
+	}
 	return ApplyEdit(t, columns)
 }
 
@@ -227,8 +251,15 @@ func jsonStringToSlice(from, to reflect.Type, data any) (any, error) {
 // SameAs says other saves nothing new over t: same identity, publication and
 // machine. No interfaces and no disks are the same, however written.
 func (t MachineTemplate) SameAs(other MachineTemplate) bool {
-	return t.Name == other.Name && t.Title == other.Title && t.Description == other.Description &&
+	return t.Name == other.Name && t.Title == other.Title && t.Description == other.Description && sameCategory(t.CategoryID, other.CategoryID) &&
 		t.IsPublic == other.IsPublic && reflect.DeepEqual(t.comparableMachine(), other.comparableMachine())
+}
+
+func sameCategory(a, b *uuid.UUID) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (t MachineTemplate) comparableMachine() *MachineTemplate {
@@ -281,7 +312,10 @@ func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]
 	if err != nil {
 		return err
 	}
-	return tx.Model(&MachineTemplate{}).Where("id = ?", templateID).Select(slices.Collect(maps.Keys(machine))).Updates(&edited).Error
+	if err := tx.Model(&MachineTemplate{}).Where("id = ?", templateID).Select(slices.Collect(maps.Keys(machine))).Updates(&edited).Error; err != nil {
+		return err
+	}
+	return RefreshRecipeHash(tx, templateID)
 }
 
 // MachinesRunningOn are the live machines of live labs, of any order, that
@@ -316,20 +350,26 @@ func TemplatesOfLab(db *gorm.DB, labID uuid.UUID) *gorm.DB {
 		Where("scenario_machines.scenario_id = ?", labID)
 }
 
+// TemplatesUsableIn are the templates a machine of the organization orgID
+// (nil: of the platform) may be built from: public ones and that
+// organization's, never a frozen copy (a frozen version is only reached by
+// freezing). Labs and template sessions both start from it.
+func TemplatesUsableIn(db *gorm.DB, orgID *uuid.UUID) *gorm.DB {
+	templates := db.Model(&MachineTemplate{}).Where("machine_templates.frozen_at IS NULL")
+	if orgID == nil {
+		return templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id IS NULL", true)
+	}
+	return templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id = ?", true, *orgID)
+}
+
 // TemplatesALabMayRunOn are the templates lab may run on, the one rule the
 // lab's template pick checks (RequireTemplateTheLabMayRunOn) and the editor
-// lists: not frozen (a frozen version is only reached by freezing), public or
-// of the lab's organization, and a lab's own template only for its own lab;
-// any other lab picks it once it is in the library. Its organization clause
-// is the SQL form of MachineTemplate.UsableIn: keep the two in step.
+// lists: those usable in its organization (TemplatesUsableIn), and a lab's
+// own template only for its own lab; any other lab picks it once it is in
+// the library. TemplatesUsableIn's organization clause is the SQL form of
+// MachineTemplate.UsableIn: keep the two in step.
 func TemplatesALabMayRunOn(db *gorm.DB, lab *Scenario) *gorm.DB {
-	templates := db.Model(&MachineTemplate{}).Where("machine_templates.frozen_at IS NULL")
-	if lab.OrganizationID == nil {
-		templates = templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id IS NULL", true)
-	} else {
-		templates = templates.Where("machine_templates.is_public = ? OR machine_templates.organization_id = ?", true, *lab.OrganizationID)
-	}
-	return templates.Where("machine_templates.lab_owned = ? OR machine_templates.id IN (?)", false,
+	return TemplatesUsableIn(db, lab.OrganizationID).Where("machine_templates.lab_owned = ? OR machine_templates.id IN (?)", false,
 		TemplatesOfLab(db.Session(&gorm.Session{NewDB: true}), lab.ID))
 }
 

@@ -9,7 +9,6 @@ import (
 	"os"
 	"slices"
 	entityManagementModels "soli/formations/src/entityManagement/models"
-	"strings"
 
 	authModels "soli/formations/src/auth/models"
 	configRepositories "soli/formations/src/configuration/repositories"
@@ -129,6 +128,11 @@ type TerminalTrainerService interface {
 	FetchRawSizes(ctx context.Context) ([]dto.TTSize, error)
 	GetCatalogFeatures() ([]dto.TTFeature, error)
 	GetSessionOptions(plan *paymentModels.SubscriptionPlan, distribution string, backend string) (*dto.SessionOptionsResponse, error)
+
+	// Template builds (tt-backend's admin template-build routes)
+	RequestTemplateBuild(backend string, request TemplateBuildRequest) (TemplateBuildStatus, error)
+	GetTemplateBuild(backend, hash string) (TemplateBuildStatus, error)
+	DeleteTemplateBuild(backend, hash string) error
 	// EnrichSessionOptionsBudget populates the per-size RemainingCount /
 	// MemoryMB fields and the top-level Quota block on a SessionOptionsResponse.
 	// With no plan or no quota service, Quota.Scope is "unknown" and per-size
@@ -963,7 +967,7 @@ func (tts *terminalTrainerService) EnrichSessionOptionsBudget(
 	// Always seed memory_mb per size so the frontend can stop re-parsing
 	// the human-readable Memory string. This is independent of budget mode.
 	for i := range opts.AllowedSizes {
-		key := NormalizeSizeKey(opts.AllowedSizes[i].Key)
+		key := catalog.NormalizeSizeKey(opts.AllowedSizes[i].Key)
 		if cataSize, found := catalog.LookupSize(key); found {
 			opts.AllowedSizes[i].MemoryMB = cataSize.MemoryMB
 		}
@@ -987,10 +991,10 @@ func (tts *terminalTrainerService) EnrichSessionOptionsBudget(
 	remainingBySize := tts.quotaService.ComputeRemainingBySize(plan, usedCPU, usedMem)
 	remByKey := make(map[string]int, len(remainingBySize))
 	for _, sr := range remainingBySize {
-		remByKey[strings.ToLower(strings.TrimSpace(sr.Key))] = sr.RemainingCount
+		remByKey[catalog.NormalizeSizeKey(sr.Key)] = sr.RemainingCount
 	}
 	for i := range opts.AllowedSizes {
-		key := strings.ToLower(strings.TrimSpace(opts.AllowedSizes[i].Key))
+		key := catalog.NormalizeSizeKey(opts.AllowedSizes[i].Key)
 		if rc, ok := remByKey[key]; ok {
 			opts.AllowedSizes[i].RemainingCount = rc
 		}

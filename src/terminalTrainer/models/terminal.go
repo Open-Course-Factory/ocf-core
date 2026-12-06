@@ -458,6 +458,10 @@ type Terminal struct {
 	// from, nil for a session no lab composed: the record of which machine
 	// the learner had, kept with the row after the session ends.
 	MachineTemplateID *uuid.UUID `gorm:"type:uuid" json:"machine_template_id,omitempty"`
+	// TemplateBuild is the template build tt-backend copied the container
+	// from: its setup script has already run in it. Empty for a container
+	// built from its distribution.
+	TemplateBuild string `gorm:"type:varchar(16);default:''" json:"-"`
 	// The tab of a local session holds a socket on one ocf-core replica;
 	// what every replica must know of it lives here (scenarios/services
 	// LocalAgents). All are empty for a container.

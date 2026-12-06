@@ -10,6 +10,7 @@ import (
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -60,7 +61,7 @@ func (c *machineTemplateController) OrgCreate(ctx *gin.Context) {
 // createTemplate runs the create hooks (who may author it, its shape, its
 // author), saves the template and answers 201 with it.
 func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *models.MachineTemplate) {
-	if err := runMachineTemplateBeforeCreateHooks(ctx, template); err != nil {
+	if err := runMachineTemplateCreateHooks(ctx, hooks.BeforeCreate, template); err != nil {
 		entityManagementController.HandleEntityError(ctx, err)
 		return
 	}
@@ -68,6 +69,9 @@ func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *m
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to create the machine template")
 		return
 	}
+	// An after-hook failure (asking for its builds) does not undo the save:
+	// the registry logs it.
+	_ = runMachineTemplateCreateHooks(ctx, hooks.AfterCreate, template)
 	output := scenarioRegistration.MachineTemplateToOutput(template)
 	output.CanManage = true // the hooks just checked the caller authors it
 	output.CanApplyToAll = scenarioHooks.CanApplyEditToAllLabs(c.db, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), template)
@@ -82,12 +86,12 @@ func (c *machineTemplateController) takeImagesOf(ctx *gin.Context, template *mod
 	if !c.requireReadable(ctx, sourceID) {
 		return false
 	}
-	var images []models.ScenarioInstanceType
-	if err := c.db.Where("machine_template_id = ?", sourceID).Order("priority").Find(&images).Error; err != nil {
+	images, err := models.ImagesForACopy(c.db, sourceID)
+	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the template's images")
 		return false
 	}
-	template.CompatibleInstanceTypes = models.PreferenceOrderedImages(images)
+	template.CompatibleInstanceTypes = images
 	return true
 }
 
@@ -134,12 +138,13 @@ func (c *machineTemplateController) requireReadable(ctx *gin.Context, templateID
 	return true
 }
 
-// runMachineTemplateBeforeCreateHooks runs the checks the generic POST runs,
-// so a create route of its own cannot skip them.
-func runMachineTemplateBeforeCreateHooks(ctx *gin.Context, template *models.MachineTemplate) error {
+// runMachineTemplateCreateHooks runs the hooks of hookType the generic POST
+// runs, so a create route of its own cannot skip them.
+func runMachineTemplateCreateHooks(ctx *gin.Context, hookType hooks.HookType, template *models.MachineTemplate) error {
 	return hooks.GlobalHookRegistry.ExecuteHooks(&hooks.HookContext{
 		EntityName: "MachineTemplate",
-		HookType:   hooks.BeforeCreate,
+		HookType:   hookType,
+		EntityID:   template.ID,
 		NewEntity:  template,
 		UserID:     ctx.GetString("userId"),
 		UserRoles:  ctx.GetStringSlice("userRoles"),
@@ -196,4 +201,37 @@ func (c *machineTemplateController) loadManageableTemplate(ctx *gin.Context) (*m
 		return nil, false
 	}
 	return &template, true
+}
+
+// Builds godoc
+// @Summary Refresh a machine template's builds
+// @Description Asks each backend where its build of the template stands, keeps the answer, and returns the builds with what the setup script printed (output). Only for those who may manage the template: the output can print what the script holds.
+// @Tags machine-templates
+// @Produce json
+// @Param id path string true "Machine template ID"
+// @Success 200 {object} dto.MachineTemplateBuildsOutput
+// @Failure 403 {object} errors.APIError
+// @Failure 404 {object} errors.APIError
+// @Failure 409 {object} errors.APIError "prebuild is off"
+// @Security Bearer
+// @Router /machine-templates/{id}/builds [get]
+func (c *machineTemplateController) Builds(ctx *gin.Context) {
+	template, ok := c.loadManageableTemplate(ctx)
+	if !ok {
+		return
+	}
+	if !template.Prebuild {
+		errors.Respond(ctx, http.StatusConflict, "prebuild is off: this template has no builds to show")
+		return
+	}
+	reports, err := scenarioServices.NewTemplateBuildService(c.db).RefreshBuilds(template.RecipeHash)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the template's builds")
+		return
+	}
+	out := dto.MachineTemplateBuildsOutput{Builds: make([]dto.TemplateBuildOutput, 0, len(reports))}
+	for _, report := range reports {
+		out.Builds = append(out.Builds, dto.TemplateBuildOutput{Backend: report.Backend, Status: report.Status, Message: report.Message, Output: report.Output})
+	}
+	ctx.JSON(http.StatusOK, out)
 }

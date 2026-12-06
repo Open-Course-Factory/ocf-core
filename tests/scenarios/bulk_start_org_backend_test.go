@@ -27,6 +27,8 @@ import (
 // so we can assert on the fields sent to the terminal trainer.
 
 type capturingTTService struct {
+	// The methods this test never calls panic on the nil interface.
+	ttServices.TerminalTrainerService
 	keys            map[string]*ttModels.UserTerminalKey
 	capturedInputs  []ttDto.CreateComposedSessionInput
 	capturedUserIDs []string

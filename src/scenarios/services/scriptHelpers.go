@@ -14,17 +14,6 @@ func insertAfterShebang(script string, line string) string {
 	return line + "\n" + script
 }
 
-// injectSetE prepends "set -e" to a shell script if it doesn't already contain it.
-// This ensures any failing command stops the script immediately rather than
-// silently continuing with a broken environment.
-func injectSetE(script string) string {
-	// Don't inject if the script already has set -e (or set -euo pipefail, etc.)
-	if strings.Contains(script, "set -e") {
-		return script
-	}
-	return insertAfterShebang(script, "set -e")
-}
-
 // injectForceFlag exports FORCE=1 into a background script's environment.
 // Step scripts guard their work behind idempotency markers so an advance can be
 // replayed safely; FORCE=1 is the agreed opt-out that tells a script to redo

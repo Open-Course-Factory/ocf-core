@@ -448,9 +448,24 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Move a lab's own machine template into the library (the handler checks the caller may manage it)",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/builds", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Refresh a machine template's builds and read the setup script's output (the handler checks the caller may manage it)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/machine-templates/:id/test-boot", Method: "POST",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
 			Description: "Start a terminal of a machine template on the caller's own plan (the handler checks the caller may author it)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/machine-templates/start-options", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "What each machine template the caller may start would start as, and whether a start would be allowed (scoped to the caller by the handler)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/start-session", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Start a terminal session of a library machine template, as a composed session (the handler checks the template may run in the organization; the plan chain the budget)",
 		},
 	)
 
@@ -479,8 +494,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		{"/api/v1/scenarios/:id/steps/copy", "POST"},
 		{"/api/v1/organizations/:id/machine-templates", "POST"},
 		{"/api/v1/machine-templates/:id/usage", "GET"},
+		{"/api/v1/machine-templates/:id/builds", "GET"},
 		{"/api/v1/machine-templates/:id/test-boot", "POST"},
 		{"/api/v1/machine-templates/:id/promote", "POST"},
+		{"/api/v1/machine-templates/:id/start-session", "POST"},
+		{"/api/v1/machine-templates/start-options", "GET"},
 	} {
 		access.ReconcilePolicy(enforcer, access.RoleAdministrator, route.path, route.method)
 	}

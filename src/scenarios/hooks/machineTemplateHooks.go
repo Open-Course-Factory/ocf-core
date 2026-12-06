@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 	ttServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
@@ -24,6 +26,10 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 			Name: "machine_template_authorization", EntityName: "MachineTemplate", Enabled: true, Priority: 10,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
 		}},
+		&machineTemplateCategoryRefHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_category_ref", EntityName: "MachineTemplate", Enabled: true, Priority: 15, // before the shape hook reads the edit
+			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
+		}},
 		&machineTemplateShapeHook{BaseHook: hooks.BaseHook{
 			Name: "machine_template_shape", EntityName: "MachineTemplate", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
@@ -32,7 +38,37 @@ func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 			Name: "machine_template_save", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // it writes, so after every check
 			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
+		&machineTemplateBuildHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_build", EntityName: "MachineTemplate", Enabled: true, Priority: 10,
+			HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterUpdate},
+		}},
 	}
+}
+
+// machineTemplateBuildHook asks the backends to build a template saved with
+// Prebuild on, when its saver may manage it (CanManageMachineTemplate, which
+// also needs the platform switch). The requests go on in the background: a
+// slow or absent terminal server never holds a save back. Asking again for a
+// recipe already built is free: tt-backend answers it is ready.
+type machineTemplateBuildHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *machineTemplateBuildHook) Execute(ctx *hooks.HookContext) error {
+	saved, ok := ctx.NewEntity.(*models.MachineTemplate)
+	if !ok {
+		return fmt.Errorf("machine template build: unexpected %T", ctx.NewEntity)
+	}
+	var template models.MachineTemplate
+	if err := h.db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", saved.ID).Error; err != nil {
+		return err
+	}
+	if !template.Prebuild || !CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, &template) {
+		return nil
+	}
+	go scenarioServices.NewTemplateBuildService(h.db).RequestBuilds(template)
+	return nil
 }
 
 var errMayNotAuthorTemplate = entityErrors.NewForbiddenError(
@@ -249,7 +285,7 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 		clear(updates)
 		return nil
 	}
-	freeze, err := h.freezeFirst(ctx, old, mode)
+	freeze, err := h.freezeIfLabsSeeIt(ctx, old, mode, updates, newImages)
 	if err != nil {
 		return err
 	}
@@ -269,10 +305,12 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 				return err
 			}
 		}
-		if len(updates) == 0 {
-			return nil
+		if len(updates) > 0 {
+			if err := tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error; err != nil {
+				return err
+			}
 		}
-		return tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error
+		return models.RefreshRecipeHash(tx, old.ID)
 	})
 	// Saved here, with the freeze and the images: the generic UPDATE that
 	// follows the hooks has nothing left to write.
@@ -297,6 +335,21 @@ func (h *machineTemplateSaveHook) requireLabsKeepTheirCables(old *models.Machine
 	}
 	runsEdited := func(network models.LabNetwork) models.LabNetwork { return network.RunningTemplate(&edited) }
 	return RequireLabNetworksSoundAfter(h.db, labIDs, runsEdited)
+}
+
+// freezeIfLabsSeeIt is freezeFirst for an edit a lab would run differently.
+// Prebuild is not such a change: a build is the same machine, ready sooner,
+// so turning it on or off asks no mode and freezes nothing. Nor is the
+// category, which only files the template in the library.
+func (h *machineTemplateSaveHook) freezeIfLabsSeeIt(ctx *hooks.HookContext, old *models.MachineTemplate, mode string, updates map[string]any, newImages *[]models.ScenarioInstanceType) (bool, error) {
+	machineEdit := maps.Clone(updates)
+	delete(machineEdit, "prebuild")
+	delete(machineEdit, "category_id")
+	labsSeeIt, err := h.editChanges(old, machineEdit, newImages)
+	if err != nil || !labsSeeIt {
+		return false, err
+	}
+	return h.freezeFirst(ctx, old, mode)
 }
 
 // takeImages takes the new images out of the edit: nil when it names none,
@@ -374,4 +427,27 @@ func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
 	err.Code = "template_in_use" // the front's warning dialog answers this one, not the other 409s
 	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
 	return err
+}
+
+// NewScenarioImageRecipeHook keeps a template's recipe hash current when its
+// images change through the administrators' image routes
+// (/scenario-instance-types), which write the image rows directly.
+func NewScenarioImageRecipeHook(db *gorm.DB) hooks.Hook {
+	return &scenarioImageRecipeHook{db: db, BaseHook: hooks.BaseHook{
+		Name: "scenario_image_recipe", EntityName: "ScenarioInstanceType", Enabled: true, Priority: 10,
+		HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterUpdate, hooks.AfterDelete},
+	}}
+}
+
+type scenarioImageRecipeHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *scenarioImageRecipeHook) Execute(ctx *hooks.HookContext) error {
+	image, ok := ctx.NewEntity.(*models.ScenarioInstanceType)
+	if !ok || image.MachineTemplateID == nil {
+		return nil
+	}
+	return models.RefreshRecipeHash(h.db, *image.MachineTemplateID)
 }

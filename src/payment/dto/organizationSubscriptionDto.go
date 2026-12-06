@@ -70,6 +70,9 @@ type UserEffectiveFeaturesOutput struct {
 	// No plan caps it; a lab's budget is weighed at launch. Only answered with
 	// an organization_id; 0 without one.
 	MaxMachinesPerLab int `json:"max_machines_per_lab"`
+	// AuthorsMachineTemplatesSomewhere is CanAuthorMachineTemplates in at
+	// least one of the user's organizations, whatever organization_id says.
+	AuthorsMachineTemplatesSomewhere bool `json:"authors_machine_templates_somewhere"`
 }
 
 type OrganizationFeatureSourceInfo struct {
