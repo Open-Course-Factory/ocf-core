@@ -218,7 +218,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		MachineApps:             model.MachineApps,
 		MachineDisplay:          model.MachineDisplay,
 		MachineBoot:             model.MachineBoot,
-		CompatibleInstanceTypes: InstanceTypesToOutput(model.CompatibleInstanceTypes),
+		CompatibleInstanceTypes: orEmpty(InstanceTypesToOutput(model.CompatibleInstanceTypes)),
 		CreatedAt:               model.CreatedAt,
 		UpdatedAt:               model.UpdatedAt,
 	}
