@@ -20,9 +20,10 @@ package authorization_tests
 //       GET  /api/v1/class-groups/:id/command-history
 //       GET  /api/v1/class-groups/:id/command-history-stats
 //
-//   - OrgRole (7 routes):
+//   - OrgRole (8 routes):
 //       GET    /api/v1/organizations/:id/terminal-sessions                (member)
 //       GET    /api/v1/organizations/:id/terminal-usage                   (manager)
+//       GET    /api/v1/organizations/:id/disk-quota                       (teacher)
 //       GET    /api/v1/incus-ui/:backendId/*                              (member, Param=backendId)
 //       POST   /api/v1/incus-ui/:backendId/*                              (member, Param=backendId)
 //       PUT    /api/v1/incus-ui/:backendId/*                              (member, Param=backendId)
@@ -138,6 +139,7 @@ var terminalsAuditGroupRoutes = []terminalsAuditRoute{
 var terminalsAuditOrgRoutes = []terminalsAuditRoute{
 	{method: "GET", registeredPath: "/api/v1/organizations/:id/terminal-sessions", requestPath: "/api/v1/organizations/org-audit-sessions/terminal-sessions", scopeID: "org-audit-sessions", ruleType: access.OrgRole, minRole: "member", paramName: "id"},
 	{method: "GET", registeredPath: "/api/v1/organizations/:id/terminal-usage", requestPath: "/api/v1/organizations/org-audit-usage/terminal-usage", scopeID: "org-audit-usage", ruleType: access.OrgRole, minRole: "manager", paramName: "id"},
+	{method: "GET", registeredPath: "/api/v1/organizations/:id/disk-quota", requestPath: "/api/v1/organizations/org-audit-disks/disk-quota", scopeID: "org-audit-disks", ruleType: access.OrgRole, minRole: access.RoleMinimumForClassrooms, paramName: "id"},
 	// Incus UI proxy — mirrors the production split in
 	// src/terminalTrainer/routes/permissions.go. One concrete-method entry
 	// per HTTP verb is required because RouteRegistry.Lookup does exact
@@ -345,7 +347,7 @@ func TestTerminalsLayer2_InsufficientRole_Denied(t *testing.T) {
 	var manager_gated []terminalsAuditRoute
 	manager_gated = append(manager_gated, terminalsAuditGroupRoutes...)
 	for _, r := range terminalsAuditOrgRoutes {
-		if r.minRole == "manager" {
+		if r.minRole != "member" {
 			manager_gated = append(manager_gated, r)
 		}
 	}

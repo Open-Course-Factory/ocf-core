@@ -89,6 +89,7 @@ type TerminalController interface {
 	// Organization session management
 	GetOrganizationTerminalSessions(ctx *gin.Context)
 	GetOrgTerminalUsage(ctx *gin.Context)
+	GetOrgDiskQuota(ctx *gin.Context)
 	GetOrgUsageExport(ctx *gin.Context)
 
 	// Group command history
@@ -1564,6 +1565,35 @@ func (tc *terminalController) GetOrgTerminalUsage(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, usage)
+}
+
+// GetOrgDiskQuota tells a teacher how much of the organization's extra-disk
+// quota its runs hold now, by the reading a launch is judged on
+// (models.ExtraDiskUsage). Layer 2 lets teachers and above through.
+//
+//	@Summary		Get the organization's extra-disk quota and use
+//	@Description	GB of extra disks (machine templates' disks) the organization's runs may hold at once, and hold now. Teachers, managers, owners and platform admins.
+//	@Tags			terminal
+//	@Produce		json
+//	@Param			id	path	string	true	"Organization ID"
+//	@Security		BearerAuth
+//	@Success		200	{object}	dto.OrgDiskQuotaResponse
+//	@Failure		400	{object}	errors.APIError	"Invalid organization ID"
+//	@Failure		403	{object}	errors.APIError	"Access denied"
+//	@Failure		500	{object}	errors.APIError	"Internal server error"
+//	@Router			/organizations/{id}/disk-quota [get]
+func (tc *terminalController) GetOrgDiskQuota(ctx *gin.Context) {
+	orgID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		errors.Respond(ctx, http.StatusBadRequest, "Invalid organization ID")
+		return
+	}
+	quotaGB, usedGB, err := models.ExtraDiskUsage(tc.db, ctx.GetString("userId"), &orgID)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the organization's disk quota")
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.OrgDiskQuotaResponse{DiskQuotaGB: quotaGB, DiskUsedGB: usedGB})
 }
 
 // GetOrgUsageExport streams the org's terminal usage over a billing window as a
