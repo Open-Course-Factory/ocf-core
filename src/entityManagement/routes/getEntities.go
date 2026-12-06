@@ -74,6 +74,9 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 	// Extract filter parameters (all query params except pagination and include params)
 	filters := make(map[string]any)
 	excludedParams := map[string]bool{"page": true, "size": true, "cursor": true, "limit": true, "include": true, "include_archived": true}
+	for _, param := range ems.GlobalEntityRegistrationService.ListScopeParams(GetEntityNameFromPath(ctx.FullPath())) {
+		excludedParams[param] = true // read by the entity's list scope
+	}
 	for key, values := range ctx.Request.URL.Query() {
 		if !excludedParams[key] && len(values) > 0 {
 			// Handle comma-separated values for array filters
