@@ -145,3 +145,54 @@ func runMachineTemplateBeforeCreateHooks(ctx *gin.Context, template *models.Mach
 		Context:    ctx.Request.Context(),
 	})
 }
+
+// Promote godoc
+// @Summary Move a lab's own machine template into the library
+// @Description Turns a lab's own template (lab_owned) into a library template of its organization: every teacher who authors templates there may then pick and edit it, and the labs on it keep running on it. For those who may manage it (the lab's author or a manager of the organization). A library template answers 204 unchanged; a frozen copy, kept for the labs that ran on it, 409.
+// @Tags machine-templates
+// @Param id path string true "Machine template ID"
+// @Success 204
+// @Failure 403 {object} errors.APIError
+// @Failure 404 {object} errors.APIError
+// @Failure 409 {object} errors.APIError
+// @Security Bearer
+// @Router /machine-templates/{id}/promote [post]
+func (c *machineTemplateController) Promote(ctx *gin.Context) {
+	template, ok := c.loadManageableTemplate(ctx)
+	if !ok {
+		return
+	}
+	if template.FrozenAt != nil {
+		errors.Respond(ctx, http.StatusConflict, "A frozen machine template is kept for the labs that ran on it: copy it to put a version in the library")
+		return
+	}
+	if err := c.db.Model(template).Update("lab_owned", false).Error; err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to move the machine template into the library")
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
+// loadManageableTemplate answers 404 for a template the caller may not read
+// and 403 for one they may not manage. On failure it has answered the
+// request, and reports false.
+func (c *machineTemplateController) loadManageableTemplate(ctx *gin.Context) (*models.MachineTemplate, bool) {
+	templateID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		errors.Respond(ctx, http.StatusBadRequest, "Invalid machine template ID")
+		return nil, false
+	}
+	if !c.requireReadable(ctx, templateID) {
+		return nil, false
+	}
+	var template models.MachineTemplate
+	if err := c.db.First(&template, "id = ?", templateID).Error; err != nil {
+		errors.Respond(ctx, http.StatusNotFound, "Machine template not found")
+		return nil, false
+	}
+	if !scenarioHooks.CanManageMachineTemplate(c.db, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), &template) {
+		errors.Respond(ctx, http.StatusForbidden, "You may not change this machine template")
+		return nil, false
+	}
+	return &template, true
+}

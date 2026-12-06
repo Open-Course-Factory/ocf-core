@@ -30,6 +30,7 @@ import (
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	scenarioController "soli/formations/src/scenarios/routes"
 )
 
 func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
@@ -1040,4 +1041,78 @@ func TestMachineTemplateRead_UsedByLabsAndLastUsedAt(t *testing.T) {
 	require.NotNil(t, orphan.LastUsedAt, "its deleted lab's runs count")
 
 	assert.Nil(t, readTemplateUse(t, r, makeTemplate(t, db, "never", &orgID, false).ID).LastUsedAt)
+}
+
+func promoteRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Set("userRoles", []string{"member"})
+		c.Next()
+	})
+	r.POST("/api/v1/machine-templates/:id/promote", scenarioController.NewMachineTemplateController(db).Promote)
+	return r
+}
+
+// A lab's own machine joins the library: every teacher of the organization
+// may then pick it and edit it, and its lab keeps running on it.
+func TestMachineTemplatePromote_ByItsLabsAuthor_JoinsTheLibrary(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+
+	w := callTemplates(t, promoteRouter(t, db, author), http.MethodPost, "/machine-templates/"+lab.MachineTemplateID.String()+"/promote", nil)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	assert.False(t, reloadTemplate(t, db, *lab.MachineTemplateID).LabOwned)
+	assert.Equal(t, *lab.MachineTemplateID, labTemplateID(t, db, lab.ID), "the lab keeps its machine")
+	w = callTemplates(t, machineTemplateRouter(t, db, colleague, []string{"member"}), http.MethodGet, "/machine-templates/"+lab.MachineTemplateID.String(), nil)
+	var out struct {
+		CanManage bool `json:"can_manage"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.True(t, out.CanManage, "a library template is every template author's of the organization")
+}
+
+func TestMachineTemplatePromote_AColleaguesLabTemplate_Forbidden(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	colleague := seedTemplateAuthorIn(t, db, orgID, "teacher", true)
+	lab := makeScenario(t, db, "lab", author, &orgID, false)
+
+	w := callTemplates(t, promoteRouter(t, db, colleague), http.MethodPost, "/machine-templates/"+lab.MachineTemplateID.String()+"/promote", nil)
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.True(t, reloadTemplate(t, db, *lab.MachineTemplateID).LabOwned)
+}
+
+// A frozen copy is kept for the labs that ran on it: it is neither edited
+// nor picked, so it has nothing to do in the library.
+func TestMachineTemplatePromote_FrozenCopy_Conflict(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	manager, orgID := seedTemplateAuthor(t, db, "manager", true)
+	template := makeTemplate(t, db, "router", &orgID, false)
+	lab := makeScenario(t, db, "lab", manager, &orgID, false)
+	pointLabAt(t, db, lab, template.ID)
+	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	frozenID := labTemplateID(t, db, lab.ID)
+
+	w := callTemplates(t, promoteRouter(t, db, manager), http.MethodPost, "/machine-templates/"+frozenID.String()+"/promote", nil)
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.True(t, reloadTemplate(t, db, frozenID).LabOwned)
+}
+
+func TestMachineTemplatePromote_LibraryTemplate_NothingToDo(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "router", &orgID, false)
+
+	w := callTemplates(t, promoteRouter(t, db, teacher), http.MethodPost, "/machine-templates/"+template.ID.String()+"/promote", nil)
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }
