@@ -8,7 +8,6 @@ import (
 	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
-	"soli/formations/src/scenarios/services"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
@@ -47,30 +46,12 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	out := dto.MachineTemplateTestBootOutput{TerminalSessionID: machine.session.SessionID, ExpiresAt: machine.session.ExpiresAt, Backend: machine.session.Backend}
-	if machine.setup != nil {
-		sc.reportTestBootSetup(&out, machine)
-	}
-	ctx.JSON(http.StatusCreated, out)
-}
-
-// reportTestBootSetup says what the setup script printed and how it ended.
-// A machine copied from the template's ready build ran it there: the build's
-// output stands for it. A script that could not be run leaves the terminal
-// up for the author to look, with exit -1 and no detail: the error may name
-// the terminal server.
-func (sc *scenarioLaunchController) reportTestBootSetup(out *dto.MachineTemplateTestBootOutput, machine bootedTemplateMachine) {
-	if machine.setupErr != nil {
-		couldNotRun := -1
-		out.SetupOutput, out.SetupExitCode = "The setup script could not be run", &couldNotRun
-		return
-	}
-	if machine.setup.FromBuild != "" {
-		out.SetupFromBuild = true
-		out.SetupOutput = services.NewTemplateBuildService(sc.db).PrintedOutput(machine.setup.FromBuild, out.Backend)
-		return
-	}
-	out.SetupOutput, out.SetupExitCode = machine.setup.Output, &machine.setup.ExitCode
+	ctx.JSON(http.StatusCreated, dto.MachineTemplateTestBootOutput{
+		TerminalSessionID:  machine.session.SessionID,
+		ExpiresAt:          machine.session.ExpiresAt,
+		Backend:            machine.session.Backend,
+		MachineSetupReport: sc.setupReport(machine),
+	})
 }
 
 // loadAuthorableTemplate answers 404 for a template the caller may not read
