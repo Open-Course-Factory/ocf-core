@@ -266,3 +266,15 @@ func TestLaunchCheck_PlatformLab_LearnerInTwoClasses_JudgedWhereTheLabIsAssigned
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, otherOrg.String(), body["organization_id"])
 }
+
+// An unreachable terminal service says nothing about the learner: the check
+// answers that it cannot tell, not that they cannot launch.
+func TestLaunchCheck_TerminalServiceUnreachable_Answers503(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	f.tt.catalogStatus = http.StatusBadGateway
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	assert.Equal(t, http.StatusServiceUnavailable, code, body)
+	assert.NotContains(t, body, "can_launch")
+}

@@ -59,6 +59,10 @@ func (sc *scenarioLaunchController) LaunchCheck(ctx *gin.Context) {
 		return
 	}
 	output, err := sc.checkLaunchFor(learnerID, lab, orgID)
+	if stderrors.Is(err, errLaunchCheckUnavailable) {
+		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
+		return
+	}
 	if err != nil {
 		slog.Error("failed to check a learner's launch", "scenario_id", lab.ID, "learner", learnerID, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check the launch")
@@ -151,6 +155,10 @@ func (sc *scenarioLaunchController) learnersClass(caller string, admin bool, lab
 	return found[0].OrganizationID, true, nil
 }
 
+// errLaunchCheckUnavailable: the terminal service could not be asked, so
+// the check cannot tell whether the learner can launch.
+var errLaunchCheckUnavailable = stderrors.New("the terminal service is unavailable")
+
 // checkLaunchFor judges learnerID's launch of lab in orgID on their plan
 // there, as their own launch would: once on an idle account, then, when the
 // lab fits that, as it would go right now.
@@ -164,6 +172,9 @@ func (sc *scenarioLaunchController) checkLaunchFor(learnerID string, lab *models
 	refusal, needs, err := sc.launchVerdict(req)
 	if err != nil {
 		return output, err
+	}
+	if refusal != nil && refusal.Reason == blockReasonOffline {
+		return output, errLaunchCheckUnavailable
 	}
 	output.Needs = needs
 	if refusal != nil {
@@ -199,15 +210,18 @@ func (sc *scenarioLaunchController) learnerPlan(learnerID string, orgID *uuid.UU
 // launchVerdict is judgeLaunch completed by the budget the launch's own
 // start weighs: the run's machines together, against the plan or what
 // remains of it (budgetMissReason). It answers what the machines need once
-// they are sized.
+// they are sized. A machine in the browser reserves nothing; machines whose
+// size the catalog cannot weigh are left to the start, as on the catalogue
+// card.
 func (sc *scenarioLaunchController) launchVerdict(req launchRequest) (*launchRefusal, *dto.LaunchFootprint, error) {
 	placement, refusal, err := sc.judgeLaunch(req)
-	if refusal != nil || err != nil || placement.Provisioning.IsLocal() {
+	if refusal != nil || err != nil || placement.Provisioning.IsLocal() || placement.Provisioning.Size == "" {
 		return refusal, nil, err
 	}
 	footprint, err := sc.footprintOf(req.Scenario, placement.Provisioning, req.OrgID, req.Plan.Plan)
 	if err != nil {
-		return nil, nil, err
+		slog.Warn("could not weigh a lab's machines for a launch check", "scenario", req.Scenario.Name, "err", err)
+		return nil, nil, nil
 	}
 	reason, err := budgetMissReason(sc.quotaService(), req.UserID, req.Plan.Plan, footprint, req.Horizon)
 	if err != nil || reason == "" {
