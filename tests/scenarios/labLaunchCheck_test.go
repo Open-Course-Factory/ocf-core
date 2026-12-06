@@ -73,3 +73,19 @@ func TestLaunchCheck_LearnerWhoseLabFits_CanLaunchNow(t *testing.T) {
 	assert.Equal(t, f.orgID.String(), body["organization_id"])
 	assert.Empty(t, f.tt.labBodies, "a check builds nothing")
 }
+
+// A trainer probes only their own learners: someone outside their classes,
+// or nobody at all, is refused alike.
+func TestLaunchCheck_LearnerOutsideTheTrainersClasses_Refused(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	stranger := "stranger-" + uuid.NewString()[:8]
+	otherClass := createTestGroupInOrg(t, f.db, f.orgID, "another-trainer")
+	addGroupMember(t, f.db, otherClass, stranger, "member")
+
+	for _, learner := range []string{stranger, "nobody-" + uuid.NewString()[:8]} {
+		code, body := f.check(t, f.trainer, learner)
+
+		assert.Equal(t, http.StatusForbidden, code, body)
+		assert.NotContains(t, body, "can_launch")
+	}
+}

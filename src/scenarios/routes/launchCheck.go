@@ -1,14 +1,19 @@
 package scenarioController
 
 import (
+	"cmp"
 	stderrors "errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
+	entityManagementModels "soli/formations/src/entityManagement/models"
+	groupModels "soli/formations/src/groups/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/dto"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 
@@ -40,7 +45,18 @@ func (sc *scenarioLaunchController) LaunchCheck(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	orgID := lab.OrganizationID
+	orgID, mayCheck, err := sc.checkedLearnerOrganization(ctx.GetString("userId"), access.IsAdmin(ctx.GetStringSlice("userRoles")), lab, learnerID)
+	if err != nil {
+		slog.Error("failed to check who may check a learner's launch", "scenario_id", lab.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Internal error")
+		return
+	}
+	if !mayCheck {
+		// One answer for a learner who is not the caller's and for no learner
+		// at all: the check must not tell who exists.
+		errors.Respond(ctx, http.StatusForbidden, "You do not teach this learner")
+		return
+	}
 	output, err := sc.checkLaunchFor(learnerID, lab, orgID)
 	if err != nil {
 		slog.Error("failed to check a learner's launch", "scenario_id", lab.ID, "learner", learnerID, "err", err)
@@ -79,6 +95,49 @@ func (sc *scenarioLaunchController) checkableLab(ctx *gin.Context) (*models.Scen
 		return nil, false
 	}
 	return &lab, true
+}
+
+// checkedLearnerOrganization is the organization learnerID's run of lab would
+// be launched in, when caller may check that learner: caller manages a class
+// learnerID is in (one of the lab's organization, for an organization's lab),
+// or manages the lab's organization, which learnerID is a member of. Platform
+// administrators check anyone.
+func (sc *scenarioLaunchController) checkedLearnerOrganization(caller string, admin bool, lab *models.Scenario, learnerID string) (*uuid.UUID, bool, error) {
+	class, found, err := sc.learnersClass(caller, admin, lab.OrganizationID, learnerID)
+	if err != nil || found {
+		return cmp.Or(lab.OrganizationID, class), found, err
+	}
+	if lab.OrganizationID == nil {
+		return nil, admin, nil
+	}
+	managesOrg, err := scenarioHooks.CanUserManageOrg(sc.db, *lab.OrganizationID, caller)
+	if err != nil {
+		return nil, false, err
+	}
+	return lab.OrganizationID, (admin || managesOrg) && sc.isActiveOrgMember(learnerID, *lab.OrganizationID), nil
+}
+
+// learnersClass finds an open class learnerID is an active member of that
+// caller manages (groupModels.ManagedByScope; any class for an
+// administrator), in orgID when it is set, and answers its organization.
+func (sc *scenarioLaunchController) learnersClass(caller string, admin bool, orgID *uuid.UUID, learnerID string) (*uuid.UUID, bool, error) {
+	classes := sc.db.Model(&groupModels.ClassGroup{}).
+		Joins("JOIN group_members gm ON gm.group_id = class_groups.id AND gm.user_id = ? AND gm.is_active = ? AND gm.deleted_at IS NULL", learnerID, true).
+		Scopes(entityManagementModels.NotArchived("class_groups"))
+	if !admin {
+		classes = classes.Scopes(groupModels.ManagedByScope(caller))
+	}
+	if orgID != nil {
+		classes = classes.Where("class_groups.organization_id = ?", *orgID)
+	}
+	var found []struct{ OrganizationID *uuid.UUID }
+	if err := classes.Select("class_groups.organization_id").Limit(1).Scan(&found).Error; err != nil {
+		return nil, false, err
+	}
+	if len(found) == 0 {
+		return nil, false, nil
+	}
+	return found[0].OrganizationID, true, nil
 }
 
 // checkLaunchFor judges learnerID's launch of lab in orgID on their plan
