@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -64,6 +65,8 @@ func TestMachineTemplateAudit_Create_OneRowNamingTheAuthor(t *testing.T) {
 	assert.Equal(t, "machine_template", rows[0].TargetType)
 	assert.Equal(t, orgID, *rows[0].OrganizationID)
 	assert.Empty(t, auditDetails(t, rows[0]).LabIDs)
+	// A training organisation keeps this evidence three years.
+	assert.WithinDuration(t, rows[0].CreatedAt.AddDate(3, 0, 0), rows[0].ExpiresAt, time.Minute)
 }
 
 // The organization's create route saves the template itself: it is audited
