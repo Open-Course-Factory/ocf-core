@@ -222,6 +222,31 @@ func (p *terminalProxyClient) startSession(sessionID, userAPIKey string, expiryS
 	return started.ExpiresAt, nil
 }
 
+// restartSessionExpiry calls POST /sessions/{id}/expiry on tt-backend: the
+// running session gets a new expiry, expirySeconds from now (tt-backend's
+// default when 0). It returns that expiry, unix seconds, or 0 when tt-backend
+// gives the session none.
+func (p *terminalProxyClient) restartSessionExpiry(sessionID, userAPIKey string, expirySeconds int) (int64, error) {
+	url := fmt.Sprintf("%s/%s/sessions/%s/expiry", p.baseURL, p.apiVersion, sessionID)
+	opts := utils.DefaultHTTPClientOptions()
+	utils.ApplyOptions(&opts, utils.WithAPIKey(userAPIKey))
+	var body any
+	if expirySeconds > 0 {
+		body = map[string]any{"expiry": expirySeconds}
+	}
+	resp, err := utils.MakeExternalAPIRequest("Terminal Trainer", "POST", url, body, opts)
+	if err != nil {
+		return 0, err
+	}
+	var restarted struct {
+		ExpiresAt int64 `json:"expires_at,omitempty"`
+	}
+	if err := resp.DecodeJSON(&restarted); err != nil {
+		return 0, utils.ExternalAPIError("Terminal Trainer", "decode response", err)
+	}
+	return restarted.ExpiresAt, nil
+}
+
 // deleteSession appelle DELETE /sessions/{id} sur tt-backend.
 func (p *terminalProxyClient) deleteSession(sessionID, userAPIKey string) error {
 	url := fmt.Sprintf("%s/%s/sessions/%s", p.baseURL, p.apiVersion, sessionID)
