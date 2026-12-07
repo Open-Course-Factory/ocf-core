@@ -17,6 +17,8 @@ import (
 func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	controller := NewScenarioController(db)
 	launchController := NewScenarioLaunchController(db)
+	// Preparations a restart left waiting move again without anyone looking.
+	launchController.preparations.kick()
 	progressController := NewScenarioProgressController(db)
 	managementController := NewScenarioManagementController(db)
 	middleware := auth.NewAuthMiddleware(db)
