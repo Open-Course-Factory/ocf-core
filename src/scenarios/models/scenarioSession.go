@@ -66,6 +66,12 @@ type ScenarioSession struct {
 	// that do not exist. Empty means the scenario's default.
 	Locale string `gorm:"type:varchar(10)" json:"locale,omitempty" mapstructure:"locale"`
 
+	// ClockStartsOnOpen marks a run a trainer prepared for the learner ahead of
+	// the slot: its time starts when the learner first opens its console
+	// (StartedAt and the machines' expiry restart then), not when it was
+	// built. Cleared on that first opening.
+	ClockStartsOnOpen bool `gorm:"not null;default:false" json:"-"`
+
 	// PendingForegroundOrder is the order of the step whose foreground script
 	// is waiting for the learner's console. A build runs before any console is
 	// attached, so the script is typed on the learner's first attach instead,
