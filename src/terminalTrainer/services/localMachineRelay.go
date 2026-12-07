@@ -33,6 +33,15 @@ const (
 	LocalMachineRelayIdleKey    = "local_machine_relay_idle_seconds"
 )
 
+// LocalMachineRelayLogRetentionDaysKey is how long connection records are kept.
+const LocalMachineRelayLogRetentionDaysKey = "local_machine_relay_log_retention_days"
+
+// LocalMachineRelayLogRetention reads the retention of the relays' connection
+// records: a year unless Platform Settings say otherwise.
+func LocalMachineRelayLogRetention(db *gorm.DB) time.Duration {
+	return time.Duration(platformInt(db, LocalMachineRelayLogRetentionDaysKey, 365)) * 24 * time.Hour
+}
+
 // LocalMachineRelayFor is the relay access of the machine of terminalID, for
 // a lab that gives the internet, or nil when that machine stays offline: the
 // run has no network (its plan, or a trainer's cut: Terminal.HasNetwork), the

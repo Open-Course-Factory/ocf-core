@@ -100,6 +100,15 @@ func (t *TerminalTrainerModuleConfig) GetFeatures() []models.FeatureDefinition {
 			Value:       "600",
 		},
 		{
+			Key:         services.LocalMachineRelayLogRetentionDaysKey,
+			Name:        "Local machines: relay connection log retention (days)",
+			Description: "How many days the connections relays carried for machines in learners' browsers are kept, to answer an abuse complaint about a relay's address. Blank means 365.",
+			Enabled:     true,
+			Category:    "settings",
+			Module:      "terminals",
+			Value:       "365",
+		},
+		{
 			Key:         services.UnlistedDistributionsKey,
 			Name:        "Distributions hidden from the picker",
 			Description: "Comma-separated distribution names to withhold from the terminal launcher, e.g. scenario base images. They stay launchable by name, so scenarios are unaffected. Empty withholds nothing.",
