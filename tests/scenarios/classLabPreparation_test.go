@@ -128,6 +128,7 @@ func TestPrepareClassLab_EveryLearnerGetsTheirOwnRunReady(t *testing.T) {
 		assert.Equal(t, "active", run.Status)
 		require.NotNil(t, run.TrainerID)
 		assert.Equal(t, f.trainer, *run.TrainerID)
+		assert.True(t, run.ClockStartsOnOpen, "the run's clock waits for its learner")
 	}
 	assert.Len(t, f.tt.labBodies, 2, "one lab run per learner")
 }
@@ -210,6 +211,9 @@ func TestPrepareClassLab_LearnerAlreadyRunningTheLab_ReadyWithTheirRun(t *testin
 	assert.Equal(t, models.LabPreparationReady, prepared.Status)
 	assert.Equal(t, "session_exists", prepared.Reason)
 	assert.Len(t, f.tt.labBodies, 1, "no second lab run")
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "id = ?", *prepared.ScenarioSessionID).Error)
+	assert.False(t, run.ClockStartsOnOpen, "the learner's own run already has its clock running")
 }
 
 // Cancelling stops the learners still waiting; the run being built goes on.

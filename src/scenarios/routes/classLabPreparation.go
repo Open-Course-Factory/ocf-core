@@ -267,7 +267,8 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 	}
 	outcome := launchAsLearner(sc.LaunchScenario, p, plan)
 	if outcome.sessionID != nil {
-		sc.db.Model(&models.ScenarioSession{}).Where("id = ?", *outcome.sessionID).Update("trainer_id", p.RequestedBy)
+		sc.db.Model(&models.ScenarioSession{}).Where("id = ?", *outcome.sessionID).
+			Updates(map[string]any{"trainer_id": p.RequestedBy, "clock_starts_on_open": true})
 	}
 	return outcome
 }
