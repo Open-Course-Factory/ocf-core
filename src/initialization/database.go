@@ -159,6 +159,9 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &terminalModels.ExposedPort{})
 	migrate(db, &terminalModels.SessionBlock{})
 	migrate(db, &terminalModels.ParticipantNetworkCut{})
+	migrate(db, &terminalModels.LocalMachineRelayPool{})
+	migrate(db, &terminalModels.LocalMachineRelay{})
+	migrate(db, &terminalModels.LocalMachineRelayConnection{})
 	if err := terminalModels.MigrateSessionBlockGlobalIndex(db); err != nil {
 		log.Printf("failed to create the global session block index: %v", err)
 	}
