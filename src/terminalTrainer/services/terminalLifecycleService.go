@@ -191,6 +191,54 @@ func resolvePlanExpirySeconds(plan *paymentModels.SubscriptionPlan) int {
 	return plan.MaxSessionDurationMinutes * 60
 }
 
+// terminalPlanExpirySeconds is the expiry the terminal's plan allows
+// (resolvePlanExpirySeconds). A terminal that predates the SubscriptionPlanID
+// column (legacy row), or whose plan cannot be read, gets 0: the call sends no
+// expiry field and tt-backend uses its default.
+func (l *terminalLifecycleService) terminalPlanExpirySeconds(terminal *models.Terminal) int {
+	if terminal.SubscriptionPlanID == nil {
+		return 0
+	}
+	var plan paymentModels.SubscriptionPlan
+	if err := l.db.First(&plan, "id = ?", *terminal.SubscriptionPlanID).Error; err != nil {
+		utils.Warn("failed to load plan %s for terminal %s: %v — falling back to tt-backend default expiry",
+			terminal.SubscriptionPlanID.String(), terminal.SessionID, err)
+		return 0
+	}
+	return resolvePlanExpirySeconds(&plan)
+}
+
+// RestartClock gives a running session its plan's whole duration again,
+// counted from now, on every machine of its lab run. A run prepared for a
+// learner ahead of the slot gets it when the learner opens it, so the time
+// the run waited for them is not taken from their time.
+func (l *terminalLifecycleService) RestartClock(sessionID string) error {
+	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
+	if err != nil {
+		return fmt.Errorf("session not found: %w", err)
+	}
+	machines := []models.Terminal{*terminal}
+	if terminal.LabRunID != "" {
+		if err := l.db.Where("lab_run_id = ?", terminal.LabRunID).Find(&machines).Error; err != nil {
+			return fmt.Errorf("load the lab run's machines: %w", err)
+		}
+	}
+	expirySeconds := l.terminalPlanExpirySeconds(terminal)
+	for _, machine := range machines {
+		expiresAt, err := l.proxy.restartSessionExpiry(machine.SessionID, terminal.UserTerminalKey.APIKey, expirySeconds)
+		if err != nil {
+			return fmt.Errorf("restart the expiry of session %s: %w", machine.SessionID, err)
+		}
+		if expiresAt > 0 {
+			if err := l.db.Model(&models.Terminal{}).Where("session_id = ?", machine.SessionID).
+				Update("expires_at", time.Unix(expiresAt, 0)).Error; err != nil {
+				return fmt.Errorf("record the new expiry of session %s: %w", machine.SessionID, err)
+			}
+		}
+	}
+	return nil
+}
+
 // StartSession reprend une session précédemment arrêtée via l'endpoint
 // /sessions/{id}/start de tt-backend. Le disque est restauré côté backend.
 //
@@ -238,21 +286,7 @@ func (l *terminalLifecycleService) StartSession(sessionID string, plan *paymentM
 		return err
 	}
 
-	// Resolve the plan-derived expiry cap. When the terminal predates the
-	// SubscriptionPlanID column (legacy row), we leave expirySeconds=0 so
-	// the call sends no expiry field and tt-backend uses its default.
-	expirySeconds := 0
-	if terminal.SubscriptionPlanID != nil {
-		var plan paymentModels.SubscriptionPlan
-		if err := l.db.First(&plan, "id = ?", *terminal.SubscriptionPlanID).Error; err == nil {
-			expirySeconds = resolvePlanExpirySeconds(&plan)
-		} else {
-			utils.Warn("StartSession: failed to load plan %s for terminal %s: %v — falling back to tt-backend default expiry",
-				terminal.SubscriptionPlanID.String(), sessionID, err)
-		}
-	}
-
-	expiresAtUnix, err := l.host.startSession(sessionID, terminal.UserTerminalKey.APIKey, expirySeconds)
+	expiresAtUnix, err := l.host.startSession(sessionID, terminal.UserTerminalKey.APIKey, l.terminalPlanExpirySeconds(terminal))
 	if err != nil {
 		// Released first, even for a lost container: should the deleted
 		// write below fail, the row must read paused again, not live.
