@@ -3,6 +3,8 @@ package services
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"slices"
@@ -16,6 +18,7 @@ import (
 	"soli/formations/src/utils"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -150,4 +153,74 @@ func LocalMachineRelayPublicKey() (string, bool) {
 		return "", false
 	}
 	return base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), true
+}
+
+// ErrUnknownLocalMachineRelayKey refuses a log push no relay's key matches.
+var ErrUnknownLocalMachineRelayKey = errors.New("unknown relay key")
+
+// MaxLocalMachineRelayLogRecords bounds one push (CONTRACT.md).
+const MaxLocalMachineRelayLogRecords = 1000
+
+// LocalMachineRelayByKey is the relay that holds relayKey. A disabled relay
+// is found too: it still pushes the logs of connections opened before.
+func LocalMachineRelayByKey(db *gorm.DB, relayKey string) (models.LocalMachineRelay, error) {
+	var relay models.LocalMachineRelay
+	if relayKey == "" || db.Where("key_hash = ?", models.HashLocalMachineRelayKey(relayKey)).First(&relay).Error != nil {
+		return relay, ErrUnknownLocalMachineRelayKey
+	}
+	return relay, nil
+}
+
+// RecordLocalMachineRelayConnections stores the connection records relay
+// pushed; the records it lost on its side are only logged.
+func RecordLocalMachineRelayConnections(db *gorm.DB, relay models.LocalMachineRelay, push dto.LocalMachineRelayLogPush) error {
+	if push.Dropped > 0 {
+		utils.Warn("relay %s (%s) lost %d connection records: its buffer was full", relay.ID, relay.URL, push.Dropped)
+	}
+	if len(push.Records) == 0 {
+		return nil
+	}
+	if err := db.CreateInBatches(connectionRows(relay.ID, push), 200).Error; err != nil {
+		return fmt.Errorf("store the connection records: %w", err)
+	}
+	return nil
+}
+
+func connectionRows(relayID uuid.UUID, push dto.LocalMachineRelayLogPush) []models.LocalMachineRelayConnection {
+	rows := make([]models.LocalMachineRelayConnection, len(push.Records))
+	for i, r := range push.Records {
+		rows[i] = models.LocalMachineRelayConnection{
+			RelayID: relayID, EgressIP: push.EgressIP, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+			TerminalID: r.Terminal, UserID: r.User, OrgID: r.Org, ClientIP: r.ClientIP, ClientPort: r.ClientPort,
+			DestName: r.DestName, DestIP: r.DestIP, DestPort: r.DestPort, Transport: r.Transport,
+			BytesUp: r.BytesUp, BytesDown: r.BytesDown, Verdict: r.Verdict, Reason: r.Reason,
+		}
+	}
+	return rows
+}
+
+// EndedLocalMachines is the part of terminalIDs whose machine may no longer
+// use a relay: ended, unknown, or with its network cut (Terminal.HasNetwork).
+// A failed read closes nothing: the records are stored by then, and an error
+// would make the relay push them again; the next push asks again.
+func EndedLocalMachines(db *gorm.DB, terminalIDs []string) []string {
+	ended := []string{}
+	if len(terminalIDs) == 0 {
+		return ended
+	}
+	var terminals []models.Terminal
+	if err := db.Where("session_id IN ?", terminalIDs).Find(&terminals).Error; err != nil {
+		utils.Error("reading the terminals a relay serves: %v", err)
+		return ended
+	}
+	online := map[string]bool{}
+	for _, t := range terminals {
+		online[t.SessionID] = t.IsLive() && t.HasNetwork()
+	}
+	for _, id := range terminalIDs {
+		if !online[id] {
+			ended = append(ended, id)
+		}
+	}
+	return ended
 }

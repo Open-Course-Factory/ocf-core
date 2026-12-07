@@ -133,6 +133,7 @@ func RegisterTerminalPermissions(enforcer interfaces.EnforcerInterface) {
 
 		// Relays of machines in learners' browsers.
 		access.RoutePermission{Path: "/api/v1/local-machine-relays/public-key", Method: "GET", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Get the public key local machine relays verify their tokens with (platform operators)"},
+		access.RoutePermission{Path: "/api/v1/local-machine-relays/logs", Method: "POST", Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "A relay pushes its connection logs (no user token: the handler checks the relay's X-Relay-Key)"},
 	)
 
 	log.Println("=== Terminal module permissions registered ===")

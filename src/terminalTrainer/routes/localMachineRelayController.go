@@ -2,17 +2,21 @@ package terminalController
 
 import (
 	"net/http"
+	"strconv"
 
 	auth "soli/formations/src/auth"
 	"soli/formations/src/auth/errors"
+	"soli/formations/src/terminalTrainer/dto"
 	terminalServices "soli/formations/src/terminalTrainer/services"
+	"soli/formations/src/utils"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
 // LocalMachineRelayController serves what the relays of local machines need
-// from the platform: the key their tokens are signed with.
+// from the platform: the key their tokens are signed with, and the intake of
+// their connection logs.
 type LocalMachineRelayController struct {
 	db *gorm.DB
 }
@@ -27,6 +31,9 @@ func LocalMachineRelayRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	controller := NewLocalMachineRelayController(db)
 	routes := router.Group("/local-machine-relays")
 	routes.GET("/public-key", auth.NewAuthMiddleware(db).AuthManagement(), controller.PublicKey)
+	// Pushed by the relays, which hold no user token: the handler checks the
+	// relay's own key.
+	routes.POST("/logs", controller.PushLogs)
 }
 
 // PublicKey godoc
@@ -46,4 +53,46 @@ func (c *LocalMachineRelayController) PublicKey(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"public_key": key})
+}
+
+// maxRelayLogPushBytes bounds a push body: a thousand records of a few hundred
+// bytes each, with room to spare.
+const maxRelayLogPushBytes = 4 << 20
+
+// PushLogs godoc
+//
+//	@Summary		Push relay connection logs
+//	@Description	A local machine relay pushes the connections it closed or refused, authenticated by its own key (X-Relay-Key), at most 1000 records at a time. The answer lists the active terminals the relay must close: ended, unknown, or with their network cut.
+//	@Tags			local-machine-relays
+//	@Accept			json
+//	@Produce		json
+//	@Param			X-Relay-Key	header		string							true	"The relay's key, shown once when it was created"
+//	@Param			body		body		dto.LocalMachineRelayLogPush	true	"Connection records and the relay's active terminals"
+//	@Success		200			{object}	dto.LocalMachineRelayLogAnswer
+//	@Failure		400			{object}	errors.APIError
+//	@Failure		401			{object}	errors.APIError
+//	@Failure		413			{object}	errors.APIError
+//	@Router			/local-machine-relays/logs [post]
+func (c *LocalMachineRelayController) PushLogs(ctx *gin.Context) {
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, maxRelayLogPushBytes)
+	var push dto.LocalMachineRelayLogPush
+	if err := ctx.ShouldBindJSON(&push); err != nil {
+		errors.Respond(ctx, http.StatusBadRequest, "Invalid log push: "+err.Error())
+		return
+	}
+	if len(push.Records) > terminalServices.MaxLocalMachineRelayLogRecords {
+		errors.Respond(ctx, http.StatusRequestEntityTooLarge, "At most "+strconv.Itoa(terminalServices.MaxLocalMachineRelayLogRecords)+" records per push")
+		return
+	}
+	relay, err := terminalServices.LocalMachineRelayByKey(c.db, ctx.GetHeader("X-Relay-Key"))
+	if err != nil {
+		errors.Respond(ctx, http.StatusUnauthorized, "Unknown relay key")
+		return
+	}
+	if err := terminalServices.RecordLocalMachineRelayConnections(c.db, relay, push); err != nil {
+		utils.Error("relay log push: %v", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Could not store the connection records")
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.LocalMachineRelayLogAnswer{EndedTerminals: terminalServices.EndedLocalMachines(c.db, push.ActiveTerminals)})
 }

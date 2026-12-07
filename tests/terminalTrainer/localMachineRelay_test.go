@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -271,6 +272,7 @@ func relayRoutesRouter(db *gorm.DB) *gin.Engine {
 	r := gin.New()
 	controller := terminalController.NewLocalMachineRelayController(db)
 	r.GET("/api/v1/local-machine-relays/public-key", controller.PublicKey)
+	r.POST("/api/v1/local-machine-relays/logs", controller.PushLogs)
 	return r
 }
 
@@ -289,4 +291,111 @@ func TestLocalMachineRelayPublicKey_NoSigningKey_NotFound(t *testing.T) {
 	t.Setenv(services.LocalMachineRelaySigningKeyEnv, "")
 	w := relayRequest(t, relayRoutesRouter(relayTestDB()), http.MethodGet, "/api/v1/local-machine-relays/public-key", nil)
 	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func pushRelayLogs(t *testing.T, r http.Handler, relayKey string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/local-machine-relays/logs", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	if relayKey != "" {
+		req.Header.Set("X-Relay-Key", relayKey)
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func oneConnectionRecord(terminalID string) map[string]any {
+	return map[string]any{
+		"started_at": "2026-12-07T10:00:00Z", "ended_at": "2026-12-07T10:00:05Z",
+		"terminal": terminalID, "user": "learner-1", "org": "",
+		"client_ip": "203.0.113.7", "client_port": 51234,
+		"dest_name": "example.org", "dest_ip": "192.0.2.10", "dest_port": 443, "transport": "tcp",
+		"bytes_up": 1234, "bytes_down": 56789, "verdict": "allowed", "reason": "",
+	}
+}
+
+func TestLocalMachineRelayLogs_UnknownOrMissingKey_RefusedAndNothingStored(t *testing.T) {
+	db := relayTestDB()
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	r := relayRoutesRouter(db)
+
+	for _, key := range []string{"", "not-a-relay-key"} {
+		w := pushRelayLogs(t, r, key, map[string]any{"records": []any{oneConnectionRecord("local-x")}})
+		assert.Equal(t, http.StatusUnauthorized, w.Code, "key %q", key)
+	}
+	var stored int64
+	require.NoError(t, db.Model(&models.LocalMachineRelayConnection{}).Count(&stored).Error)
+	assert.Zero(t, stored)
+}
+
+func TestLocalMachineRelayLogs_StoresTheRecordsAndNamesTheMachinesToClose(t *testing.T) {
+	db := relayTestDB()
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	relay := createRelay(t, db, pool.ID, "wss://relay-a.example.org/", false)
+	online := onlineLocalTerminal(t, db, nil)
+	over := onlineLocalTerminal(t, db, nil)
+	require.NoError(t, db.Model(&over).Update("expires_at", time.Now().Add(-time.Minute)).Error)
+	cut := onlineLocalTerminal(t, db, nil)
+	require.NoError(t, db.Model(&cut).Update("network_disabled", true).Error)
+
+	w := pushRelayLogs(t, relayRoutesRouter(db), relay.Key, map[string]any{
+		"records":          []any{oneConnectionRecord(online.SessionID), oneConnectionRecord(over.SessionID)},
+		"dropped":          3,
+		"active_terminals": []string{online.SessionID, over.SessionID, cut.SessionID, "local-unknown"},
+		"egress_ip":        "198.51.100.4",
+	})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var answer struct {
+		EndedTerminals []string `json:"ended_terminals"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+	assert.ElementsMatch(t, []string{over.SessionID, cut.SessionID, "local-unknown"}, answer.EndedTerminals)
+
+	var stored []models.LocalMachineRelayConnection
+	require.NoError(t, db.Order("terminal_id").Find(&stored).Error)
+	require.Len(t, stored, 2, "a disabled relay's records are kept: it may still carry older connections")
+	record := stored[slices.IndexFunc(stored, func(c models.LocalMachineRelayConnection) bool { return c.TerminalID == online.SessionID })]
+	assert.Equal(t, relay.ID, record.RelayID)
+	assert.Equal(t, "198.51.100.4", record.EgressIP)
+	assert.Equal(t, time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC), record.StartedAt.UTC())
+	assert.Equal(t, "203.0.113.7", record.ClientIP)
+	assert.Equal(t, 51234, record.ClientPort)
+	assert.Equal(t, "example.org", record.DestName)
+	assert.Equal(t, 443, record.DestPort)
+	assert.EqualValues(t, 56789, record.BytesDown)
+	assert.Equal(t, "allowed", record.Verdict)
+}
+
+func TestLocalMachineRelayLogs_HeartbeatWithNothing_AnswersAnEmptyList(t *testing.T) {
+	db := relayTestDB()
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	relay := createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+
+	w := pushRelayLogs(t, relayRoutesRouter(db), relay.Key, map[string]any{"records": []any{}, "active_terminals": []string{}})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"ended_terminals":[]}`, w.Body.String())
+}
+
+func TestLocalMachineRelayLogs_MoreThanAThousandRecords_RefusedAndNothingStored(t *testing.T) {
+	db := relayTestDB()
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	relay := createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	records := make([]any, 1001)
+	for i := range records {
+		records[i] = oneConnectionRecord("local-x")
+	}
+
+	w := pushRelayLogs(t, relayRoutesRouter(db), relay.Key, map[string]any{"records": records})
+	assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+	var stored int64
+	require.NoError(t, db.Model(&models.LocalMachineRelayConnection{}).Count(&stored).Error)
+	assert.Zero(t, stored)
 }

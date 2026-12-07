@@ -81,3 +81,38 @@ type LocalMachineRelayConnectionOutput struct {
 	Verdict    string    `json:"verdict"`
 	Reason     string    `json:"reason"`
 }
+
+// LocalMachineRelayLogPush is what a relay sends every 30 s: the connections
+// it closed or refused since its last push, and the terminals it still
+// serves (CONTRACT.md, section 2).
+type LocalMachineRelayLogPush struct {
+	Records []LocalMachineRelayLogRecord `json:"records"`
+	// Dropped counts the records the relay lost since its last successful
+	// push, its buffer being full.
+	Dropped         int      `json:"dropped"`
+	ActiveTerminals []string `json:"active_terminals"`
+	EgressIP        string   `json:"egress_ip"`
+}
+
+type LocalMachineRelayLogRecord struct {
+	StartedAt  time.Time `json:"started_at"`
+	EndedAt    time.Time `json:"ended_at"`
+	Terminal   string    `json:"terminal"`
+	User       string    `json:"user"`
+	Org        string    `json:"org"`
+	ClientIP   string    `json:"client_ip"`
+	ClientPort int       `json:"client_port"`
+	DestName   string    `json:"dest_name"`
+	DestIP     string    `json:"dest_ip"`
+	DestPort   int       `json:"dest_port"`
+	Transport  string    `json:"transport"`
+	BytesUp    int64     `json:"bytes_up"`
+	BytesDown  int64     `json:"bytes_down"`
+	Verdict    string    `json:"verdict"`
+	Reason     string    `json:"reason"`
+}
+
+// LocalMachineRelayLogAnswer tells the relay which of its terminals to close.
+type LocalMachineRelayLogAnswer struct {
+	EndedTerminals []string `json:"ended_terminals"`
+}
