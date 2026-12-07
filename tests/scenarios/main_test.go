@@ -51,6 +51,8 @@ func TestMain(m *testing.M) {
 		&groupModels.GroupMember{},
 		&terminalModels.Terminal{},
 		&terminalModels.UserTerminalKey{},
+		&terminalModels.LocalMachineRelayPool{},
+		&terminalModels.LocalMachineRelay{},
 		&orgModels.Organization{},
 		&orgModels.OrganizationMember{},
 		&paymentModels.SubscriptionPlan{},
@@ -112,5 +114,7 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM subscription_plans")
 	sharedTestDB.Exec("DELETE FROM usage_metrics")
 	sharedTestDB.Exec("DELETE FROM features")
+	sharedTestDB.Exec("DELETE FROM local_machine_relays")
+	sharedTestDB.Exec("DELETE FROM local_machine_relay_pools")
 	return sharedTestDB
 }

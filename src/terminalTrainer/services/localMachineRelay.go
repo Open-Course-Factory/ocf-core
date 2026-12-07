@@ -11,6 +11,7 @@ import (
 	"time"
 
 	configRepositories "soli/formations/src/configuration/repositories"
+	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/utils"
 
@@ -29,19 +30,11 @@ const (
 	LocalMachineRelayIdleKey    = "local_machine_relay_idle_seconds"
 )
 
-// LocalMachineRelayAccess is what a machine in a learner's browser needs to
-// reach the internet: the relays of its pool, in random order so learners
-// spread over them, and the token every one of them accepts.
-type LocalMachineRelayAccess struct {
-	URLs  []string `json:"urls"`
-	Token string   `json:"token"`
-}
-
 // LocalMachineRelayFor is the relay access of the machine of terminalID, for
 // a lab that gives the internet, or nil when that machine stays offline: the
 // run has no network (its plan, or a trainer's cut: Terminal.HasNetwork), the
 // platform has no signing key, or the machine's pool has no enabled relay.
-func LocalMachineRelayFor(db *gorm.DB, terminalID string) *LocalMachineRelayAccess {
+func LocalMachineRelayFor(db *gorm.DB, terminalID string) *dto.LocalMachineRelayAccess {
 	if !models.IsLocalSessionID(terminalID) {
 		return nil
 	}
@@ -67,7 +60,7 @@ func LocalMachineRelayFor(db *gorm.DB, terminalID string) *LocalMachineRelayAcce
 		return nil
 	}
 	rand.Shuffle(len(urls), func(i, j int) { urls[i], urls[j] = urls[j], urls[i] })
-	return &LocalMachineRelayAccess{URLs: urls, Token: token}
+	return &dto.LocalMachineRelayAccess{URLs: urls, Token: token}
 }
 
 // localMachineRelaySigningKey reads core's signing key; nil when it is unset

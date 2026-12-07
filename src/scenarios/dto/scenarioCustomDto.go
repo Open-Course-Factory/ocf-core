@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"soli/formations/src/scenarios/models"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
 
 	"github.com/google/uuid"
 )
@@ -44,6 +45,9 @@ type SessionResponse struct {
 	// MachineBoot is how that machine boots: the platform's defaults with the
 	// scenario's overrides, every key set (services.LocalMachineBootFor).
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
+	// Relay is how that machine reaches the internet; absent, it stays
+	// offline (terminalServices.LocalMachineRelayFor).
+	Relay *terminalDto.LocalMachineRelayAccess `json:"relay,omitempty"`
 	// GroupName, ParentGroupName, OrganizationName and DueAt describe the
 	// assignment the run goes through (services.RunAssignmentOf). Each is
 	// absent when it does not apply, and a run with no assignment has none.

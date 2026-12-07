@@ -10,6 +10,7 @@ import (
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -160,6 +161,9 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		response.MachineCPUs = services.LocalMachineCPUs(scenario)
 		boot := services.LocalMachineBootFor(sc.db, scenario)
 		response.MachineBoot = &boot
+		if scenario.MachineNetwork && session.Machine == models.ScenarioMachineLocal {
+			response.Relay = terminalServices.LocalMachineRelayFor(sc.db, terminalSessionID)
+		}
 		prose := services.ResolveScenarioText(sc.db, scenario, session.Locale)
 		response.ScenarioText = &dto.SessionScenarioText{
 			Title:       prose.Title,

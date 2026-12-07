@@ -52,6 +52,14 @@ type LocalMachineRelayOutput struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// LocalMachineRelayAccess is what a machine in a learner's browser needs to
+// reach the internet: the relays of its pool, in random order so learners
+// spread over them, and the token every one of them accepts.
+type LocalMachineRelayAccess struct {
+	URLs  []string `json:"urls"`
+	Token string   `json:"token"`
+}
+
 // LocalMachineRelayConnectionOutput is one record of the connection log.
 type LocalMachineRelayConnectionOutput struct {
 	ID         uuid.UUID `json:"id"`
