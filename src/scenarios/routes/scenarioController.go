@@ -146,6 +146,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		StartedAt:                  session.StartedAt,
 		ReadyAt:                    session.ReadyAt,
 		ServerTime:                 time.Now(),
+		ClockStartsOnOpen:          session.ClockStartsOnOpen,
 	}
 	response.DurationSeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
 	response.PenaltySeconds = services.ChallengePenaltySeconds(sc.db, session)

@@ -24,6 +24,10 @@ type SessionResponse struct {
 	// after a reload never saw the advance response, so it needs the ceiling
 	// from here to know when to stop waiting.
 	ProvisioningTimeoutSeconds int `json:"provisioning_timeout_seconds,omitempty"`
+	// ClockStartsOnOpen says the run was prepared for the learner and its
+	// clock starts on their first console attach: the page re-reads the run
+	// until it is false to show the restarted clock.
+	ClockStartsOnOpen bool `json:"clock_starts_on_open,omitempty"`
 	// ResumeMode says how the run is resumed, with the same values as
 	// MySessionResponse.ResumeMode; empty when it cannot be.
 	ResumeMode string `json:"resume_mode,omitempty"`

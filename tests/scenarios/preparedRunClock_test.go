@@ -1,7 +1,10 @@
 package scenarios_test
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -77,4 +80,20 @@ func TestLearnerConsoleAttached_OwnRun_LeavesClockAlone(t *testing.T) {
 	svc.LearnerConsoleAttached(terminalID)
 
 	assert.Zero(t, restarts)
+}
+
+// The run page reads the mark to know the clock it shows is about to restart.
+func TestGetSessionInfo_PreparedRunNotYetOpened_SaysItsClockWaits(t *testing.T) {
+	db := freshTestDB(t)
+	run := gradedRunFixture(t, db, false, false)
+	require.NoError(t, db.Model(&run.session).Updates(map[string]any{"user_id": "test-user-123", "clock_starts_on_open": true}).Error)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.session.ID.String()+"/info", nil)
+	setupTestRouter(db).ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, true, body["clock_starts_on_open"])
 }
