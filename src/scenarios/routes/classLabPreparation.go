@@ -86,7 +86,12 @@ func (sc *scenarioLaunchController) PrepareClassLab(ctx *gin.Context) {
 		ctx.JSON(http.StatusConflict, gin.H{"error": groupModels.ErrClassArchived.Error()})
 		return
 	}
-	if err := sc.queuePreparations(class, lab, ctx.GetString("userId")); err != nil {
+	trainerID := ctx.GetString("userId")
+	// Dunning gate (MANDATORY on every new session-creation route).
+	if gateTrainerPastDue(ctx, sc.db, trainerID, services.ClassRunOrganization(class.OrganizationID, lab)) {
+		return
+	}
+	if err := sc.queuePreparations(class, lab, trainerID); err != nil {
 		slog.Error("failed to queue a class's lab preparations", "group_id", class.ID, "scenario_id", lab.ID, "err", err)
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare the class"})
 		return
