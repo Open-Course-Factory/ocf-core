@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -382,4 +383,39 @@ func TestPrepareClassLab_TrainerPastDue_PaymentRequiredAndNothingQueued(t *testi
 	require.Equal(t, http.StatusPaymentRequired, code, string(body))
 	assert.Contains(t, string(body), "subscription_past_due")
 	assert.Empty(t, f.preparations(t))
+}
+
+// The learner's first console attach starts a prepared run's clock: every
+// machine of the run gets its plan duration again, from then.
+func TestPrepareClassLab_LearnersFirstConsoleAttach_StartsTheRunsClock(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	f.waitForTheQueue(t)
+	prepared := f.preparations(t)[f.learner]
+	require.NotNil(t, prepared.ScenarioSessionID)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "id = ?", *prepared.ScenarioSessionID).Error)
+	var machines []string
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("lab_run_id = (?)",
+		f.db.Model(&terminalModels.Terminal{}).Select("lab_run_id").Where("session_id = ?", *run.TerminalSessionID)).
+		Pluck("session_id", &machines).Error)
+	require.NotEmpty(t, machines)
+	require.NoError(t, f.db.Model(&run).Update("started_at", time.Now().Add(-time.Hour)).Error)
+
+	opened := time.Now()
+	terminalServices.ReportConsoleAttach(*run.TerminalSessionID)
+
+	var restarted []string
+	f.tt.mu.Lock()
+	defer f.tt.mu.Unlock()
+	for _, call := range f.tt.otherCalls {
+		if strings.HasSuffix(call, "/expiry") {
+			restarted = append(restarted, strings.TrimSuffix(strings.TrimPrefix(call, "POST /1.0/sessions/"), "/expiry"))
+		}
+	}
+	assert.ElementsMatch(t, machines, restarted)
+	require.NoError(t, f.db.First(&run, "id = ?", run.ID).Error)
+	assert.WithinDuration(t, opened, run.StartedAt, 5*time.Second)
+	assert.False(t, run.ClockStartsOnOpen)
 }
