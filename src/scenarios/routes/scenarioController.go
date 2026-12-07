@@ -143,6 +143,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		ProvisioningTimeoutSeconds: sc.sessionService.CurrentStepProvisioningTimeout(session),
 		Grade:                      session.Grade,
 		StartedAt:                  session.StartedAt,
+		ClockStartsOnOpen:          session.ClockStartsOnOpen,
 	}
 	// The page reads without it: a failed lookup only loses the chip.
 	if assignment, err := services.RunAssignmentOf(sc.db, session); err != nil {
