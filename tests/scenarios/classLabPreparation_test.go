@@ -365,3 +365,17 @@ func TestPrepareClassLab_LearnersRunToRebuild_NotReady(t *testing.T) {
 	assert.Equal(t, "session_needs_rebuild", prepared.Reason)
 	assert.Empty(t, f.tt.labBodies)
 }
+
+// Preparing builds the class's runs on the trainer's initiative, as
+// bulk-start does: a trainer whose payment is overdue beyond grace prepares
+// nothing.
+func TestPrepareClassLab_TrainerPastDue_PaymentRequiredAndNothingQueued(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	seedPastDuePlan(t, f.db, f.trainer)
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	require.Equal(t, http.StatusPaymentRequired, code, string(body))
+	assert.Contains(t, string(body), "subscription_past_due")
+	assert.Empty(t, f.preparations(t))
+}
