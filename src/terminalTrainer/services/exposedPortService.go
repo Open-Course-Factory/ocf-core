@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/big"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,13 +52,7 @@ const defaultExposedPortRetentionDays = 30
 // unreadable or non-positive value falls back to the default rather than
 // keeping rows forever or deleting them at once.
 func ExposedPortRetention(db *gorm.DB) time.Duration {
-	days := defaultExposedPortRetentionDays
-	if feature, err := configRepositories.NewFeatureRepository(db).GetFeatureByKey(ExposedPortRetentionDaysKey); err == nil {
-		if n, err := strconv.Atoi(strings.TrimSpace(feature.Value)); err == nil && n > 0 {
-			days = n
-		}
-	}
-	return time.Duration(days) * 24 * time.Hour
+	return time.Duration(platformInt(db, ExposedPortRetentionDaysKey, defaultExposedPortRetentionDays)) * 24 * time.Hour
 }
 
 // exposedPortService owns the "publish a session port to a public URL"

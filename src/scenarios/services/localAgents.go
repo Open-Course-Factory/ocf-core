@@ -236,8 +236,7 @@ func Building(terminal *terminalModels.Terminal) bool {
 // apps to install from the launcher keeps it for the whole run too, since the
 // installs come from it: the mirror is not the open internet.
 func MirrorOpen(terminal *terminalModels.Terminal, scenario models.Scenario) bool {
-	return terminal != nil && (Building(terminal) || scenario.OffersMachineApps() ||
-		(terminal.ComposedWithNetwork() && !terminal.NetworkDisabled))
+	return terminal != nil && (Building(terminal) || scenario.OffersMachineApps() || terminal.HasNetwork())
 }
 
 // ReplaceMachine makes the next machine to connect terminalID's own.

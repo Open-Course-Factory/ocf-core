@@ -513,3 +513,9 @@ func (t Terminal) ComposedWithNetwork() bool {
 	}
 	return features["network"]
 }
+
+// HasNetwork reports whether the session may reach the internet now: it was
+// composed with the network (which the plan grants) and no trainer has cut it.
+func (t Terminal) HasNetwork() bool {
+	return t.ComposedWithNetwork() && !t.NetworkDisabled
+}

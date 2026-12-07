@@ -2,22 +2,28 @@ package terminalTrainer_tests
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"soli/formations/src/auth/casdoor"
 	authMocks "soli/formations/src/auth/mocks"
+	configModels "soli/formations/src/configuration/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	terminalRegistration "soli/formations/src/terminalTrainer/entityRegistration"
 	"soli/formations/src/terminalTrainer/models"
+	"soli/formations/src/terminalTrainer/services"
 	testTools "soli/formations/tests/testTools"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,7 +32,7 @@ import (
 
 func relayTestDB() *gorm.DB {
 	return testTools.MemoryDB(&models.LocalMachineRelayPool{}, &models.LocalMachineRelay{},
-		&models.LocalMachineRelayConnection{}, &models.Terminal{})
+		&models.LocalMachineRelayConnection{}, &models.Terminal{}, &configModels.Feature{})
 }
 
 // relayAdminRouter serves the relay entities' generic routes to a platform
@@ -100,4 +106,84 @@ func TestLocalMachineRelay_Create_ShowsItsKeyOnceAndStoresOnlyItsHash(t *testing
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.NotContains(t, w.Body.String(), `"key"`, "the key is never shown again")
 	assert.NotContains(t, w.Body.String(), stored.KeyHash)
+}
+
+// useRelaySigningKey configures core's signing key for the test and gives
+// back the public key a relay would verify with.
+func useRelaySigningKey(t *testing.T) ed25519.PublicKey {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	t.Setenv(services.LocalMachineRelaySigningKeyEnv, base64.StdEncoding.EncodeToString(private.Seed()))
+	return public
+}
+
+// onlineLocalTerminal is a live machine in a learner's browser that its plan
+// gave the network.
+func onlineLocalTerminal(t *testing.T, db *gorm.DB, orgID *uuid.UUID) models.Terminal {
+	t.Helper()
+	terminal := models.Terminal{
+		SessionID: models.LocalSessionIDPrefix + uuid.NewString(), UserID: "learner-" + uuid.NewString(),
+		Name: "local", State: models.StateRunning, ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Second),
+		Backend: models.LocalBackend, ComposedFeatures: `{"network":true}`, OrganizationID: orgID,
+		UserTerminalKeyID: uuid.New(),
+	}
+	require.NoError(t, db.Create(&terminal).Error)
+	return terminal
+}
+
+func createRelay(t *testing.T, db *gorm.DB, poolID uuid.UUID, url string, enabled bool) models.LocalMachineRelay {
+	t.Helper()
+	relay := models.LocalMachineRelay{PoolID: poolID, URL: url, Enabled: enabled}
+	models.NewLocalMachineRelayKey(&relay)
+	require.NoError(t, db.Create(&relay).Error)
+	return relay
+}
+
+func TestLocalMachineRelayFor_OnlineMachine_GetsEveryEnabledRelayAndASignedToken(t *testing.T) {
+	db := relayTestDB()
+	verifyKey := useRelaySigningKey(t)
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	createRelay(t, db, pool.ID, "wss://relay-b.example.org/", true)
+	orgID := uuid.New()
+	terminal := onlineLocalTerminal(t, db, &orgID)
+
+	access := services.LocalMachineRelayFor(db, terminal.SessionID)
+	require.NotNil(t, access)
+	assert.ElementsMatch(t, []string{"wss://relay-a.example.org/", "wss://relay-b.example.org/"}, access.URLs)
+
+	claims := jwt.MapClaims{}
+	_, err := jwt.ParseWithClaims(access.Token, claims, func(*jwt.Token) (any, error) { return verifyKey, nil },
+		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithIssuer("ocf-core"), jwt.WithAudience(pool.ID.String()))
+	require.NoError(t, err)
+	assert.Equal(t, pool.ID.String(), claims["aud"], "aud is a plain string")
+	assert.Equal(t, terminal.SessionID, claims["sub"])
+	assert.Equal(t, terminal.UserID, claims["uid"])
+	assert.Equal(t, orgID.String(), claims["org"])
+	assert.Equal(t, float64(terminal.ExpiresAt.Unix()), claims["exp"], "the token dies with the terminal")
+	assert.Equal(t, map[string]any{"streams": float64(64), "kbps": float64(20000), "idle_s": float64(600)}, claims["caps"])
+}
+
+func TestLocalMachineRelayFor_CapsComeFromPlatformSettings(t *testing.T) {
+	db := relayTestDB()
+	verifyKey := useRelaySigningKey(t)
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	for key, value := range map[string]string{
+		services.LocalMachineRelayStreamsKey: "8", services.LocalMachineRelayKbpsKey: " 1000 ", services.LocalMachineRelayIdleKey: "soon",
+	} {
+		require.NoError(t, db.Create(&configModels.Feature{Key: key, Name: key, Enabled: true, Value: value}).Error)
+	}
+
+	access := services.LocalMachineRelayFor(db, onlineLocalTerminal(t, db, nil).SessionID)
+	require.NotNil(t, access)
+	claims := jwt.MapClaims{}
+	_, err := jwt.ParseWithClaims(access.Token, claims, func(*jwt.Token) (any, error) { return verifyKey, nil })
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"streams": float64(8), "kbps": float64(1000), "idle_s": float64(600)}, claims["caps"],
+		"an unreadable setting keeps its default")
+	assert.Equal(t, "", claims["org"], "a machine outside any organization")
 }
