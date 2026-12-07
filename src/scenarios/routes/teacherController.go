@@ -655,17 +655,8 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 	tc.db.Select("organization_id").First(&class, "id = ?", groupID)
 	runOrgID := services.ClassRunOrganization(class.OrganizationID, &scenario)
 
-	// Dunning gate (MANDATORY on every new session-creation route): bulk-start
-	// provisions terminals for the whole class on the TEACHER's initiative, so
-	// the TEACHER's past_due subscription blocks the launch — members are
-	// typically on assigned/org plans with no personal dunning stamp, and the
-	// payer-side actor here is the caller (decided 2026-08-07). The plan is
-	// resolved in the class's run organization, mirroring the per-member
-	// resolution inside BulkStartScenario; a failed resolution does not block
-	// (the service reports its own errors).
-	planResult, planErr := paymentServices.NewEffectivePlanService(tc.db).
-		GetUserEffectivePlan(trainerID, runOrgID)
-	if planErr == nil && paymentMiddleware.GatePastDueBeyondGraceForResult(c, planResult) {
+	// Dunning gate (MANDATORY on every new session-creation route).
+	if gateTrainerPastDue(c, tc.db, trainerID, runOrgID) {
 		return
 	}
 
@@ -910,4 +901,16 @@ func (tc *TeacherController) AllowRetake(c *gin.Context) {
 	}
 	slog.Error("failed to allow a retake", "err", err)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to allow a retake"})
+}
+
+// gateTrainerPastDue answers 402 and reports true when the trainer who starts
+// a class's runs owes payment beyond grace. The runs are built on the
+// trainer's initiative, so the trainer's subscription is the one checked:
+// learners are typically on assigned or organization plans with no personal
+// dunning stamp (decided 2026-08-07). The plan is resolved in the class's run
+// organization; a failed resolution does not block, the launch reports its
+// own errors.
+func gateTrainerPastDue(c *gin.Context, db *gorm.DB, trainerID string, runOrgID *uuid.UUID) bool {
+	planResult, err := paymentServices.NewEffectivePlanService(db).GetUserEffectivePlan(trainerID, runOrgID)
+	return err == nil && paymentMiddleware.GatePastDueBeyondGraceForResult(c, planResult)
 }
