@@ -321,6 +321,9 @@ type SeedScenarioInput struct {
 	// MachineBoot is the boot keys that machine sets over the platform's
 	// defaults, never append. Absent keeps on a re-seed.
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
+	// MachineNetwork gives that machine the internet through the relays
+	// (models.Scenario.MachineNetwork). Absent keeps on a re-seed.
+	MachineNetwork *bool `json:"machine_network,omitempty"`
 	// SessionUser is the uid the learner's console runs as. Absent means the
 	// distribution decides, which is root — fine for every scenario whose
 	// lesson is not "the kernel said no". On a re-seed, absent keeps the

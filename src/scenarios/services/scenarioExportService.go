@@ -156,6 +156,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 	portExposureAllowed := scenario.PortExposureAllowed
 	machine := scenario.Machine
 	machineDisplay := scenario.MachineDisplay
+	machineNetwork := scenario.MachineNetwork
 
 	return &dto.SeedScenarioInput{
 		Title:                   scenario.Title,
@@ -174,6 +175,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		MachineApps:             machineApps,
 		MachineDisplay:          &machineDisplay,
 		MachineBoot:             models.DecodeScenarioMachineBoot(scenario.MachineBoot),
+		MachineNetwork:          &machineNetwork,
 		SessionUser:             scenario.SessionUser,
 		IntroText:               scenario.IntroText,
 		FinishText:              scenario.FinishText,
@@ -487,6 +489,9 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 	if scenario.PortExposureAllowed {
 		ocf.PortExposureAllowed = &scenario.PortExposureAllowed
 	}
+	if scenario.MachineNetwork {
+		ocf.MachineNetwork = &scenario.MachineNetwork
+	}
 	// Only when it is not the default, so an Incus scenario's archive reads as before.
 	runsElsewhere := scenario.Machine != "" && scenario.Machine != models.ScenarioMachineIncus
 	if runsElsewhere {
@@ -514,7 +519,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		ocf.Hostname = &hostname
 	}
 	ocf.ShellPrompt = nonEmpty(scenario.ShellPrompt)
-	if scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere ||
+	if scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || scenario.MachineNetwork || runsElsewhere ||
 		scenario.SessionUser != nil || scenario.Hostname != "" || scenario.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}

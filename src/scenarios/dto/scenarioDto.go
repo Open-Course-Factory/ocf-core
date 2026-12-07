@@ -30,6 +30,7 @@ type CreateScenarioInput struct {
 	MachineApps    string     `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay string     `json:"machine_display,omitempty" mapstructure:"machine_display"`
 	MachineBoot    string     `json:"machine_boot,omitempty" mapstructure:"machine_boot"`
+	MachineNetwork bool       `json:"machine_network,omitempty" mapstructure:"machine_network"`
 	DefaultLocale  string     `json:"default_locale,omitempty" mapstructure:"default_locale"`
 	Locales        string     `json:"locales,omitempty" mapstructure:"locales"`
 	Objectives     string     `json:"objectives,omitempty" mapstructure:"objectives" binding:"omitempty,max=5000"`
@@ -66,6 +67,7 @@ type EditScenarioInput struct {
 	MachineApps    *string    `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay *string    `json:"machine_display,omitempty" mapstructure:"machine_display"`
 	MachineBoot    *string    `json:"machine_boot,omitempty" mapstructure:"machine_boot"`
+	MachineNetwork *bool      `json:"machine_network,omitempty" mapstructure:"machine_network"`
 	DefaultLocale  *string    `json:"default_locale,omitempty" mapstructure:"default_locale"`
 	Locales        *string    `json:"locales,omitempty" mapstructure:"locales"`
 	Objectives     *string    `json:"objectives,omitempty" mapstructure:"objectives" binding:"omitempty,max=5000"`
@@ -111,6 +113,8 @@ type ScenarioOutput struct {
 	MachineDisplay string             `json:"machine_display,omitempty"`
 	// JSON object of the boot keys set over the platform's defaults.
 	MachineBoot    string             `json:"machine_boot,omitempty"`
+	// No omitempty: the editor shows the switch off, not unknown.
+	MachineNetwork bool               `json:"machine_network"`
 	// Which languages this scenario is offered in, and which one its own
 	// fields are written in. Without these on the output an editor cannot
 	// know a scenario is translatable at all.

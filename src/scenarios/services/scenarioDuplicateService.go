@@ -91,6 +91,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			MachineApps:    source.MachineApps,
 			MachineDisplay: source.MachineDisplay,
 			MachineBoot:    source.MachineBoot,
+			MachineNetwork: source.MachineNetwork,
 			Objectives:     source.Objectives,
 			Prerequisites:  source.Prerequisites,
 			IntroText:      source.IntroText,

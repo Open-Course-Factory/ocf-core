@@ -120,6 +120,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		MachineApps:             machineApps,
 		MachineDisplay:          orDefault(input.MachineDisplay, models.ScenarioMachineDisplayTerminal),
 		MachineBoot:             machineBoot,
+		MachineNetwork:          input.MachineNetwork != nil && *input.MachineNetwork,
 		SessionUser:             input.SessionUser,
 		Objectives:              input.Objectives,
 		Prerequisites:           input.Prerequisites,
@@ -348,6 +349,9 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	}
 	if input.MachineBoot != nil {
 		updates["machine_boot"] = built.MachineBoot
+	}
+	if input.MachineNetwork != nil {
+		updates["machine_network"] = built.MachineNetwork
 	}
 	if input.SessionUser != nil {
 		updates["session_user"] = built.SessionUser

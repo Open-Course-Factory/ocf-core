@@ -25,6 +25,7 @@ import (
 func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 	sessionUser := 1000
 	portExposure := true
+	machineNetwork := true
 	machine := models.ScenarioMachineLocal
 	machineDisplay := models.ScenarioMachineDisplayDesktop
 	noSound := false
@@ -46,6 +47,7 @@ func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 		MachineApps:             []string{"python", "postgres"},
 		MachineDisplay:          &machineDisplay,
 		MachineBoot:             &models.LocalMachineBoot{Sound: &noSound},
+		MachineNetwork:          &machineNetwork,
 		SessionUser:             &sessionUser,
 		IntroText:               "# Welcome to {{W_CELLAR}}",
 		FinishText:              "# Well done",
@@ -210,7 +212,7 @@ func TestScenarioJSONReimport_WithoutOptionalFields_KeepsThem(t *testing.T) {
 	bare.Hostname, bare.Objectives, bare.Prerequisites, bare.DefaultLocale = "", "", "", ""
 	bare.Locales, bare.PortExposureAllowed, bare.Translations, bare.Lexicon = nil, nil, nil, nil
 	bare.SessionUser, bare.Machine, bare.MachineApps, bare.MachineDisplay, bare.MachineBoot = nil, nil, nil, nil, nil
-	bare.ShellPrompt = nil
+	bare.ShellPrompt, bare.MachineNetwork = nil, nil
 	bare.Steps = append([]dto.SeedStepInput(nil), full.Steps...)
 	bare.Steps[0].Translations = nil
 	_, isUpdate, err := seeder.SeedScenario(bare, "author", &org)

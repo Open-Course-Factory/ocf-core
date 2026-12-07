@@ -95,6 +95,9 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 					if input.MachineBoot != nil {
 						updates["machine_boot"] = *input.MachineBoot
 					}
+					if input.MachineNetwork != nil {
+						updates["machine_network"] = *input.MachineNetwork
+					}
 					if input.Objectives != nil {
 						updates["objectives"] = *input.Objectives
 					}
@@ -205,6 +208,7 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		MachineApps:          input.MachineApps,
 		MachineDisplay:       input.MachineDisplay,
 		MachineBoot:          input.MachineBoot,
+		MachineNetwork:       input.MachineNetwork,
 		DefaultLocale:        input.DefaultLocale,
 		Locales:              input.Locales,
 		Objectives:           input.Objectives,
@@ -245,6 +249,7 @@ func ScenarioToOutput(model *models.Scenario) dto.ScenarioOutput {
 		MachineApps:    model.MachineApps,
 		MachineDisplay: model.MachineDisplay,
 		MachineBoot:    model.MachineBoot,
+		MachineNetwork: model.MachineNetwork,
 		DefaultLocale:  model.DefaultLocale,
 		Locales:        model.Locales,
 		Objectives:     model.Objectives,

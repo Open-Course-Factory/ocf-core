@@ -216,3 +216,23 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 	assert.Equal(t, "Updated Non-String", reloaded.Title)
 	assert.Nil(t, reloaded.OrganizationID, "empty string for *uuid.UUID field should not corrupt the column")
 }
+
+// The lab editor switches a local machine's internet on with a PATCH.
+func TestPATCHScenario_MachineNetworkPersists(t *testing.T) {
+	db := freshTestDB(t)
+	creatorID := "creator-user-network"
+	scenario := &models.Scenario{Name: "test-scenario-network", Title: "Network", InstanceType: "s", SourceType: "builtin", CreatedByID: creatorID}
+	require.NoError(t, db.Create(scenario).Error)
+
+	r := setupScenarioPatchRouter(t, db, creatorID, []string{"administrator"})
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/scenarios/"+scenario.ID.String(), bytes.NewBufferString(`{"machine_network":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusNoContent, w.Code, "body=%s", w.Body.String())
+
+	var reloaded models.Scenario
+	require.NoError(t, db.First(&reloaded, "id = ?", scenario.ID).Error)
+	assert.True(t, reloaded.MachineNetwork)
+	assert.True(t, scenarioRegistration.ScenarioToOutput(&reloaded).MachineNetwork, "the editor reads it back")
+}

@@ -149,6 +149,9 @@ type KillerCodaOCF struct {
 	// MachineBoot is the boot keys that machine sets over the platform's
 	// defaults, never append. Absent keeps on re-import.
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
+	// MachineNetwork gives that machine the internet through the relays
+	// (models.Scenario.MachineNetwork). Absent keeps on re-import.
+	MachineNetwork *bool `json:"machine_network,omitempty"`
 }
 
 // hostnamePattern is an RFC 1123 host label: lowercase letters, digits and
@@ -260,6 +263,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				if ocf.OCF.MachineBoot != nil {
 					updates["machine_boot"] = scenario.MachineBoot
 				}
+				if ocf.OCF.MachineNetwork != nil {
+					updates["machine_network"] = scenario.MachineNetwork
+				}
 			}
 			if err := tx.Model(&existing).Updates(updates).Error; err != nil {
 				return fmt.Errorf("failed to update scenario: %w", err)
@@ -367,6 +373,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	flagsEnabled := false
 	crashTraps := false
 	portExposureAllowed := false
+	machineNetwork := false
 	machine := models.ScenarioMachineIncus
 	machineDisplay := models.ScenarioMachineDisplayTerminal
 	var sessionUser *int
@@ -388,6 +395,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		flagsEnabled = index.Extensions.OCF.Flags
 		crashTraps = index.Extensions.OCF.CrashTraps
 		portExposureAllowed = index.Extensions.OCF.PortExposureAllowed != nil && *index.Extensions.OCF.PortExposureAllowed
+		machineNetwork = index.Extensions.OCF.MachineNetwork != nil && *index.Extensions.OCF.MachineNetwork
 		if index.Extensions.OCF.Machine != nil {
 			machine = *index.Extensions.OCF.Machine
 		}
@@ -454,6 +462,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		MachineApps:    machineApps,
 		MachineDisplay: machineDisplay,
 		MachineBoot:    machineBoot,
+		MachineNetwork: machineNetwork,
 		SessionUser:    sessionUser,
 		Hostname:       hostname,
 		ShellPrompt:    shellPrompt,
