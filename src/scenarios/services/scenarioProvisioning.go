@@ -66,7 +66,8 @@ const localMachineDefaultSize = "s"
 // scenario's size, which sets the machine's memory and vCPUs
 // (LocalMachineMemoryMiB, LocalMachineCPUs) but reserves no budget (plan
 // rule 8), and the network when the scenario needs it to run (the Debian
-// mirror, MirrorOpen) — no host to place it on, no build features: the
+// mirror, MirrorOpen) or gives the internet (the relays,
+// LocalMachineRelayFor) — no host to place it on, no build features: the
 // machine has the mirror while its world is built.
 func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
 	size := strings.ToLower(scenario.InstanceType)
@@ -74,8 +75,10 @@ func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
 		size = localMachineDefaultSize
 	}
 	provisioning := ScenarioProvisioning{Backend: terminalModels.LocalBackend, Distribution: localDistribution, Size: size}
-	// An unreadable declaration leaves the machine offline.
-	if features, err := scenario.GetFeaturesMap(); err == nil && features[networkFeatureKey] {
+	// An unreadable declaration does not ask for the mirror.
+	features, err := scenario.GetFeaturesMap()
+	needsMirror := err == nil && features[networkFeatureKey]
+	if needsMirror || scenario.MachineNetwork {
 		provisioning.Features = map[string]bool{networkFeatureKey: true}
 	}
 	return provisioning
