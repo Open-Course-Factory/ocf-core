@@ -181,6 +181,7 @@ func (m *capturingTTService) SetLabPort(string, string, string, bool) error {
 func (m *capturingTTService) LabPortStates(string) ([]ttDto.LabPortState, error) {
 	return nil, errors.New("this stub reads no lab")
 }
+func (m *capturingTTService) RestartClock(string) error { return nil }
 
 func (m *capturingTTService) StartLocalSession(string, ttDto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	return nil, nil
