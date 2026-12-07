@@ -25,4 +25,5 @@ func WireTerminalCallbacks(sessionService *ScenarioSessionService, terminalServi
 	sessionService.SetTerminalStopFunc(terminalService.StopSession)
 	sessionService.SetTerminalBuildCompleteFunc(terminalService.BuildComplete)
 	sessionService.SetTerminalDeleteFunc(terminalService.DeleteSession)
+	sessionService.SetTerminalClockRestartFunc(terminalService.RestartClock)
 }

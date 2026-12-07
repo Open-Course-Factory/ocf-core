@@ -175,6 +175,11 @@ type TerminalDeleteFunc func(terminalSessionID string) error
 // controller layer, same reason as TerminalStopFunc: no import cycle).
 type TerminalBuildCompleteFunc func(terminalSessionID string) error
 
+// TerminalClockRestartFunc gives a running terminal, and every machine of its
+// lab run, its plan's whole duration again from now (injected from the
+// controller layer, same reason as TerminalStopFunc).
+type TerminalClockRestartFunc func(terminalSessionID string) error
+
 // ScenarioSessionService manages the lifecycle of a student's scenario session
 type ScenarioSessionService struct {
 	db                  *gorm.DB
@@ -183,6 +188,7 @@ type ScenarioSessionService struct {
 	stopTerminal        TerminalStopFunc
 	deleteTerminal      TerminalDeleteFunc
 	buildComplete       TerminalBuildCompleteFunc
+	restartClock        TerminalClockRestartFunc
 }
 
 // NewScenarioSessionService creates a new session service with its dependencies
@@ -209,6 +215,12 @@ func (s *ScenarioSessionService) SetTerminalDeleteFunc(fn TerminalDeleteFunc) {
 // container held only while it was being provisioned.
 func (s *ScenarioSessionService) SetTerminalBuildCompleteFunc(fn TerminalBuildCompleteFunc) {
 	s.buildComplete = fn
+}
+
+// SetTerminalClockRestartFunc sets the callback that restarts a prepared run's
+// machines' expiry when its learner opens it (StartPreparedRunClock).
+func (s *ScenarioSessionService) SetTerminalClockRestartFunc(fn TerminalClockRestartFunc) {
+	s.restartClock = fn
 }
 
 // finishBuild closes the provisioning window, taking back any feature the
@@ -1275,6 +1287,45 @@ func (s *ScenarioSessionService) runForegroundScript(sessionID uuid.UUID, termin
 		s.leaveForegroundPending(sessionID, step)
 	default:
 		slog.Warn("failed to send foreground script to console", "step_order", step.Order, "err", err)
+	}
+}
+
+// LearnerConsoleAttached is the console-attach observer: the learner's own
+// console has opened on terminalSessionID.
+func (s *ScenarioSessionService) LearnerConsoleAttached(terminalSessionID string) {
+	s.StartPreparedRunClock(terminalSessionID)
+	s.MarkRunReady(terminalSessionID)
+	s.DeliverPendingForeground(terminalSessionID)
+}
+
+// StartPreparedRunClock starts the clock of a run a trainer prepared
+// (ClockStartsOnOpen) on its learner's first console attach: the run's
+// StartedAt becomes now and its machines get the plan's whole duration again.
+// The run held its budget from the preparation; only its time moves.
+//
+// The mark is claimed before tt-backend is asked, so of two attaches racing
+// (a reload, a second tab, a second machine's console) exactly one restarts
+// the clock. Should tt-backend refuse, the claim is put back and the next
+// attach tries again.
+func (s *ScenarioSessionService) StartPreparedRunClock(terminalSessionID string) {
+	if terminalSessionID == "" || s.restartClock == nil {
+		return
+	}
+	run, err := s.FindSessionByTerminal(terminalSessionID)
+	if err != nil || !run.ClockStartsOnOpen || run.TerminalSessionID == nil {
+		return // no run, or not a prepared one waiting for its learner
+	}
+	claim := s.db.Model(&models.ScenarioSession{}).Where("id = ? AND clock_starts_on_open = ?", run.ID, true).
+		Updates(map[string]any{"clock_starts_on_open": false, "started_at": time.Now()})
+	if claim.Error != nil || claim.RowsAffected != 1 {
+		return // another attach started it
+	}
+	if err := s.restartClock(*run.TerminalSessionID); err != nil {
+		slog.Warn("could not restart a prepared run's clock; the next attach tries again", "session_id", run.ID, "err", err)
+		if restoreErr := s.db.Model(&models.ScenarioSession{}).Where("id = ?", run.ID).
+			Updates(map[string]any{"clock_starts_on_open": true, "started_at": run.StartedAt}).Error; restoreErr != nil {
+			slog.Error("could not put a prepared run's clock back to wait for its learner", "session_id", run.ID, "err", restoreErr)
+		}
 	}
 }
 
