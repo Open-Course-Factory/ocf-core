@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"soli/formations/src/payment/catalog"
+	groupModels "soli/formations/src/groups/models"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
@@ -162,6 +163,25 @@ func TestLaunchCheck_LearnerWithoutAPlan_CannotLaunch(t *testing.T) {
 	assert.Equal(t, false, body["can_launch"])
 	assert.Equal(t, "no_plan", body["reason"])
 	assert.Nil(t, body["plan"])
+}
+
+// A lab assigned to a class of another organization runs in the class's
+// organization, as the class's preparation launches it: the check judges the
+// learner there.
+func TestLaunchCheck_LabAssignedToAClassOfAnotherOrganization_JudgedInTheClasssOrganization(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	classOrg := createTestOrg(t, f.db, "class-org-owner")
+	addOrgMember(t, f.db, classOrg, f.trainer, "teacher")
+	addOrgMember(t, f.db, classOrg, f.learner, "member")
+	class := createTestGroupInOrg(t, f.db, classOrg, f.trainer)
+	addGroupMember(t, f.db, class, f.learner, "member")
+	createScenarioAssignment(t, f.db, f.lab.ID, &class, nil, "group")
+	require.NoError(t, f.db.Where("group_id = ? AND user_id = ?", f.groupID, f.learner).Delete(&groupModels.GroupMember{}).Error)
+
+	code, body := f.check(t, f.trainer, f.learner)
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Equal(t, classOrg.String(), body["organization_id"])
 }
 
 // Only someone who manages the lab checks it, even for a learner of theirs.
