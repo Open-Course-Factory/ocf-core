@@ -187,3 +187,78 @@ func TestLocalMachineRelayFor_CapsComeFromPlatformSettings(t *testing.T) {
 		"an unreadable setting keeps its default")
 	assert.Equal(t, "", claims["org"], "a machine outside any organization")
 }
+
+func TestLocalMachineRelayFor_MachineStaysOffline(t *testing.T) {
+	for name, arrange := range map[string]func(t *testing.T, db *gorm.DB, terminal *models.Terminal){
+		"no signing key": func(t *testing.T, _ *gorm.DB, _ *models.Terminal) {
+			t.Setenv(services.LocalMachineRelaySigningKeyEnv, "")
+		},
+		"unreadable key": func(t *testing.T, _ *gorm.DB, _ *models.Terminal) {
+			t.Setenv(services.LocalMachineRelaySigningKeyEnv, "c2hvcnQ=")
+		},
+		"plan gives no network": func(t *testing.T, db *gorm.DB, terminal *models.Terminal) {
+			require.NoError(t, db.Model(terminal).Update("composed_features", "").Error)
+		},
+		"trainer cut the network": func(t *testing.T, db *gorm.DB, terminal *models.Terminal) {
+			require.NoError(t, db.Model(terminal).Update("network_disabled", true).Error)
+		},
+		"terminal over": func(t *testing.T, db *gorm.DB, terminal *models.Terminal) {
+			require.NoError(t, db.Model(terminal).Update("expires_at", time.Now().Add(-time.Minute)).Error)
+		},
+		"no default pool": func(t *testing.T, db *gorm.DB, _ *models.Terminal) {
+			require.NoError(t, db.Model(&models.LocalMachineRelayPool{}).Where("1 = 1").Update("is_default", false).Error)
+		},
+		"every relay disabled": func(t *testing.T, db *gorm.DB, _ *models.Terminal) {
+			require.NoError(t, db.Model(&models.LocalMachineRelay{}).Where("1 = 1").Update("enabled", false).Error)
+		},
+		"the organization's own pool has no enabled relay": func(t *testing.T, db *gorm.DB, terminal *models.Terminal) {
+			own := models.LocalMachineRelayPool{Name: "client", OrganizationIDs: []string{terminal.OrganizationID.String()}}
+			require.NoError(t, db.Create(&own).Error)
+			createRelay(t, db, own.ID, "wss://client.example.org/", false)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := relayTestDB()
+			useRelaySigningKey(t)
+			pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+			require.NoError(t, db.Create(&pool).Error)
+			createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+			orgID := uuid.New()
+			terminal := onlineLocalTerminal(t, db, &orgID)
+
+			arrange(t, db, &terminal)
+			assert.Nil(t, services.LocalMachineRelayFor(db, terminal.SessionID))
+		})
+	}
+}
+
+func TestLocalMachineRelayFor_ContainerTerminal_GetsNoRelay(t *testing.T) {
+	db := relayTestDB()
+	useRelaySigningKey(t)
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	terminal := onlineLocalTerminal(t, db, nil)
+	require.NoError(t, db.Model(&terminal).Update("session_id", "incus-"+uuid.NewString()).Error)
+
+	assert.Nil(t, services.LocalMachineRelayFor(db, terminal.SessionID))
+}
+
+func TestLocalMachineRelayFor_OrganizationWithItsOwnPool_GetsOnlyItsRelays(t *testing.T) {
+	db := relayTestDB()
+	verifyKey := useRelaySigningKey(t)
+	ours := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&ours).Error)
+	createRelay(t, db, ours.ID, "wss://relay-a.example.org/", true)
+	orgID := uuid.New()
+	client := models.LocalMachineRelayPool{Name: "client", OrganizationIDs: []string{uuid.NewString(), orgID.String()}}
+	require.NoError(t, db.Create(&client).Error)
+	createRelay(t, db, client.ID, "wss://client.example.org/", true)
+	createRelay(t, db, client.ID, "wss://client-off.example.org/", false)
+
+	access := services.LocalMachineRelayFor(db, onlineLocalTerminal(t, db, &orgID).SessionID)
+	require.NotNil(t, access)
+	assert.Equal(t, []string{"wss://client.example.org/"}, access.URLs)
+	_, err := jwt.Parse(access.Token, func(*jwt.Token) (any, error) { return verifyKey, nil }, jwt.WithAudience(client.ID.String()))
+	assert.NoError(t, err, "the token names the pool the relays belong to")
+}
