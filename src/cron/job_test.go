@@ -17,7 +17,7 @@ func TestOnOnePod_RunsOnSQLite(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	ran := 0
-	onOnePod(db, "a job", func() { ran++ })
+	OnOnePod(db, "a job", func() { ran++ })
 	assert.Equal(t, 1, ran)
 }
 
@@ -35,14 +35,14 @@ func TestOnOnePod_SkipsATickWhileAnotherPodRunsTheJob(t *testing.T) {
 
 	ran := map[string]int{}
 	tick := func(name string) func() { return func() { ran[name]++ } }
-	onOnePod(db, "job A", func() {
+	OnOnePod(db, "job A", func() {
 		// While this pod runs job A, another pod's ticks:
-		onOnePod(db, "job A", tick("job A"))
-		onOnePod(db, "job B", tick("job B"))
+		OnOnePod(db, "job A", tick("job A"))
+		OnOnePod(db, "job B", tick("job B"))
 	})
 	assert.Equal(t, 0, ran["job A"], "another pod runs job A: the tick is skipped")
 	assert.Equal(t, 1, ran["job B"], "job B has its own lock")
 
-	onOnePod(db, "job A", tick("job A"))
+	OnOnePod(db, "job A", tick("job A"))
 	assert.Equal(t, 1, ran["job A"], "the lock is released after the tick")
 }

@@ -17,7 +17,7 @@ func StartLocalMachineSweepJob(db *gorm.DB) {
 	end := terminalServices.NewTerminalTrainerService(db).DeleteSession
 	agents := services.Agents()
 	startPodJob("Local machine sweep", time.Minute, func() {
-		onOnePod(db, "Local machine sweep", func() {
+		OnOnePod(db, "Local machine sweep", func() {
 			services.EndAbandonedLocalMachines(db, services.LocalMachineGrace, end)
 		})
 		agents.CloseEndedTabs()
