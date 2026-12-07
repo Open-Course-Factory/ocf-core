@@ -130,6 +130,9 @@ func RegisterTerminalPermissions(enforcer interfaces.EnforcerInterface) {
 		// User terminal keys
 		access.RoutePermission{Path: "/api/v1/user-terminal-keys/regenerate", Method: "POST", Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped}, Description: "Regenerate terminal authentication key"},
 		access.RoutePermission{Path: "/api/v1/user-terminal-keys/my-key", Method: "GET", Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped}, Description: "Get current user's terminal authentication key"},
+
+		// Relays of machines in learners' browsers.
+		access.RoutePermission{Path: "/api/v1/local-machine-relays/public-key", Method: "GET", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Get the public key local machine relays verify their tokens with (platform operators)"},
 	)
 
 	log.Println("=== Terminal module permissions registered ===")

@@ -19,6 +19,7 @@ import (
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	terminalRegistration "soli/formations/src/terminalTrainer/entityRegistration"
 	"soli/formations/src/terminalTrainer/models"
+	terminalController "soli/formations/src/terminalTrainer/routes"
 	"soli/formations/src/terminalTrainer/services"
 	testTools "soli/formations/tests/testTools"
 
@@ -261,4 +262,31 @@ func TestLocalMachineRelayFor_OrganizationWithItsOwnPool_GetsOnlyItsRelays(t *te
 	assert.Equal(t, []string{"wss://client.example.org/"}, access.URLs)
 	_, err := jwt.Parse(access.Token, func(*jwt.Token) (any, error) { return verifyKey, nil }, jwt.WithAudience(client.ID.String()))
 	assert.NoError(t, err, "the token names the pool the relays belong to")
+}
+
+// relayRoutesRouter serves the relay routes without the user authentication
+// in front of the public key, which the gateway tests cover.
+func relayRoutesRouter(db *gorm.DB) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	controller := terminalController.NewLocalMachineRelayController(db)
+	r.GET("/api/v1/local-machine-relays/public-key", controller.PublicKey)
+	return r
+}
+
+func TestLocalMachineRelayPublicKey_GivesTheKeyRelaysVerifyWith(t *testing.T) {
+	verifyKey := useRelaySigningKey(t)
+	w := relayRequest(t, relayRoutesRouter(relayTestDB()), http.MethodGet, "/api/v1/local-machine-relays/public-key", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var body struct {
+		PublicKey string `json:"public_key"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, base64.StdEncoding.EncodeToString(verifyKey), body.PublicKey)
+}
+
+func TestLocalMachineRelayPublicKey_NoSigningKey_NotFound(t *testing.T) {
+	t.Setenv(services.LocalMachineRelaySigningKeyEnv, "")
+	w := relayRequest(t, relayRoutesRouter(relayTestDB()), http.MethodGet, "/api/v1/local-machine-relays/public-key", nil)
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }

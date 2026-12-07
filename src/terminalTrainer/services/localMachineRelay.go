@@ -141,3 +141,13 @@ func platformInt(db *gorm.DB, key string, fallback int) int {
 	}
 	return fallback
 }
+
+// LocalMachineRelayPublicKey is the key relays verify tokens with, base64,
+// for their RELAY_CORE_PUBLIC_KEY; false when the platform has no signing key.
+func LocalMachineRelayPublicKey() (string, bool) {
+	key := localMachineRelaySigningKey()
+	if key == nil {
+		return "", false
+	}
+	return base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), true
+}
