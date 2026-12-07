@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"soli/formations/src/cron"
 	"soli/formations/src/scenarios/models"
 
 	"github.com/google/uuid"
@@ -43,10 +44,10 @@ type launchOutcome struct {
 // its slot from its launch until its run's build settles: the setup scripts
 // are the load being spread, not only the lab's creation.
 //
-// It is driven, not scheduled: a request that adds or reads preparations
-// kicks it, and it polls only while some are open.
-// ponytail: the limit is per core process; several replicas each allow
-// perServer. A shared count would need a lock across them.
+// It is driven, not scheduled: startup and a request that adds or reads
+// preparations kick it, and it polls only while some are open. The limit
+// holds across ocf-core replicas: one replica at a time counts and claims
+// (startWaiting).
 type labPreparationQueue struct {
 	db        *gorm.DB
 	launch    func(models.LabPreparation) launchOutcome
@@ -157,8 +158,14 @@ func (q *labPreparationQueue) settledStatus(p models.LabPreparation) (string, st
 }
 
 // startWaiting claims, on each server, as many waiting preparations as it
-// has free slots, oldest first, and launches each.
+// has free slots, oldest first, and launches each. One replica at a time
+// counts and claims, so two cannot both fill the same free slots; the other
+// skips this round and looks again at its next poll.
 func (q *labPreparationQueue) startWaiting() {
+	cron.OnOnePod(q.db, "Lab preparation start", q.claimFreeSlots)
+}
+
+func (q *labPreparationQueue) claimFreeSlots() {
 	var servers []string
 	if err := q.db.Model(&models.LabPreparation{}).Where("status = ?", models.LabPreparationWaiting).
 		Distinct().Pluck("backend", &servers).Error; err != nil {
