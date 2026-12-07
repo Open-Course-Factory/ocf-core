@@ -226,4 +226,6 @@ type AuditLogCreate struct {
 	Currency       string
 	RequestID      string
 	SessionID      string
+	// RetentionYears overrides the default one-year retention when above 0.
+	RetentionYears int
 }

@@ -49,6 +49,9 @@ func auditTemplateChange(tx *gorm.DB, event auditModels.AuditEventType, userID s
 		Action:         string(event),
 		Status:         "success",
 		Metadata:       string(metadata),
+		// A training organisation shows which machine its learners had for
+		// three years (Qualiopi evidence).
+		RetentionYears: 3,
 	}
 	if actor, err := uuid.Parse(userID); err == nil {
 		entry.ActorID = &actor
