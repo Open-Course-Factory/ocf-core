@@ -157,8 +157,11 @@ func TestLocalMachineRelayFor_OnlineMachine_GetsEveryEnabledRelayAndASignedToken
 	assert.ElementsMatch(t, []string{"wss://relay-a.example.org/", "wss://relay-b.example.org/"}, access.URLs)
 
 	claims := jwt.MapClaims{}
+	// The checks the relay makes (local-machine-relay): EdDSA only, this
+	// issuer, its pool, an expiry that is required and in the future.
 	_, err := jwt.ParseWithClaims(access.Token, claims, func(*jwt.Token) (any, error) { return verifyKey, nil },
-		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithIssuer("ocf-core"), jwt.WithAudience(pool.ID.String()))
+		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithIssuer("ocf-core"), jwt.WithAudience(pool.ID.String()),
+		jwt.WithExpirationRequired())
 	require.NoError(t, err)
 	assert.Equal(t, pool.ID.String(), claims["aud"], "aud is a plain string")
 	assert.Equal(t, terminal.SessionID, claims["sub"])
@@ -175,7 +178,7 @@ func TestLocalMachineRelayFor_CapsComeFromPlatformSettings(t *testing.T) {
 	require.NoError(t, db.Create(&pool).Error)
 	createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
 	for key, value := range map[string]string{
-		services.LocalMachineRelayStreamsKey: "8", services.LocalMachineRelayKbpsKey: " 1000 ", services.LocalMachineRelayIdleKey: "soon",
+		services.LocalMachineRelayStreamsKey: "0", services.LocalMachineRelayKbpsKey: " 1000 ", services.LocalMachineRelayIdleKey: "-5",
 	} {
 		require.NoError(t, db.Create(&configModels.Feature{Key: key, Name: key, Enabled: true, Value: value}).Error)
 	}
@@ -185,8 +188,8 @@ func TestLocalMachineRelayFor_CapsComeFromPlatformSettings(t *testing.T) {
 	claims := jwt.MapClaims{}
 	_, err := jwt.ParseWithClaims(access.Token, claims, func(*jwt.Token) (any, error) { return verifyKey, nil })
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"streams": float64(8), "kbps": float64(1000), "idle_s": float64(600)}, claims["caps"],
-		"an unreadable setting keeps its default")
+	assert.Equal(t, map[string]any{"streams": float64(64), "kbps": float64(1000), "idle_s": float64(600)}, claims["caps"],
+		"a relay refuses a cap of 0 or less, so a non-positive setting keeps its default")
 	assert.Equal(t, "", claims["org"], "a machine outside any organization")
 }
 
