@@ -376,7 +376,7 @@ func (s *ChallengeSubscriptions) Results(token string) (*dto.ChallengeSubscriber
 // newestPublishedChallenge is the highest-numbered challenge published by now.
 func newestPublishedChallenge(db *gorm.DB, now time.Time) (*models.Challenge, bool, error) {
 	var challenge models.Challenge
-	err := db.Where("publish_at <= ?", now).Order("number DESC").First(&challenge).Error
+	err := db.Scopes(PublishedChallenges(now)).Order("number DESC").First(&challenge).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, false, nil
 	}
