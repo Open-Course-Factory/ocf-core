@@ -242,3 +242,21 @@ func TestFilterManager_StrategyPriority(t *testing.T) {
 		assert.Equal(t, int64(1), count, "Foreign key filter should be applied")
 	})
 }
+
+// TestFilterManager_ManyToManyKeyNotAJoinTable_IsIgnored checks that a
+// many-to-many key whose relation is not a join table of the model never
+// reaches the SQL, and leaves the list unfiltered.
+func TestFilterManager_ManyToManyKeyNotAJoinTable_IsIgnored(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	assert.NoError(t, err)
+	assert.NoError(t, db.AutoMigrate(&filterTestCourse{}))
+	db.Exec("INSERT INTO courses (id, title) VALUES ('1', 'Golang'), ('2', 'Python')")
+	db.Exec("INSERT INTO tag_courses (filter_test_tag_id, filter_test_course_id) VALUES ('tag-1', '1')")
+
+	manager := filters.NewFilterManager([]entityManagementInterfaces.RelationshipFilter{})
+	query := manager.ApplyFilters(db.Model(&filterTestCourse{}), map[string]any{"tag --IDs": "tag-1"}, "courses")
+
+	var count int64
+	assert.NoError(t, query.Count(&count).Error)
+	assert.Equal(t, int64(2), count, "an unknown many-to-many key leaves the list unfiltered")
+}

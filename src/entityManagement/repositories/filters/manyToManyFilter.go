@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 // ManyToManyFilter handles filters for many-to-many relationships.
@@ -31,20 +32,11 @@ func (m *ManyToManyFilter) Matches(key string, value any) bool {
 // This method builds a subquery that checks for the existence of related records
 // in the join table.
 func (m *ManyToManyFilter) Apply(query *gorm.DB, key string, value any, tableName string) *gorm.DB {
-	// Extract relation name: "tagIDs" → "tag", "authorIds" → "author"
-	relationName := strings.TrimSuffix(strings.TrimSuffix(key, "IDs"), "Ids")
-
-	// Build table and column names
-	relationTable := pluralize(relationName)
-	singularRelation := strings.TrimSuffix(relationTable, "s")
-	singularCurrent := strings.TrimSuffix(tableName, "s")
-
-	// Build join table name (e.g., "tag_courses")
-	joinTable := singularRelation + "_" + tableName
-
-	// Build foreign key column names
-	relationFK := singularRelation + "_id"
-	currentFK := singularCurrent + "_id"
+	joinTable, relationFK := joinTableFor(key, tableName)
+	if !isSQLIdentifier(joinTable) || !isSQLIdentifier(relationFK) {
+		return query
+	}
+	currentFK := strings.TrimSuffix(tableName, "s") + "_id"
 
 	// Parse the IDs from different value types
 	var ids []string
@@ -98,6 +90,24 @@ func (m *ManyToManyFilter) Apply(query *gorm.DB, key string, value any, tableNam
 	clauseBuilder.WriteString(" IN ?)")
 
 	return query.Where(clauseBuilder.String(), ids)
+}
+
+func (m *ManyToManyFilter) keyNamesSchema(key string, modelSchema *schema.Schema) bool {
+	joinTable, _ := joinTableFor(key, modelSchema.Table)
+	for _, relationship := range modelSchema.Relationships.Many2Many {
+		if relationship.JoinTable.Table == joinTable {
+			return true
+		}
+	}
+	return false
+}
+
+// joinTableFor derives the join table and the related entity's foreign key
+// column from a many-to-many key: "tagIDs" on courses → "tag_courses", "tag_id".
+func joinTableFor(key, tableName string) (joinTable, relationFK string) {
+	relationName := strings.TrimSuffix(strings.TrimSuffix(key, "IDs"), "Ids")
+	singularRelation := strings.TrimSuffix(pluralize(relationName), "s")
+	return singularRelation + "_" + tableName, singularRelation + "_id"
 }
 
 // Priority returns 30, giving many-to-many filters medium priority.
