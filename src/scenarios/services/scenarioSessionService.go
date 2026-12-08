@@ -2572,10 +2572,12 @@ func (s *ScenarioSessionService) RevealHint(sessionID uuid.UUID, stepOrder int, 
 	// 7. Pick the hint at this level
 	hint := hints[level-1]
 
-	// 8. If level > hints_revealed: update hints_revealed (idempotent for re-reads)
+	// 8. If level > hints_revealed: update hints_revealed (idempotent for re-reads).
+	// Only ever raised: two reveals racing must not lower the count a
+	// challenge's hint penalty is read from.
 	if level > progress.HintsRevealed {
 		if err := s.db.Model(&models.ScenarioStepProgress{}).
-			Where("session_id = ? AND step_order = ?", sessionID, stepOrder).
+			Where("session_id = ? AND step_order = ? AND hints_revealed < ?", sessionID, stepOrder, level).
 			Update("hints_revealed", level).Error; err != nil {
 			return nil, fmt.Errorf("failed to record the hint: %w", err)
 		}
