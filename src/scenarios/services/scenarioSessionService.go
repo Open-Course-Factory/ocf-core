@@ -1383,10 +1383,10 @@ func (s *ScenarioSessionService) loadReprovisionableSession(sessionID uuid.UUID)
 // optionally force-flagged. A copy, so the injected flag never leaks into the
 // session's loaded step.
 func (s *ScenarioSessionService) resolveRunnableStep(step *models.ScenarioStep, force bool) (*models.ScenarioStep, error) {
-	script := step.BackgroundScript
-	if script == "" {
+	if !step.CanReset() {
 		return nil, fmt.Errorf("current step has no background script to run")
 	}
+	script := step.BackgroundScript
 	if force {
 		script = injectForceFlag(script)
 	}
@@ -1644,6 +1644,7 @@ func (s *ScenarioSessionService) buildStepResponse(session *models.ScenarioSessi
 		Status:                stepStatus,
 		HasFlag:               step.HasFlag,
 		StepType:              step.StepType,
+		Resettable:            step.CanReset(),
 		TextContent:           textContent,
 		ShowImmediateFeedback: step.ShowImmediateFeedback,
 		QuizScoringMode:       step.ScoringMode(),
