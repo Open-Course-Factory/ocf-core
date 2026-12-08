@@ -105,21 +105,42 @@ func hintPenalty(revealed int) int {
 	return total
 }
 
+// ChallengeOfScenario is the challenge one of whose levels runs scenarioID,
+// and that level: the one place that finds a run's challenge. Nil and "" when
+// the scenario is no challenge's; the newest number when several share it.
+func ChallengeOfScenario(db *gorm.DB, scenarioID uuid.UUID) (*models.Challenge, string, error) {
+	var challenges []models.Challenge
+	if err := db.Where("scenario_id = ? OR expert_scenario_id = ?", scenarioID, scenarioID).
+		Order("number DESC").Limit(1).Find(&challenges).Error; err != nil || len(challenges) == 0 {
+		return nil, "", err
+	}
+	return &challenges[0], challenges[0].LevelOf(scenarioID), nil
+}
+
+// runChallenge is the challenge of session's lab, nil for any other lab or
+// when it cannot be read.
+func runChallenge(db *gorm.DB, session *models.ScenarioSession) *models.Challenge {
+	challenge, _, err := ChallengeOfScenario(db, session.ScenarioID)
+	if err != nil {
+		slog.Warn("could not read the challenge of a run", "session_id", session.ID, "err", err)
+	}
+	return challenge
+}
+
 // ChallengePenaltySeconds is what the hints a run revealed add to its time
 // when its lab is a challenge's: zero for any other lab. It counts while the
 // run goes on, so the challenge's clock can show it.
 func ChallengePenaltySeconds(db *gorm.DB, session *models.ScenarioSession) int {
-	var challenges int64
-	if err := db.Model(&models.Challenge{}).Where("scenario_id = ?", session.ScenarioID).Count(&challenges).Error; err != nil {
-		slog.Warn("could not read the challenge of a run", "session_id", session.ID, "err", err)
+	if runChallenge(db, session) == nil {
 		return 0
 	}
-	if challenges == 0 {
-		return 0
-	}
+	return revealedHintsPenalty(db, session.ID)
+}
+
+func revealedHintsPenalty(db *gorm.DB, sessionID uuid.UUID) int {
 	var revealed []int
-	if err := db.Model(&models.ScenarioStepProgress{}).Where("session_id = ?", session.ID).Pluck("hints_revealed", &revealed).Error; err != nil {
-		slog.Warn("could not count a run's hints", "session_id", session.ID, "err", err)
+	if err := db.Model(&models.ScenarioStepProgress{}).Where("session_id = ?", sessionID).Pluck("hints_revealed", &revealed).Error; err != nil {
+		slog.Warn("could not count a run's hints", "session_id", sessionID, "err", err)
 		return 0
 	}
 	penalty := 0
@@ -138,12 +159,11 @@ func ChallengeTiming(db *gorm.DB, session *models.ScenarioSession) (durationSeco
 	if session.Status != "completed" || session.CompletedAt == nil || session.ReadyAt == nil {
 		return nil, nil
 	}
-	duration := int(session.CompletedAt.Sub(*session.ReadyAt).Seconds()) + ChallengePenaltySeconds(db, session)
-
-	var minStepSeconds int
-	if err := db.Model(&models.Challenge{}).Where("scenario_id = ?", session.ScenarioID).
-		Select("COALESCE(MAX(min_step_seconds), 0)").Scan(&minStepSeconds).Error; err != nil {
-		slog.Warn("could not read the challenge of a run", "session_id", session.ID, "err", err)
+	duration := int(session.CompletedAt.Sub(*session.ReadyAt).Seconds())
+	minStepSeconds := 0
+	if challenge := runChallenge(db, session); challenge != nil {
+		duration += revealedHintsPenalty(db, session.ID)
+		minStepSeconds = challenge.MinStepSeconds
 	}
 	var progress []models.ScenarioStepProgress
 	if err := db.Where("session_id = ? AND completed_at IS NOT NULL", session.ID).Find(&progress).Error; err != nil {
