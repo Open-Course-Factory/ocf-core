@@ -143,7 +143,8 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		response.ChallengeLevel = level
 	}
 	response.HintsUsed = services.HintsUsed(sc.db, session.ID)
-	if response.Plausible != nil && *response.Plausible {
+	// A preview's result is the author's, not a time to share.
+	if response.Plausible != nil && *response.Plausible && !session.IsPreview {
 		response.ResultShare = services.SignChallengeResult(session.ScenarioID, *response.DurationSeconds, response.HintsUsed)
 	}
 	// The page reads without it: a failed lookup only loses the chip.

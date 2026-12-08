@@ -165,14 +165,15 @@ func normalizeSubscriberEmail(email, lang string) (string, error) {
 	return email, nil
 }
 
-// completedGuestRun is the completed challenge run runToken names.
+// completedGuestRun is the completed challenge run runToken names, a
+// visitor's: an administrator's preview keeps no time.
 func (s *ChallengeSubscriptions) completedGuestRun(runToken string) (*models.ScenarioSession, error) {
 	runID, guestID, err := casdoor.GuestRunOfToken(runToken, RunTokenGrace)
 	if err != nil {
 		return nil, ErrInvalidRunToken
 	}
 	var run models.ScenarioSession
-	if err := s.db.Where("id = ? AND user_id = ? AND status = ?", runID, guestID, "completed").First(&run).Error; err != nil {
+	if err := s.db.Where("id = ? AND user_id = ? AND status = ? AND is_preview = ?", runID, guestID, "completed", false).First(&run).Error; err != nil {
 		return nil, ErrInvalidRunToken
 	}
 	if challenge, _, err := ChallengeOfScenario(s.db, run.ScenarioID); err != nil || challenge == nil {

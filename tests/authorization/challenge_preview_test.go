@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	scenarioModels "soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 )
 
 func publicRequest(t *testing.T, stack *matrixStack, method, path, bearer string) *httptest.ResponseRecorder {
@@ -75,4 +76,22 @@ func TestStartChallenge_Unpublished_AnAdministratorPlaysAPreviewThatCountsNothin
 	var events int64
 	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeEvent{}).Count(&events).Error)
 	assert.Zero(t, events, "its start is not counted")
+}
+
+// A finished preview has its time on screen, but no signed result to share
+// and no time a mailing-list address could keep.
+func TestChallengePreview_Finished_NoShareableResult_NoKeptTime(t *testing.T) {
+	stack := subscriberStack(t)
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	seedChallenge(t, stack.db, 9, scenarioModels.ScenarioMachineLocal, time.Now().Add(48*time.Hour))
+	run, token := startedPreview(t, stack, 9)
+
+	out := completeRun(t, stack, seededGuestRun{id: run.ID, guestID: run.UserID, token: token}, 0)
+	assert.Equal(t, true, out["plausible"], "a visitor's run like this one would be shareable")
+	assert.NotContains(t, out, "result_share")
+
+	mailer := &recordingMailer{}
+	err := scenarioServices.NewChallengeSubscriptions(stack.db, mailer).Subscribe("player@example.com", "fr", token)
+	assert.ErrorIs(t, err, scenarioServices.ErrInvalidRunToken)
+	assert.Empty(t, mailer.sent)
 }
