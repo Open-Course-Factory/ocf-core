@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	access "soli/formations/src/auth/access"
+	authModels "soli/formations/src/auth/models"
 	"soli/formations/src/email/dto"
 	"soli/formations/src/email/models"
 	emailRoutes "soli/formations/src/email/routes"
@@ -69,6 +70,12 @@ func RegisterEmailTemplate(service *ems.EntityRegistrationService) {
 						updateMap["is_active"] = *input.IsActive
 					}
 					return updateMap
+				},
+			},
+			// Templates are platform mail: only the administrator reads or edits them.
+			Roles: entityManagementInterfaces.EntityRoles{
+				Roles: map[string]string{
+					string(authModels.Admin): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
 				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
