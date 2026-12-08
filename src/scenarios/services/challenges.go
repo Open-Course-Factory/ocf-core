@@ -36,8 +36,11 @@ type GuestChallengeSettings struct {
 	SubscribesPerIPPer10Min int `json:"subscribes_per_ip_per_10min"`
 }
 
-// DefaultGuestChallengeSettings is what a key left out of the row takes.
-var DefaultGuestChallengeSettings = GuestChallengeSettings{Cap: 40, BusyRatio: 0.8, TTLMinutes: 20, PerIPPer10Min: 5, SubscribesPerIPPer10Min: 5}
+// DefaultGuestChallengeSettings is what a key left out of the row takes. A
+// guest machine runs in the visitor's browser and costs the server little, so
+// the cap is wide; the TTL leaves a slow beginner twice a challenge's usual
+// 15 to 20 minutes; 30 starts per address lets a class behind one NAT play.
+var DefaultGuestChallengeSettings = GuestChallengeSettings{Cap: 200, BusyRatio: 0.8, TTLMinutes: 40, PerIPPer10Min: 30, SubscribesPerIPPer10Min: 5}
 
 // DefaultGuestChallengeSettingsJSON seeds the feature row.
 func DefaultGuestChallengeSettingsJSON() string {
