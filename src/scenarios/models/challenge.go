@@ -25,6 +25,10 @@ type Challenge struct {
 	// MinStepSeconds: a step completed sooner than this after the previous
 	// mark makes the run implausible (ChallengeTiming). 0 checks nothing.
 	MinStepSeconds int `gorm:"default:0" json:"min_step_seconds" mapstructure:"min_step_seconds"`
+	// CardBackground is the theme's picture behind the challenge's preview
+	// cards, a 1200x630 PNG the challenges repository uploads
+	// (PUT /challenges/:id/background). Empty: Labinux's own billboard.
+	CardBackground []byte `json:"-" mapstructure:"-"`
 	// ExpertScenarioID is the challenge's expert level, nil when it has only
 	// the discovery one (ScenarioID). Same story, its own steps and clock.
 	ExpertScenarioID       *uuid.UUID `gorm:"type:uuid;index" json:"expert_scenario_id" mapstructure:"expert_scenario_id"`

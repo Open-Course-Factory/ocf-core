@@ -4,6 +4,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"html"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -79,7 +80,7 @@ func allowPublicSiteOrigins(ctx *gin.Context) {
 func (c *challengeController) ListChallenges(ctx *gin.Context) {
 	now := time.Now()
 	var challenges []models.Challenge
-	if err := c.db.Where("publish_at <= ?", now).Order("publish_at DESC").Find(&challenges).Error; err != nil {
+	if err := c.db.Omit("card_background").Where("publish_at <= ?", now).Order("publish_at DESC").Find(&challenges).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
 		return
 	}
@@ -377,7 +378,7 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 		return nil
 	}
 	var challenge models.Challenge
-	if c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error != nil {
+	if c.db.Omit("card_background").Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error != nil {
 		return nil
 	}
 	return &challenge
@@ -436,7 +437,7 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 	}
 	words := services.ShareWordsFor(ctx.Query("lang"))
 	card, err := c.pictures.get(fmt.Sprintf("result:%s:%d:%s:%s", challenge.ID, challenge.UpdatedAt.UnixNano(), words.Lang, ctx.Query("r")), func() ([]byte, error) {
-		return services.DrawChallengeResultCard(challenge, result, words)
+		return services.DrawChallengeResultCard(c.withBackground(challenge), result, words)
 	})
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the result")
@@ -462,7 +463,7 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 	}
 	words := services.ShareWordsFor(ctx.Query("lang"))
 	card, err := c.pictures.get(fmt.Sprintf("card:%s:%d:%s", challenge.ID, challenge.UpdatedAt.UnixNano(), words.Lang), func() ([]byte, error) {
-		return services.DrawChallengeCard(challenge, words)
+		return services.DrawChallengeCard(c.withBackground(challenge), words)
 	})
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the challenge")
@@ -470,6 +471,69 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 	}
 	ctx.Header("Cache-Control", "public, max-age=3600")
 	ctx.Data(http.StatusOK, "image/png", card)
+}
+
+// withBackground loads challenge's theme picture, which the other reads leave
+// out. A failed read draws Labinux's billboard instead.
+func (c *challengeController) withBackground(challenge *models.Challenge) *models.Challenge {
+	var pictures [][]byte
+	if err := c.db.Model(&models.Challenge{}).Where("id = ?", challenge.ID).Pluck("card_background", &pictures).Error; err != nil {
+		slog.Warn("could not read a challenge's background", "challenge_id", challenge.ID, "err", err)
+	} else if len(pictures) == 1 {
+		challenge.CardBackground = pictures[0]
+	}
+	return challenge
+}
+
+// PutChallengeBackground godoc
+// @Summary Set a challenge's card background
+// @Description The theme picture behind the challenge's preview cards and pages: a 1200x630 PNG, sent as the request body. Platform administrators only.
+// @Tags challenges
+// @Accept png
+// @Param id path string true "Challenge ID"
+// @Success 204
+// @Failure 400 {object} errors.APIError
+// @Failure 404 {object} errors.APIError
+// @Router /challenges/{id}/background [put]
+func (c *challengeController) PutChallengeBackground(ctx *gin.Context) {
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, services.ChallengeBackgroundMaxBytes)
+	picture, err := io.ReadAll(ctx.Request.Body)
+	if err != nil || services.CheckChallengeBackground(picture) != nil {
+		errors.Respond(ctx, http.StatusBadRequest, services.ErrInvalidChallengeBackground.Error())
+		return
+	}
+	updated := c.db.Model(&models.Challenge{}).Where("id = ?", ctx.Param("id")).Update("card_background", picture)
+	if updated.Error != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to save the background")
+		return
+	}
+	if updated.RowsAffected == 0 {
+		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
+// GetChallengeBackground godoc
+// @Summary A published challenge's card background
+// @Description The theme picture the challenge's pages may show behind them. No sign-in needed.
+// @Tags public
+// @Produce png
+// @Param number path int true "Challenge number"
+// @Success 200 {file} binary
+// @Failure 404 {object} errors.APIError
+// @Router /public/challenges/{number}/background.png [get]
+func (c *challengeController) GetChallengeBackground(ctx *gin.Context) {
+	challenge, ok := c.publishedChallenge(ctx)
+	if !ok {
+		return
+	}
+	if len(c.withBackground(challenge).CardBackground) == 0 {
+		errors.Respond(ctx, http.StatusNotFound, "This challenge has no background")
+		return
+	}
+	ctx.Header("Cache-Control", "public, max-age=3600")
+	ctx.Data(http.StatusOK, "image/png", challenge.CardBackground)
 }
 
 // challengeResultTitle: "Défi #3 · Le disque est plein · 8 min 12, 1 indice",
@@ -501,7 +565,9 @@ func (c *challengeController) publishedChallenge(ctx *gin.Context) (*models.Chal
 	number, err := strconv.Atoi(ctx.Param("number"))
 	var challenge models.Challenge
 	if err == nil {
-		err = c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error
+		// The theme picture, up to megabytes, only for the routes that draw
+		// or serve it (withBackground).
+		err = c.db.Omit("card_background").Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error
 	}
 	if err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")

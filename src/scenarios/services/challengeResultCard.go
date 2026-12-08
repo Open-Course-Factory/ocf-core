@@ -2,6 +2,7 @@ package services
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -24,8 +25,9 @@ const (
 	resultCardWidth  = 1200
 	resultCardHeight = 630
 	resultCardMargin = 64
-	// resultCardTextWidth keeps every line clear of the corner disc.
-	resultCardTextWidth = 1000
+	// resultCardTextWidth keeps every line in the left part of the card: the
+	// right part is the theme picture's (or the corner disc's).
+	resultCardTextWidth = 680
 )
 
 var (
@@ -60,12 +62,10 @@ func resultCardFace(f *opentype.Font, size float64) font.Face {
 // DrawChallengeResultCard is result's card as a PNG: the same bytes for the
 // same challenge and result, so caches may keep it.
 func DrawChallengeResultCard(challenge *models.Challenge, result ChallengeResult, words ShareWords) ([]byte, error) {
-	card := image.NewRGBA(image.Rect(0, 0, resultCardWidth, resultCardHeight))
-	draw.Draw(card, card.Bounds(), image.NewUniform(billboardBackground), image.Point{}, draw.Src)
-	drawBrandDisc(card)
-
+	card := newCard(challenge)
 	drawText(card, resultCardBold, 40, resultCardText, 110, "Labinux")
-	drawText(card, resultCardBold, 44, resultCardText, 230, words.LevelKicker(challenge.Number, result.Level)+" · "+words.Title(challenge))
+	drawText(card, resultCardBold, 34, billboardAccent, 195, words.LevelKicker(challenge.Number, result.Level))
+	drawText(card, resultCardBold, 34, resultCardText, 240, words.Title(challenge))
 	drawText(card, resultCardRegular, 50, resultCardText, 320, words.solvedIn)
 	drawText(card, resultCardBold, 110, billboardAccent, 440, formatRunTime(result.Seconds))
 	drawText(card, resultCardRegular, 44, resultCardText, 515, sentence(words.HintCount(result.Hints))+". "+words.yourTurn)
@@ -77,15 +77,19 @@ func DrawChallengeResultCard(challenge *models.Challenge, result ChallengeResult
 // DrawChallengeCard is challenge's own preview card as a PNG, for a link to
 // it that carries no result: its number, title and hook on the billboard.
 func DrawChallengeCard(challenge *models.Challenge, words ShareWords) ([]byte, error) {
-	card := image.NewRGBA(image.Rect(0, 0, resultCardWidth, resultCardHeight))
-	draw.Draw(card, card.Bounds(), image.NewUniform(billboardBackground), image.Point{}, draw.Src)
-	drawBrandDisc(card)
-
+	card := newCard(challenge)
 	drawText(card, resultCardBold, 40, resultCardText, 110, "Labinux")
-	drawText(card, resultCardBold, 44, billboardAccent, 230, words.Kicker(challenge.Number))
-	drawText(card, resultCardBold, 72, resultCardText, 320, words.Title(challenge))
-	for i, line := range wrapLines(resultCardRegular, 36, words.Hook(challenge), resultCardTextWidth, 3) {
-		drawText(card, resultCardRegular, 36, resultCardMuted, 390+i*48, line)
+	drawText(card, resultCardBold, 44, billboardAccent, 250, words.Kicker(challenge.Number))
+	// The title on two lines at most, then the hook on the lines left above the
+	// footer, its last one ending in an ellipsis when the hook runs longer.
+	title := wrapLines(resultCardBold, 60, words.Title(challenge), resultCardTextWidth, 2)
+	for i, line := range title {
+		drawText(card, resultCardBold, 60, resultCardText, 325+i*68, line)
+	}
+	hookTop := 325 + len(title)*68 + 10
+	hookLines := max(1, (540-hookTop)/40+1)
+	for i, line := range wrapLines(resultCardRegular, 30, words.Hook(challenge), resultCardTextWidth, hookLines) {
+		drawText(card, resultCardRegular, 30, resultCardMuted, hookTop+i*40, line)
 	}
 	drawText(card, resultCardRegular, 30, resultCardMuted, 575, words.noAccount)
 	return encodeCard(card)
@@ -114,6 +118,37 @@ func wrapLines(f *opentype.Font, size float64, text string, width, maxLines int)
 		lines = append(lines[:maxLines-1], strings.Join(lines[maxLines-1:], " "))
 	}
 	return lines
+}
+
+// ErrInvalidChallengeBackground: a card background must be a 1200x630 PNG.
+var ErrInvalidChallengeBackground = errors.New("a challenge's card background must be a 1200x630 PNG")
+
+// ChallengeBackgroundMaxBytes caps an uploaded card background.
+const ChallengeBackgroundMaxBytes = 4 << 20
+
+// CheckChallengeBackground says whether picture can be a challenge's card
+// background: a PNG at the cards' own size, so text never lands on its art.
+func CheckChallengeBackground(picture []byte) error {
+	config, format, err := image.DecodeConfig(bytes.NewReader(picture))
+	if err != nil || format != "png" || config.Width != resultCardWidth || config.Height != resultCardHeight {
+		return ErrInvalidChallengeBackground
+	}
+	return nil
+}
+
+// newCard is the picture to draw a card's text on: the challenge's theme
+// picture, or Labinux's billboard with its corner disc when it has none.
+func newCard(challenge *models.Challenge) *image.RGBA {
+	card := image.NewRGBA(image.Rect(0, 0, resultCardWidth, resultCardHeight))
+	if len(challenge.CardBackground) > 0 {
+		if background, err := png.Decode(bytes.NewReader(challenge.CardBackground)); err == nil {
+			draw.Draw(card, card.Bounds(), background, image.Point{}, draw.Src)
+			return card
+		}
+	}
+	draw.Draw(card, card.Bounds(), image.NewUniform(billboardBackground), image.Point{}, draw.Src)
+	drawBrandDisc(card)
+	return card
 }
 
 func encodeCard(card *image.RGBA) ([]byte, error) {
