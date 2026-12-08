@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,6 +69,7 @@ func TestChallengeEvents_PublicRoute_RecordsBrowserEventsOnly(t *testing.T) {
 		`{"event":"view","detail":"linkedin","device":"watch"}`,
 		`{"event":"trainer_cta","detail":"linkedin","device":"desktop"}`,
 		`not json`,
+		`{"event":"view","detail":"linkedin","device":"desktop","pad":"` + strings.Repeat("x", 5000) + `"}`,
 	}
 	for _, body := range rejected {
 		assert.Equal(t, http.StatusBadRequest, postChallengeEvent(t, stack, 1, body), body)

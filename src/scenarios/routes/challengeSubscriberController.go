@@ -50,6 +50,7 @@ func (c *challengeSubscriberController) Subscribe(ctx *gin.Context) {
 		return
 	}
 	var input dto.ChallengeSubscribeInput
+	limitPublicBody(ctx)
 	if err := ctx.ShouldBindJSON(&input); err != nil {
 		errors.Respond(ctx, http.StatusBadRequest, "A valid email and lang fr or en are required")
 		return
@@ -83,6 +84,7 @@ func (c *challengeSubscriberController) Subscribe(ctx *gin.Context) {
 // @Router /public/challenge-subscribers/confirm [post]
 func (c *challengeSubscriberController) ConfirmSubscriber(ctx *gin.Context) {
 	var input dto.ChallengeSubscriberTokenInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	out, err := c.subscriptions.Confirm(input.Token)
 	if c.respondSubscriberError(ctx, err) {
@@ -103,6 +105,7 @@ func (c *challengeSubscriberController) ConfirmSubscriber(ctx *gin.Context) {
 // @Router /public/challenge-subscribers/unsubscribe [post]
 func (c *challengeSubscriberController) UnsubscribeSubscriber(ctx *gin.Context) {
 	var input dto.ChallengeSubscriberTokenInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	if c.respondSubscriberError(ctx, c.subscriptions.Unsubscribe(input.Token)) {
 		return
@@ -122,6 +125,7 @@ func (c *challengeSubscriberController) UnsubscribeSubscriber(ctx *gin.Context) 
 // @Router /public/challenge-subscribers/results [post]
 func (c *challengeSubscriberController) ListSubscriberResults(ctx *gin.Context) {
 	var input dto.ChallengeSubscriberTokenInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	out, err := c.subscriptions.Results(input.Token)
 	if c.respondSubscriberError(ctx, err) {
