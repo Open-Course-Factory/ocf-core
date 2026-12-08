@@ -1,6 +1,7 @@
 package terminalController
 
 import (
+	stderrors "errors"
 	"net/http"
 	"strconv"
 
@@ -11,6 +12,7 @@ import (
 	"soli/formations/src/utils"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -34,6 +36,37 @@ func LocalMachineRelayRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	// Pushed by the relays, which hold no user token: the handler checks the
 	// relay's own key.
 	routes.POST("/logs", controller.PushLogs)
+	routes.POST("/:id/key", auth.NewAuthMiddleware(db).AuthManagement(), controller.RotateKey)
+}
+
+// RotateKey godoc
+//
+//	@Summary		Rotate a relay's key
+//	@Description	Gives the relay a new key, shown only in this answer. The old key stops working at once: the relay must be restarted with the new one. Platform operators only.
+//	@Tags			local-machine-relays
+//	@Produce		json
+//	@Param			id	path		string	true	"Relay ID"
+//	@Success		200	{object}	map[string]string
+//	@Failure		404	{object}	errors.APIError
+//	@Router			/local-machine-relays/{id}/key [post]
+//	@Security		BearerAuth
+func (c *LocalMachineRelayController) RotateKey(ctx *gin.Context) {
+	relayID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		errors.Respond(ctx, http.StatusNotFound, "Unknown relay")
+		return
+	}
+	key, err := terminalServices.RotateLocalMachineRelayKey(c.db, relayID)
+	if stderrors.Is(err, terminalServices.ErrUnknownLocalMachineRelay) {
+		errors.Respond(ctx, http.StatusNotFound, "Unknown relay")
+		return
+	}
+	if err != nil {
+		utils.Error("relay key rotation: %v", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Could not rotate the relay key")
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"key": key})
 }
 
 // PublicKey godoc

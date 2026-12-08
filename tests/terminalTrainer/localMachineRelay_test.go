@@ -276,6 +276,7 @@ func relayRoutesRouter(db *gorm.DB) *gin.Engine {
 	controller := terminalController.NewLocalMachineRelayController(db)
 	r.GET("/api/v1/local-machine-relays/public-key", controller.PublicKey)
 	r.POST("/api/v1/local-machine-relays/logs", controller.PushLogs)
+	r.POST("/api/v1/local-machine-relays/:id/key", controller.RotateKey)
 	return r
 }
 
@@ -401,4 +402,29 @@ func TestLocalMachineRelayLogs_MoreThanAThousandRecords_RefusedAndNothingStored(
 	var stored int64
 	require.NoError(t, db.Model(&models.LocalMachineRelayConnection{}).Count(&stored).Error)
 	assert.Zero(t, stored)
+}
+
+func TestLocalMachineRelayRotateKey_NewKeyWorksAndOldKeyStopsAtOnce(t *testing.T) {
+	db := relayTestDB()
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	relay := createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	r := relayRoutesRouter(db)
+
+	w := relayRequest(t, r, http.MethodPost, "/api/v1/local-machine-relays/"+relay.ID.String()+"/key", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var body struct {
+		Key string `json:"key"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.NotEmpty(t, body.Key)
+	assert.NotEqual(t, relay.Key, body.Key)
+
+	assert.Equal(t, http.StatusUnauthorized, pushRelayLogs(t, r, relay.Key, map[string]any{"records": []any{}}).Code, "the old key is refused")
+	assert.Equal(t, http.StatusOK, pushRelayLogs(t, r, body.Key, map[string]any{"records": []any{}}).Code, "the new key is accepted")
+}
+
+func TestLocalMachineRelayRotateKey_UnknownRelay_NotFound(t *testing.T) {
+	w := relayRequest(t, relayRoutesRouter(relayTestDB()), http.MethodPost, "/api/v1/local-machine-relays/"+uuid.NewString()+"/key", nil)
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }

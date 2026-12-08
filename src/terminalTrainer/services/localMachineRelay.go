@@ -180,6 +180,24 @@ func LocalMachineRelayByKey(db *gorm.DB, relayKey string) (models.LocalMachineRe
 	return relay, nil
 }
 
+// ErrUnknownLocalMachineRelay answers a key rotation for a relay that does not exist.
+var ErrUnknownLocalMachineRelay = errors.New("unknown relay")
+
+// RotateLocalMachineRelayKey gives the relay a new key and returns it: the
+// old key stops working as soon as its hash is replaced.
+func RotateLocalMachineRelayKey(db *gorm.DB, relayID uuid.UUID) (string, error) {
+	var relay models.LocalMachineRelay
+	models.NewLocalMachineRelayKey(&relay)
+	result := db.Model(&models.LocalMachineRelay{}).Where("id = ?", relayID).Update("key_hash", relay.KeyHash)
+	if result.Error != nil {
+		return "", result.Error
+	}
+	if result.RowsAffected == 0 {
+		return "", ErrUnknownLocalMachineRelay
+	}
+	return relay.Key, nil
+}
+
 // RecordLocalMachineRelayConnections stores the connection records relay
 // pushed; the records it lost on its side are only logged.
 func RecordLocalMachineRelayConnections(db *gorm.DB, relay models.LocalMachineRelay, push dto.LocalMachineRelayLogPush) error {
