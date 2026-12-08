@@ -125,6 +125,7 @@ type CreateChallengeEventInput struct {
 	Event           string `json:"event" mapstructure:"event"`
 	Detail          string `json:"detail" mapstructure:"detail"`
 	Device          string `json:"device" mapstructure:"device"`
+	Level           string `json:"level" mapstructure:"level"`
 }
 
 // EditChallengeEventInput is empty: a count is never edited.
@@ -152,6 +153,16 @@ type ChallengeStats struct {
 	Refusals      []ChallengeReasonCount  `json:"refusals"`
 	Shares        []ChallengeChannelCount `json:"shares"`
 	TrainerCTA    int64                   `json:"trainer_cta"`
+	// ByLevel counts the runs per level, discovery then expert. Counts from
+	// before the levels carry none and are in ByDevice only.
+	ByLevel []ChallengeLevelFunnel `json:"by_level"`
+}
+
+type ChallengeLevelFunnel struct {
+	Level  string `json:"level"`
+	Start  int64  `json:"start"`
+	Ready  int64  `json:"ready"`
+	Finish int64  `json:"finish"`
 }
 
 type ChallengeDeviceFunnel struct {

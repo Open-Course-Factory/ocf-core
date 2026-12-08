@@ -63,22 +63,24 @@ func ChallengeDevice(device string) string {
 // RecordChallengeEvent counts one event through the ChallengeEvent entity's
 // generic service, with no user: an anonymous count has no owner. A count
 // never fails what it counts: an error is logged and dropped.
-func RecordChallengeEvent(db *gorm.DB, number int, event, detail, device string) {
-	input := dto.CreateChallengeEventInput{ChallengeNumber: number, Event: event, Detail: detail, Device: device}
+func RecordChallengeEvent(db *gorm.DB, number int, event, detail, device, level string) {
+	input := dto.CreateChallengeEventInput{ChallengeNumber: number, Event: event, Detail: detail, Device: device, Level: level}
 	if _, err := genericServices.NewGenericService(db, nil).CreateEntity(input, "ChallengeEvent"); err != nil {
 		slog.Error("could not count a challenge event", "number", number, "event", event, "err", err)
 	}
 }
 
-// challengeEventCounts are one challenge's counts, summed two ways.
+// challengeEventCounts are one challenge's counts, summed three ways.
 type challengeEventCounts struct {
 	byDevice map[string]map[string]int64 // event → device → count
 	byDetail map[string]map[string]int64 // event → detail → count
+	byLevel  map[string]map[string]int64 // event → level → count
 }
 
-func (c *challengeEventCounts) add(event, detail, device string, count int64) {
+func (c *challengeEventCounts) add(event, detail, device, level string, count int64) {
 	addCount(c.byDevice, event, device, count)
 	addCount(c.byDetail, event, detail, count)
+	addCount(c.byLevel, event, level, count)
 }
 
 func addCount(counts map[string]map[string]int64, event, key string, count int64) {
@@ -95,20 +97,22 @@ func ReadChallengeStats(db *gorm.DB) (dto.ChallengeStatsOutput, error) {
 		return dto.ChallengeStatsOutput{}, err
 	}
 	var rows []struct {
-		ChallengeNumber       int
-		Event, Detail, Device string
-		Count                 int64
+		ChallengeNumber              int
+		Event, Detail, Device, Level string
+		Count                        int64
 	}
-	if err := db.Model(&models.ChallengeEvent{}).Select("challenge_number, event, detail, device, COUNT(*) AS count").
-		Group("challenge_number, event, detail, device").Scan(&rows).Error; err != nil {
+	if err := db.Model(&models.ChallengeEvent{}).Select("challenge_number, event, detail, device, level, COUNT(*) AS count").
+		Group("challenge_number, event, detail, device, level").Scan(&rows).Error; err != nil {
 		return dto.ChallengeStatsOutput{}, err
 	}
 	counts := map[int]*challengeEventCounts{}
 	for _, row := range rows {
 		if counts[row.ChallengeNumber] == nil {
-			counts[row.ChallengeNumber] = &challengeEventCounts{byDevice: map[string]map[string]int64{}, byDetail: map[string]map[string]int64{}}
+			counts[row.ChallengeNumber] = &challengeEventCounts{
+				byDevice: map[string]map[string]int64{}, byDetail: map[string]map[string]int64{}, byLevel: map[string]map[string]int64{},
+			}
 		}
-		counts[row.ChallengeNumber].add(row.Event, row.Detail, row.Device, row.Count)
+		counts[row.ChallengeNumber].add(row.Event, row.Detail, row.Device, row.Level, row.Count)
 	}
 	out := dto.ChallengeStatsOutput{Challenges: make([]dto.ChallengeStats, 0, len(challenges))}
 	for _, challenge := range challenges {
@@ -121,7 +125,7 @@ func challengeStats(challenge models.Challenge, counts *challengeEventCounts) dt
 	stats := dto.ChallengeStats{
 		Number: challenge.Number, TitleFr: challenge.TitleFr, TitleEn: challenge.TitleEn, PublishAt: challenge.PublishAt,
 		ByDevice: []dto.ChallengeDeviceFunnel{}, ViewsBySource: []dto.ChallengeSourceCount{},
-		Refusals: []dto.ChallengeReasonCount{}, Shares: []dto.ChallengeChannelCount{},
+		Refusals: []dto.ChallengeReasonCount{}, Shares: []dto.ChallengeChannelCount{}, ByLevel: []dto.ChallengeLevelFunnel{},
 	}
 	if counts == nil {
 		return stats
@@ -151,5 +155,12 @@ func challengeStats(challenge models.Challenge, counts *challengeEventCounts) dt
 		}
 	}
 	stats.TrainerCTA = counts.byDetail[ChallengeEventTrainerCTA][""]
+	for _, level := range []string{models.ChallengeLevelDiscovery, models.ChallengeLevelExpert} {
+		funnel := dto.ChallengeLevelFunnel{Level: level, Start: counts.byLevel[ChallengeEventStart][level],
+			Ready: counts.byLevel[ChallengeEventReady][level], Finish: counts.byLevel[ChallengeEventFinish][level]}
+		if funnel != (dto.ChallengeLevelFunnel{Level: level}) {
+			stats.ByLevel = append(stats.ByLevel, funnel)
+		}
+	}
 	return stats
 }
