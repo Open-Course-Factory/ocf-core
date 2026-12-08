@@ -116,6 +116,8 @@ func renderChallengeMail(templates emailServices.TemplateService, name string, v
 	}
 	return challengeMail{subject: vars["Subject"].(string), html: html, text: text, headers: map[string]string{
 		"List-Unsubscribe": "<" + vars["UnsubscribeURL"].(string) + ">",
+		// RFC 8058: the front's nginx hands this link's POST to OneClickUnsubscribe.
+		"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
 	}}, nil
 }
 

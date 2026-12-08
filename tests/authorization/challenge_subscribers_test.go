@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -373,6 +374,31 @@ func TestChallengeSubscribe_ConfirmationMailedOncePerCooldown(t *testing.T) {
 		Update("confirmation_sent_at", past).Error)
 	require.NoError(t, subscriptions.Subscribe("victim@example.com", "fr", ""))
 	assert.Len(t, mailer.sent, 2, "mailed again once the cooldown is over")
+}
+
+// A mail client's one-click unsubscribe (RFC 8058) posts a form to the link
+// the List-Unsubscribe header names, the token in its query.
+func TestChallengeUnsubscribe_OneClick(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriber := confirmedSubscriber(t, stack.db, mailer, "oneclick@example.com", "fr")
+	token := linkToken(t, subscriber)
+	require.NotEmpty(t, mailer.sent)
+	assert.Equal(t, "List-Unsubscribe=One-Click", mailer.sent[0].headers["List-Unsubscribe-Post"])
+
+	oneClick := func() int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/public/challenge-subscribers/one-click?t="+url.QueryEscape(token),
+			strings.NewReader("List-Unsubscribe=One-Click"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		stack.router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	assert.Equal(t, http.StatusOK, oneClick())
+	var left int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriber{}).Where("email = ?", "oneclick@example.com").Count(&left).Error)
+	assert.Zero(t, left)
+	assert.Equal(t, http.StatusOK, oneClick(), "a second click finds the address already gone, and says nothing more")
 }
 
 // The mailed links are derived under their own key, never the guest one: the

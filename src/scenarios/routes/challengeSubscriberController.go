@@ -113,6 +113,23 @@ func (c *challengeSubscriberController) UnsubscribeSubscriber(ctx *gin.Context) 
 	ctx.JSON(http.StatusOK, dto.ChallengeSubscribeOutput{Status: "unsubscribed"})
 }
 
+// OneClickUnsubscribe godoc
+// @Summary Leave the mailing list in one click (RFC 8058)
+// @Description What a mail client posts to the List-Unsubscribe link: the token in the query, a form body it ignores. Answers 200 whether or not the address was still there.
+// @Tags public
+// @Accept x-www-form-urlencoded
+// @Param t query string true "Link token"
+// @Success 200
+// @Router /public/challenge-subscribers/one-click [post]
+func (c *challengeSubscriberController) OneClickUnsubscribe(ctx *gin.Context) {
+	err := c.subscriptions.Unsubscribe(ctx.Query("t"))
+	if err != nil && !stderrors.Is(err, services.ErrSubscriberNotFound) {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to unsubscribe")
+		return
+	}
+	ctx.Status(http.StatusOK)
+}
+
 // ListSubscriberResults godoc
 // @Summary The times a subscriber kept
 // @Description The kept results of the address the mailed token names, newest first. A POST, because the global middleware strips ?token= from every URL.
