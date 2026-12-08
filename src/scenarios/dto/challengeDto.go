@@ -272,6 +272,16 @@ type ChallengeMailPreviewOutput struct {
 	HTML    string `json:"html"`
 }
 
+// ChallengeMailTestInput is the language of a test weekly mail.
+type ChallengeMailTestInput struct {
+	Lang string `json:"lang"`
+}
+
+// ChallengeMailTestOutput says where the test mail went: the caller's own address.
+type ChallengeMailTestOutput struct {
+	SentTo string `json:"sent_to"`
+}
+
 // ChallengeMailingOutput is a challenge's weekly mail as administrators read it.
 type ChallengeMailingOutput struct {
 	ID         uuid.UUID `json:"id"`
