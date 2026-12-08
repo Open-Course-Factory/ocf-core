@@ -53,7 +53,7 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 						EstimatedMinutes:       input.EstimatedMinutes,
 						OgImageURL:             input.OgImageURL,
 						MinStepSeconds:         input.MinStepSeconds,
-						ExpertScenarioID:       input.ExpertScenarioID,
+						ExpertScenarioID:       expertScenarioOf(input.ExpertScenarioID),
 						ExpertEstimatedMinutes: input.ExpertEstimatedMinutes,
 					}
 				},
@@ -119,8 +119,13 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 // expertScenarioUpdate is the expert_scenario_id an edit writes: the nil UUID
 // writes NULL, which a pointer field could not otherwise say.
 func expertScenarioUpdate(id uuid.UUID) *uuid.UUID {
-	if id == uuid.Nil {
+	return expertScenarioOf(&id)
+}
+
+// expertScenarioOf reads the nil UUID as no expert level.
+func expertScenarioOf(id *uuid.UUID) *uuid.UUID {
+	if id == nil || *id == uuid.Nil {
 		return nil
 	}
-	return &id
+	return id
 }
