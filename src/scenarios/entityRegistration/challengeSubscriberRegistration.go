@@ -63,6 +63,7 @@ func RegisterChallengeSubscriberResult(service *ems.EntityRegistrationService) {
 						ID:              model.ID,
 						SubscriberID:    model.SubscriberID,
 						Number:          model.Number,
+						Level:           model.Level,
 						DurationSeconds: model.DurationSeconds,
 						HintsUsed:       model.HintsUsed,
 						Plausible:       model.Plausible,

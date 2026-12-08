@@ -1,9 +1,11 @@
 package models
 
 import (
+	"log"
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // ChallengeSubscriber is an address on the public challenges' mailing list.
@@ -42,11 +44,14 @@ func (ChallengeSubscriber) TableName() string { return "challenge_subscribers" }
 func (s ChallengeSubscriber) GetID() uuid.UUID { return s.ID }
 
 // ChallengeSubscriberResult is a run's result kept by a subscriber: a copy,
-// because the guest's run itself is purged after a month.
+// because the guest's run itself is purged after a month. One per level of
+// each challenge.
 type ChallengeSubscriberResult struct {
-	ID              uuid.UUID `gorm:"type:uuid;primaryKey"`
-	SubscriberID    uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_challenge_subscriber_result"`
-	Number          int       `gorm:"not null;uniqueIndex:idx_challenge_subscriber_result"`
+	ID           uuid.UUID `gorm:"type:uuid;primaryKey"`
+	SubscriberID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_challenge_subscriber_result_level"`
+	Number       int       `gorm:"not null;uniqueIndex:idx_challenge_subscriber_result_level"`
+	// Level is discovery or expert; the results kept before levels were discovery's.
+	Level           string `gorm:"type:varchar(10);not null;default:'discovery';uniqueIndex:idx_challenge_subscriber_result_level"`
 	DurationSeconds *int
 	HintsUsed       int `gorm:"not null;default:0"`
 	Plausible       *bool
@@ -56,3 +61,16 @@ type ChallengeSubscriberResult struct {
 func (ChallengeSubscriberResult) TableName() string { return "challenge_subscriber_results" }
 
 func (r ChallengeSubscriberResult) GetID() uuid.UUID { return r.ID }
+
+// DropSubscriberResultNumberIndex drops the unique index on (subscriber_id,
+// number) that allowed one result per challenge: AutoMigrate creates the one
+// with the level beside it, but never drops an index on its own.
+func DropSubscriberResultNumberIndex(db *gorm.DB) {
+	const oldIndex = "idx_challenge_subscriber_result"
+	if !db.Migrator().HasIndex(&ChallengeSubscriberResult{}, oldIndex) {
+		return
+	}
+	if err := db.Migrator().DropIndex(&ChallengeSubscriberResult{}, oldIndex); err != nil {
+		log.Printf("could not drop the per-challenge index of the kept results: %v", err)
+	}
+}

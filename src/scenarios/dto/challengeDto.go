@@ -220,7 +220,9 @@ type ChallengeResultKept struct {
 }
 
 type ChallengeSubscriberResultOutput struct {
-	Number          int       `json:"number"`
+	Number int `json:"number"`
+	// Level is discovery or expert: a subscriber keeps one time per level.
+	Level           string    `json:"level"`
 	TitleFr         string    `json:"title_fr"`
 	TitleEn         string    `json:"title_en"`
 	DurationSeconds *int      `json:"duration_seconds"`
@@ -250,6 +252,7 @@ type ChallengeSubscriberKeptResultOutput struct {
 	ID              uuid.UUID `json:"id"`
 	SubscriberID    uuid.UUID `json:"subscriber_id"`
 	Number          int       `json:"number"`
+	Level           string    `json:"level"`
 	DurationSeconds *int      `json:"duration_seconds"`
 	HintsUsed       int       `json:"hints_used"`
 	Plausible       *bool     `json:"plausible"`
