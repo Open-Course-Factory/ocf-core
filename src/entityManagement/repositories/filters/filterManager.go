@@ -56,6 +56,7 @@ func NewFilterManager(relationshipFilters []entityManagementInterfaces.Relations
 		strategies: []FilterStrategy{
 			// Generic membership filters are now added dynamically via AddStrategy
 			// based on entity MembershipConfig, not hardcoded here
+			&TimeRangeFilter{},
 			&DirectFieldFilter{},
 			&ForeignKeyFilter{},
 			&ManyToManyFilter{},

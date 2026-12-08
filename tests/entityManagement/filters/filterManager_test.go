@@ -47,7 +47,7 @@ func TestFilterManager_NewFilterManager(t *testing.T) {
 	assert.NotNil(t, manager, "FilterManager should not be nil")
 
 	strategies := manager.GetStrategies()
-	assert.Equal(t, 4, len(strategies), "Should have 4 strategies (Direct, ForeignKey, ManyToMany, RelationshipPath)")
+	assert.Equal(t, 5, len(strategies), "Should have 5 strategies (RelationshipPath, TimeRange, Direct, ForeignKey, ManyToMany)")
 
 	// Verify strategies are sorted by priority
 	priorities := []int{}
@@ -55,9 +55,9 @@ func TestFilterManager_NewFilterManager(t *testing.T) {
 		priorities = append(priorities, strategy.Priority())
 	}
 
-	// Priorities should be in ascending order: 5 (RelationshipPath), 10 (Direct), 20 (ForeignKey), 30 (ManyToMany)
+	// Priorities should be in ascending order: 5 (RelationshipPath), 8 (TimeRange), 10 (Direct), 20 (ForeignKey), 30 (ManyToMany)
 	// RelationshipPath has priority 5 (highest) to ensure registered filters take precedence
-	assert.Equal(t, []int{5, 10, 20, 30}, priorities, "Strategies should be sorted by priority")
+	assert.Equal(t, []int{5, 8, 10, 20, 30}, priorities, "Strategies should be sorted by priority")
 }
 
 // TestFilterManager_ApplyFilters_Integration tests the filter manager with multiple filter types
@@ -185,14 +185,14 @@ func TestFilterManager_AddStrategy(t *testing.T) {
 	manager := filters.NewFilterManager([]entityManagementInterfaces.RelationshipFilter{})
 
 	initialCount := len(manager.GetStrategies())
-	assert.Equal(t, 4, initialCount, "Should start with 4 strategies")
+	assert.Equal(t, 5, initialCount, "Should start with 5 strategies")
 
 	// Add a custom strategy (using DirectFieldFilter as example)
 	customStrategy := &filters.DirectFieldFilter{}
 	manager.AddStrategy(customStrategy)
 
 	newCount := len(manager.GetStrategies())
-	assert.Equal(t, 5, newCount, "Should have 5 strategies after adding one")
+	assert.Equal(t, 6, newCount, "Should have 6 strategies after adding one")
 
 	// Verify strategies are still sorted by priority
 	strategies := manager.GetStrategies()
