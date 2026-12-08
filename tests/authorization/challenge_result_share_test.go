@@ -112,7 +112,7 @@ func TestChallengeResultShare_Challenge_CarriesTheSignedResultOnly(t *testing.T)
 		return out.SharedResult
 	}
 
-	assert.Equal(t, map[string]any{"seconds": float64(145), "hints": float64(2)}, sharedResult(share),
+	assert.Equal(t, map[string]any{"seconds": float64(145), "hints": float64(2), "level": "discovery"}, sharedResult(share),
 		"the page a shared link opens shows the time to beat")
 	forged := strings.Replace(share, "145.", "14.", 1)
 	for name, r := range map[string]string{"forged time": forged, "another challenge's": otherShare, "garbage": "x.y", "none": ""} {

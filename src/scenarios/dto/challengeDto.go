@@ -17,6 +17,10 @@ type CreateChallengeInput struct {
 	EstimatedMinutes int       `json:"estimated_minutes" mapstructure:"estimated_minutes"`
 	OgImageURL       string    `json:"og_image_url" mapstructure:"og_image_url"`
 	MinStepSeconds   int       `json:"min_step_seconds" mapstructure:"min_step_seconds"`
+	// ExpertScenarioID is the expert level's lab, null for a challenge with
+	// the discovery level only.
+	ExpertScenarioID       *uuid.UUID `json:"expert_scenario_id" mapstructure:"expert_scenario_id"`
+	ExpertEstimatedMinutes int        `json:"expert_estimated_minutes" mapstructure:"expert_estimated_minutes"`
 }
 
 type EditChallengeInput struct {
@@ -30,6 +34,9 @@ type EditChallengeInput struct {
 	EstimatedMinutes *int       `json:"estimated_minutes,omitempty" mapstructure:"estimated_minutes"`
 	OgImageURL       *string    `json:"og_image_url,omitempty" mapstructure:"og_image_url"`
 	MinStepSeconds   *int       `json:"min_step_seconds,omitempty" mapstructure:"min_step_seconds"`
+	// ExpertScenarioID: the nil UUID takes the expert level away.
+	ExpertScenarioID       *uuid.UUID `json:"expert_scenario_id,omitempty" mapstructure:"expert_scenario_id"`
+	ExpertEstimatedMinutes *int       `json:"expert_estimated_minutes,omitempty" mapstructure:"expert_estimated_minutes"`
 }
 
 // ChallengeOutput is the administrators' view of a challenge.
@@ -50,16 +57,28 @@ type PublicChallengeOutput struct {
 	EstimatedMinutes int       `json:"estimated_minutes"`
 	OgImageURL       string    `json:"og_image_url"`
 	PublishAt        time.Time `json:"publish_at"`
-	StepCount        int       `json:"step_count"`
+	// StepCount and EstimatedMinutes are the discovery level's, as Levels[0].
+	StepCount int `json:"step_count"`
+	// Levels is discovery, then expert when the challenge has one.
+	Levels []ChallengeLevelOutput `json:"levels"`
 	// SharedResult is the result a shared link (?r=) carries, once its
 	// signature is checked: the time to beat on the page it opens.
 	SharedResult *SharedChallengeResult `json:"shared_result,omitempty"`
 }
 
-// SharedChallengeResult is a run's time, hint penalty included, and hints.
+// ChallengeLevelOutput is one level of a challenge: discovery or expert.
+type ChallengeLevelOutput struct {
+	Level            string `json:"level"`
+	StepCount        int    `json:"step_count"`
+	EstimatedMinutes int    `json:"estimated_minutes"`
+}
+
+// SharedChallengeResult is a run's time, hint penalty included, hints, and
+// the level it was run at: discovery or expert.
 type SharedChallengeResult struct {
-	Seconds int `json:"seconds"`
-	Hints   int `json:"hints"`
+	Seconds int    `json:"seconds"`
+	Hints   int    `json:"hints"`
+	Level   string `json:"level"`
 }
 
 type PublicChallengeListOutput struct {
@@ -90,12 +109,13 @@ type ChallengeEventInput struct {
 }
 
 // GuestStartInput is the optional body of a guest start: the visitor's device
-// class, counted with the start (missing or unknown counts as "unknown"), and
-// the language the page is shown in, which the run takes when the challenge
-// offers it.
+// class, counted with the start (missing or unknown counts as "unknown"), the
+// language the page is shown in, which the run takes when the challenge
+// offers it, and the level to run: discovery (the default) or expert.
 type GuestStartInput struct {
 	Device string `json:"device"`
 	Locale string `json:"locale"`
+	Level  string `json:"level" enums:"discovery,expert"`
 }
 
 // CreateChallengeEventInput is one count, written by the server only: the
@@ -105,6 +125,7 @@ type CreateChallengeEventInput struct {
 	Event           string `json:"event" mapstructure:"event"`
 	Detail          string `json:"detail" mapstructure:"detail"`
 	Device          string `json:"device" mapstructure:"device"`
+	Level           string `json:"level" mapstructure:"level"`
 }
 
 // EditChallengeEventInput is empty: a count is never edited.
@@ -132,6 +153,16 @@ type ChallengeStats struct {
 	Refusals      []ChallengeReasonCount  `json:"refusals"`
 	Shares        []ChallengeChannelCount `json:"shares"`
 	TrainerCTA    int64                   `json:"trainer_cta"`
+	// ByLevel counts the runs per level, discovery then expert. Counts from
+	// before the levels carry none and are in ByDevice only.
+	ByLevel []ChallengeLevelFunnel `json:"by_level"`
+}
+
+type ChallengeLevelFunnel struct {
+	Level  string `json:"level"`
+	Start  int64  `json:"start"`
+	Ready  int64  `json:"ready"`
+	Finish int64  `json:"finish"`
 }
 
 type ChallengeDeviceFunnel struct {
@@ -189,7 +220,9 @@ type ChallengeResultKept struct {
 }
 
 type ChallengeSubscriberResultOutput struct {
-	Number          int       `json:"number"`
+	Number int `json:"number"`
+	// Level is discovery or expert: a subscriber keeps one time per level.
+	Level           string    `json:"level"`
 	TitleFr         string    `json:"title_fr"`
 	TitleEn         string    `json:"title_en"`
 	DurationSeconds *int      `json:"duration_seconds"`
@@ -219,6 +252,7 @@ type ChallengeSubscriberKeptResultOutput struct {
 	ID              uuid.UUID `json:"id"`
 	SubscriberID    uuid.UUID `json:"subscriber_id"`
 	Number          int       `json:"number"`
+	Level           string    `json:"level"`
 	DurationSeconds *int      `json:"duration_seconds"`
 	HintsUsed       int       `json:"hints_used"`
 	Plausible       *bool     `json:"plausible"`

@@ -90,7 +90,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 	}
 	out := dto.PublicChallengeListOutput{Challenges: make([]dto.PublicChallengeOutput, 0, len(challenges))}
 	for i := range challenges {
-		out.Challenges = append(out.Challenges, publicChallenge(&challenges[i], stepCounts[challenges[i].ScenarioID]))
+		out.Challenges = append(out.Challenges, publicChallenge(&challenges[i], stepCounts))
 	}
 	var next models.Challenge
 	if err := c.db.Where("publish_at > ?", now).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {
@@ -102,7 +102,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 
 // GetChallenge godoc
 // @Summary Get a published challenge
-// @Description A published challenge by its number. No sign-in needed.
+// @Description A published challenge by its number, with its levels (discovery, then expert when it has one). No sign-in needed.
 // @Tags public
 // @Produce json
 // @Param number path int true "Challenge number"
@@ -120,9 +120,9 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the challenge")
 		return
 	}
-	out := publicChallenge(challenge, stepCounts[challenge.ScenarioID])
-	if result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, ctx.Query("r")); ok {
-		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints}
+	out := publicChallenge(challenge, stepCounts)
+	if result, ok := services.VerifiedChallengeResult(challenge, ctx.Query("r")); ok {
+		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints, Level: result.Level}
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
 	ctx.JSON(http.StatusOK, out)
@@ -145,8 +145,11 @@ func (c *challengeController) GetAvailability(ctx *gin.Context) {
 // @Description Starts a run of a published challenge on a machine in the visitor's browser, and returns the guest token that reaches that run only.
 // @Tags public
 // @Produce json
+// @Accept json
 // @Param number path int true "Challenge number"
+// @Param body body dto.GuestStartInput false "Device, language and level (discovery when empty)"
 // @Success 201 {object} dto.GuestStartOutput
+// @Failure 400 {object} errors.APIError "Unknown level, or expert on a challenge without one; not charged to the address"
 // @Failure 404 {object} errors.APIError
 // @Failure 409 {object} errors.APIError
 // @Failure 429 {object} errors.APIError
@@ -168,11 +171,11 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 		return
 	}
 	if !open {
-		c.countRefusedStart(ctx, device)
+		c.countRefusedStart(ctx, device, start.Level)
 		respondGuestsRefused(ctx, "closed")
 		return
 	}
-	if c.startGuestRun(ctx, settings, device, start.Locale) == startNotCharged {
+	if c.startGuestRun(ctx, settings, device, start) == startNotCharged {
 		c.starts.refund(address)
 	}
 }
@@ -204,27 +207,39 @@ func limitPublicBody(ctx *gin.Context) {
 }
 
 // countRefusedStart counts a start refused while guests are closed, for a
-// published challenge only: an unknown number is not a refused visitor.
-func (c *challengeController) countRefusedStart(ctx *gin.Context, device string) {
+// published challenge only: an unknown number is not a refused visitor. A
+// level the challenge does not have is counted without one.
+func (c *challengeController) countRefusedStart(ctx *gin.Context, device, level string) {
 	number, err := strconv.Atoi(ctx.Param("number"))
 	if err != nil {
 		return
 	}
-	var published int64
-	if err := c.db.Model(&models.Challenge{}).Where("number = ? AND publish_at <= ?", number, time.Now()).Count(&published).Error; err == nil && published > 0 {
-		services.RecordChallengeEvent(c.db, number, services.ChallengeEventFull, "", device)
+	var challenge models.Challenge
+	if err := c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error; err != nil {
+		return
 	}
+	counted := ""
+	if scenarioID, ok := challenge.LevelScenarioID(level); ok {
+		counted = challenge.LevelOf(scenarioID)
+	}
+	services.RecordChallengeEvent(c.db, number, services.ChallengeEventFull, "", device, counted)
 }
 
 // startGuestRun starts the run, or answers why it cannot. A run started, or a
 // full platform's refusal (which writes an event), is charged to the address;
 // any other failure is not.
-func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device, locale string) startOutcome {
+func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device string, start dto.GuestStartInput) startOutcome {
 	challenge, ok := c.publishedChallenge(ctx)
 	if !ok {
 		return startNotCharged
 	}
-	scenario, ok := c.browserScenario(ctx, challenge.ScenarioID)
+	scenarioID, ok := challenge.LevelScenarioID(start.Level)
+	if !ok {
+		errors.Respond(ctx, http.StatusBadRequest, "This challenge has no such level")
+		return startNotCharged
+	}
+	level := challenge.LevelOf(scenarioID)
+	scenario, ok := c.browserScenario(ctx, scenarioID)
 	if !ok {
 		return startNotCharged
 	}
@@ -238,7 +253,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
-		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device)
+		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device, level)
 		respondGuestsRefused(ctx, "full")
 		return startCharged
 	}
@@ -247,7 +262,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
-	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, locale))
+	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, start.Locale))
 	if err == nil {
 		err = c.db.Model(session).Updates(map[string]any{"challenge_number": challenge.Number, "challenge_device": device}).Error
 	}
@@ -265,7 +280,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
-	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device)
+	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device, level)
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
 	return startCharged
 }
@@ -298,11 +313,19 @@ func (c *challengeController) RecordEvent(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	services.RecordChallengeEvent(c.db, challenge.Number, input.Event, input.Detail, input.Device)
+	services.RecordChallengeEvent(c.db, challenge.Number, input.Event, input.Detail, input.Device, "")
 	ctx.Status(http.StatusNoContent)
 }
 
-// GetStats is every challenge's anonymous counts, for platform administrators.
+// GetStats godoc
+// @Summary Every public challenge's anonymous counts
+// @Description Per device, per view source, refusal reason and share channel, and per level (start, ready, finish). Admin only.
+// @Tags challenges
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} dto.ChallengeStatsOutput
+// @Failure 403 {object} errors.APIError
+// @Router /challenge-stats [get]
 func (c *challengeController) GetStats(ctx *gin.Context) {
 	stats, err := services.ReadChallengeStats(c.db)
 	if err != nil {
@@ -358,7 +381,7 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 // must keep that result and language.
 func challengePreview(challenge *models.Challenge, share string, words services.ShareWords) openGraphPreview {
 	page := services.FrontendBaseURL() + fmt.Sprintf("/challenges/%d", challenge.Number)
-	result, signed := services.VerifiedChallengeResult(challenge.ScenarioID, share)
+	result, signed := services.VerifiedChallengeResult(challenge, share)
 	var params []string
 	if signed {
 		params = append(params, "r="+url.QueryEscape(share))
@@ -399,7 +422,7 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, ctx.Query("r"))
+	result, ok := services.VerifiedChallengeResult(challenge, ctx.Query("r"))
 	if !ok {
 		errors.Respond(ctx, http.StatusNotFound, "No such result")
 		return
@@ -442,9 +465,10 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 	ctx.Data(http.StatusOK, "image/png", card)
 }
 
-// challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice".
+// challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice",
+// "Défi #3 · Expert — …" for the expert level.
 func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult, words services.ShareWords) string {
-	return words.Kicker(challenge.Number) + " — " + words.Title(challenge) + " — " + result.Summary(words)
+	return words.LevelKicker(challenge.Number, result.Level) + " — " + words.Title(challenge) + " — " + result.Summary(words)
 }
 
 func openGraphTags(preview openGraphPreview) string {
@@ -499,7 +523,7 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 	return &scenario, true
 }
 
-// stepCounts is the number of steps of each challenge's scenario.
+// stepCounts is the number of steps of each level's scenario of the challenges.
 func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uuid.UUID]int, error) {
 	counts := map[uuid.UUID]int{}
 	if len(challenges) == 0 {
@@ -508,6 +532,9 @@ func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uui
 	ids := make([]uuid.UUID, 0, len(challenges))
 	for _, challenge := range challenges {
 		ids = append(ids, challenge.ScenarioID)
+		if challenge.ExpertScenarioID != nil {
+			ids = append(ids, *challenge.ExpertScenarioID)
+		}
 	}
 	var rows []struct {
 		ScenarioID uuid.UUID
@@ -521,11 +548,18 @@ func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uui
 	return counts, err
 }
 
-func publicChallenge(c *models.Challenge, stepCount int) dto.PublicChallengeOutput {
-	return dto.PublicChallengeOutput{
+func publicChallenge(c *models.Challenge, stepCounts map[uuid.UUID]int) dto.PublicChallengeOutput {
+	out := dto.PublicChallengeOutput{
 		Number: c.Number, TitleFr: c.TitleFr, TitleEn: c.TitleEn, HookFr: c.HookFr, HookEn: c.HookEn,
-		EstimatedMinutes: c.EstimatedMinutes, OgImageURL: c.OgImageURL, PublishAt: c.PublishAt, StepCount: stepCount,
+		EstimatedMinutes: c.EstimatedMinutes, OgImageURL: c.OgImageURL, PublishAt: c.PublishAt, StepCount: stepCounts[c.ScenarioID],
+		Levels: []dto.ChallengeLevelOutput{{Level: models.ChallengeLevelDiscovery, StepCount: stepCounts[c.ScenarioID], EstimatedMinutes: c.EstimatedMinutes}},
 	}
+	if c.ExpertScenarioID != nil {
+		out.Levels = append(out.Levels, dto.ChallengeLevelOutput{
+			Level: models.ChallengeLevelExpert, StepCount: stepCounts[*c.ExpertScenarioID], EstimatedMinutes: c.ExpertEstimatedMinutes,
+		})
+	}
+	return out
 }
 
 // respondGuestsRefused answers a start the platform cannot take now: state is

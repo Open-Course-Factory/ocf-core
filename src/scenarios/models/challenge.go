@@ -25,6 +25,41 @@ type Challenge struct {
 	// MinStepSeconds: a step completed sooner than this after the previous
 	// mark makes the run implausible (ChallengeTiming). 0 checks nothing.
 	MinStepSeconds int `gorm:"default:0" json:"min_step_seconds" mapstructure:"min_step_seconds"`
+	// ExpertScenarioID is the challenge's expert level, nil when it has only
+	// the discovery one (ScenarioID). Same story, its own steps and clock.
+	ExpertScenarioID       *uuid.UUID `gorm:"type:uuid;index" json:"expert_scenario_id" mapstructure:"expert_scenario_id"`
+	ExpertEstimatedMinutes int        `json:"expert_estimated_minutes" mapstructure:"expert_estimated_minutes"`
+}
+
+// The levels of a challenge: discovery runs ScenarioID, expert ExpertScenarioID.
+const (
+	ChallengeLevelDiscovery = "discovery"
+	ChallengeLevelExpert    = "expert"
+)
+
+// LevelScenarioID is the scenario a level runs; "" is discovery. False for an
+// unknown level, or expert on a challenge without one.
+func (c *Challenge) LevelScenarioID(level string) (uuid.UUID, bool) {
+	switch level {
+	case "", ChallengeLevelDiscovery:
+		return c.ScenarioID, true
+	case ChallengeLevelExpert:
+		if c.ExpertScenarioID != nil {
+			return *c.ExpertScenarioID, true
+		}
+	}
+	return uuid.Nil, false
+}
+
+// LevelOf is the level scenarioID runs in this challenge, "" when neither.
+func (c *Challenge) LevelOf(scenarioID uuid.UUID) string {
+	switch {
+	case scenarioID == c.ScenarioID:
+		return ChallengeLevelDiscovery
+	case c.ExpertScenarioID != nil && scenarioID == *c.ExpertScenarioID:
+		return ChallengeLevelExpert
+	}
+	return ""
 }
 
 func (c Challenge) GetBaseModel() entityManagementModels.BaseModel {

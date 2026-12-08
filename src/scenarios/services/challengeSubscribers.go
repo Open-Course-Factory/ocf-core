@@ -169,7 +169,7 @@ func (s *ChallengeSubscriptions) completedGuestRun(runToken string) (*models.Sce
 	if err := s.db.Where("id = ? AND user_id = ? AND status = ?", runID, guestID, "completed").First(&run).Error; err != nil {
 		return nil, ErrInvalidRunToken
 	}
-	if _, err := challengeNumberOf(s.db, run.ScenarioID); err != nil {
+	if challenge, _, err := ChallengeOfScenario(s.db, run.ScenarioID); err != nil || challenge == nil {
 		return nil, ErrInvalidRunToken
 	}
 	return &run, nil
@@ -237,7 +237,9 @@ func (s *ChallengeSubscriptions) createSubscriber(email, lang string, pendingID 
 func (s *ChallengeSubscriptions) mailConfirmation(subscriber *models.ChallengeSubscriber, pending *models.ScenarioSession) {
 	keptNumber := 0
 	if pending != nil {
-		keptNumber, _ = challengeNumberOf(s.db, pending.ScenarioID)
+		if challenge, _, err := ChallengeOfScenario(s.db, pending.ScenarioID); err == nil && challenge != nil {
+			keptNumber = challenge.Number
+		}
 	}
 	token, err := ChallengeSubscriberToken(subscriber)
 	if err == nil {
@@ -290,7 +292,8 @@ func (s *ChallengeSubscriptions) Confirm(token string) (*dto.ChallengeSubscriber
 }
 
 // keepRunResult copies a run's result to subscriberID's results, replacing
-// the one kept for the same challenge. A run purged meanwhile keeps nothing.
+// the one kept for the same level of the same challenge. A run purged
+// meanwhile keeps nothing.
 func keepRunResult(tx *gorm.DB, subscriberID, runID uuid.UUID) (number int, kept bool, err error) {
 	var run models.ScenarioSession
 	if err := tx.Where("id = ? AND status = ?", runID, "completed").First(&run).Error; errors.Is(err, gorm.ErrRecordNotFound) {
@@ -298,31 +301,24 @@ func keepRunResult(tx *gorm.DB, subscriberID, runID uuid.UUID) (number int, kept
 	} else if err != nil {
 		return 0, false, err
 	}
-	if number, err = challengeNumberOf(tx, run.ScenarioID); err != nil {
+	challenge, level, err := ChallengeOfScenario(tx, run.ScenarioID)
+	if err != nil || challenge == nil {
 		return 0, false, nil
 	}
+	number = challenge.Number
 	duration, plausible := ChallengeTiming(tx, &run)
 	completedAt := time.Now()
 	if run.CompletedAt != nil {
 		completedAt = *run.CompletedAt
 	}
-	if err := tx.Where("subscriber_id = ? AND number = ?", subscriberID, number).Delete(&models.ChallengeSubscriberResult{}).Error; err != nil {
+	if err := tx.Where("subscriber_id = ? AND number = ? AND level = ?", subscriberID, number, level).Delete(&models.ChallengeSubscriberResult{}).Error; err != nil {
 		return 0, false, err
 	}
 	result := models.ChallengeSubscriberResult{
-		ID: uuid.New(), SubscriberID: subscriberID, Number: number, DurationSeconds: duration,
+		ID: uuid.New(), SubscriberID: subscriberID, Number: number, Level: level, DurationSeconds: duration,
 		HintsUsed: HintsUsed(tx, run.ID), Plausible: plausible, CompletedAt: completedAt,
 	}
 	return number, true, tx.Create(&result).Error
-}
-
-// challengeNumberOf is the number of the challenge built on scenarioID.
-func challengeNumberOf(db *gorm.DB, scenarioID uuid.UUID) (int, error) {
-	var challenge models.Challenge
-	if err := db.Where("scenario_id = ?", scenarioID).Order("number DESC").First(&challenge).Error; err != nil {
-		return 0, err
-	}
-	return challenge.Number, nil
 }
 
 // maskEmail shows the first letter and the domain: t***@example.com.
@@ -363,7 +359,7 @@ func (s *ChallengeSubscriptions) Results(token string) (*dto.ChallengeSubscriber
 	}
 	var rows []dto.ChallengeSubscriberResultOutput
 	if err := s.db.Model(&models.ChallengeSubscriberResult{}).
-		Select("challenge_subscriber_results.number, challenges.title_fr, challenges.title_en, challenge_subscriber_results.duration_seconds, "+
+		Select("challenge_subscriber_results.number, challenge_subscriber_results.level, challenges.title_fr, challenges.title_en, challenge_subscriber_results.duration_seconds, "+
 			"challenge_subscriber_results.hints_used, challenge_subscriber_results.plausible, challenge_subscriber_results.completed_at").
 		Joins("LEFT JOIN challenges ON challenges.number = challenge_subscriber_results.number AND challenges.deleted_at IS NULL").
 		Where("challenge_subscriber_results.subscriber_id = ?", subscriber.ID).
@@ -434,7 +430,9 @@ func (s *ChallengeSubscriptions) mailWeekly(subscriber *models.ChallengeSubscrib
 	}
 	var last *models.ChallengeSubscriberResult
 	var previous models.ChallengeSubscriberResult
-	if err := s.db.Where("subscriber_id = ? AND number = ?", subscriber.ID, challenge.Number-1).First(&previous).Error; err == nil {
+	// The discovery time only: the line speaks of one time, and every player has one.
+	if err := s.db.Where("subscriber_id = ? AND number = ? AND level = ?", subscriber.ID, challenge.Number-1, models.ChallengeLevelDiscovery).
+		First(&previous).Error; err == nil {
 		last = &previous
 	}
 	message, err := weeklyMail(s.templates, subscriber, token, challenge, last, links)

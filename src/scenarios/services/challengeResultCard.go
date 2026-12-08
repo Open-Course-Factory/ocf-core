@@ -65,7 +65,7 @@ func DrawChallengeResultCard(challenge *models.Challenge, result ChallengeResult
 	drawBrandDisc(card)
 
 	drawText(card, resultCardBold, 40, resultCardText, 110, "Labinux")
-	drawText(card, resultCardBold, 44, resultCardText, 230, words.Kicker(challenge.Number)+" · "+words.Title(challenge))
+	drawText(card, resultCardBold, 44, resultCardText, 230, words.LevelKicker(challenge.Number, result.Level)+" · "+words.Title(challenge))
 	drawText(card, resultCardRegular, 50, resultCardText, 320, words.solvedIn)
 	drawText(card, resultCardBold, 110, billboardAccent, 440, formatRunTime(result.Seconds))
 	drawText(card, resultCardRegular, 44, resultCardText, 515, sentence(words.HintCount(result.Hints))+". "+words.yourTurn)
