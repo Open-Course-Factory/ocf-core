@@ -11,6 +11,34 @@ import (
 	"gorm.io/gorm"
 )
 
+// The filter manager applies a key-derived filter only when the key names a
+// column or join table of the query's model, so these tests query real models.
+type filterTestCourse struct {
+	ID       string `gorm:"primaryKey"`
+	Title    string
+	Status   string
+	Price    int
+	AuthorID string
+	Tags     []filterTestTag `gorm:"many2many:tag_courses"`
+}
+
+func (filterTestCourse) TableName() string { return "courses" }
+
+type filterTestTag struct {
+	ID   string `gorm:"primaryKey"`
+	Name string
+}
+
+func (filterTestTag) TableName() string { return "tags" }
+
+type filterTestItem struct {
+	ID       string `gorm:"primaryKey"`
+	Status   string
+	StatusID string
+}
+
+func (filterTestItem) TableName() string { return "items" }
+
 // TestFilterManager_NewFilterManager tests the creation of a filter manager
 func TestFilterManager_NewFilterManager(t *testing.T) {
 	relationshipFilters := []entityManagementInterfaces.RelationshipFilter{}
@@ -59,7 +87,7 @@ func TestFilterManager_ApplyFilters_Integration(t *testing.T) {
 	manager := filters.NewFilterManager([]entityManagementInterfaces.RelationshipFilter{})
 
 	t.Run("Single direct field filter", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("courses")
+		query := db.Model(&filterTestCourse{})
 		filterMap := map[string]any{
 			"status": "published",
 		}
@@ -72,7 +100,7 @@ func TestFilterManager_ApplyFilters_Integration(t *testing.T) {
 	})
 
 	t.Run("Single foreign key filter", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("courses")
+		query := db.Model(&filterTestCourse{})
 		filterMap := map[string]any{
 			"authorId": "author-1",
 		}
@@ -85,7 +113,7 @@ func TestFilterManager_ApplyFilters_Integration(t *testing.T) {
 	})
 
 	t.Run("Single many-to-many filter", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("courses")
+		query := db.Model(&filterTestCourse{})
 		filterMap := map[string]any{
 			"tagIDs": "tag-1",
 		}
@@ -98,7 +126,7 @@ func TestFilterManager_ApplyFilters_Integration(t *testing.T) {
 	})
 
 	t.Run("Multiple filters combined", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("courses")
+		query := db.Model(&filterTestCourse{})
 		filterMap := map[string]any{
 			"status":   "published",
 			"authorId": "author-1",
@@ -112,7 +140,7 @@ func TestFilterManager_ApplyFilters_Integration(t *testing.T) {
 	})
 
 	t.Run("All filter types combined", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("courses")
+		query := db.Model(&filterTestCourse{})
 		filterMap := map[string]any{
 			"status":   "published",
 			"authorId": "author-1",
@@ -127,10 +155,7 @@ func TestFilterManager_ApplyFilters_Integration(t *testing.T) {
 	})
 
 	t.Run("Filters with valid syntax are processed", func(t *testing.T) {
-		// Note: Unknown column names will cause SQL errors, which is expected behavior.
-		// The filter manager doesn't validate column existence - that's the database's job.
-		// This test verifies that valid filters work correctly.
-		query := db.Model(&struct{}{}).Table("courses")
+		query := db.Model(&filterTestCourse{})
 		filterMap := map[string]any{
 			"status": "published",
 			"title":  "Golang",
@@ -144,7 +169,7 @@ func TestFilterManager_ApplyFilters_Integration(t *testing.T) {
 	})
 
 	t.Run("Empty filter map", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("courses")
+		query := db.Model(&filterTestCourse{})
 		filterMap := map[string]any{}
 
 		query = manager.ApplyFilters(query, filterMap, "courses")
@@ -190,7 +215,7 @@ func TestFilterManager_StrategyPriority(t *testing.T) {
 	manager := filters.NewFilterManager([]entityManagementInterfaces.RelationshipFilter{})
 
 	t.Run("Direct field takes precedence over foreign key pattern", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("items")
+		query := db.Model(&filterTestItem{})
 		filterMap := map[string]any{
 			"status": "active",
 		}
@@ -204,7 +229,7 @@ func TestFilterManager_StrategyPriority(t *testing.T) {
 	})
 
 	t.Run("Foreign key pattern is correctly matched", func(t *testing.T) {
-		query := db.Model(&struct{}{}).Table("items")
+		query := db.Model(&filterTestItem{})
 		filterMap := map[string]any{
 			"statusId": "status-1",
 		}

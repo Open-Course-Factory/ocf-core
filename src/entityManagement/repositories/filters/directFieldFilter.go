@@ -1,9 +1,11 @@
 package filters
 
 import (
+	"regexp"
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 // DirectFieldFilter handles filters for regular entity fields without special naming patterns.
@@ -34,6 +36,9 @@ func (d *DirectFieldFilter) Matches(key string, value any) bool {
 // Supports both single values and comma-separated or array values for IN clauses.
 func (d *DirectFieldFilter) Apply(query *gorm.DB, key string, value any, tableName string) *gorm.DB {
 	dbColumn := camelToSnake(key)
+	if !isSQLIdentifier(dbColumn) {
+		return query
+	}
 
 	switch v := value.(type) {
 	case string:
@@ -67,6 +72,25 @@ func (d *DirectFieldFilter) Apply(query *gorm.DB, key string, value any, tableNa
 // This ensures they're checked before foreign key or relationship patterns.
 func (d *DirectFieldFilter) Priority() int {
 	return 10
+}
+
+func (d *DirectFieldFilter) keyNamesSchema(key string, modelSchema *schema.Schema) bool {
+	return hasColumn(modelSchema, camelToSnake(key))
+}
+
+// hasColumn reports whether column is a database column of the model.
+func hasColumn(modelSchema *schema.Schema, column string) bool {
+	_, ok := modelSchema.FieldsByDBName[column]
+	return ok
+}
+
+// sqlIdentifier is the shape of every table and column name OCF uses. A name
+// built from a filter key is checked against it right before it enters SQL,
+// as a second line behind the schema check in FilterManager.ApplyFilters.
+var sqlIdentifier = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
+
+func isSQLIdentifier(name string) bool {
+	return sqlIdentifier.MatchString(name)
 }
 
 // camelToSnake converts camelCase to snake_case for database column names.

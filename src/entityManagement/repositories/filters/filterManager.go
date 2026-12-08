@@ -6,6 +6,7 @@ import (
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 // FilterManager orchestrates multiple filter strategies to process query filters.
@@ -16,6 +17,8 @@ import (
 //   - Strategies are checked in priority order (lower priority number = checked first)
 //   - The first strategy that matches a filter handles it (first-match-wins)
 //   - Unknown filters are silently ignored (allowing for flexible API parameters)
+//   - A filter whose key becomes SQL text (a column or a join table) is applied
+//     only when that name exists in the model's GORM schema
 //
 // Example usage:
 //
@@ -74,8 +77,8 @@ func NewFilterManager(relationshipFilters []entityManagementInterfaces.Relations
 // The process:
 //  1. Iterate through each filter key-value pair
 //  2. Check strategies in priority order
-//  3. First matching strategy processes the filter
-//  4. Unknown filters are ignored (no strategy matches)
+//  3. First matching strategy processes the filter, if the key passes the schema check
+//  4. Unknown filters are ignored (no strategy matches, or no such column)
 //
 // Parameters:
 //   - query: The GORM query to modify
@@ -91,7 +94,7 @@ func NewFilterManager(relationshipFilters []entityManagementInterfaces.Relations
 //	    "title": "Golang",        // → DirectFieldFilter
 //	    "courseId": "123",        // → ForeignKeyFilter
 //	    "tagIDs": "1,2,3",        // → ManyToManyFilter
-//	    "unknown": "value",       // → Ignored (no matching strategy)
+//	    "unknown": "value",       // → Ignored (not a column of courses)
 //	}
 //	query = manager.ApplyFilters(query, filters, "courses")
 func (fm *FilterManager) ApplyFilters(
@@ -99,20 +102,60 @@ func (fm *FilterManager) ApplyFilters(
 	filters map[string]any,
 	tableName string,
 ) *gorm.DB {
-	// Process each filter
+	modelSchema := parseModelSchema(query)
 	for key, value := range filters {
-		// Find the first strategy that can handle this filter
-		for _, strategy := range fm.strategies {
-			if strategy.Matches(key, value) {
-				query = strategy.Apply(query, key, value, tableName)
-				break // First match wins - move to next filter
-			}
+		strategy := fm.strategyFor(key, value)
+		if strategy == nil || !keyNamesModelSchema(strategy, key, modelSchema) {
+			// Unknown filters are silently ignored, so API parameters that are
+			// not filters never fail a list.
+			continue
 		}
-		// If no strategy matches, the filter is silently ignored
-		// This allows for flexible API parameters that may not all be filters
+		query = strategy.Apply(query, key, value, tableName)
 	}
 
 	return query
+}
+
+// strategyFor returns the first strategy, in priority order, that handles the key.
+func (fm *FilterManager) strategyFor(key string, value any) FilterStrategy {
+	for _, strategy := range fm.strategies {
+		if strategy.Matches(key, value) {
+			return strategy
+		}
+	}
+	return nil
+}
+
+// keyDerivedFilter is a strategy that writes SQL identifiers derived from the
+// filter key, which comes straight from a query parameter name. The other
+// strategies match fixed or registered keys only, so their SQL never carries
+// caller text.
+type keyDerivedFilter interface {
+	keyNamesSchema(key string, modelSchema *schema.Schema) bool
+}
+
+// keyNamesModelSchema accepts a key-derived filter only when the key maps to
+// a real column or join table of the queried model. Without a parsed schema
+// nothing derived from a key can be checked, so it is refused.
+func keyNamesModelSchema(strategy FilterStrategy, key string, modelSchema *schema.Schema) bool {
+	derived, ok := strategy.(keyDerivedFilter)
+	if !ok {
+		return true
+	}
+	return modelSchema != nil && derived.keyNamesSchema(key, modelSchema)
+}
+
+// parseModelSchema returns GORM's schema for the query's model, or nil when
+// the query has no parsable model.
+func parseModelSchema(query *gorm.DB) *schema.Schema {
+	if query.Statement == nil || query.Statement.Model == nil {
+		return nil
+	}
+	stmt := &gorm.Statement{DB: query}
+	if err := stmt.Parse(query.Statement.Model); err != nil {
+		return nil
+	}
+	return stmt.Schema
 }
 
 // AddStrategy adds a custom strategy to the manager.

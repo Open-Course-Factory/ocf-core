@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 // ForeignKeyFilter handles filters for foreign key relationships.
@@ -34,6 +35,9 @@ func (f *ForeignKeyFilter) Matches(key string, value any) bool {
 // Supports both single IDs and comma-separated or array IDs for IN clauses.
 func (f *ForeignKeyFilter) Apply(query *gorm.DB, key string, value any, tableName string) *gorm.DB {
 	dbColumn := camelToSnake(key)
+	if !isSQLIdentifier(dbColumn) {
+		return query
+	}
 
 	switch v := value.(type) {
 	case string:
@@ -61,6 +65,10 @@ func (f *ForeignKeyFilter) Apply(query *gorm.DB, key string, value any, tableNam
 		// Other types (UUID, int, etc.) - direct equality
 		return query.Where(dbColumn+" = ?", v)
 	}
+}
+
+func (f *ForeignKeyFilter) keyNamesSchema(key string, modelSchema *schema.Schema) bool {
+	return hasColumn(modelSchema, camelToSnake(key))
 }
 
 // Priority returns 20, giving foreign key filters medium-high priority.
