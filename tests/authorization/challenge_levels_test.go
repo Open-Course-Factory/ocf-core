@@ -112,6 +112,13 @@ func TestChallengeEntity_ExpertLevel_CheckedLikeDiscovery(t *testing.T) {
 	var cleared scenarioModels.Challenge
 	require.NoError(t, stack.db.First(&cleared, "number = 12").Error)
 	assert.Nil(t, cleared.ExpertScenarioID, "the nil id takes the expert level away")
+
+	body["number"], body["expert_scenario_id"] = 13, uuid.Nil
+	code, out = create()
+	require.Equal(t, http.StatusCreated, code, out)
+	var discoveryOnly scenarioModels.Challenge
+	require.NoError(t, stack.db.First(&discoveryOnly, "number = 13").Error)
+	assert.Nil(t, discoveryOnly.ExpertScenarioID, "the nil id creates no expert level")
 }
 
 func TestPublicChallenges_ListTheirLevels(t *testing.T) {
