@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"soli/formations/src/auth/casdoor"
 	emailServices "soli/formations/src/email/services"
@@ -408,24 +409,56 @@ func (s *ChallengeSubscriptions) SendWeekly(now time.Time) error {
 		return err
 	}
 	links := readChallengeLinks()
+	outcomes := map[weeklySendOutcome]int{}
 	for i := range due {
-		s.sendWeeklyTo(&due[i], challenge, links)
+		outcomes[s.sendWeeklyTo(&due[i], challenge, links)]++
 	}
-	return nil
+	return recordChallengeMailing(s.db, challenge.Number, outcomes[weeklyMailSent], outcomes[weeklyMailFailed], now)
 }
 
-func (s *ChallengeSubscriptions) sendWeeklyTo(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks) {
+// weeklySendOutcome is what became of one address's weekly mail.
+type weeklySendOutcome int
+
+const (
+	// weeklyMailClaimedElsewhere: another run had claimed the address, or the
+	// claim could not be written; nothing was sent.
+	weeklyMailClaimedElsewhere weeklySendOutcome = iota
+	weeklyMailSent
+	weeklyMailFailed
+)
+
+func (s *ChallengeSubscriptions) sendWeeklyTo(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks) weeklySendOutcome {
 	claim := s.db.Model(&models.ChallengeSubscriber{}).
 		Where("id = ? AND last_sent_number = ?", subscriber.ID, subscriber.LastSentNumber).
 		Update("last_sent_number", challenge.Number)
 	if claim.Error != nil || claim.RowsAffected == 0 {
-		return
+		return weeklyMailClaimedElsewhere
 	}
 	if err := s.mailWeekly(subscriber, challenge, links); err != nil {
 		slog.Error("could not mail the challenge of the week", "subscriber_id", subscriber.ID, "number", challenge.Number, "err", err)
 		s.db.Model(&models.ChallengeSubscriber{}).Where("id = ? AND last_sent_number = ?", subscriber.ID, challenge.Number).
 			Update("last_sent_number", subscriber.LastSentNumber)
+		return weeklyMailFailed
 	}
+	return weeklyMailSent
+}
+
+// recordChallengeMailing adds a run's counts to the challenge's mailing row,
+// creating it on the first run that mailed anyone. A run that tried nobody
+// writes nothing.
+func recordChallengeMailing(db *gorm.DB, number, sent, failed int, now time.Time) error {
+	if sent+failed == 0 {
+		return nil
+	}
+	mailing := models.ChallengeMailing{ID: uuid.New(), Number: number, StartedAt: now, LastSentAt: now, Recipients: sent, Failed: failed}
+	return db.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "number"}},
+		DoUpdates: clause.Assignments(map[string]any{
+			"recipients":   gorm.Expr("challenge_mailings.recipients + ?", sent),
+			"failed":       gorm.Expr("challenge_mailings.failed + ?", failed),
+			"last_sent_at": now,
+		}),
+	}).Create(&mailing).Error
 }
 
 func (s *ChallengeSubscriptions) mailWeekly(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks) error {
