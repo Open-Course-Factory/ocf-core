@@ -4,8 +4,10 @@ package authorization_tests
 // anyone else it does not exist yet, and a preview never counts.
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -41,4 +43,36 @@ func TestPublicChallenge_Unpublished_OnlyAnAdministratorReadsIt_NeverCached(t *t
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"title_fr":"Le serveur"`)
 	assert.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"), "a shared cache must not hand the preview to visitors")
+}
+
+// startedPreview starts challenge number as mxAdmin, and returns the run.
+func startedPreview(t *testing.T, stack *matrixStack, number int) (scenarioModels.ScenarioSession, string) {
+	t.Helper()
+	rec := publicRequest(t, stack, http.MethodPost, "/api/v1/public/challenges/"+strconv.Itoa(number)+"/start", mxAdmin)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var started struct {
+		SessionID string `json:"session_id"`
+		Token     string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &started))
+	var run scenarioModels.ScenarioSession
+	require.NoError(t, stack.db.First(&run, "id = ?", started.SessionID).Error)
+	return run, started.Token
+}
+
+func TestStartChallenge_Unpublished_AnAdministratorPlaysAPreviewThatCountsNothing(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	seedChallenge(t, stack.db, 8, scenarioModels.ScenarioMachineLocal, time.Now().Add(48*time.Hour))
+
+	assert.Equal(t, http.StatusNotFound, publicRequest(t, stack, http.MethodPost, "/api/v1/public/challenges/8/start", mxLearner).Code)
+
+	run, _ := startedPreview(t, stack, 8)
+	assert.True(t, run.IsPreview)
+	assert.Nil(t, run.ChallengeNumber, "its ready and finish are not counted")
+	var events int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeEvent{}).Count(&events).Error)
+	assert.Zero(t, events, "its start is not counted")
 }
