@@ -4,6 +4,7 @@ package authorization_tests
 // refused at either level, on create and on edit.
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -85,4 +86,29 @@ func TestMarkChallengeLabs_BackfillsTheLabsChallengesRun(t *testing.T) {
 		discovery: scenarioModels.ScenarioKindChallenge, expert.ID: scenarioModels.ScenarioKindChallenge,
 		gone: scenarioModels.ScenarioKindCourse, course.ID: scenarioModels.ScenarioKindCourse,
 	}, kinds, "a deleted challenge's lab is left as it is")
+}
+
+// The generic list filters on the kind: ?kind=challenge, ?kind=course.
+func TestScenarioList_FiltersByKind(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	challenge := publicLab(t, stack, "only-challenge-lab", scenarioModels.ScenarioKindChallenge)
+
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/scenarios?kind=challenge&size=100"})
+	require.Equal(t, http.StatusOK, code, body)
+	var page struct {
+		Data []struct {
+			ID   uuid.UUID `json:"id"`
+			Kind string    `json:"kind"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &page))
+	require.Len(t, page.Data, 1, body)
+	assert.Equal(t, challenge.ID, page.Data[0].ID)
+	assert.Equal(t, scenarioModels.ScenarioKindChallenge, page.Data[0].Kind)
+
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/scenarios?kind=course&size=100"})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.NotContains(t, body, challenge.ID.String())
+	assert.Contains(t, body, `"kind":"course"`)
 }
