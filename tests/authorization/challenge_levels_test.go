@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	scenarioModels "soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 )
 
 // seedExpertLevel gives challenge number an expert level: a fresh public
@@ -44,7 +45,13 @@ func seedExpertLevel(t *testing.T, db *gorm.DB, number, stepCount int) uuid.UUID
 func completedExpertRun(t *testing.T, db *gorm.DB, number int) seededGuestRun {
 	t.Helper()
 	seedChallenge(t, db, number, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
-	run := seedGuestRun(t, db, seedExpertLevel(t, db, number, 1))
+	return completedRunOf(t, db, seedExpertLevel(t, db, number, 1))
+}
+
+// completedRunOf is a completed guest run of scenarioID: 100 s, two hints.
+func completedRunOf(t *testing.T, db *gorm.DB, scenarioID uuid.UUID) seededGuestRun {
+	t.Helper()
+	run := seedGuestRun(t, db, scenarioID)
 	ready := time.Now().Add(-10 * time.Minute)
 	done := ready.Add(100 * time.Second)
 	require.NoError(t, db.Model(&scenarioModels.ScenarioSession{}).Where("id = ?", run.id).
@@ -275,4 +282,55 @@ func TestChallengeEvents_ServerCountsCarryTheLevel(t *testing.T) {
 		{"level": "discovery", "start": float64(1), "ready": float64(0), "finish": float64(0)},
 		{"level": "expert", "start": float64(1), "ready": float64(1), "finish": float64(1)},
 	}, stats.Challenges[0].ByLevel)
+}
+
+func TestChallengeSubscriberResults_OnePerLevel(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriber := confirmedSubscriber(t, stack.db, mailer, "fan@example.com", "fr")
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	keep := func(run seededGuestRun) {
+		t.Helper()
+		require.NoError(t, subscriptions.Subscribe("fan@example.com", "fr", run.token))
+		out, err := subscriptions.Confirm(linkToken(t, subscriber))
+		require.NoError(t, err)
+		require.NotNil(t, out.ResultKept)
+	}
+	keep(completedExpertRun(t, stack.db, 7))
+	var challenge scenarioModels.Challenge
+	require.NoError(t, stack.db.First(&challenge, "number = 7").Error)
+	keep(completedRunOf(t, stack.db, challenge.ScenarioID))
+	keep(completedRunOf(t, stack.db, challenge.ScenarioID))
+
+	results := postPublic(t, stack, "/api/v1/public/challenge-subscribers/results", "203.0.113.2", map[string]any{"token": linkToken(t, subscriber)})
+	require.Equal(t, http.StatusOK, results.Code, results.Body.String())
+	var out struct {
+		Results []map[string]any `json:"results"`
+	}
+	require.NoError(t, json.Unmarshal(results.Body.Bytes(), &out))
+	var levels []any
+	for _, result := range out.Results {
+		assert.EqualValues(t, 7, result["number"])
+		levels = append(levels, result["level"])
+	}
+	assert.ElementsMatch(t, []any{"discovery", "expert"}, levels, "a new discovery time replaces the discovery one only")
+}
+
+func TestDropSubscriberResultNumberIndex_LetsASecondLevelBeKept(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	require.NoError(t, stack.db.Exec("CREATE UNIQUE INDEX idx_challenge_subscriber_result ON challenge_subscriber_results (subscriber_id, number)").Error)
+	subscriberID := uuid.New()
+	keep := func(level string) error {
+		return stack.db.Create(&scenarioModels.ChallengeSubscriberResult{
+			ID: uuid.New(), SubscriberID: subscriberID, Number: 3, Level: level, CompletedAt: time.Now(),
+		}).Error
+	}
+	require.NoError(t, keep("discovery"))
+	require.Error(t, keep("expert"), "the index of a database from before the levels")
+
+	scenarioModels.DropSubscriberResultNumberIndex(stack.db)
+	scenarioModels.DropSubscriberResultNumberIndex(stack.db)
+	assert.NoError(t, keep("expert"))
+	assert.Error(t, keep("expert"), "still one per level")
 }
