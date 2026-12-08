@@ -34,7 +34,13 @@ type ChallengeSubscriber struct {
 	// LastSentNumber is the newest challenge this address was told about, or
 	// already knew of when it signed up.
 	LastSentNumber int `gorm:"not null;default:0"`
-	CreatedAt      time.Time
+	// WeeklyFailedAttempts is how many times the newest challenge's mail
+	// failed to this address, the last one at WeeklyLastFailedAt: retries are
+	// spaced and capped (services.SendWeekly). Failures from before the
+	// challenge was out were for an older one, and do not count.
+	WeeklyFailedAttempts int `gorm:"not null;default:0"`
+	WeeklyLastFailedAt   *time.Time
+	CreatedAt            time.Time
 }
 
 func (ChallengeSubscriber) TableName() string { return "challenge_subscribers" }

@@ -16,8 +16,8 @@ type ChallengeMailing struct {
 	StartedAt  time.Time `gorm:"not null"`
 	LastSentAt time.Time `gorm:"not null"`
 	Recipients int       `gorm:"not null;default:0"`
-	// Failed counts failed sends: an address that keeps failing is tried, and
-	// counted, on every run of the job.
+	// Failed counts the addresses given up on after their last failed attempt,
+	// once each; a failure still to be retried is not counted.
 	Failed int `gorm:"not null;default:0"`
 }
 
