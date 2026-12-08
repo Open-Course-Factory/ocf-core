@@ -39,8 +39,12 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 							ExpertScenarioID:       model.ExpertScenarioID,
 							ExpertEstimatedMinutes: model.ExpertEstimatedMinutes,
 						},
-						CreatedAt: model.CreatedAt,
-						UpdatedAt: model.UpdatedAt,
+						// ponytail: the generic read loads the picture to answer this
+						// (SELECT *, as it always did); a select hook in entity
+						// management, or the picture in its own table, if the list grows.
+						HasCardBackground: len(model.CardBackground) > 0,
+						CreatedAt:         model.CreatedAt,
+						UpdatedAt:         model.UpdatedAt,
 					}, nil
 				},
 				DtoToModel: func(input dto.CreateChallengeInput) *models.Challenge {

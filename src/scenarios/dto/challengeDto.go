@@ -43,8 +43,11 @@ type EditChallengeInput struct {
 type ChallengeOutput struct {
 	ID uuid.UUID `json:"id"`
 	CreateChallengeInput
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// HasCardBackground: a theme picture is stored for the cards
+	// (PUT /challenges/:id/background).
+	HasCardBackground bool      `json:"has_card_background"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // PublicChallengeOutput is what anyone may read of a published challenge.
