@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/errors"
 	config "soli/formations/src/configuration"
@@ -110,7 +111,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 
 // GetChallenge godoc
 // @Summary Get a published challenge
-// @Description A published challenge by its number, with its levels (discovery, then expert when it has one). No sign-in needed.
+// @Description A published challenge by its number, with its levels (discovery, then expert when it has one). No sign-in needed; a platform administrator also reads one not out yet, its preview.
 // @Tags public
 // @Produce json
 // @Param number path int true "Challenge number"
@@ -119,7 +120,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 // @Failure 404 {object} errors.APIError
 // @Router /public/challenges/{number} [get]
 func (c *challengeController) GetChallenge(ctx *gin.Context) {
-	challenge, ok := c.publishedChallenge(ctx)
+	challenge, ok := c.previewableChallenge(ctx)
 	if !ok {
 		return
 	}
@@ -132,7 +133,12 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 	if result, ok := services.VerifiedChallengeResult(challenge, ctx.Query("r")); ok {
 		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints, Level: result.Level}
 	}
-	ctx.Header("Cache-Control", "public, max-age=60")
+	cacheControl := "public, max-age=60"
+	if !services.ChallengePublished(challenge, time.Now()) {
+		// A preview: a shared cache must not hand it to visitors.
+		cacheControl = "private, no-store"
+	}
+	ctx.Header("Cache-Control", cacheControl)
 	ctx.JSON(http.StatusOK, out)
 }
 
@@ -578,12 +584,28 @@ func openGraphTags(preview openGraphPreview) string {
 // publishedChallenge is the challenge the :number parameter names, if it is
 // published. On failure it has answered the request, and reports false.
 func (c *challengeController) publishedChallenge(ctx *gin.Context) (*models.Challenge, bool) {
+	return c.challengeOfNumber(ctx, services.PublishedChallenges(time.Now()))
+}
+
+// previewableChallenge is publishedChallenge, or for a platform administrator
+// (IdentifyIfPresent) the challenge whatever its publish_at: the preview of a
+// challenge not out yet.
+func (c *challengeController) previewableChallenge(ctx *gin.Context) (*models.Challenge, bool) {
+	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
+		return c.challengeOfNumber(ctx)
+	}
+	return c.publishedChallenge(ctx)
+}
+
+// challengeOfNumber is the challenge the :number parameter names, among the
+// ones scopes keep. On failure it has answered the request, and reports false.
+func (c *challengeController) challengeOfNumber(ctx *gin.Context, scopes ...func(*gorm.DB) *gorm.DB) (*models.Challenge, bool) {
 	number, err := strconv.Atoi(ctx.Param("number"))
 	var challenge models.Challenge
 	if err == nil {
 		// The theme picture, up to megabytes, only for the routes that draw
 		// or serve it (withBackground).
-		err = c.db.Omit("card_background").Scopes(services.PublishedChallenges(time.Now())).Where("number = ?", number).First(&challenge).Error
+		err = c.db.Omit("card_background").Scopes(scopes...).Where("number = ?", number).First(&challenge).Error
 	}
 	if err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")

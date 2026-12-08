@@ -259,7 +259,12 @@ func PurgeGuestRuns(db *gorm.DB, cutoff time.Time) error {
 }
 
 // PublishedChallenges keeps the challenges out by now: the one place that says
-// what "published" means.
+// what "published" means, with ChallengePublished its twin for a loaded row.
 func PublishedChallenges(now time.Time) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB { return db.Where("publish_at <= ?", now) }
+}
+
+// ChallengePublished is PublishedChallenges for a challenge already read.
+func ChallengePublished(challenge *models.Challenge, now time.Time) bool {
+	return !challenge.PublishAt.After(now)
 }
