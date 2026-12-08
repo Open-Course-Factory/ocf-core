@@ -212,18 +212,23 @@ func (s *ScenarioSessionService) MarkRunReady(terminalSessionID string) {
 		return
 	}
 	var run models.ScenarioSession
-	if err := s.db.Select("challenge_number", "challenge_device").
+	if err := s.db.Select("challenge_number", "challenge_device", "scenario_id").
 		Where("terminal_session_id = ?", terminalSessionID).First(&run).Error; err == nil {
 		countGuestChallengeRun(s.db, &run, ChallengeEventReady)
 	}
 }
 
 // countGuestChallengeRun counts event for a guest's run of a public
-// challenge, and nothing for any other run.
+// challenge, at the level its lab is, and nothing for any other run.
 func countGuestChallengeRun(db *gorm.DB, run *models.ScenarioSession, event string) {
-	if run.ChallengeNumber != nil {
-		RecordChallengeEvent(db, *run.ChallengeNumber, event, "", run.ChallengeDevice)
+	if run.ChallengeNumber == nil {
+		return
 	}
+	_, level, err := ChallengeOfScenario(db, run.ScenarioID)
+	if err != nil {
+		slog.Warn("could not read the level of a challenge run", "number", *run.ChallengeNumber, "err", err)
+	}
+	RecordChallengeEvent(db, *run.ChallengeNumber, event, "", run.ChallengeDevice, level)
 }
 
 // GuestRunRetention is how long a guest's runs are kept.

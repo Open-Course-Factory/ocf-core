@@ -213,7 +213,8 @@ func TestChallengeStats_AdminReadsCountsPerChallenge_MemberRefused(t *testing.T)
 		"views_by_source": [{"source":"linkedin","count":2},{"source":"direct","count":1}],
 		"refusals": [{"reason":"memory","count":1}],
 		"shares": [{"channel":"copy","count":1}],
-		"trainer_cta": 2}`, string(first))
+		"trainer_cta": 2,
+		"by_level": []}`, string(first))
 }
 
 func must(b []byte, err error) []byte {
@@ -235,7 +236,7 @@ func TestChallengeEvents_Table_HoldsNothingPersonal(t *testing.T) {
 	for _, column := range columns {
 		names = append(names, column.Name())
 	}
-	assert.ElementsMatch(t, []string{"id", "created_at", "updated_at", "deleted_at", "owner_ids", "challenge_number", "event", "detail", "device"}, names,
+	assert.ElementsMatch(t, []string{"id", "created_at", "updated_at", "deleted_at", "owner_ids", "challenge_number", "event", "detail", "device", "level"}, names,
 		"no address, run, session, user or user agent: the counts outlive the guest runs")
 	events := challengeEvents(t, stack.db)
 	require.Len(t, events, 1)

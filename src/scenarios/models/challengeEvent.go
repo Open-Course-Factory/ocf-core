@@ -11,6 +11,9 @@ type ChallengeEvent struct {
 	Event           string `gorm:"type:varchar(20);not null" json:"event" mapstructure:"event"`
 	Detail          string `gorm:"type:varchar(20);not null;default:''" json:"detail" mapstructure:"detail"`
 	Device          string `gorm:"type:varchar(10);not null;default:'unknown'" json:"device" mapstructure:"device"`
+	// Level is the run's level on the events the server writes (start, full,
+	// ready, finish); '' on the browser's, and on counts older than levels.
+	Level string `gorm:"type:varchar(10);not null;default:''" json:"level" mapstructure:"level"`
 }
 
 func (e ChallengeEvent) GetBaseModel() entityManagementModels.BaseModel {

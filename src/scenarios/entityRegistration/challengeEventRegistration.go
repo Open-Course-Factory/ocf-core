@@ -27,6 +27,7 @@ func RegisterChallengeEvent(service *ems.EntityRegistrationService) {
 							Event:           model.Event,
 							Detail:          model.Detail,
 							Device:          model.Device,
+							Level:           model.Level,
 						},
 						CreatedAt: model.CreatedAt,
 					}, nil
@@ -37,6 +38,7 @@ func RegisterChallengeEvent(service *ems.EntityRegistrationService) {
 						Event:           input.Event,
 						Detail:          input.Detail,
 						Device:          input.Device,
+						Level:           input.Level,
 					}
 				},
 				DtoToMap: func(dto.EditChallengeEventInput) map[string]any {

@@ -230,3 +230,49 @@ func TestSessionInfo_NamesTheChallengeLevelOfTheRun(t *testing.T) {
 	require.NoError(t, stack.db.Create(&lab).Error)
 	assert.Nil(t, levelOf(seedGuestRun(t, stack.db, lab.ID)), "a lab that is no challenge's has no level")
 }
+
+func TestChallengeEvents_ServerCountsCarryTheLevel(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 5, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	seedExpertLevel(t, stack.db, 5, 1)
+
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	require.Equal(t, http.StatusCreated, startChallengeFrom(t, stack, 5, `{"device":"phone"}`).Code)
+	rec := startChallengeFrom(t, stack, 5, `{"device":"tablet","level":"expert"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var started struct {
+		SessionID string `json:"session_id"`
+		Token     string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &started))
+	var expertRun scenarioModels.ScenarioSession
+	require.NoError(t, stack.db.First(&expertRun, "id = ?", started.SessionID).Error)
+	finishRun(t, stack, started.Token, expertRun)
+	openGuestChallenges(t, stack.db, true, `{"cap":0,"per_ip_per_10min":100}`)
+	require.Equal(t, http.StatusServiceUnavailable, startChallengeFrom(t, stack, 5, `{"device":"tablet","level":"expert"}`).Code)
+	require.Equal(t, http.StatusNoContent, postChallengeEvent(t, stack, 5, `{"event":"view","detail":"direct","device":"phone"}`))
+
+	var counted []string
+	for _, e := range challengeEvents(t, stack.db) {
+		counted = append(counted, e.Event+" "+e.Device+" "+e.Level)
+	}
+	assert.Equal(t, []string{
+		"start phone discovery", "start tablet expert", "ready tablet expert", "finish tablet expert", "full tablet expert", "view phone ",
+	}, counted, "the server knows the level; the browser's events carry none")
+
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/challenge-stats"})
+	require.Equal(t, http.StatusOK, code, body)
+	var stats struct {
+		Challenges []struct {
+			ByLevel []map[string]any `json:"by_level"`
+		} `json:"challenges"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &stats))
+	require.Len(t, stats.Challenges, 1)
+	assert.Equal(t, []map[string]any{
+		{"level": "discovery", "start": float64(1), "ready": float64(0), "finish": float64(0)},
+		{"level": "expert", "start": float64(1), "ready": float64(1), "finish": float64(1)},
+	}, stats.Challenges[0].ByLevel)
+}
