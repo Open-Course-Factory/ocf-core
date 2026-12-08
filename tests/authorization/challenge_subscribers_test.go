@@ -32,12 +32,15 @@ type sentMail struct {
 }
 
 // recordingMailer keeps what it is asked to send; failing makes it refuse.
+// attempts counts every send it was asked for, refused or not.
 type recordingMailer struct {
-	sent    []sentMail
-	failing bool
+	sent     []sentMail
+	failing  bool
+	attempts int
 }
 
 func (m *recordingMailer) SendAlternativeEmail(to, subject, html, text string, headers map[string]string) error {
+	m.attempts++
 	if m.failing {
 		return errors.New("smtp down")
 	}
@@ -322,7 +325,7 @@ func TestChallengeWeeklyMail_NewestOnce_ConfirmedOnly(t *testing.T) {
 	assert.Equal(t, 2, subscriberOf(t, stack.db, "reader@example.com").LastSentNumber)
 }
 
-// A mail that fails is tried again on the next run, not marked as sent.
+// A mail that fails is not marked as sent: a run ten minutes later tries again.
 func TestChallengeWeeklyMail_SendFails_TriedAgain(t *testing.T) {
 	stack := subscriberStack(t)
 	mailer := &recordingMailer{}
@@ -336,9 +339,55 @@ func TestChallengeWeeklyMail_SendFails_TriedAgain(t *testing.T) {
 	assert.Equal(t, 0, subscriberOf(t, stack.db, "retry@example.com").LastSentNumber)
 
 	mailer.failing = false
-	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+	require.NoError(t, subscriptions.SendWeekly(time.Now().Add(scenarioServices.WeeklyMailRetryDelay)))
 	require.Len(t, mailer.sent, 1)
+	assert.Zero(t, subscriberOf(t, stack.db, "retry@example.com").WeeklyFailedAttempts, "a success clears the failures")
 	assert.Equal(t, "Challenge #1: The server", mailer.sent[0].subject)
+}
+
+// An address that keeps failing is tried three times, ten minutes apart at
+// least, then given up on for this challenge: counted once as failed, and
+// marked as told, so the next challenge still goes out to it.
+func TestChallengeWeeklyMail_AlwaysFailing_ThreeAttemptsThenGivenUp(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	confirmedSubscriber(t, stack.db, mailer, "bounce@example.com", "fr")
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	mailer.failing, mailer.attempts = true, 0
+
+	start := time.Now()
+	for _, after := range []time.Duration{0, time.Minute, 11 * time.Minute, 21 * time.Minute, 31 * time.Minute} {
+		require.NoError(t, subscriptions.SendWeekly(start.Add(after)))
+	}
+
+	assert.Equal(t, 3, mailer.attempts, "at t, t+11 min and t+21 min only")
+	assert.Equal(t, 1, subscriberOf(t, stack.db, "bounce@example.com").LastSentNumber, "given up on challenge #1")
+	mailing := mailingOf(t, stack.db, 1)
+	assert.Equal(t, 0, mailing.Recipients)
+	assert.Equal(t, 1, mailing.Failed, "one address given up on, not one per attempt")
+}
+
+// Failures on a challenge do not eat into the next one's attempts.
+func TestChallengeWeeklyMail_NewChallenge_AttemptsStartAgain(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	confirmedSubscriber(t, stack.db, mailer, "bounce@example.com", "fr")
+	start := time.Now()
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, start.Add(-time.Minute))
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	mailer.failing, mailer.attempts = true, 0
+
+	require.NoError(t, subscriptions.SendWeekly(start))
+	require.NoError(t, subscriptions.SendWeekly(start.Add(11*time.Minute)))
+	seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, start.Add(15*time.Minute))
+	for _, after := range []time.Duration{16, 26, 36, 46} {
+		require.NoError(t, subscriptions.SendWeekly(start.Add(after*time.Minute)))
+	}
+
+	assert.Equal(t, 2+3, mailer.attempts, "two on #1, then three on #2")
+	assert.Equal(t, 2, subscriberOf(t, stack.db, "bounce@example.com").LastSentNumber)
+	assert.Equal(t, 1, mailingOf(t, stack.db, 2).Failed)
 }
 
 func mailingOf(t *testing.T, db *gorm.DB, number int) scenarioModels.ChallengeMailing {
@@ -348,35 +397,39 @@ func mailingOf(t *testing.T, db *gorm.DB, number int) scenarioModels.ChallengeMa
 	return mailing
 }
 
-// Each run that mails someone adds its counts to the challenge's mailing row;
-// a run with nobody due writes nothing.
+// Each run that mails someone adds the addresses mailed to the challenge's
+// mailing row; a run that only met failures to retry, or nobody due, writes nothing.
 func TestChallengeWeeklyMail_RecordsTheMailingCounts(t *testing.T) {
 	stack := subscriberStack(t)
 	mailer := &recordingMailer{}
 	confirmedSubscriber(t, stack.db, mailer, "first@example.com", "fr")
-	confirmedSubscriber(t, stack.db, mailer, "second@example.com", "en")
 	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
 	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	start := time.Now()
 
 	mailer.failing = true
-	require.NoError(t, subscriptions.SendWeekly(time.Now()))
-	failedRun := mailingOf(t, stack.db, 1)
-	assert.Equal(t, 0, failedRun.Recipients)
-	assert.Equal(t, 2, failedRun.Failed)
-	assert.False(t, failedRun.StartedAt.IsZero())
+	require.NoError(t, subscriptions.SendWeekly(start))
+	var rows int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeMailing{}).Count(&rows).Error)
+	assert.Zero(t, rows, "a failure to retry is not counted yet")
 
 	mailer.failing = false
-	require.NoError(t, subscriptions.SendWeekly(time.Now()))
-	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+	require.NoError(t, subscriptions.SendWeekly(start.Add(scenarioServices.WeeklyMailRetryDelay)))
+	firstRun := mailingOf(t, stack.db, 1)
+	assert.Equal(t, 1, firstRun.Recipients)
+	assert.Zero(t, firstRun.Failed)
 
-	var rows int64
+	confirmedSubscriber(t, stack.db, mailer, "second@example.com", "en")
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriber{}).Where("email = ?", "second@example.com").Update("last_sent_number", 0).Error)
+	require.NoError(t, subscriptions.SendWeekly(start.Add(20*time.Minute)))
+	require.NoError(t, subscriptions.SendWeekly(start.Add(21*time.Minute)))
+
 	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeMailing{}).Count(&rows).Error)
 	assert.EqualValues(t, 1, rows, "one row per challenge")
 	mailing := mailingOf(t, stack.db, 1)
 	assert.Equal(t, 2, mailing.Recipients)
-	assert.Equal(t, 2, mailing.Failed)
-	assert.True(t, mailing.StartedAt.Equal(failedRun.StartedAt), "the first run started the mailing")
-	assert.False(t, mailing.LastSentAt.Before(failedRun.LastSentAt))
+	assert.True(t, mailing.StartedAt.Equal(firstRun.StartedAt), "the first counted run started the mailing")
+	assert.True(t, mailing.LastSentAt.After(firstRun.LastSentAt))
 }
 
 func TestPurgeUnconfirmedChallengeSubscribers_AfterAWeek(t *testing.T) {

@@ -396,7 +396,8 @@ func newestPublishedChallenge(db *gorm.DB, now time.Time) (*models.Challenge, bo
 //
 // Each address is claimed by moving its LastSentNumber before the mail goes,
 // so that two replicas running the job send it once. A mail that fails gives
-// the claim back, for the next run to try again.
+// the claim back, for a run WeeklyMailRetryDelay later to try again, until
+// WeeklyMailMaxAttempts: then the address is given up on for this challenge.
 func (s *ChallengeSubscriptions) SendWeekly(now time.Time) error {
 	if !ChallengeLinksEnabled() {
 		return ErrChallengeLinksDisabled
@@ -412,41 +413,76 @@ func (s *ChallengeSubscriptions) SendWeekly(now time.Time) error {
 	links := readChallengeLinks()
 	outcomes := map[weeklySendOutcome]int{}
 	for i := range due {
-		outcomes[s.sendWeeklyTo(&due[i], challenge, links)]++
+		outcomes[s.sendWeeklyTo(&due[i], challenge, links, now)]++
 	}
-	return recordChallengeMailing(s.db, challenge.Number, outcomes[weeklyMailSent], outcomes[weeklyMailFailed], now)
+	return recordChallengeMailing(s.db, challenge.Number, outcomes[weeklyMailSent], outcomes[weeklyMailGivenUp], now)
 }
+
+// A weekly mail that fails is tried again WeeklyMailRetryDelay later at the
+// earliest, WeeklyMailMaxAttempts times in all: enough for an SMTP outage,
+// and an address that always bounces is not hit every minute.
+const (
+	WeeklyMailMaxAttempts = 3
+	WeeklyMailRetryDelay  = 10 * time.Minute
+)
 
 // weeklySendOutcome is what became of one address's weekly mail.
 type weeklySendOutcome int
 
 const (
-	// weeklyMailClaimedElsewhere: another run had claimed the address, or the
-	// claim could not be written; nothing was sent.
-	weeklyMailClaimedElsewhere weeklySendOutcome = iota
+	// weeklyMailNotTried: the last failure is too recent, another run had
+	// claimed the address, or the claim could not be written; nothing was sent.
+	weeklyMailNotTried weeklySendOutcome = iota
 	weeklyMailSent
-	weeklyMailFailed
+	// weeklyMailRetrying: the send failed, and will be tried again.
+	weeklyMailRetrying
+	// weeklyMailGivenUp: the last attempt failed; the address is marked as
+	// told of this challenge, so that the next one still goes out to it.
+	weeklyMailGivenUp
 )
 
-func (s *ChallengeSubscriptions) sendWeeklyTo(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks) weeklySendOutcome {
+func (s *ChallengeSubscriptions) sendWeeklyTo(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks, now time.Time) weeklySendOutcome {
+	failures := failedAttemptsOn(subscriber, challenge)
+	if failures > 0 && now.Sub(*subscriber.WeeklyLastFailedAt) < WeeklyMailRetryDelay {
+		return weeklyMailNotTried
+	}
+	// The claim clears the failures: a send that succeeds, or the last one
+	// given up on, leaves none for the next challenge.
 	claim := s.db.Model(&models.ChallengeSubscriber{}).
 		Where("id = ? AND last_sent_number = ?", subscriber.ID, subscriber.LastSentNumber).
-		Update("last_sent_number", challenge.Number)
+		Updates(map[string]any{"last_sent_number": challenge.Number, "weekly_failed_attempts": 0, "weekly_last_failed_at": nil})
 	if claim.Error != nil || claim.RowsAffected == 0 {
-		return weeklyMailClaimedElsewhere
+		return weeklyMailNotTried
 	}
 	if err := s.mailWeekly(subscriber, challenge, links); err != nil {
-		slog.Error("could not mail the challenge of the week", "subscriber_id", subscriber.ID, "number", challenge.Number, "err", err)
-		s.db.Model(&models.ChallengeSubscriber{}).Where("id = ? AND last_sent_number = ?", subscriber.ID, challenge.Number).
-			Update("last_sent_number", subscriber.LastSentNumber)
-		return weeklyMailFailed
+		slog.Error("could not mail the challenge of the week", "subscriber_id", subscriber.ID, "number", challenge.Number, "attempt", failures+1, "err", err)
+		return s.recordWeeklyFailure(subscriber, challenge.Number, failures+1, now)
 	}
 	return weeklyMailSent
 }
 
-// recordChallengeMailing adds a run's counts to the challenge's mailing row,
-// creating it on the first run that mailed anyone. A run that tried nobody
-// writes nothing.
+// failedAttemptsOn is how many times challenge's mail already failed to subscriber.
+func failedAttemptsOn(subscriber *models.ChallengeSubscriber, challenge *models.Challenge) int {
+	if subscriber.WeeklyLastFailedAt == nil || subscriber.WeeklyLastFailedAt.Before(challenge.PublishAt) {
+		return 0
+	}
+	return subscriber.WeeklyFailedAttempts
+}
+
+// recordWeeklyFailure gives the claim back with the failure counted, for a
+// later run to try again; after the last attempt it keeps the claim.
+func (s *ChallengeSubscriptions) recordWeeklyFailure(subscriber *models.ChallengeSubscriber, number, failures int, now time.Time) weeklySendOutcome {
+	if failures >= WeeklyMailMaxAttempts {
+		return weeklyMailGivenUp
+	}
+	s.db.Model(&models.ChallengeSubscriber{}).Where("id = ? AND last_sent_number = ?", subscriber.ID, number).
+		Updates(map[string]any{"last_sent_number": subscriber.LastSentNumber, "weekly_failed_attempts": failures, "weekly_last_failed_at": now})
+	return weeklyMailRetrying
+}
+
+// recordChallengeMailing adds a run's counts to the challenge's mailing row:
+// the addresses mailed, and the ones given up on. It creates the row on the
+// first run that counts any; a run that counts none writes nothing.
 func recordChallengeMailing(db *gorm.DB, number, sent, failed int, now time.Time) error {
 	if sent+failed == 0 {
 		return nil
