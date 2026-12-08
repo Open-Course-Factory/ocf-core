@@ -259,6 +259,16 @@ type ChallengeSubscriberKeptResultOutput struct {
 	CompletedAt     time.Time `json:"completed_at"`
 }
 
+// ChallengeMailingOutput is a challenge's weekly mail as administrators read it.
+type ChallengeMailingOutput struct {
+	ID         uuid.UUID `json:"id"`
+	Number     int       `json:"number"`
+	StartedAt  time.Time `json:"started_at"`
+	LastSentAt time.Time `json:"last_sent_at"`
+	Recipients int       `json:"recipients"`
+	Failed     int       `json:"failed"`
+}
+
 // NoChallengeSubscriberInput: the mailing list is written only by its public
 // routes (services.ChallengeSubscriptions), never through the generic ones.
 type NoChallengeSubscriberInput struct{}

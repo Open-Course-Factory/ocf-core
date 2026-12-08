@@ -85,3 +85,35 @@ func RegisterChallengeSubscriberResult(service *ems.EntityRegistrationService) {
 		},
 	)
 }
+
+// RegisterChallengeMailing: administrators read what each challenge's weekly
+// mail reached; only SendWeekly writes it.
+func RegisterChallengeMailing(service *ems.EntityRegistrationService) {
+	ems.RegisterTypedEntity[models.ChallengeMailing, dto.NoChallengeSubscriberInput, dto.NoChallengeSubscriberInput, dto.ChallengeMailingOutput](
+		service,
+		"ChallengeMailing",
+		entityManagementInterfaces.TypedEntityRegistration[models.ChallengeMailing, dto.NoChallengeSubscriberInput, dto.NoChallengeSubscriberInput, dto.ChallengeMailingOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.ChallengeMailing, dto.NoChallengeSubscriberInput, dto.NoChallengeSubscriberInput, dto.ChallengeMailingOutput]{
+				ModelToDto: func(model *models.ChallengeMailing) (dto.ChallengeMailingOutput, error) {
+					return dto.ChallengeMailingOutput{
+						ID:         model.ID,
+						Number:     model.Number,
+						StartedAt:  model.StartedAt,
+						LastSentAt: model.LastSentAt,
+						Recipients: model.Recipients,
+						Failed:     model.Failed,
+					}, nil
+				},
+				DtoToModel: func(dto.NoChallengeSubscriberInput) *models.ChallengeMailing { return &models.ChallengeMailing{} },
+				DtoToMap:   func(dto.NoChallengeSubscriberInput) map[string]any { return map[string]any{} },
+			},
+			Roles: adminReadOnly,
+			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
+				Tag:        "challenge-subscribers",
+				EntityName: "ChallengeMailing",
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List the challenges' weekly mails", Description: "Per challenge: when its weekly mail first and last left, how many addresses got it, how many sends failed (admin only)", Tags: []string{"challenge-subscribers"}, Security: true},
+				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a challenge's weekly mail", Description: "A challenge's weekly mail counts, by ID (admin only)", Tags: []string{"challenge-subscribers"}, Security: true},
+			},
+		},
+	)
+}
