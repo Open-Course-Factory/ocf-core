@@ -6,10 +6,10 @@ import (
 	"soli/formations/src/scenarios/models"
 )
 
-// ScenarioMachineHook refuses an unknown machine or display, an app no
+// ScenarioMachineHook refuses an unknown kind, machine or display, an app no
 // scenario may offer on it, or a boot override a scenario may not set, on the
 // generic create and edit routes; the import paths check the same rules
-// (Scenario.MachineProblems) in ScenarioContentProblems.
+// (Scenario.SettingProblems) in ScenarioContentProblems.
 type ScenarioMachineHook struct {
 	hooks.BaseHook
 }
@@ -32,7 +32,13 @@ func (h *ScenarioMachineHook) Execute(ctx *hooks.HookContext) error {
 	case *models.Scenario:
 		scenario = *v
 	case map[string]any:
-		// DtoToMap dereferences the EditDto's pointers, so a patched value is a string.
+		// DtoToMap dereferences the EditDto's pointers, so a patched value is
+		// a string. An empty kind would be stored as is: the column default
+		// only fills a create.
+		if kind, set := v["kind"].(string); set && kind == "" {
+			return entityErrors.NewValidationError("kind", "kind is empty")
+		}
+		scenario.Kind, _ = v["kind"].(string)
 		scenario.Machine, _ = v["machine"].(string)
 		scenario.MachineApps, _ = v["machine_apps"].(string)
 		scenario.MachineDisplay, _ = v["machine_display"].(string)
@@ -40,7 +46,7 @@ func (h *ScenarioMachineHook) Execute(ctx *hooks.HookContext) error {
 	default:
 		return nil
 	}
-	if problems := scenario.MachineProblems(); len(problems) > 0 {
+	if problems := scenario.SettingProblems(); len(problems) > 0 {
 		return entityErrors.NewValidationError(problems[0].Field, problems[0].Problem)
 	}
 	return nil

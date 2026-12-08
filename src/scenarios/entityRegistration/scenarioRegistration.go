@@ -83,6 +83,9 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 					if input.PortExposureAllowed != nil {
 						updates["port_exposure_allowed"] = *input.PortExposureAllowed
 					}
+					if input.Kind != nil {
+						updates["kind"] = *input.Kind
+					}
 					if input.Machine != nil {
 						updates["machine"] = *input.Machine
 					}
@@ -204,6 +207,7 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		AllowedFlagPaths:     input.AllowedFlagPaths,
 		CrashTraps:           input.CrashTraps,
 		PortExposureAllowed:  input.PortExposureAllowed,
+		Kind:                 input.Kind,
 		Machine:              input.Machine,
 		MachineApps:          input.MachineApps,
 		MachineDisplay:       input.MachineDisplay,
@@ -245,6 +249,7 @@ func ScenarioToOutput(model *models.Scenario) dto.ScenarioOutput {
 		AllowedFlagPaths: model.AllowedFlagPaths,
 		CrashTraps:     model.CrashTraps,
 		PortExposureAllowed: model.PortExposureAllowed,
+		Kind:           model.Kind,
 		Machine:        model.Machine,
 		MachineApps:    model.MachineApps,
 		MachineDisplay: model.MachineDisplay,
