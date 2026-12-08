@@ -60,6 +60,7 @@ type Scenario struct {
 	// internet through the platform's relays, when the plan grants the
 	// network too (services.LocalMachineRelayFor). Off: the Debian mirror only.
 	MachineNetwork bool `gorm:"default:false" json:"machine_network" mapstructure:"machine_network"`
+
 	Objectives    string     `gorm:"type:text" json:"objectives,omitempty"`
 	Prerequisites  string     `gorm:"type:text" json:"prerequisites,omitempty"`
 	IntroText      string     `gorm:"type:text" json:"intro_text,omitempty"`

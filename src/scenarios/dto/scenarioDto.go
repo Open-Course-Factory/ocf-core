@@ -114,7 +114,8 @@ type ScenarioOutput struct {
 	// JSON object of the boot keys set over the platform's defaults.
 	MachineBoot    string             `json:"machine_boot,omitempty"`
 	// No omitempty: the editor shows the switch off, not unknown.
-	MachineNetwork bool               `json:"machine_network"`
+	MachineNetwork bool `json:"machine_network"`
+
 	// Which languages this scenario is offered in, and which one its own
 	// fields are written in. Without these on the output an editor cannot
 	// know a scenario is translatable at all.
