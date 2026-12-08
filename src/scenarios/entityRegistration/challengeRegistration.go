@@ -8,6 +8,8 @@ import (
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+
+	"github.com/google/uuid"
 )
 
 // RegisterChallenge: administrators only. Visitors read published challenges
@@ -22,16 +24,18 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 					return dto.ChallengeOutput{
 						ID: model.ID,
 						CreateChallengeInput: dto.CreateChallengeInput{
-							Number:           model.Number,
-							ScenarioID:       model.ScenarioID,
-							PublishAt:        model.PublishAt,
-							TitleFr:          model.TitleFr,
-							TitleEn:          model.TitleEn,
-							HookFr:           model.HookFr,
-							HookEn:           model.HookEn,
-							EstimatedMinutes: model.EstimatedMinutes,
-							OgImageURL:       model.OgImageURL,
-							MinStepSeconds:   model.MinStepSeconds,
+							Number:                 model.Number,
+							ScenarioID:             model.ScenarioID,
+							PublishAt:              model.PublishAt,
+							TitleFr:                model.TitleFr,
+							TitleEn:                model.TitleEn,
+							HookFr:                 model.HookFr,
+							HookEn:                 model.HookEn,
+							EstimatedMinutes:       model.EstimatedMinutes,
+							OgImageURL:             model.OgImageURL,
+							MinStepSeconds:         model.MinStepSeconds,
+							ExpertScenarioID:       model.ExpertScenarioID,
+							ExpertEstimatedMinutes: model.ExpertEstimatedMinutes,
 						},
 						CreatedAt: model.CreatedAt,
 						UpdatedAt: model.UpdatedAt,
@@ -39,16 +43,18 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 				},
 				DtoToModel: func(input dto.CreateChallengeInput) *models.Challenge {
 					return &models.Challenge{
-						Number:           input.Number,
-						ScenarioID:       input.ScenarioID,
-						PublishAt:        input.PublishAt,
-						TitleFr:          input.TitleFr,
-						TitleEn:          input.TitleEn,
-						HookFr:           input.HookFr,
-						HookEn:           input.HookEn,
-						EstimatedMinutes: input.EstimatedMinutes,
-						OgImageURL:       input.OgImageURL,
-						MinStepSeconds:   input.MinStepSeconds,
+						Number:                 input.Number,
+						ScenarioID:             input.ScenarioID,
+						PublishAt:              input.PublishAt,
+						TitleFr:                input.TitleFr,
+						TitleEn:                input.TitleEn,
+						HookFr:                 input.HookFr,
+						HookEn:                 input.HookEn,
+						EstimatedMinutes:       input.EstimatedMinutes,
+						OgImageURL:             input.OgImageURL,
+						MinStepSeconds:         input.MinStepSeconds,
+						ExpertScenarioID:       input.ExpertScenarioID,
+						ExpertEstimatedMinutes: input.ExpertEstimatedMinutes,
 					}
 				},
 				DtoToMap: func(input dto.EditChallengeInput) map[string]any {
@@ -83,6 +89,12 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 					if input.MinStepSeconds != nil {
 						updates["min_step_seconds"] = *input.MinStepSeconds
 					}
+					if input.ExpertScenarioID != nil {
+						updates["expert_scenario_id"] = expertScenarioUpdate(*input.ExpertScenarioID)
+					}
+					if input.ExpertEstimatedMinutes != nil {
+						updates["expert_estimated_minutes"] = *input.ExpertEstimatedMinutes
+					}
 					return updates
 				},
 			},
@@ -104,3 +116,11 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 	)
 }
 
+// expertScenarioUpdate is the expert_scenario_id an edit writes: the nil UUID
+// writes NULL, which a pointer field could not otherwise say.
+func expertScenarioUpdate(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
