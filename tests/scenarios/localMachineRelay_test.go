@@ -72,3 +72,40 @@ func TestGetSessionByTerminal_LocalRun_CarriesTheRelaysOnlyWhenTheLabGivesTheInt
 		assert.NotEmpty(t, response.Relay.Token)
 	}
 }
+
+// The token lets its holder reach the internet as the learner, in the
+// learner's log. A platform administrator may read the run, not borrow it.
+func TestGetSessionInfo_AdminReadingALearnersRun_GetsNoRelay(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	t.Setenv(terminalServices.LocalMachineRelaySigningKeyEnv, base64.StdEncoding.EncodeToString(private.Seed()))
+
+	db := freshTestDB(t)
+	pool := terminalModels.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	relay := terminalModels.LocalMachineRelay{PoolID: pool.ID, URL: "wss://relay-a.example.org/", Enabled: true}
+	terminalModels.NewLocalMachineRelayKey(&relay)
+	require.NoError(t, db.Create(&relay).Error)
+	scenario := models.Scenario{Name: "relay-" + uuid.NewString(), Title: "Relay", InstanceType: "s", CreatedByID: "creator-1",
+		Machine: models.ScenarioMachineLocal, MachineNetwork: true}
+	require.NoError(t, db.Create(&scenario).Error)
+	terminalID := terminalModels.LocalSessionIDPrefix + uuid.NewString()
+	require.NoError(t, db.Create(&terminalModels.Terminal{SessionID: terminalID, UserID: "learner-1", Name: "local",
+		State: terminalModels.StateRunning, ExpiresAt: time.Now().Add(time.Hour), Backend: terminalModels.LocalBackend,
+		ComposedFeatures: `{"network":true}`, UserTerminalKeyID: uuid.New()}).Error)
+	session := models.ScenarioSession{ScenarioID: scenario.ID, UserID: "learner-1", Machine: models.ScenarioMachineLocal,
+		TerminalSessionID: &terminalID, Status: "active", StartedAt: time.Now()}
+	require.NoError(t, db.Create(&session).Error)
+
+	// setupTestRouter acts as an administrator who does not own the run.
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/api/v1/scenario-sessions/"+session.ID.String()+"/info", nil)
+	setupTestRouter(db).ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	var response struct {
+		Relay *json.RawMessage `json:"relay"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+	assert.Nil(t, response.Relay)
+}

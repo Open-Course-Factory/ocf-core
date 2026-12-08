@@ -193,7 +193,13 @@ func (sc *scenarioController) GetSessionInfo(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusOK, sc.sessionResponse(session))
+	response := sc.sessionResponse(session)
+	// The relay token lets its holder reach the internet in the learner's
+	// name and log: an administrator reading the run must not get one.
+	if session.UserID != ctx.GetString("userId") {
+		response.Relay = nil
+	}
+	ctx.JSON(http.StatusOK, response)
 }
 
 // SeedScenario godoc
