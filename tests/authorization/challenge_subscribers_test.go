@@ -565,3 +565,36 @@ func TestChallengeMailingStatus_SaysWhetherMailsLeaveAndHowOften_AdminOnly(t *te
 	code, body = stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path})
 	assert.Equal(t, http.StatusForbidden, code, body)
 }
+
+func challengeIDOf(t *testing.T, db *gorm.DB, number int) string {
+	t.Helper()
+	var challenge scenarioModels.Challenge
+	require.NoError(t, db.Where("number = ?", number).First(&challenge).Error)
+	return challenge.ID.String()
+}
+
+// The preview is the weekly mail itself, rendered for nobody: its personal
+// links carry a visible placeholder. It works before CHALLENGE_LINK_KEY is set.
+func TestChallengeWeeklyMailPreview_RendersTheWeeklyMail_AdminOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	t.Setenv("CHALLENGE_LINK_KEY", "")
+	seedChallenge(t, stack.db, 3, scenarioModels.ScenarioMachineLocal, time.Now().Add(72*time.Hour))
+	path := "/api/v1/challenges/" + challengeIDOf(t, stack.db, 3) + "/weekly-mail-preview"
+
+	for lang, subject := range map[string]string{"fr": "Défi #3\u00a0: Le serveur", "en": "Challenge #3: The server"} {
+		code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path + "?lang=" + lang})
+		require.Equal(t, http.StatusOK, code, body)
+		var preview struct{ Subject, HTML string }
+		require.NoError(t, json.Unmarshal([]byte(body), &preview))
+		assert.Equal(t, subject, preview.Subject)
+		assert.Contains(t, preview.HTML, "https://www.labinux.com/challenges/3?src=mail")
+		assert.Contains(t, preview.HTML, "https://app.example.com/challenges/unsubscribe?t="+scenarioServices.WeeklyMailPreviewToken)
+	}
+
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path + "?lang=de"})
+	assert.Equal(t, http.StatusBadRequest, code, body)
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/challenges/" + uuid.NewString() + "/weekly-mail-preview?lang=fr"})
+	assert.Equal(t, http.StatusNotFound, code, body)
+	code, body = stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path + "?lang=fr"})
+	assert.Equal(t, http.StatusForbidden, code, body)
+}
