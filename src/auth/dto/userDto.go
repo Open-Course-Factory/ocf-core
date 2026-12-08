@@ -35,7 +35,6 @@ type CreateUserInput struct {
 	Password      string `json:"password" binding:"required"`
 	LastName      string `json:"lastName" binding:"required"`
 	FirstName     string `json:"firstName" binding:"required"`
-	DefaultRole   string `json:"defaultRole,omitempty"`
 	TosAcceptedAt string `json:"tosAcceptedAt" binding:"required"`
 	TosVersion    string `json:"tosVersion" binding:"required"`
 }
