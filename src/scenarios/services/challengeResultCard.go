@@ -2,7 +2,6 @@ package services
 
 import (
 	"bytes"
-	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -60,35 +59,35 @@ func resultCardFace(f *opentype.Font, size float64) font.Face {
 
 // DrawChallengeResultCard is result's card as a PNG: the same bytes for the
 // same challenge and result, so caches may keep it.
-func DrawChallengeResultCard(challenge *models.Challenge, result ChallengeResult) ([]byte, error) {
+func DrawChallengeResultCard(challenge *models.Challenge, result ChallengeResult, words ShareWords) ([]byte, error) {
 	card := image.NewRGBA(image.Rect(0, 0, resultCardWidth, resultCardHeight))
 	draw.Draw(card, card.Bounds(), image.NewUniform(billboardBackground), image.Point{}, draw.Src)
 	drawBrandDisc(card)
 
 	drawText(card, resultCardBold, 40, resultCardText, 110, "Labinux")
-	drawText(card, resultCardBold, 44, resultCardText, 230, fmt.Sprintf("Défi #%d · %s", challenge.Number, challenge.TitleFr))
-	drawText(card, resultCardRegular, 50, resultCardText, 320, "J'ai réussi le défi en")
+	drawText(card, resultCardBold, 44, resultCardText, 230, words.Kicker(challenge.Number)+" · "+words.Title(challenge))
+	drawText(card, resultCardRegular, 50, resultCardText, 320, words.solvedIn)
 	drawText(card, resultCardBold, 110, billboardAccent, 440, formatRunTime(result.Seconds))
-	drawText(card, resultCardRegular, 44, resultCardText, 515, sentence(frenchHintCount(result.Hints))+". Et vous\u00a0?")
-	drawText(card, resultCardRegular, 30, resultCardMuted, 575, "Sans compte, dans votre navigateur")
+	drawText(card, resultCardRegular, 44, resultCardText, 515, sentence(words.HintCount(result.Hints))+". "+words.yourTurn)
+	drawText(card, resultCardRegular, 30, resultCardMuted, 575, words.noAccount)
 
 	return encodeCard(card)
 }
 
 // DrawChallengeCard is challenge's own preview card as a PNG, for a link to
 // it that carries no result: its number, title and hook on the billboard.
-func DrawChallengeCard(challenge *models.Challenge) ([]byte, error) {
+func DrawChallengeCard(challenge *models.Challenge, words ShareWords) ([]byte, error) {
 	card := image.NewRGBA(image.Rect(0, 0, resultCardWidth, resultCardHeight))
 	draw.Draw(card, card.Bounds(), image.NewUniform(billboardBackground), image.Point{}, draw.Src)
 	drawBrandDisc(card)
 
 	drawText(card, resultCardBold, 40, resultCardText, 110, "Labinux")
-	drawText(card, resultCardBold, 44, billboardAccent, 230, fmt.Sprintf("Défi #%d", challenge.Number))
-	drawText(card, resultCardBold, 72, resultCardText, 320, challenge.TitleFr)
-	for i, line := range wrapLines(resultCardRegular, 36, challenge.HookFr, resultCardTextWidth, 3) {
+	drawText(card, resultCardBold, 44, billboardAccent, 230, words.Kicker(challenge.Number))
+	drawText(card, resultCardBold, 72, resultCardText, 320, words.Title(challenge))
+	for i, line := range wrapLines(resultCardRegular, 36, words.Hook(challenge), resultCardTextWidth, 3) {
 		drawText(card, resultCardRegular, 36, resultCardMuted, 390+i*48, line)
 	}
-	drawText(card, resultCardRegular, 30, resultCardMuted, 575, "Sans compte, dans votre navigateur")
+	drawText(card, resultCardRegular, 30, resultCardMuted, 575, words.noAccount)
 	return encodeCard(card)
 }
 

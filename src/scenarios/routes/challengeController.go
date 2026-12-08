@@ -300,7 +300,7 @@ func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
 		pageURL: services.FrontendBaseURL() + ctx.Query("path"),
 	}
 	if challenge := c.challengeOfPage(ctx.Query("path")); challenge != nil {
-		preview = challengePreview(challenge, ctx.Query("r"))
+		preview = challengePreview(challenge, ctx.Query("r"), services.ShareWordsFor(ctx.Query("lang")))
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
 	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(preview)))
@@ -326,22 +326,34 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 }
 
 // challengePreview is the challenge's own card, or the result share carries
-// when it is signed: a crawler re-reading og:url must keep that result.
-func challengePreview(challenge *models.Challenge, share string) openGraphPreview {
+// when it is signed, in the sharer's language: a crawler re-reading og:url
+// must keep that result and language.
+func challengePreview(challenge *models.Challenge, share string, words services.ShareWords) openGraphPreview {
 	page := services.FrontendBaseURL() + fmt.Sprintf("/challenges/%d", challenge.Number)
-	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, share)
-	if !ok {
-		image := challenge.OgImageURL
-		if image == "" {
-			image = page + "/card.png"
-		}
-		return openGraphPreview{title: fmt.Sprintf("Défi #%d · %s · Labinux", challenge.Number, challenge.TitleFr), description: challenge.HookFr, image: image, pageURL: page}
+	result, signed := services.VerifiedChallengeResult(challenge.ScenarioID, share)
+	var params []string
+	if signed {
+		params = append(params, "r="+url.QueryEscape(share))
 	}
-	query := "?r=" + url.QueryEscape(share)
-	return openGraphPreview{
-		title: challengeResultTitle(challenge, result), description: challenge.HookFr,
-		image: page + "/result.png" + query, pageURL: page + query,
+	if words.Lang != "fr" {
+		params = append(params, "lang="+words.Lang)
 	}
+	query := ""
+	if len(params) > 0 {
+		query = "?" + strings.Join(params, "&")
+	}
+	preview := openGraphPreview{
+		title:       fmt.Sprintf("%s · %s · Labinux", words.Kicker(challenge.Number), words.Title(challenge)),
+		description: words.Hook(challenge), image: challenge.OgImageURL, pageURL: page + query,
+	}
+	if preview.image == "" {
+		preview.image = page + "/card.png" + query
+	}
+	if signed {
+		preview.title = challengeResultTitle(challenge, result, words)
+		preview.image = page + "/result.png" + query
+	}
+	return preview
 }
 
 // GetResultCard godoc
@@ -364,7 +376,7 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusNotFound, "No such result")
 		return
 	}
-	card, err := services.DrawChallengeResultCard(challenge, result)
+	card, err := services.DrawChallengeResultCard(challenge, result, services.ShareWordsFor(ctx.Query("lang")))
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the result")
 		return
@@ -387,7 +399,7 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	card, err := services.DrawChallengeCard(challenge)
+	card, err := services.DrawChallengeCard(challenge, services.ShareWordsFor(ctx.Query("lang")))
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the challenge")
 		return
@@ -397,8 +409,8 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 }
 
 // challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice".
-func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult) string {
-	return fmt.Sprintf("Défi #%d — %s — %s", challenge.Number, challenge.TitleFr, result.Summary())
+func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult, words services.ShareWords) string {
+	return words.Kicker(challenge.Number) + " — " + words.Title(challenge) + " — " + result.Summary(words)
 }
 
 func openGraphTags(preview openGraphPreview) string {
