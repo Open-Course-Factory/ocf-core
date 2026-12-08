@@ -17,6 +17,10 @@ type CreateChallengeInput struct {
 	EstimatedMinutes int       `json:"estimated_minutes" mapstructure:"estimated_minutes"`
 	OgImageURL       string    `json:"og_image_url" mapstructure:"og_image_url"`
 	MinStepSeconds   int       `json:"min_step_seconds" mapstructure:"min_step_seconds"`
+	// ExpertScenarioID is the expert level's lab, null for a challenge with
+	// the discovery level only.
+	ExpertScenarioID       *uuid.UUID `json:"expert_scenario_id" mapstructure:"expert_scenario_id"`
+	ExpertEstimatedMinutes int        `json:"expert_estimated_minutes" mapstructure:"expert_estimated_minutes"`
 }
 
 type EditChallengeInput struct {
@@ -30,6 +34,9 @@ type EditChallengeInput struct {
 	EstimatedMinutes *int       `json:"estimated_minutes,omitempty" mapstructure:"estimated_minutes"`
 	OgImageURL       *string    `json:"og_image_url,omitempty" mapstructure:"og_image_url"`
 	MinStepSeconds   *int       `json:"min_step_seconds,omitempty" mapstructure:"min_step_seconds"`
+	// ExpertScenarioID: the nil UUID takes the expert level away.
+	ExpertScenarioID       *uuid.UUID `json:"expert_scenario_id,omitempty" mapstructure:"expert_scenario_id"`
+	ExpertEstimatedMinutes *int       `json:"expert_estimated_minutes,omitempty" mapstructure:"expert_estimated_minutes"`
 }
 
 // ChallengeOutput is the administrators' view of a challenge.

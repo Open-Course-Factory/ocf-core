@@ -4,6 +4,7 @@ package authorization_tests
 // an optional expert lab (ExpertScenarioID), each with its own steps and clock.
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -55,4 +56,47 @@ func TestChallengeLevels_ExpertRun_TimedAndSignedAsAChallenge(t *testing.T) {
 
 	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 7").Update("min_step_seconds", 200).Error)
 	assert.Empty(t, resultShareOf(t, stack, run), "the challenge's minimum step time judges the expert run too")
+}
+
+func TestChallengeEntity_ExpertLevel_CheckedLikeDiscovery(t *testing.T) {
+	stack := newMatrixStack(t)
+	w := stack.freshWorld(t)
+	expert := scenarioModels.Scenario{Name: "expert", Title: "Expert", SourceType: "seed", CreatedByID: mxAdmin, IsPublic: true}
+	require.NoError(t, stack.db.Create(&expert).Error)
+	body := map[string]any{
+		"number": 12, "scenario_id": w.scenPub, "publish_at": "2026-11-29T08:00:00Z", "title_fr": "Le serveur",
+		"expert_scenario_id": w.scenA, "expert_estimated_minutes": 30,
+	}
+	create := func() (int, string) {
+		return stack.do(t, mxAdmin, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})
+	}
+	code, out := create()
+	assert.Equal(t, http.StatusBadRequest, code, "an organization's scenario as expert: %s", out)
+	body["expert_scenario_id"] = w.scenPub
+	code, out = create()
+	assert.Equal(t, http.StatusBadRequest, code, "the discovery scenario again: %s", out)
+	body["expert_scenario_id"] = expert.ID
+	code, out = create()
+	require.Equal(t, http.StatusCreated, code, out)
+	assert.Contains(t, out, `"expert_scenario_id":"`+expert.ID.String()+`"`)
+	assert.Contains(t, out, `"expert_estimated_minutes":30`)
+
+	var saved scenarioModels.Challenge
+	require.NoError(t, stack.db.First(&saved, "number = 12").Error)
+	require.NotNil(t, saved.ExpertScenarioID)
+	assert.Equal(t, expert.ID, *saved.ExpertScenarioID)
+	assert.Equal(t, 30, saved.ExpertEstimatedMinutes)
+
+	patch := func(body map[string]any) (int, string) {
+		return stack.do(t, mxAdmin, matrixRequest{method: http.MethodPatch, path: "/api/v1/challenges/" + saved.ID.String(), body: body})
+	}
+	code, out = patch(map[string]any{"scenario_id": expert.ID})
+	assert.Equal(t, http.StatusBadRequest, code, "discovery moved onto the expert scenario: %s", out)
+	code, out = patch(map[string]any{"expert_scenario_id": w.scenA})
+	assert.Equal(t, http.StatusBadRequest, code, "expert moved onto an organization's scenario: %s", out)
+	code, out = patch(map[string]any{"expert_scenario_id": uuid.Nil})
+	require.Equal(t, http.StatusNoContent, code, out)
+	var cleared scenarioModels.Challenge
+	require.NoError(t, stack.db.First(&cleared, "number = 12").Error)
+	assert.Nil(t, cleared.ExpertScenarioID, "the nil id takes the expert level away")
 }
