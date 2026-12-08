@@ -515,3 +515,36 @@ func TestChallengeSubscriberEntities_AdminReadsWithoutTokens_MemberRefused_NoGen
 	require.Equal(t, http.StatusOK, code)
 	assert.Contains(t, body, `"email":"reader@example.com"`)
 }
+
+func TestChallengeMailingEntity_AdminReads_MemberRefused_NoGenericWrites(t *testing.T) {
+	stack := subscriberStack(t)
+	sentAt := time.Date(2026, 12, 8, 9, 0, 30, 0, time.UTC)
+	mailing := scenarioModels.ChallengeMailing{ID: uuid.New(), Number: 4, StartedAt: sentAt, LastSentAt: sentAt.Add(time.Minute), Recipients: 12, Failed: 1}
+	require.NoError(t, stack.db.Create(&mailing).Error)
+	collection, item := "/api/v1/challenge-mailings", "/api/v1/challenge-mailings/"+mailing.ID.String()
+
+	for _, path := range []string{collection, item} {
+		code, body := stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path})
+		assert.Equal(t, http.StatusForbidden, code, "%s: %s", path, body)
+	}
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: item})
+	require.Equal(t, http.StatusOK, code, body)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	assert.Equal(t, map[string]any{
+		"id": mailing.ID.String(), "number": float64(4), "started_at": "2026-12-08T09:00:30Z",
+		"last_sent_at": "2026-12-08T09:01:30Z", "recipients": float64(12), "failed": float64(1),
+	}, got)
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: collection})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, mailing.ID.String())
+
+	for _, req := range []matrixRequest{
+		{method: http.MethodPost, path: collection, body: map[string]any{}},
+		{method: http.MethodPatch, path: item, body: map[string]any{}},
+		{method: http.MethodDelete, path: item},
+	} {
+		code, body := stack.do(t, mxAdmin, req)
+		assert.Equal(t, http.StatusNotFound, code, "%s %s is not mounted: %s", req.method, req.path, body)
+	}
+}

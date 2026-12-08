@@ -598,6 +598,7 @@ func newMatrixStack(t *testing.T) *matrixStack {
 	scenarioRegistration.RegisterChallengeEvent(registry)
 	scenarioRegistration.RegisterChallengeSubscriber(registry)
 	scenarioRegistration.RegisterChallengeSubscriberResult(registry)
+	scenarioRegistration.RegisterChallengeMailing(registry)
 
 	scenarioController.RegisterScenarioPermissions(casdoor.Enforcer)
 	terminalController.RegisterTerminalPermissions(casdoor.Enforcer)
