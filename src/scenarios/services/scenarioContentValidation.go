@@ -58,7 +58,7 @@ func ScenarioContentProblems(scenario *models.Scenario) []string {
 			problems = append(problems, err.Error())
 		}
 	}
-	for _, problem := range scenario.MachineProblems() {
+	for _, problem := range scenario.SettingProblems() {
 		problems = append(problems, problem.Problem)
 	}
 	if len(scenario.Steps) == 0 {

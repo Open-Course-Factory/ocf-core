@@ -41,6 +41,10 @@ type Scenario struct {
 	// the lab at a public URL, when their plan allows it too. Off by default:
 	// a lab is not a hosting account.
 	PortExposureAllowed bool  `gorm:"default:false" json:"port_exposure_allowed"`
+	// Kind says what the lab is for: ScenarioKindCourse, the default, a lab
+	// of the catalogue and of classes; ScenarioKindChallenge, a lab a public
+	// challenge runs. Where it runs is Machine's business, not this one's.
+	Kind string `gorm:"type:varchar(20);not null;default:'course'" json:"kind" mapstructure:"kind"`
 	// Machine says where a run of this scenario runs: one of the
 	// ScenarioMachine* values. The platform switch, the learner's plan and the
 	// run's assignment decide the rest at launch.
@@ -196,6 +200,22 @@ func (Scenario) TableName() string {
 	return "scenarios"
 }
 
+// What a scenario is for (Scenario.Kind).
+const (
+	ScenarioKindCourse    = "course"
+	ScenarioKindChallenge = "challenge"
+)
+
+// ScenarioKindProblem says what is wrong with a scenario's kind, "" when
+// nothing is. Empty is the column default, course.
+func ScenarioKindProblem(kind string) string {
+	switch kind {
+	case "", ScenarioKindCourse, ScenarioKindChallenge:
+		return ""
+	}
+	return fmt.Sprintf("kind %q is not one of %s, %s", kind, ScenarioKindCourse, ScenarioKindChallenge)
+}
+
 // Where a scenario runs. Incus: a container, always. Local: a machine in the
 // learner's browser tab, for plans that allow it. ByAccount: a machine in the
 // browser for plans that make it their default, a container for the others.
@@ -230,16 +250,17 @@ func MachineMayRunLocally(machine string) bool {
 	return machine == ScenarioMachineLocal || machine == ScenarioMachineByAccount
 }
 
-// MachineFieldProblem is what is wrong with one of a scenario's machine fields.
-type MachineFieldProblem struct {
+// SettingProblem is what is wrong with one of a scenario's settings.
+type SettingProblem struct {
 	Field, Problem string
 }
 
-// MachineProblems checks the scenario's machine fields: machine,
+// SettingProblems checks the scenario's kind and its machine fields: machine,
 // machine_apps, machine_display and machine_boot. None when all are valid.
-func (s Scenario) MachineProblems() []MachineFieldProblem {
-	var problems []MachineFieldProblem
-	for _, check := range []MachineFieldProblem{
+func (s Scenario) SettingProblems() []SettingProblem {
+	var problems []SettingProblem
+	for _, check := range []SettingProblem{
+		{"kind", ScenarioKindProblem(s.Kind)},
 		{"machine", ScenarioMachineProblem(s.Machine)},
 		{"machine_apps", ScenarioMachineAppsProblem(s.MachineApps)},
 		{"machine_display", ScenarioMachineDisplayProblem(s.MachineDisplay)},
