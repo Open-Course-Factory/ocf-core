@@ -6,6 +6,7 @@ package authorization_tests
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -13,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	scenarioModels "soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 )
 
 func publicLab(t *testing.T, stack *matrixStack, name, kind string) scenarioModels.Scenario {
@@ -55,4 +57,32 @@ func TestChallengeEntity_CourseLab_Refused(t *testing.T) {
 func markChallengeLabs(t *testing.T, db *gorm.DB, ids ...uuid.UUID) {
 	t.Helper()
 	require.NoError(t, db.Model(&scenarioModels.Scenario{}).Where("id IN ?", ids).Update("kind", scenarioModels.ScenarioKindChallenge).Error)
+}
+
+// At startup, the labs the challenges already run become challenge labs; the
+// others stay course labs, and running it again changes nothing.
+func TestMarkChallengeLabs_BackfillsTheLabsChallengesRun(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	discovery := seedChallenge(t, stack.db, 31, scenarioModels.ScenarioMachineLocal, time.Now())
+	expert := publicLab(t, stack, "expert-of-31", scenarioModels.ScenarioKindCourse)
+	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 31").Update("expert_scenario_id", expert.ID).Error)
+	gone := seedChallenge(t, stack.db, 32, scenarioModels.ScenarioMachineLocal, time.Now())
+	require.NoError(t, stack.db.Where("number = 32").Delete(&scenarioModels.Challenge{}).Error)
+	course := publicLab(t, stack, "plain-course", scenarioModels.ScenarioKindCourse)
+
+	for range 2 {
+		require.NoError(t, scenarioServices.MarkChallengeLabs(stack.db))
+	}
+
+	kinds := map[uuid.UUID]string{}
+	for _, id := range []uuid.UUID{discovery, expert.ID, gone, course.ID} {
+		var lab scenarioModels.Scenario
+		require.NoError(t, stack.db.First(&lab, "id = ?", id).Error)
+		kinds[id] = lab.Kind
+	}
+	assert.Equal(t, map[uuid.UUID]string{
+		discovery: scenarioModels.ScenarioKindChallenge, expert.ID: scenarioModels.ScenarioKindChallenge,
+		gone: scenarioModels.ScenarioKindCourse, course.ID: scenarioModels.ScenarioKindCourse,
+	}, kinds, "a deleted challenge's lab is left as it is")
 }

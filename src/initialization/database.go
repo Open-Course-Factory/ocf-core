@@ -201,6 +201,9 @@ func AutoMigrateAll(db *gorm.DB) {
 	scenarioModels.DropSubscriberResultNumberIndex(db)
 	migrate(db, &scenarioModels.ChallengeEvent{})
 	migrate(db, &scenarioModels.ChallengeMailing{})
+	if err := scenarioServices.MarkChallengeLabs(db); err != nil {
+		log.Printf("could not mark the challenges' labs as challenge labs: %v", err)
+	}
 	migrate(db, &scenarioModels.ScenarioStepQuestion{})
 	migrate(db, &scenarioModels.ScenarioTranslation{})
 	migrate(db, &scenarioModels.ScenarioStepTranslation{})

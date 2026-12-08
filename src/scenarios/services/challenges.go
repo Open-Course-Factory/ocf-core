@@ -273,3 +273,13 @@ func ScheduledChallenges(now time.Time) func(*gorm.DB) *gorm.DB {
 func ChallengePublished(challenge *models.Challenge, now time.Time) bool {
 	return !challenge.PublishAt.After(now)
 }
+
+// MarkChallengeLabs makes every lab a live challenge runs, at either level, a
+// challenge lab: the startup backfill of Scenario.Kind. Idempotent.
+func MarkChallengeLabs(db *gorm.DB) error {
+	discovery := db.Model(&models.Challenge{}).Select("scenario_id")
+	expert := db.Model(&models.Challenge{}).Select("expert_scenario_id").Where("expert_scenario_id IS NOT NULL")
+	return db.Model(&models.Scenario{}).
+		Where("kind <> ? AND (id IN (?) OR id IN (?))", models.ScenarioKindChallenge, discovery, expert).
+		Update("kind", models.ScenarioKindChallenge).Error
+}
