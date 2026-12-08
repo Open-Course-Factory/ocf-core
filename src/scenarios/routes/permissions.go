@@ -138,6 +138,7 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 
 	access.RegisterEnforced(enforcer, "Challenge Administration",
 		access.RoutePermission{Path: "/api/v1/challenges/:id/background", Method: "PUT", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Set a challenge's theme picture, a 1200x630 PNG (admin only)"},
+		access.RoutePermission{Path: "/api/v1/challenges/mailing-status", Method: "GET", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Whether the challenges' weekly mails can leave, and how often the mail job runs (admin only)"},
 		access.RoutePermission{Path: "/api/v1/challenge-stats", Method: "GET", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Every public challenge's anonymous counts: views, refusals, starts, full, ready, finish, shares (admin only)"},
 	)
 

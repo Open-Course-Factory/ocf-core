@@ -343,6 +343,22 @@ func (c *challengeController) GetStats(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, stats)
 }
 
+// GetMailingStatus godoc
+// @Summary Whether the challenges' weekly mails can leave
+// @Description links_enabled is false while CHALLENGE_LINK_KEY is unset: no mail leaves. interval_minutes is how often the mail job runs, so a challenge's mail leaves within that much of its publish_at. Admin only.
+// @Tags challenges
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} dto.ChallengeMailingStatusOutput
+// @Failure 403 {object} errors.APIError
+// @Router /challenges/mailing-status [get]
+func (c *challengeController) GetMailingStatus(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, dto.ChallengeMailingStatusOutput{
+		LinksEnabled:    services.ChallengeLinksEnabled(),
+		IntervalMinutes: int(services.ChallengeWeeklyMailInterval / time.Minute),
+	})
+}
+
 // GetOpenGraph godoc
 // @Summary Open Graph tags of a public page
 // @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /challenges/{number}, the platform's for any other path.
