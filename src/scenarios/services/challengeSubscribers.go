@@ -40,6 +40,10 @@ const RunTokenGrace = 24 * time.Hour
 // confirmation before it is deleted.
 const UnconfirmedSubscriberRetention = 7 * 24 * time.Hour
 
+// ConfirmationResendCooldown is how long an address waits before a new
+// sign-up naming it mails it again.
+const ConfirmationResendCooldown = 10 * time.Minute
+
 // ChallengeLinkKeyEnv names the secret the mailed links are derived under, at
 // least 32 bytes. Its own, not the guest token key: the guest key must stay
 // free to rotate, and rotating this one breaks every link already mailed.
@@ -127,8 +131,23 @@ func (s *ChallengeSubscriptions) Subscribe(email, lang, runToken string) error {
 	if err != nil || !mailNeeded {
 		return err
 	}
+	// A plain sign-up waits out the cooldown; asking to keep a time needs a
+	// run just finished, which nobody can repeat fast.
+	if claimed, err := s.claimConfirmationMail(subscriber.ID, time.Now()); err != nil || (!claimed && pending == nil) {
+		return err
+	}
 	s.mailConfirmation(subscriber, pending)
 	return nil
+}
+
+// claimConfirmationMail records that subscriberID is mailed its confirmation
+// now, and says false when it already was within ConfirmationResendCooldown.
+// Skipping a mail loses nothing: the link mailed before is the same.
+func (s *ChallengeSubscriptions) claimConfirmationMail(subscriberID uuid.UUID, now time.Time) (bool, error) {
+	claim := s.db.Model(&models.ChallengeSubscriber{}).
+		Where("id = ? AND (confirmation_sent_at IS NULL OR confirmation_sent_at < ?)", subscriberID, now.Add(-ConfirmationResendCooldown)).
+		Update("confirmation_sent_at", now)
+	return claim.RowsAffected == 1, claim.Error
 }
 
 func normalizeSubscriberEmail(email, lang string) (string, error) {

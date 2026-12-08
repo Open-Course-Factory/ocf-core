@@ -356,6 +356,25 @@ func TestChallengeSubscribe_RateLimitedPerAddress(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, subscribe("198.51.100.8"), "another address has its own allowance")
 }
 
+// An address is mailed its confirmation once per cooldown, however many
+// sign-ups name it: nobody can flood someone's inbox through the list.
+func TestChallengeSubscribe_ConfirmationMailedOncePerCooldown(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+
+	require.NoError(t, subscriptions.Subscribe("victim@example.com", "fr", ""))
+	require.NoError(t, subscriptions.Subscribe("victim@example.com", "fr", ""))
+	require.NoError(t, subscriptions.Subscribe("victim@example.com", "en", ""))
+	assert.Len(t, mailer.sent, 1, "one mail within the cooldown")
+
+	past := time.Now().Add(-scenarioServices.ConfirmationResendCooldown - time.Minute)
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriber{}).Where("email = ?", "victim@example.com").
+		Update("confirmation_sent_at", past).Error)
+	require.NoError(t, subscriptions.Subscribe("victim@example.com", "fr", ""))
+	assert.Len(t, mailer.sent, 2, "mailed again once the cooldown is over")
+}
+
 // The mailed links are derived under their own key, never the guest one: the
 // guest key must stay free to rotate.
 func TestChallengeLinks_WithoutTheirKey_SignUpClosedAndNoWeeklyMail(t *testing.T) {
