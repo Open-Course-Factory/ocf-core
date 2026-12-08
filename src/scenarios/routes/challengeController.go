@@ -187,8 +187,18 @@ const (
 // device and the challenge's own language.
 func startInput(ctx *gin.Context) dto.GuestStartInput {
 	var input dto.GuestStartInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	return input
+}
+
+// publicBodyMaxBytes caps what a public challenge route reads: its bodies
+// hold a few short words, at most an address and a guest token.
+const publicBodyMaxBytes = 4096
+
+// limitPublicBody makes a longer body fail to decode instead of filling memory.
+func limitPublicBody(ctx *gin.Context) {
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, publicBodyMaxBytes)
 }
 
 // countRefusedStart counts a start refused while guests are closed, for a
@@ -285,6 +295,7 @@ func (c *challengeController) RecordEvent(ctx *gin.Context) {
 		return
 	}
 	var input dto.ChallengeEventInput
+	limitPublicBody(ctx)
 	if err := ctx.ShouldBindJSON(&input); err != nil || !services.IsBrowserChallengeEvent(input.Event, input.Detail, input.Device) {
 		errors.Respond(ctx, http.StatusBadRequest, "Unknown event, detail or device")
 		return
