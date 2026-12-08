@@ -156,7 +156,7 @@ func (c *challengeController) GetAvailability(ctx *gin.Context) {
 
 // StartChallenge godoc
 // @Summary Start a challenge without an account
-// @Description Starts a run of a published challenge on a machine in the visitor's browser, and returns the guest token that reaches that run only.
+// @Description Starts a run of a published challenge on a machine in the visitor's browser, and returns the guest token that reaches that run only. A platform administrator may also start a challenge not out yet: a preview, which counts in no statistic and keeps no result.
 // @Tags public
 // @Produce json
 // @Accept json
@@ -243,10 +243,11 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device, level 
 // full platform's refusal (which writes an event), is charged to the address;
 // any other failure is not.
 func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device string, start dto.GuestStartInput) startOutcome {
-	challenge, ok := c.publishedChallenge(ctx)
+	challenge, ok := c.previewableChallenge(ctx)
 	if !ok {
 		return startNotCharged
 	}
+	preview := !services.ChallengePublished(challenge, time.Now())
 	scenarioID, ok := challenge.LevelScenarioID(start.Level)
 	if !ok {
 		errors.Respond(ctx, http.StatusBadRequest, "This challenge has no such level")
@@ -267,7 +268,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
-		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device, level)
+		countGuestStart(c.db, preview, challenge.Number, services.ChallengeEventFull, device, level)
 		respondGuestsRefused(ctx, "full")
 		return startCharged
 	}
@@ -278,7 +279,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, start.Locale))
 	if err == nil {
-		err = c.db.Model(session).Updates(map[string]any{"challenge_number": challenge.Number, "challenge_device": device}).Error
+		err = c.db.Model(session).Updates(guestRunMarks(challenge.Number, device, preview)).Error
 	}
 	if err != nil {
 		slog.Error("failed to start a guest run", "scenario", scenario.Name, "err", err)
@@ -294,9 +295,26 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
-	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device, level)
+	countGuestStart(c.db, preview, challenge.Number, services.ChallengeEventStart, device, level)
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
 	return startCharged
+}
+
+// guestRunMarks mark a guest's run: a visitor's run of challenge number, its
+// ready and finish then counted with device; or an administrator's preview of
+// a challenge not out yet, which counts nothing and keeps no result.
+func guestRunMarks(number int, device string, preview bool) map[string]any {
+	if preview {
+		return map[string]any{"is_preview": true}
+	}
+	return map[string]any{"challenge_number": number, "challenge_device": device}
+}
+
+// countGuestStart counts a start or a full platform's refusal, except for a preview.
+func countGuestStart(db *gorm.DB, preview bool, number int, event, device, level string) {
+	if !preview {
+		services.RecordChallengeEvent(db, number, event, "", device, level)
+	}
 }
 
 // offeredLocale is the visitor's language when the challenge offers it in

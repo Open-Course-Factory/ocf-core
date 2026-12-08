@@ -96,7 +96,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	publicRoutes.GET("/challenges", allowPublicSiteOrigins, challengeCtrl.ListChallenges)
 	publicRoutes.GET("/challenges/:number", allowPublicSiteOrigins, middleware.IdentifyIfPresent(), challengeCtrl.GetChallenge)
 	publicRoutes.GET("/availability", allowPublicSiteOrigins, challengeCtrl.GetAvailability)
-	publicRoutes.POST("/challenges/:number/start", challengeCtrl.StartChallenge)
+	publicRoutes.POST("/challenges/:number/start", middleware.IdentifyIfPresent(), challengeCtrl.StartChallenge)
 	publicRoutes.POST("/challenges/:number/events", allowPublicSiteOrigins, challengeCtrl.RecordEvent)
 	publicRoutes.GET("/og", challengeCtrl.GetOpenGraph)
 	publicRoutes.GET("/challenges/:number/result.png", challengeCtrl.GetResultCard)
