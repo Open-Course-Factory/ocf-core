@@ -73,7 +73,7 @@ func InitDefaultTemplates(db *gorm.DB) {
 			IsSystem: true,
 		},
 		challengeTemplate(ChallengeWeeklyTemplate, "Public challenge of the week",
-			"Monday mail of the public challenges' mailing list: the new challenge, the subscriber's last time, the unsubscribe link",
+			"Weekly mail of the public challenges' mailing list: the new challenge, the subscriber's last time, the unsubscribe link",
 			getChallengeWeeklyTemplate()),
 		challengeTemplate(ChallengeConfirmTemplate, "Public challenges: confirm the address",
 			"Double opt-in of the public challenges' mailing list, or keeping a run's time on a confirmed address",

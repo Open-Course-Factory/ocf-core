@@ -40,6 +40,11 @@ const RunTokenGrace = 24 * time.Hour
 // confirmation before it is deleted.
 const UnconfirmedSubscriberRetention = 7 * 24 * time.Hour
 
+// ChallengeWeeklyMailInterval is how often the weekly mail job looks for a
+// newly published challenge: each challenge's publish_at is the release
+// setting, so its mail leaves within this much of it.
+const ChallengeWeeklyMailInterval = time.Minute
+
 // ConfirmationResendCooldown is how long an address waits before a new
 // sign-up naming it mails it again.
 const ConfirmationResendCooldown = 10 * time.Minute
@@ -210,7 +215,7 @@ func (s *ChallengeSubscriptions) recordSubscription(email, lang string, pending 
 }
 
 // createSubscriber starts the address after the challenges already out: the
-// first Monday mail is the next one.
+// first weekly mail is the next one.
 func (s *ChallengeSubscriptions) createSubscriber(email, lang string, pendingID *uuid.UUID) (*models.ChallengeSubscriber, error) {
 	seed := make([]byte, 32)
 	if _, err := rand.Read(seed); err != nil {
