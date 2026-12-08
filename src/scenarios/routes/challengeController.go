@@ -281,14 +281,6 @@ func (c *challengeController) offeredLocale(scenarioID uuid.UUID, locale string)
 	return locale
 }
 
-// GetOpenGraph godoc
-// @Summary Open Graph tags of a public page
-// @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /challenges/{number}, the platform's for any other path.
-// @Tags public
-// @Produce html
-// @Param path query string true "Page path, e.g. /challenges/6"
-// @Success 200 {string} string
-// @Router /public/og [get]
 // RecordEvent counts what only the visitor's browser sees: a view, a refusal,
 // a share or a click on the trainers' link. Nothing about the visitor is kept.
 func (c *challengeController) RecordEvent(ctx *gin.Context) {
@@ -320,6 +312,16 @@ func (c *challengeController) GetStats(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, stats)
 }
 
+// GetOpenGraph godoc
+// @Summary Open Graph tags of a public page
+// @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /challenges/{number}, the platform's for any other path.
+// @Tags public
+// @Produce html
+// @Param path query string true "Page path, e.g. /challenges/6"
+// @Param r query string false "A shared result (result_share)"
+// @Param lang query string false "The sharer's language: en, else French"
+// @Success 200 {string} string
+// @Router /public/og [get]
 func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
 	preview := openGraphPreview{
 		title: "Labinux", description: "Des labs Linux et DevOps qui tournent dans votre navigateur.",
