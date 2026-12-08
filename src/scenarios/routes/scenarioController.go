@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"soli/formations/src/auth/errors"
 	"soli/formations/src/scenarios/dto"
@@ -133,6 +134,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		Grade:                      session.Grade,
 		StartedAt:                  session.StartedAt,
 		ReadyAt:                    session.ReadyAt,
+		ServerTime:                 time.Now(),
 	}
 	response.DurationSeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
 	response.PenaltySeconds = services.ChallengePenaltySeconds(sc.db, session)

@@ -376,6 +376,23 @@ func TestReadyAt_SetOnceFromTheFirstConsoleAttach(t *testing.T) {
 	assert.True(t, first.Equal(*run.ReadyAt), "ready_at is set once")
 }
 
+// A run's info carries the server's time, so a page whose computer clock is
+// off still counts a challenge's clock from ready_at correctly.
+func TestSessionInfo_CarriesTheServerTime(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	w := stack.freshWorld(t)
+	guest := seedGuestRun(t, stack.db, w.scenA)
+
+	code, body := stack.do(t, guest.token, matrixRequest{method: http.MethodGet, path: "/api/v1/scenario-sessions/" + guest.id.String() + "/info"})
+	require.Equal(t, http.StatusOK, code, body)
+	var info struct {
+		ServerTime time.Time `json:"server_time"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &info))
+	assert.WithinDuration(t, time.Now(), info.ServerTime, 5*time.Second)
+}
+
 func TestChallengeTiming_CompletedRun_DurationAndPlausible(t *testing.T) {
 	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
 	stack := newMatrixStack(t)
