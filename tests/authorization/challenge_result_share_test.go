@@ -147,3 +147,41 @@ func TestChallengeResultShare_Card_DrawsAPublishedChallenge(t *testing.T) {
 	assert.Equal(t, image.Rect(0, 0, 1200, 630), card.Bounds())
 	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/99/card.png").Code)
 }
+
+func TestChallengeResultShare_OpenGraph_SpeaksTheSharersLanguage(t *testing.T) {
+	stack := subscriberStack(t)
+	share := resultShareOf(t, stack, completedGuestRun(t, stack.db, 7))
+	og := func(query string) string {
+		rec := getPublic(t, stack, "/api/v1/public/og?path=/challenges/7&"+query)
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+
+	tags := og("lang=en")
+	assert.Contains(t, tags, `<meta property="og:title" content="Challenge #7 · The server · Labinux">`)
+	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/challenges/7/card.png?lang=en">`)
+	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges/7?lang=en">`)
+
+	tags = og("lang=en&r=" + url.QueryEscape(share))
+	assert.Contains(t, tags, `<meta property="og:title" content="Challenge #7 — The server — 2 min 25, 2 hints">`)
+	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/challenges/7/result.png?r=`+share+`&amp;lang=en">`)
+	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges/7?r=`+share+`&amp;lang=en">`)
+
+	assert.Contains(t, og("lang=de"), `<meta property="og:title" content="Défi #7 · Le serveur · Labinux">`, "any other language reads French")
+	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 7").Update("title_en", "").Error)
+	assert.Contains(t, og("lang=en"), `<meta property="og:title" content="Challenge #7 · Le serveur · Labinux">`, "a missing translation falls back to French")
+}
+
+func TestChallengeResultShare_Pictures_SpeakTheSharersLanguage(t *testing.T) {
+	stack := subscriberStack(t)
+	share := resultShareOf(t, stack, completedGuestRun(t, stack.db, 7))
+	for _, path := range []string{"/api/v1/public/challenges/7/card.png", "/api/v1/public/challenges/7/result.png?r=" + url.QueryEscape(share) + "&"} {
+		if !strings.Contains(path, "?") {
+			path += "?"
+		}
+		fr := getPublic(t, stack, path+"lang=fr")
+		en := getPublic(t, stack, path+"lang=en")
+		require.Equal(t, http.StatusOK, en.Code, path)
+		assert.NotEqual(t, fr.Body.Bytes(), en.Body.Bytes(), "the English picture differs: %s", path)
+	}
+}
