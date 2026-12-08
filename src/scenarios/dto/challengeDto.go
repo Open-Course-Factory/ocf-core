@@ -259,6 +259,13 @@ type ChallengeSubscriberKeptResultOutput struct {
 	CompletedAt     time.Time `json:"completed_at"`
 }
 
+// ChallengeMailingStatusOutput says whether the weekly mails can leave, and
+// how often the job looks for a newly published challenge.
+type ChallengeMailingStatusOutput struct {
+	LinksEnabled    bool `json:"links_enabled"`
+	IntervalMinutes int  `json:"interval_minutes"`
+}
+
 // ChallengeMailingOutput is a challenge's weekly mail as administrators read it.
 type ChallengeMailingOutput struct {
 	ID         uuid.UUID `json:"id"`

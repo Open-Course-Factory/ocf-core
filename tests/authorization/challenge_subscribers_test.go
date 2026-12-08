@@ -548,3 +548,20 @@ func TestChallengeMailingEntity_AdminReads_MemberRefused_NoGenericWrites(t *test
 		assert.Equal(t, http.StatusNotFound, code, "%s %s is not mounted: %s", req.method, req.path, body)
 	}
 }
+
+func TestChallengeMailingStatus_SaysWhetherMailsLeaveAndHowOften_AdminOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	path := "/api/v1/challenges/mailing-status"
+
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.JSONEq(t, `{"links_enabled":true,"interval_minutes":1}`, body)
+
+	t.Setenv("CHALLENGE_LINK_KEY", "")
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.JSONEq(t, `{"links_enabled":false,"interval_minutes":1}`, body)
+
+	code, body = stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path})
+	assert.Equal(t, http.StatusForbidden, code, body)
+}
