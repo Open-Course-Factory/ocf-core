@@ -27,6 +27,8 @@ type ChallengeSubscriber struct {
 	// confirmation.
 	PendingSessionID *uuid.UUID `gorm:"type:uuid"`
 	ConfirmedAt      *time.Time
+	// ConfirmationSentAt is when the address was last mailed its confirmation.
+	ConfirmationSentAt *time.Time
 	// LastSentNumber is the newest challenge this address was told about, or
 	// already knew of when it signed up.
 	LastSentNumber int `gorm:"not null;default:0"`

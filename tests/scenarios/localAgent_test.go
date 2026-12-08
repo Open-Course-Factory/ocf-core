@@ -764,10 +764,11 @@ func TestMirrorAccess_RefusesAGuestsMachine(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "nor with the network")
 }
 
-// A guest's machine whose tab never connected stops holding the guest cap
-// after GuestConnectGrace; a member's, or a guest's whose tab connected once
-// (a reload), gets the whole LocalMachineGrace, as before.
-func TestLocalMachineSweep_EndsAGuestMachineWhoseTabNeverConnected(t *testing.T) {
+// A guest's machine stops holding the guest cap once its tab has been away
+// for GuestAwayGrace, whether it never connected or left: the challenge
+// page never resumes a run, a reload starts a new one. A member's machine
+// gets the whole LocalMachineGrace, as before.
+func TestLocalMachineSweep_EndsAGuestMachineWhoseTabIsGone(t *testing.T) {
 	f := newAgentFixture(t)
 	setOwnerAndAge := func(userID string, age time.Duration) {
 		require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).
@@ -775,7 +776,7 @@ func TestLocalMachineSweep_EndsAGuestMachineWhoseTabNeverConnected(t *testing.T)
 	}
 	sweep := func() { sweepLocalMachines(f.db, f.agents, services.LocalMachineGrace, endTerminal(f.db)) }
 
-	setOwnerAndAge(f.learner, services.GuestConnectGrace+time.Minute)
+	setOwnerAndAge(f.learner, services.GuestAwayGrace+time.Minute)
 	sweep()
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "a member's machine is not hurried")
 
@@ -784,13 +785,19 @@ func TestLocalMachineSweep_EndsAGuestMachineWhoseTabNeverConnected(t *testing.T)
 	sweep()
 	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "a guest's tab may still be booting")
 
-	seen := time.Now().Add(-services.GuestConnectGrace - time.Minute)
+	seen := time.Now().Add(-services.GuestAwayGrace - time.Minute)
 	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).Update("local_agent_seen_at", seen).Error)
-	setOwnerAndAge(guest, services.GuestConnectGrace+2*time.Minute)
+	setOwnerAndAge(guest, services.GuestAwayGrace+2*time.Minute)
 	sweep()
-	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t), "a guest's tab that connected once may come back")
+	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t), "a guest's tab that left does not come back")
+}
 
-	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).Update("local_agent_seen_at", nil).Error)
-	sweep()
+func TestLocalMachineSweep_EndsAGuestMachineWhoseTabNeverConnected(t *testing.T) {
+	f := newAgentFixture(t)
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).
+		Updates(map[string]any{"user_id": casdoor.GuestUserIDPrefix + uuid.NewString(), "created_at": time.Now().Add(-services.GuestAwayGrace - time.Minute)}).Error)
+
+	sweepLocalMachines(f.db, f.agents, services.LocalMachineGrace, endTerminal(f.db))
+
 	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t))
 }

@@ -152,7 +152,8 @@ func (s *emailService) SendAlternativeEmail(to, subject, html, text string, head
 	}
 	from := fmt.Sprintf("%s <%s>", s.fromName, s.fromEmail)
 	addr := fmt.Sprintf("%s:%s", s.smtpHost, s.smtpPort)
-	msg := alternativeMessage(from, to, subject, html, text, headers, fmt.Sprintf("----=_OCF_Alt_%d", time.Now().UnixNano()))
+	now := time.Now()
+	msg := alternativeMessage(from, to, subject, html, text, headers, fmt.Sprintf("OCF_Alt_%d", now.UnixNano()), now)
 	if s.smtpPort == "465" {
 		return s.sendMailTLS(addr, from, to, msg)
 	}
@@ -161,9 +162,12 @@ func (s *emailService) SendAlternativeEmail(to, subject, html, text string, head
 
 // alternativeMessage is the multipart/alternative message SendAlternativeEmail
 // sends: plain text first, as RFC 2046 orders them, the client's favourite last.
-func alternativeMessage(from, to, subject, html, text string, headers map[string]string, boundary string) []byte {
+// Its Date and Message-ID (the boundary, unique per message, at the sender's
+// domain) are written here: spam filters mark down a message without them.
+func alternativeMessage(from, to, subject, html, text string, headers map[string]string, boundary string, sent time.Time) []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\n", from, to, mime.QEncoding.Encode("utf-8", subject))
+	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n",
+		from, to, mime.QEncoding.Encode("utf-8", subject), sent.Format(time.RFC1123Z), boundary, senderDomain(from))
 	names := make([]string, 0, len(headers))
 	for name := range headers {
 		names = append(names, name)
@@ -182,6 +186,16 @@ func alternativeMessage(from, to, subject, html, text string, headers map[string
 	}
 	fmt.Fprintf(&b, "--%s--\r\n", boundary)
 	return []byte(b.String())
+}
+
+// senderDomain is the domain of from ("Name <user@domain>"), "localhost"
+// when it has none.
+func senderDomain(from string) string {
+	_, domain, ok := strings.Cut(strings.TrimSuffix(from, ">"), "@")
+	if !ok || domain == "" {
+		return "localhost"
+	}
+	return domain
 }
 
 // sendMailSTARTTLS sends email using port 587 (STARTTLS)

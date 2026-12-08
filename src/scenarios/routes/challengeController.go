@@ -37,6 +37,8 @@ type challengeController struct {
 	starts *startsPerAddress
 	events *startsPerAddress
 	avail  availabilityMemo
+	// pictures are the preview pictures drawn lately, by what they show.
+	pictures pictureCache
 }
 
 func newChallengeController(db *gorm.DB, launch *scenarioLaunchController) *challengeController {
@@ -158,27 +160,47 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 	start := startInput(ctx)
 	device := services.ChallengeDevice(start.Device)
 	open, settings := services.ReadGuestChallenges(c.db)
-	if !open {
-		c.countRefusedStart(ctx, device)
-		respondGuestsRefused(ctx, "closed")
-		return
-	}
+	// Charged before anything is counted: a closed or full platform's
+	// refusals write an event each, so they cost the address a start too.
 	address := startAddressKey(ctx.ClientIP())
 	if !c.starts.allow(address, settings.PerIPPer10Min, time.Now()) {
 		errors.Respond(ctx, http.StatusTooManyRequests, "Too many challenges started from this address. Try again in a few minutes.")
 		return
 	}
-	if !c.startGuestRun(ctx, settings, device, start.Locale) {
+	if !open {
+		c.countRefusedStart(ctx, device)
+		respondGuestsRefused(ctx, "closed")
+		return
+	}
+	if c.startGuestRun(ctx, settings, device, start.Locale) == startNotCharged {
 		c.starts.refund(address)
 	}
 }
+
+// startOutcome says whether a start attempt costs the address one of its starts.
+type startOutcome bool
+
+const (
+	startCharged    startOutcome = true
+	startNotCharged startOutcome = false
+)
 
 // startInput is the start's optional body: no body counts as an unknown
 // device and the challenge's own language.
 func startInput(ctx *gin.Context) dto.GuestStartInput {
 	var input dto.GuestStartInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	return input
+}
+
+// publicBodyMaxBytes caps what a public challenge route reads: its bodies
+// hold a few short words, at most an address and a guest token.
+const publicBodyMaxBytes = 4096
+
+// limitPublicBody makes a longer body fail to decode instead of filling memory.
+func limitPublicBody(ctx *gin.Context) {
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, publicBodyMaxBytes)
 }
 
 // countRefusedStart counts a start refused while guests are closed, for a
@@ -194,14 +216,17 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device string)
 	}
 }
 
-func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device, locale string) bool {
+// startGuestRun starts the run, or answers why it cannot. A run started, or a
+// full platform's refusal (which writes an event), is charged to the address;
+// any other failure is not.
+func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device, locale string) startOutcome {
 	challenge, ok := c.publishedChallenge(ctx)
 	if !ok {
-		return false
+		return startNotCharged
 	}
 	scenario, ok := c.browserScenario(ctx, challenge.ScenarioID)
 	if !ok {
-		return false
+		return startNotCharged
 	}
 
 	guestID := casdoor.GuestUserIDPrefix + uuid.NewString()
@@ -209,18 +234,18 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	if err != nil {
 		slog.Error("failed to compose a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
 		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device)
 		respondGuestsRefused(ctx, "full")
-		return false
+		return startCharged
 	}
 	if err != nil {
 		slog.Error("failed to start a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, locale))
 	if err == nil {
@@ -232,17 +257,17 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 			slog.Warn("failed to end the machine of a failed guest run", "terminal_session_id", terminal.SessionID, "err", delErr)
 		}
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	token, err := casdoor.IssueGuestToken(guestID, session.ID.String(), terminal.ExpiresAt)
 	if err != nil {
 		slog.Error("failed to sign a guest token", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device)
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
-	return true
+	return startCharged
 }
 
 // offeredLocale is the visitor's language when the challenge offers it in
@@ -256,14 +281,6 @@ func (c *challengeController) offeredLocale(scenarioID uuid.UUID, locale string)
 	return locale
 }
 
-// GetOpenGraph godoc
-// @Summary Open Graph tags of a public page
-// @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /challenges/{number}, the platform's for any other path.
-// @Tags public
-// @Produce html
-// @Param path query string true "Page path, e.g. /challenges/6"
-// @Success 200 {string} string
-// @Router /public/og [get]
 // RecordEvent counts what only the visitor's browser sees: a view, a refusal,
 // a share or a click on the trainers' link. Nothing about the visitor is kept.
 func (c *challengeController) RecordEvent(ctx *gin.Context) {
@@ -272,6 +289,7 @@ func (c *challengeController) RecordEvent(ctx *gin.Context) {
 		return
 	}
 	var input dto.ChallengeEventInput
+	limitPublicBody(ctx)
 	if err := ctx.ShouldBindJSON(&input); err != nil || !services.IsBrowserChallengeEvent(input.Event, input.Detail, input.Device) {
 		errors.Respond(ctx, http.StatusBadRequest, "Unknown event, detail or device")
 		return
@@ -294,13 +312,23 @@ func (c *challengeController) GetStats(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, stats)
 }
 
+// GetOpenGraph godoc
+// @Summary Open Graph tags of a public page
+// @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /challenges/{number}, the platform's for any other path.
+// @Tags public
+// @Produce html
+// @Param path query string true "Page path, e.g. /challenges/6"
+// @Param r query string false "A shared result (result_share)"
+// @Param lang query string false "The sharer's language: en, else French"
+// @Success 200 {string} string
+// @Router /public/og [get]
 func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
 	preview := openGraphPreview{
 		title: "Labinux", description: "Des labs Linux et DevOps qui tournent dans votre navigateur.",
 		pageURL: services.FrontendBaseURL() + ctx.Query("path"),
 	}
 	if challenge := c.challengeOfPage(ctx.Query("path")); challenge != nil {
-		preview = challengePreview(challenge, ctx.Query("r"))
+		preview = challengePreview(challenge, ctx.Query("r"), services.ShareWordsFor(ctx.Query("lang")))
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
 	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(preview)))
@@ -326,18 +354,34 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 }
 
 // challengePreview is the challenge's own card, or the result share carries
-// when it is signed: a crawler re-reading og:url must keep that result.
-func challengePreview(challenge *models.Challenge, share string) openGraphPreview {
+// when it is signed, in the sharer's language: a crawler re-reading og:url
+// must keep that result and language.
+func challengePreview(challenge *models.Challenge, share string, words services.ShareWords) openGraphPreview {
 	page := services.FrontendBaseURL() + fmt.Sprintf("/challenges/%d", challenge.Number)
-	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, share)
-	if !ok {
-		return openGraphPreview{title: challenge.TitleFr, description: challenge.HookFr, image: challenge.OgImageURL, pageURL: page}
+	result, signed := services.VerifiedChallengeResult(challenge.ScenarioID, share)
+	var params []string
+	if signed {
+		params = append(params, "r="+url.QueryEscape(share))
 	}
-	query := "?r=" + url.QueryEscape(share)
-	return openGraphPreview{
-		title: challengeResultTitle(challenge, result), description: challenge.HookFr,
-		image: page + "/result.png" + query, pageURL: page + query,
+	if words.Lang != "fr" {
+		params = append(params, "lang="+words.Lang)
 	}
+	query := ""
+	if len(params) > 0 {
+		query = "?" + strings.Join(params, "&")
+	}
+	preview := openGraphPreview{
+		title:       fmt.Sprintf("%s · %s · Labinux", words.Kicker(challenge.Number), words.Title(challenge)),
+		description: words.Hook(challenge), image: challenge.OgImageURL, pageURL: page + query,
+	}
+	if preview.image == "" {
+		preview.image = page + "/card.png" + query
+	}
+	if signed {
+		preview.title = challengeResultTitle(challenge, result, words)
+		preview.image = page + "/result.png" + query
+	}
+	return preview
 }
 
 // GetResultCard godoc
@@ -360,7 +404,10 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusNotFound, "No such result")
 		return
 	}
-	card, err := services.DrawChallengeResultCard(challenge, result)
+	words := services.ShareWordsFor(ctx.Query("lang"))
+	card, err := c.pictures.get(fmt.Sprintf("result:%s:%d:%s:%s", challenge.ID, challenge.UpdatedAt.UnixNano(), words.Lang, ctx.Query("r")), func() ([]byte, error) {
+		return services.DrawChallengeResultCard(challenge, result, words)
+	})
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the result")
 		return
@@ -369,9 +416,35 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 	ctx.Data(http.StatusOK, "image/png", card)
 }
 
+// GetChallengeCard godoc
+// @Summary Picture of a published challenge
+// @Description The 1200x630 PNG a challenge's link previews (og:image) when the challenge has no picture of its own.
+// @Tags public
+// @Produce png
+// @Param number path int true "Challenge number"
+// @Success 200 {file} binary
+// @Failure 404 {object} errors.APIError
+// @Router /public/challenges/{number}/card.png [get]
+func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
+	challenge, ok := c.publishedChallenge(ctx)
+	if !ok {
+		return
+	}
+	words := services.ShareWordsFor(ctx.Query("lang"))
+	card, err := c.pictures.get(fmt.Sprintf("card:%s:%d:%s", challenge.ID, challenge.UpdatedAt.UnixNano(), words.Lang), func() ([]byte, error) {
+		return services.DrawChallengeCard(challenge, words)
+	})
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the challenge")
+		return
+	}
+	ctx.Header("Cache-Control", "public, max-age=3600")
+	ctx.Data(http.StatusOK, "image/png", card)
+}
+
 // challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice".
-func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult) string {
-	return fmt.Sprintf("Défi #%d — %s — %s", challenge.Number, challenge.TitleFr, result.Summary())
+func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult, words services.ShareWords) string {
+	return words.Kicker(challenge.Number) + " — " + words.Title(challenge) + " — " + result.Summary(words)
 }
 
 func openGraphTags(preview openGraphPreview) string {
@@ -484,6 +557,40 @@ func guestAvailability(db *gorm.DB) dto.GuestAvailabilityOutput {
 		out.State, out.RetryAfter = "open", 0
 	}
 	return out
+}
+
+// pictureCacheSize is how many pictures pictureCache keeps.
+const pictureCacheSize = 256
+
+// pictureCache keeps the preview pictures drawn lately: crawlers and chat
+// apps ask for one link's picture again and again, and drawing costs CPU.
+//
+// ponytail: emptied whole once full; an LRU if one launch day ever shows
+// a poor hit rate.
+type pictureCache struct {
+	mu       sync.Mutex
+	pictures map[string][]byte
+}
+
+// get is key's picture, drawn by draw the first time it is asked for.
+func (p *pictureCache) get(key string, draw func() ([]byte, error)) ([]byte, error) {
+	p.mu.Lock()
+	picture, ok := p.pictures[key]
+	p.mu.Unlock()
+	if ok {
+		return picture, nil
+	}
+	picture, err := draw()
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pictures == nil || len(p.pictures) >= pictureCacheSize {
+		p.pictures = map[string][]byte{}
+	}
+	p.pictures[key] = picture
+	return picture, nil
 }
 
 // availabilityMemoTTL: the availability is read at most this often.

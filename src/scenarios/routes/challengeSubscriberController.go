@@ -50,6 +50,7 @@ func (c *challengeSubscriberController) Subscribe(ctx *gin.Context) {
 		return
 	}
 	var input dto.ChallengeSubscribeInput
+	limitPublicBody(ctx)
 	if err := ctx.ShouldBindJSON(&input); err != nil {
 		errors.Respond(ctx, http.StatusBadRequest, "A valid email and lang fr or en are required")
 		return
@@ -83,6 +84,7 @@ func (c *challengeSubscriberController) Subscribe(ctx *gin.Context) {
 // @Router /public/challenge-subscribers/confirm [post]
 func (c *challengeSubscriberController) ConfirmSubscriber(ctx *gin.Context) {
 	var input dto.ChallengeSubscriberTokenInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	out, err := c.subscriptions.Confirm(input.Token)
 	if c.respondSubscriberError(ctx, err) {
@@ -103,11 +105,29 @@ func (c *challengeSubscriberController) ConfirmSubscriber(ctx *gin.Context) {
 // @Router /public/challenge-subscribers/unsubscribe [post]
 func (c *challengeSubscriberController) UnsubscribeSubscriber(ctx *gin.Context) {
 	var input dto.ChallengeSubscriberTokenInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	if c.respondSubscriberError(ctx, c.subscriptions.Unsubscribe(input.Token)) {
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.ChallengeSubscribeOutput{Status: "unsubscribed"})
+}
+
+// OneClickUnsubscribe godoc
+// @Summary Leave the mailing list in one click (RFC 8058)
+// @Description What a mail client posts to the List-Unsubscribe link: the token in the query, a form body it ignores. Answers 200 whether or not the address was still there.
+// @Tags public
+// @Accept x-www-form-urlencoded
+// @Param t query string true "Link token"
+// @Success 200
+// @Router /public/challenge-subscribers/one-click [post]
+func (c *challengeSubscriberController) OneClickUnsubscribe(ctx *gin.Context) {
+	err := c.subscriptions.Unsubscribe(ctx.Query("t"))
+	if err != nil && !stderrors.Is(err, services.ErrSubscriberNotFound) {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to unsubscribe")
+		return
+	}
+	ctx.Status(http.StatusOK)
 }
 
 // ListSubscriberResults godoc
@@ -122,6 +142,7 @@ func (c *challengeSubscriberController) UnsubscribeSubscriber(ctx *gin.Context) 
 // @Router /public/challenge-subscribers/results [post]
 func (c *challengeSubscriberController) ListSubscriberResults(ctx *gin.Context) {
 	var input dto.ChallengeSubscriberTokenInput
+	limitPublicBody(ctx)
 	_ = ctx.ShouldBindJSON(&input)
 	out, err := c.subscriptions.Results(input.Token)
 	if c.respondSubscriberError(ctx, err) {

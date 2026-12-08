@@ -53,17 +53,6 @@ func VerifiedChallengeResult(scenarioID uuid.UUID, share string) (ChallengeResul
 }
 
 // Summary writes the result as a shared link reads it: "1 min 40, 2 indices".
-func (r ChallengeResult) Summary() string {
-	return formatRunTime(r.Seconds) + ", " + frenchHintCount(r.Hints)
-}
-
-// frenchHintCount matches the result screen's card: "sans indice", "1 indice".
-func frenchHintCount(hints int) string {
-	switch hints {
-	case 0:
-		return "sans indice"
-	case 1:
-		return "1 indice"
-	}
-	return fmt.Sprintf("%d indices", hints)
+func (r ChallengeResult) Summary(words ShareWords) string {
+	return formatRunTime(r.Seconds) + ", " + words.HintCount(r.Hints)
 }
