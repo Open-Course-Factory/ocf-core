@@ -136,6 +136,9 @@ type KillerCodaOCF struct {
 	// URL, when their plan allows it too. Absent keeps the scenario's current
 	// setting on re-import, as for SessionUser.
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty"`
+	// Kind is course or challenge (models.ScenarioKind*). Absent keeps on
+	// re-import, and means course on a new scenario.
+	Kind *string `json:"kind,omitempty"`
 	// Machine is where runs of the scenario run. Absent keeps on re-import,
 	// and means Incus on a new scenario.
 	Machine *string `json:"machine,omitempty"`
@@ -247,6 +250,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				}
 				if ocf.OCF.PortExposureAllowed != nil {
 					updates["port_exposure_allowed"] = scenario.PortExposureAllowed
+				}
+				if ocf.OCF.Kind != nil {
+					updates["kind"] = scenario.Kind
 				}
 				if ocf.OCF.Machine != nil {
 					updates["machine"] = scenario.Machine
@@ -367,6 +373,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	flagsEnabled := false
 	crashTraps := false
 	portExposureAllowed := false
+	kind := models.ScenarioKindCourse
 	machine := models.ScenarioMachineIncus
 	machineDisplay := models.ScenarioMachineDisplayTerminal
 	var sessionUser *int
@@ -388,6 +395,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		flagsEnabled = index.Extensions.OCF.Flags
 		crashTraps = index.Extensions.OCF.CrashTraps
 		portExposureAllowed = index.Extensions.OCF.PortExposureAllowed != nil && *index.Extensions.OCF.PortExposureAllowed
+		kind = orDefault(index.Extensions.OCF.Kind, kind)
 		if index.Extensions.OCF.Machine != nil {
 			machine = *index.Extensions.OCF.Machine
 		}
@@ -450,6 +458,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		FlagsEnabled:   flagsEnabled,
 		CrashTraps:     crashTraps,
 		PortExposureAllowed: portExposureAllowed,
+		Kind:           kind,
 		Machine:        machine,
 		MachineApps:    machineApps,
 		MachineDisplay: machineDisplay,

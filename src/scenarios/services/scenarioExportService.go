@@ -154,6 +154,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 
 	declaredImages := declaredImageNames(scenario)
 	portExposureAllowed := scenario.PortExposureAllowed
+	kind := scenario.Kind
 	machine := scenario.Machine
 	machineDisplay := scenario.MachineDisplay
 
@@ -170,6 +171,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		AllowedFlagPaths:        scenario.AllowedFlagPaths,
 		CrashTraps:              scenario.CrashTraps,
 		PortExposureAllowed:     &portExposureAllowed,
+		Kind:                    &kind,
 		Machine:                 &machine,
 		MachineApps:             machineApps,
 		MachineDisplay:          &machineDisplay,
@@ -487,6 +489,12 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 	if scenario.PortExposureAllowed {
 		ocf.PortExposureAllowed = &scenario.PortExposureAllowed
 	}
+	// Only when it is not the default, so a course lab's archive reads as before.
+	isChallengeLab := scenario.Kind == models.ScenarioKindChallenge
+	if isChallengeLab {
+		kind := scenario.Kind
+		ocf.Kind = &kind
+	}
 	// Only when it is not the default, so an Incus scenario's archive reads as before.
 	runsElsewhere := scenario.Machine != "" && scenario.Machine != models.ScenarioMachineIncus
 	if runsElsewhere {
@@ -514,7 +522,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		ocf.Hostname = &hostname
 	}
 	ocf.ShellPrompt = nonEmpty(scenario.ShellPrompt)
-	if scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere ||
+	if scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || runsElsewhere || isChallengeLab ||
 		scenario.SessionUser != nil || scenario.Hostname != "" || scenario.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}
