@@ -213,3 +213,20 @@ func TestChallengeResultShare_ExpertLevel_NamedWhereverTheResultShows(t *testing
 	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share)).Code,
 		"the expert result holds only while the challenge has that level")
 }
+
+func TestSessionInfo_NamesTheChallengeLevelOfTheRun(t *testing.T) {
+	stack := subscriberStack(t)
+	levelOf := func(run seededGuestRun) any {
+		code, body := stack.do(t, run.token, matrixRequest{method: http.MethodGet, path: "/api/v1/scenario-sessions/" + run.id.String() + "/info"})
+		require.Equal(t, http.StatusOK, code, body)
+		var out map[string]any
+		require.NoError(t, json.Unmarshal([]byte(body), &out))
+		return out["challenge_level"]
+	}
+	assert.Equal(t, "expert", levelOf(completedExpertRun(t, stack.db, 7)))
+	assert.Equal(t, "discovery", levelOf(completedGuestRun(t, stack.db, 8)))
+
+	lab := scenarioModels.Scenario{Name: "lab", Title: "Lab", SourceType: "seed", CreatedByID: mxAdmin, IsPublic: true}
+	require.NoError(t, stack.db.Create(&lab).Error)
+	assert.Nil(t, levelOf(seedGuestRun(t, stack.db, lab.ID)), "a lab that is no challenge's has no level")
+}

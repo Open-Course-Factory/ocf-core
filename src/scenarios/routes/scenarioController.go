@@ -137,6 +137,9 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 	}
 	response.DurationSeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
 	response.PenaltySeconds = services.ChallengePenaltySeconds(sc.db, session)
+	if _, level, err := services.ChallengeOfScenario(sc.db, session.ScenarioID); err == nil {
+		response.ChallengeLevel = level
+	}
 	response.HintsUsed = services.HintsUsed(sc.db, session.ID)
 	if response.Plausible != nil && *response.Plausible {
 		response.ResultShare = services.SignChallengeResult(session.ScenarioID, *response.DurationSeconds, response.HintsUsed)

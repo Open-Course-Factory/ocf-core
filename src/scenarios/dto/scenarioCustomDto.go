@@ -78,6 +78,9 @@ type SessionResponse struct {
 	// ResultShare signs a challenge run's plausible time and hints, for the
 	// link that shares it (services.SignChallengeResult); absent otherwise.
 	ResultShare string `json:"result_share,omitempty"`
+	// ChallengeLevel is the level of a challenge the run's lab is, discovery
+	// or expert; absent for any other lab.
+	ChallengeLevel string `json:"challenge_level,omitempty"`
 	// ScenarioText is the scenario's own prose in the language this session was
 	// started in. Served from here rather than left to the client to fetch,
 	// because the session is what knows the locale — a client asking the plain
