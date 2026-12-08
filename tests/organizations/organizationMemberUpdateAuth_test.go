@@ -22,7 +22,7 @@ package organizations_tests
 // returns nil, and the update is allowed to proceed — so the deny assertions fail.
 //
 // BeforeUpdate context shape (genericService.EditEntityWithUser, genericService.go:280-289,
-// and OrganizationPlanProtectionHook's BeforeUpdate branch): ctx.OldEntity is the loaded
+// and OrganizationAdminOnlyFieldsHook's BeforeUpdate branch): ctx.OldEntity is the loaded
 // current row (*models.OrganizationMember), ctx.NewEntity is the patch map[string]any whose
 // "role" key carries a models.OrganizationMemberRole (per the registration's DtoToMap). The
 // hook must read the actor's org role and the target's current role from these, NOT trust

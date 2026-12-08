@@ -6,7 +6,7 @@ package organizations_tests
 // subscription_plan_id as a writable JSON field. Without protection, any
 // authenticated Member can assign a paid plan to their organization for free.
 //
-// The fix registers OrganizationPlanProtectionHook (BeforeCreate + BeforeUpdate)
+// The fix registers OrganizationAdminOnlyFieldsHook (BeforeCreate + BeforeUpdate)
 // which strips the field when the caller is not an Administrator.
 //
 // NOTE: The Organization model uses PostgreSQL-specific types (jsonb, pq.StringArray)
@@ -61,7 +61,7 @@ func TestOrganizationCreate_WithSubscriptionPlanID_ShouldIgnoreForNonAdmin(t *te
 		Context:    context.Background(),
 	}
 
-	hook := organizationHooks.NewOrganizationPlanProtectionHook()
+	hook := organizationHooks.NewOrganizationAdminOnlyFieldsHook()
 	err := hook.Execute(ctx)
 	require.NoError(t, err)
 
@@ -102,7 +102,7 @@ func TestOrganizationUpdate_WithSubscriptionPlanID_ShouldIgnoreForNonAdmin(t *te
 		Context:    context.Background(),
 	}
 
-	hook := organizationHooks.NewOrganizationPlanProtectionHook()
+	hook := organizationHooks.NewOrganizationAdminOnlyFieldsHook()
 	err := hook.Execute(ctx)
 	require.NoError(t, err)
 
@@ -167,7 +167,7 @@ func TestOrganizationCreate_WithSubscriptionPlanID_ShouldAllowForAdmin(t *testin
 		Context:    context.Background(),
 	}
 
-	hook := organizationHooks.NewOrganizationPlanProtectionHook()
+	hook := organizationHooks.NewOrganizationAdminOnlyFieldsHook()
 	err = hook.Execute(ctx)
 	require.NoError(t, err)
 

@@ -58,6 +58,7 @@ func (frs *FeatureRegistryService) SeedRegisteredFeatures() {
 				Name:        featureDef.Name,
 				Description: featureDef.Description,
 				Enabled:     featureDef.Enabled,
+				Public:      featureDef.Public,
 				Category:    featureDef.Category,
 				Module:      featureDef.Module,
 				Value:       featureDef.Value,

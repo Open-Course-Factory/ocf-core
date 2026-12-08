@@ -14,6 +14,7 @@ import (
 
 	config "soli/formations/src/configuration"
 	brandingRoutes "soli/formations/src/configuration/routes/brandingRoutes"
+	featureRoutes "soli/formations/src/configuration/routes/featureRoutes"
 	generator "soli/formations/src/generationEngine"
 	slidev "soli/formations/src/generationEngine/slidev_integration"
 	"soli/formations/src/payment"
@@ -256,6 +257,7 @@ func main() {
 	versionCtrl := versionController.NewVersionController()
 	apiGroup.GET("/version", versionCtrl.GetVersion)
 	brandingRoutes.BrandingRoutes(apiGroup, sqldb.DB)
+	featureRoutes.PublicFeatureRoutes(apiGroup, sqldb.DB)
 
 	// Register module routes
 	courseController.CoursesRoutes(apiGroup, sqldb.DB)

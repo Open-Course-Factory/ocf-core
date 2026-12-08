@@ -18,17 +18,31 @@ import (
 	"gorm.io/gorm"
 )
 
-// OrganizationPlanProtectionHook strips subscription_plan_id from create/update
-// payloads when the caller is not an Administrator. This prevents Members from
-// bypassing payment by injecting a paid plan UUID into the request body.
-type OrganizationPlanProtectionHook struct {
+// adminOnlyOrganizationFields are the columns of an organization the platform
+// sets, not its owner or managers, who may PATCH the rest of it (managers hold
+// a Casbin PATCH grant on their organization):
+//   - subscription_plan_id: a paid plan injected into the body skips payment;
+//   - max_groups, max_members: the capacity the organization is sold;
+//   - allowed_backends, default_backend: which servers it may run on, set from
+//     the admin organizations page (the owner's front never sends them);
+//   - incus_ui_enabled: access to the infrastructure UI;
+//   - is_active: only the admin side may switch an organization off.
+var adminOnlyOrganizationFields = []string{
+	"subscription_plan_id", "max_groups", "max_members",
+	"allowed_backends", "default_backend", "incus_ui_enabled", "is_active",
+}
+
+// OrganizationAdminOnlyFieldsHook drops adminOnlyOrganizationFields from a
+// non-administrator's create or update, silently: the owner's edit form
+// sends the limits back unchanged, and the rest of its edit must still apply.
+type OrganizationAdminOnlyFieldsHook struct {
 	hooks.BaseHook
 }
 
-func NewOrganizationPlanProtectionHook() hooks.Hook {
-	return &OrganizationPlanProtectionHook{
+func NewOrganizationAdminOnlyFieldsHook() hooks.Hook {
+	return &OrganizationAdminOnlyFieldsHook{
 		BaseHook: hooks.BaseHook{
-			Name:       "organization_plan_protection",
+			Name:       "organization_admin_only_fields",
 			EntityName: "Organization",
 			HookTypes:  []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 			Enabled:    true,
@@ -37,34 +51,36 @@ func NewOrganizationPlanProtectionHook() hooks.Hook {
 	}
 }
 
-func (h *OrganizationPlanProtectionHook) Execute(ctx *hooks.HookContext) error {
+func (h *OrganizationAdminOnlyFieldsHook) Execute(ctx *hooks.HookContext) error {
 	if ctx.IsAdmin() {
 		return nil
 	}
-
 	switch ctx.HookType {
 	case hooks.BeforeCreate:
 		org, ok := ctx.NewEntity.(*models.Organization)
 		if !ok {
 			return fmt.Errorf("expected *models.Organization, got %T", ctx.NewEntity)
 		}
-		if org.SubscriptionPlanID != nil {
-			utils.Debug("Stripping member-supplied subscription_plan_id on org create for user %s", ctx.UserID)
-			org.SubscriptionPlanID = nil
-		}
-
+		resetAdminOnlyFieldsOnCreate(org)
 	case hooks.BeforeUpdate:
 		updateMap, ok := ctx.NewEntity.(map[string]any)
 		if !ok {
 			return fmt.Errorf("expected map[string]any for BeforeUpdate, got %T", ctx.NewEntity)
 		}
-		if _, present := updateMap["subscription_plan_id"]; present {
-			utils.Debug("Stripping member-supplied subscription_plan_id on org update for user %s", ctx.UserID)
-			delete(updateMap, "subscription_plan_id")
+		for _, field := range adminOnlyOrganizationFields {
+			delete(updateMap, field)
 		}
 	}
-
 	return nil
+}
+
+// resetAdminOnlyFieldsOnCreate gives a member's new organization what the
+// platform gives every team organization, whatever the body asked for. The
+// create input carries only the plan and the two limits of the admin-only fields.
+func resetAdminOnlyFieldsOnCreate(org *models.Organization) {
+	org.SubscriptionPlanID = nil
+	org.MaxGroups = models.DefaultTeamMaxGroups
+	org.MaxMembers = models.DefaultTeamMaxMembers
 }
 
 // OrganizationOwnerSetupHook sets the owner and creates the owner member when an organization is created

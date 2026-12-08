@@ -21,11 +21,11 @@ func InitOrganizationHooks(db *gorm.DB, accounts services.AccountForbidder) {
 		log.Println("✅ Organization creation entitlement hook registered")
 	}
 
-	planProtectionHook := NewOrganizationPlanProtectionHook()
-	if err := hooks.GlobalHookRegistry.RegisterHook(planProtectionHook); err != nil {
-		log.Printf("❌ Failed to register organization plan protection hook: %v", err)
+	adminOnlyFieldsHook := NewOrganizationAdminOnlyFieldsHook()
+	if err := hooks.GlobalHookRegistry.RegisterHook(adminOnlyFieldsHook); err != nil {
+		log.Printf("❌ Failed to register organization admin-only fields hook: %v", err)
 	} else {
-		log.Println("✅ Organization plan protection hook registered")
+		log.Println("✅ Organization admin-only fields hook registered")
 	}
 
 	retentionHook := NewOrganizationRetentionAuthorizationHook(db)
