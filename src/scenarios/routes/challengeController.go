@@ -90,7 +90,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 	}
 	out := dto.PublicChallengeListOutput{Challenges: make([]dto.PublicChallengeOutput, 0, len(challenges))}
 	for i := range challenges {
-		out.Challenges = append(out.Challenges, publicChallenge(&challenges[i], stepCounts[challenges[i].ScenarioID]))
+		out.Challenges = append(out.Challenges, publicChallenge(&challenges[i], stepCounts))
 	}
 	var next models.Challenge
 	if err := c.db.Where("publish_at > ?", now).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {
@@ -120,7 +120,7 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the challenge")
 		return
 	}
-	out := publicChallenge(challenge, stepCounts[challenge.ScenarioID])
+	out := publicChallenge(challenge, stepCounts)
 	if result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, ctx.Query("r")); ok {
 		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints}
 	}
@@ -499,7 +499,7 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 	return &scenario, true
 }
 
-// stepCounts is the number of steps of each challenge's scenario.
+// stepCounts is the number of steps of each level's scenario of the challenges.
 func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uuid.UUID]int, error) {
 	counts := map[uuid.UUID]int{}
 	if len(challenges) == 0 {
@@ -508,6 +508,9 @@ func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uui
 	ids := make([]uuid.UUID, 0, len(challenges))
 	for _, challenge := range challenges {
 		ids = append(ids, challenge.ScenarioID)
+		if challenge.ExpertScenarioID != nil {
+			ids = append(ids, *challenge.ExpertScenarioID)
+		}
 	}
 	var rows []struct {
 		ScenarioID uuid.UUID
@@ -521,11 +524,18 @@ func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uui
 	return counts, err
 }
 
-func publicChallenge(c *models.Challenge, stepCount int) dto.PublicChallengeOutput {
-	return dto.PublicChallengeOutput{
+func publicChallenge(c *models.Challenge, stepCounts map[uuid.UUID]int) dto.PublicChallengeOutput {
+	out := dto.PublicChallengeOutput{
 		Number: c.Number, TitleFr: c.TitleFr, TitleEn: c.TitleEn, HookFr: c.HookFr, HookEn: c.HookEn,
-		EstimatedMinutes: c.EstimatedMinutes, OgImageURL: c.OgImageURL, PublishAt: c.PublishAt, StepCount: stepCount,
+		EstimatedMinutes: c.EstimatedMinutes, OgImageURL: c.OgImageURL, PublishAt: c.PublishAt, StepCount: stepCounts[c.ScenarioID],
+		Levels: []dto.ChallengeLevelOutput{{Level: models.ChallengeLevelDiscovery, StepCount: stepCounts[c.ScenarioID], EstimatedMinutes: c.EstimatedMinutes}},
 	}
+	if c.ExpertScenarioID != nil {
+		out.Levels = append(out.Levels, dto.ChallengeLevelOutput{
+			Level: models.ChallengeLevelExpert, StepCount: stepCounts[*c.ExpertScenarioID], EstimatedMinutes: c.ExpertEstimatedMinutes,
+		})
+	}
+	return out
 }
 
 // respondGuestsRefused answers a start the platform cannot take now: state is
