@@ -211,6 +211,9 @@ func main() {
 
 	// Initialize Gin router
 	r := gin.New()
+	if err := config.TrustProxies(r); err != nil {
+		log.Fatalf("TRUSTED_PROXIES: %v", err)
+	}
 	r.Use(casdoor.MoveWebSocketTokenToHeader(), gin.Logger(), gin.Recovery()) // token first, so nothing logs it
 
 	// Setup CORS middleware - SECURE CONFIGURATION
