@@ -275,6 +275,17 @@ func TestStartChallenge_Refusals(t *testing.T) {
 		assert.Equal(t, http.StatusCreated, startChallenge(t, stack, 1, "198.51.100.6").Code, "a refused start is not charged")
 		assert.Equal(t, http.StatusTooManyRequests, startChallenge(t, stack, 1, "198.51.100.6").Code)
 	})
+	t.Run("per-address limit counts closed and full refusals", func(t *testing.T) {
+		openGuestChallenges(t, stack.db, false, `{"cap":10,"per_ip_per_10min":1}`)
+		assert.Equal(t, http.StatusServiceUnavailable, startChallenge(t, stack, 1, "198.51.100.7").Code)
+		assert.Equal(t, http.StatusTooManyRequests, startChallenge(t, stack, 1, "198.51.100.7").Code,
+			"a script hammering a closed platform stops writing refused events")
+
+		openGuestChallenges(t, stack.db, true, `{"cap":0,"per_ip_per_10min":1}`)
+		assert.Equal(t, http.StatusServiceUnavailable, startChallenge(t, stack, 1, "198.51.100.8").Code)
+		assert.Equal(t, http.StatusTooManyRequests, startChallenge(t, stack, 1, "198.51.100.8").Code,
+			"nor on a full one")
+	})
 	t.Run("per-address limit counts IPv6 by /64", func(t *testing.T) {
 		openGuestChallenges(t, stack.db, true, `{"cap":10,"per_ip_per_10min":1}`)
 		assert.Equal(t, http.StatusCreated, startChallenge(t, stack, 1, "2001:db8:1:2::1").Code)
