@@ -229,3 +229,9 @@ func MigrateFlagStepConsistency(db *gorm.DB) {
 		}
 	}
 }
+
+// CanReset reports whether the step has a setup of its own that
+// reprovision-step can run again: without one there is nothing to reset.
+func (s ScenarioStep) CanReset() bool {
+	return s.BackgroundScript != ""
+}
