@@ -266,6 +266,12 @@ type ChallengeMailingStatusOutput struct {
 	IntervalMinutes int  `json:"interval_minutes"`
 }
 
+// ChallengeMailPreviewOutput is a rendered mail, for an administrator to look at.
+type ChallengeMailPreviewOutput struct {
+	Subject string `json:"subject"`
+	HTML    string `json:"html"`
+}
+
 // ChallengeMailingOutput is a challenge's weekly mail as administrators read it.
 type ChallengeMailingOutput struct {
 	ID         uuid.UUID `json:"id"`

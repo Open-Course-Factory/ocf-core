@@ -480,6 +480,29 @@ func (s *ChallengeSubscriptions) mailWeekly(subscriber *models.ChallengeSubscrib
 	return s.mailer.SendAlternativeEmail(subscriber.Email, message.subject, message.html, message.text, message.headers)
 }
 
+// ErrUnknownMailLang is a mail language other than fr or en.
+var ErrUnknownMailLang = errors.New("lang must be fr or en")
+
+// WeeklyMailPreview is the weekly mail of challengeID as a subscriber in lang
+// would get it, its personal links carrying WeeklyMailPreviewToken. It needs
+// no CHALLENGE_LINK_KEY. gorm.ErrRecordNotFound for an unknown challenge.
+func (s *ChallengeSubscriptions) WeeklyMailPreview(challengeID uuid.UUID, lang string) (subject, html string, err error) {
+	message, err := s.renderWeeklyMailPreview(challengeID, lang)
+	return message.subject, message.html, err
+}
+
+func (s *ChallengeSubscriptions) renderWeeklyMailPreview(challengeID uuid.UUID, lang string) (challengeMail, error) {
+	if _, known := challengeMailCopies[lang]; !known {
+		return challengeMail{}, ErrUnknownMailLang
+	}
+	var challenge models.Challenge
+	if err := s.db.Omit("card_background").First(&challenge, "id = ?", challengeID).Error; err != nil {
+		return challengeMail{}, err
+	}
+	nobody := models.ChallengeSubscriber{Lang: lang}
+	return weeklyMail(s.templates, &nobody, WeeklyMailPreviewToken, &challenge, nil, readChallengeLinks())
+}
+
 // PurgeUnconfirmedChallengeSubscribers deletes the addresses created before
 // cutoff and never confirmed: without the confirmation there is no consent.
 func PurgeUnconfirmedChallengeSubscribers(db *gorm.DB, cutoff time.Time) error {

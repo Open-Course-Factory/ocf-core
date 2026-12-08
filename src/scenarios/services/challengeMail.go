@@ -93,6 +93,10 @@ func (l challengeLinks) siteHost() string {
 	return l.site
 }
 
+// WeeklyMailPreviewToken stands in a preview's personal links, where a
+// subscriber's token goes: visible, and unchanged by URL escaping.
+const WeeklyMailPreviewToken = "PREVIEW-TOKEN"
+
 // challengeMail is one rendered mail, ready for the mailer.
 type challengeMail struct {
 	subject, html, text string

@@ -3,11 +3,13 @@ package scenarioRegistration
 import (
 	"net/http"
 
+	access "soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/routes/challengeMailRoutes"
 
 	"github.com/google/uuid"
 )
@@ -101,6 +103,18 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Admin): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+				},
+			},
+			Actions: []entityManagementInterfaces.ActionConfig{
+				{
+					Name:        "weekly-mail-preview",
+					Method:      http.MethodGet,
+					Scope:       entityManagementInterfaces.ActionScopeItem,
+					Handler:     challengeMailRoutes.PreviewHandler,
+					Role:        access.RoleAdministrator,
+					Access:      access.AccessRule{Type: access.AdminOnly},
+					Description: "Preview this challenge's weekly mail in ?lang=fr|en, its personal links carrying a placeholder (admin only)",
+					ResponseDTO: dto.ChallengeMailPreviewOutput{},
 				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
