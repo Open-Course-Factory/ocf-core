@@ -624,6 +624,33 @@ func TestMirrorAccess_OnlyWhileTheRunHasTheNetwork(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "a trainer cut its internet")
 }
 
+// A lab that offers apps to install from the launcher keeps the mirror for its
+// run, since the installs come from it, without the network: an empty or
+// unreadable list leaves the run offline.
+func TestMirrorAccess_ALabOfferingAppsKeepsTheMirror(t *testing.T) {
+	f := newAgentFixture(t)
+	switchLocalMachines(t, f.db, true)
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.NotNil(t, conn)
+	key := uuid.NewString()
+	require.NoError(t, conn.WriteJSON(map[string]string{"event": "mirror_key", "key": key}))
+	require.Eventually(t, func() bool {
+		var row terminalModels.Terminal
+		return f.db.Where("session_id = ?", f.terminal).First(&row).Error == nil && services.MirrorKeyMatches(&row, key)
+	}, time.Second, 10*time.Millisecond)
+	setMachineApps := func(apps string) {
+		require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.run.ScenarioID).Update("machine_apps", apps).Error)
+	}
+
+	setMachineApps(`["nvim"]`)
+	assert.Equal(t, http.StatusNoContent, f.mirrorAccess(t, f.terminal, key), "a lab offering apps, without the network")
+
+	setMachineApps(`[]`)
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "an empty apps list")
+	setMachineApps(`not json`)
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, f.terminal, key), "an unreadable apps list")
+}
+
 // A network change can leave the server holding a half-open socket while the
 // tab's machine reconnects: the same machine takes its run back at once, and
 // the stale connection is closed, instead of being told "another tab".

@@ -162,10 +162,21 @@ func (c *LocalAgentController) liveTerminal(terminalID string) *terminalModels.T
 	return &terminal
 }
 
+// scenarioRunOn returns the scenario terminalID's run plays, a zero one when
+// none is found.
+func (c *LocalAgentController) scenarioRunOn(terminalID string) models.Scenario {
+	var scenario models.Scenario
+	run, err := services.NewScenarioSessionService(c.db, nil, nil).FindSessionByTerminal(terminalID)
+	if err == nil {
+		c.db.First(&scenario, "id = ?", run.ScenarioID)
+	}
+	return scenario
+}
+
 // MirrorAccess godoc
 //
 //	@Summary		May a machine in a browser use the Debian mirror
-//	@Description	Asked by the front's nginx before it serves the Debian mirror to a machine in a learner's browser (auth_request): 204 while the machine's run is open, its tab connected and the key the one that tab announced, with the platform switch on, and while the run has the network (MirrorOpen); 403 otherwise.
+//	@Description	Asked by the front's nginx before it serves the Debian mirror to a machine in a learner's browser (auth_request): 204 while the machine's run is open, its tab connected and the key the one that tab announced, with the platform switch on, and while the run has the network or its lab offers apps (MirrorOpen); 403 otherwise.
 //	@Tags			scenario-sessions
 //	@Param			X-Local-Machine	header	string	true	"Terminal session ID of the machine"
 //	@Param			X-Local-Machine-Key	header	string	true	"The key the machine's tab announced over its agent"
@@ -186,7 +197,7 @@ func (c *LocalAgentController) MirrorAccess(ctx *gin.Context) {
 	allowed := terminalModels.IsLocalSessionID(terminalID) &&
 		terminalServices.LocalMachinesEnabled(c.db) &&
 		services.MirrorKeyMatches(terminal, key) &&
-		services.MirrorOpen(terminal)
+		services.MirrorOpen(terminal, c.scenarioRunOn(terminalID))
 	if !allowed {
 		ctx.Status(http.StatusForbidden)
 		return

@@ -12,6 +12,7 @@ import (
 
 	config "soli/formations/src/configuration"
 	sqldb "soli/formations/src/db"
+	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 	"soli/formations/src/utils"
@@ -231,9 +232,12 @@ func Building(terminal *terminalModels.Terminal) bool {
 // MirrorOpen reports whether terminal's machine may use the Debian mirror,
 // its only way out, on the terms a container gets the internet: while its
 // world is built (a scenario's build features), and after that only when the
-// run itself has the network, which a trainer may cut.
-func MirrorOpen(terminal *terminalModels.Terminal) bool {
-	return terminal != nil && (Building(terminal) || (terminal.ComposedWithNetwork() && !terminal.NetworkDisabled))
+// run itself has the network, which a trainer may cut. A scenario that offers
+// apps to install from the launcher keeps it for the whole run too, since the
+// installs come from it: the mirror is not the open internet.
+func MirrorOpen(terminal *terminalModels.Terminal, scenario models.Scenario) bool {
+	return terminal != nil && (Building(terminal) || scenario.OffersMachineApps() ||
+		(terminal.ComposedWithNetwork() && !terminal.NetworkDisabled))
 }
 
 // ReplaceMachine makes the next machine to connect terminalID's own.

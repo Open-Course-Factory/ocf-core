@@ -302,6 +302,13 @@ func (s Scenario) GetMachineApps() ([]string, error) {
 	return apps, nil
 }
 
+// OffersMachineApps reports whether the scenario offers apps to install from
+// the launcher. An unreadable list offers none.
+func (s Scenario) OffersMachineApps() bool {
+	apps, err := s.GetMachineApps()
+	return err == nil && len(apps) > 0
+}
+
 // ScenarioMachineAppsProblem says what is wrong with a scenario's
 // machine_apps value, "" when nothing is.
 func ScenarioMachineAppsProblem(machineApps string) string {
