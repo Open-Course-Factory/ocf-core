@@ -148,5 +148,5 @@ func TestBillingAddressList_MemberUserIDFilter_CannotWiden(t *testing.T) {
 
 	ids := listBillingAddressIDs(t, r, "/api/v1/billing-addresses/?user_id=member-b")
 	assert.NotContains(t, ids, theirs.ID.String(), "?user_id=<other> must not expose another member's address")
-	assert.Contains(t, ids, mine.ID.String(), "the owner filter overrides the query filter")
+	assert.NotContains(t, ids, mine.ID.String(), "the query filter narrows the owner scope, it does not replace it")
 }

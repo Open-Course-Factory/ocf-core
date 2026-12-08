@@ -101,8 +101,8 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		}
 	} else if config := ownerReadScope(ctx, entityName); config != nil {
 		// Owner read-scope: a non-admin caller sees only rows they own. The
-		// filter column is derived the same way the ownership hook derives it,
-		// so the injected key matches the entity's owner column exactly.
+		// filter resolves OwnerField to its column through the model schema,
+		// and hides every row if it cannot.
 		userID := ctx.GetString("userId")
 		if userID == "" {
 			// Fail-closed: an unknown actor (no authenticated userId) on a
@@ -119,8 +119,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 			// with a real entity field name, so it is safe to inject here.
 			filters["__owner_ids_contains"] = userID
 		} else {
-			column := genericController.db.Config.NamingStrategy.ColumnName("", config.OwnerField)
-			filters[column] = userID
+			filters[filterStrategies.OwnerFieldScopeKey] = filterStrategies.FieldScope{Field: config.OwnerField, Value: userID}
 		}
 	}
 

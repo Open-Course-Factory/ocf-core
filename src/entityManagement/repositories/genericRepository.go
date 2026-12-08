@@ -65,6 +65,9 @@ func (o *genericRepository) getFilterManager(entityName string) *filters.FilterM
 	// entities, so it is inert everywhere else.
 	manager.AddStrategy(filters.NewNotArchivedFilter())
 
+	// Owner and visibility read scopes, same sentinel contract as above.
+	manager.AddStrategy(filters.NewFieldScopeFilter())
+
 	return manager
 }
 
