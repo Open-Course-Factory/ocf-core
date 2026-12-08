@@ -331,7 +331,11 @@ func challengePreview(challenge *models.Challenge, share string) openGraphPrevie
 	page := services.FrontendBaseURL() + fmt.Sprintf("/challenges/%d", challenge.Number)
 	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, share)
 	if !ok {
-		return openGraphPreview{title: challenge.TitleFr, description: challenge.HookFr, image: challenge.OgImageURL, pageURL: page}
+		image := challenge.OgImageURL
+		if image == "" {
+			image = page + "/card.png"
+		}
+		return openGraphPreview{title: fmt.Sprintf("Défi #%d · %s · Labinux", challenge.Number, challenge.TitleFr), description: challenge.HookFr, image: image, pageURL: page}
 	}
 	query := "?r=" + url.QueryEscape(share)
 	return openGraphPreview{
@@ -366,6 +370,29 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 		return
 	}
 	ctx.Header("Cache-Control", "public, max-age=86400")
+	ctx.Data(http.StatusOK, "image/png", card)
+}
+
+// GetChallengeCard godoc
+// @Summary Picture of a published challenge
+// @Description The 1200x630 PNG a challenge's link previews (og:image) when the challenge has no picture of its own.
+// @Tags public
+// @Produce png
+// @Param number path int true "Challenge number"
+// @Success 200 {file} binary
+// @Failure 404 {object} errors.APIError
+// @Router /public/challenges/{number}/card.png [get]
+func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
+	challenge, ok := c.publishedChallenge(ctx)
+	if !ok {
+		return
+	}
+	card, err := services.DrawChallengeCard(challenge)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the challenge")
+		return
+	}
+	ctx.Header("Cache-Control", "public, max-age=3600")
 	ctx.Data(http.StatusOK, "image/png", card)
 }
 
