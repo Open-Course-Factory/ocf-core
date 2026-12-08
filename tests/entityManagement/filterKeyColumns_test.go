@@ -75,7 +75,9 @@ func listUnstoredScopeEntities(t *testing.T, ownership *access.OwnershipConfig, 
 	ems.RegisterTypedEntity[UnstoredScopeEntity, UnstoredScopeEntityDto, UnstoredScopeEntityDto, UnstoredScopeEntityDto](
 		ems.GlobalEntityRegistrationService, "UnstoredScopeEntity", reg{
 			Converters: entityManagementInterfaces.TypedEntityConverters[UnstoredScopeEntity, UnstoredScopeEntityDto, UnstoredScopeEntityDto, UnstoredScopeEntityDto]{
-				ModelToDto: func(e *UnstoredScopeEntity) (UnstoredScopeEntityDto, error) { return UnstoredScopeEntityDto{Label: e.Label}, nil },
+				ModelToDto: func(e *UnstoredScopeEntity) (UnstoredScopeEntityDto, error) {
+					return UnstoredScopeEntityDto{Label: e.Label}, nil
+				},
 				DtoToModel: func(dto UnstoredScopeEntityDto) *UnstoredScopeEntity { return &UnstoredScopeEntity{Label: dto.Label} },
 			},
 			OwnershipConfig: ownership,
@@ -111,5 +113,12 @@ func TestGenericList_OwnerScopeFieldNotAColumn_ReturnsNoRows(t *testing.T) {
 		&access.OwnershipConfig{OwnerField: "Unstored", Operations: []string{"read"}, AdminBypass: true}, nil)
 
 	assert.Empty(t, resp.Data, "an owner scope that cannot be applied must hide every row")
+	assert.Equal(t, int64(0), resp.Total)
+}
+
+func TestGenericList_VisibilityScopeFieldNotAColumn_ReturnsNoRows(t *testing.T) {
+	resp := listUnstoredScopeEntities(t, nil, &access.VisibilityScopeConfig{Field: "Published"})
+
+	assert.Empty(t, resp.Data, "a visibility scope that cannot be applied must hide every row")
 	assert.Equal(t, int64(0), resp.Total)
 }

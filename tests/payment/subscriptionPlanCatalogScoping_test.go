@@ -197,14 +197,11 @@ func TestSubscriptionPlanScoping_ListWithCatalogFilterOverride_NeverExposesHidde
 					"every returned row must be a catalog plan despite the %q filter; got hidden plan %q", rawQuery, d.Name)
 			}
 
-			// The canonical column-name filter is overridden by the scope, so the
-			// catalog plan stays visible; the case variant may narrow to zero rows.
-			if rawQuery == "is_catalog=false" {
-				assert.True(t, listContains(resp, catalog.ID.String()),
-					"catalog plans must remain visible when the caller's filter uses the real column name")
-				assert.Equal(t, int64(1), resp.Total,
-					"Total must stay scoped to the single catalog plan")
-			}
+			// The caller's filter narrows the catalog scope instead of replacing
+			// it, so asking for hidden plans returns no plan at all.
+			assert.False(t, listContains(resp, catalog.ID.String()),
+				"the %q filter narrows the catalog scope to nothing", rawQuery)
+			assert.Equal(t, int64(0), resp.Total, "Total must stay within the catalog scope")
 		})
 	}
 }

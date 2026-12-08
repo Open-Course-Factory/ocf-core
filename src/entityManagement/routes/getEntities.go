@@ -129,8 +129,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 	// pricing catalog), so this deliberately does NOT fail closed on a missing
 	// userId the way owner scope does above.
 	if vis := visibilityScope(ctx, entityName); vis != nil {
-		column := genericController.db.Config.NamingStrategy.ColumnName("", vis.Field)
-		filters[column] = true
+		filters[filterStrategies.VisibilityFieldScopeKey] = filterStrategies.FieldScope{Field: vis.Field, Value: true}
 	}
 
 	// Archive scope: list only. An archivable entity hides its archived rows
