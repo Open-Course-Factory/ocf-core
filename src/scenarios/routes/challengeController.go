@@ -80,7 +80,7 @@ func allowPublicSiteOrigins(ctx *gin.Context) {
 func (c *challengeController) ListChallenges(ctx *gin.Context) {
 	now := time.Now()
 	var challenges []models.Challenge
-	if err := c.db.Omit("card_background").Where("publish_at <= ?", now).Order("publish_at DESC").Find(&challenges).Error; err != nil {
+	if err := c.db.Omit("card_background").Scopes(services.PublishedChallenges(now)).Order("publish_at DESC").Find(&challenges).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
 		return
 	}
@@ -216,7 +216,7 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device, level 
 		return
 	}
 	var challenge models.Challenge
-	if err := c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error; err != nil {
+	if err := c.db.Scopes(services.PublishedChallenges(time.Now())).Where("number = ?", number).First(&challenge).Error; err != nil {
 		return
 	}
 	counted := ""
@@ -371,7 +371,7 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 		return nil
 	}
 	var challenge models.Challenge
-	if c.db.Omit("card_background").Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error != nil {
+	if c.db.Omit("card_background").Scopes(services.PublishedChallenges(time.Now())).Where("number = ?", number).First(&challenge).Error != nil {
 		return nil
 	}
 	return &challenge
@@ -560,7 +560,7 @@ func (c *challengeController) publishedChallenge(ctx *gin.Context) (*models.Chal
 	if err == nil {
 		// The theme picture, up to megabytes, only for the routes that draw
 		// or serve it (withBackground).
-		err = c.db.Omit("card_background").Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error
+		err = c.db.Omit("card_background").Scopes(services.PublishedChallenges(time.Now())).Where("number = ?", number).First(&challenge).Error
 	}
 	if err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")

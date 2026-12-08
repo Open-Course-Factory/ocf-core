@@ -257,3 +257,9 @@ func PurgeGuestRuns(db *gorm.DB, cutoff time.Time) error {
 		return nil
 	})
 }
+
+// PublishedChallenges keeps the challenges out by now: the one place that says
+// what "published" means.
+func PublishedChallenges(now time.Time) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB { return db.Where("publish_at <= ?", now) }
+}
