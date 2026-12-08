@@ -1,11 +1,35 @@
 package utils
 
-import "strings"
+import (
+	"strings"
+	"unicode"
 
-// GenerateSlug creates a URL-friendly name from a title.
+	"golang.org/x/text/unicode/norm"
+)
+
+// GenerateSlug creates a URL-friendly name from a title: "Défi #1" is
+// "defi-1". An accented letter keeps its base letter, then LegacySlug's rules
+// apply.
+func GenerateSlug(title string) string {
+	return LegacySlug(withoutAccents(title))
+}
+
+// withoutAccents is text with its combining marks dropped: é is e.
+func withoutAccents(text string) string {
+	var plain strings.Builder
+	for _, r := range norm.NFD.String(text) {
+		if !unicode.Is(unicode.Mn, r) {
+			plain.WriteRune(r)
+		}
+	}
+	return plain.String()
+}
+
+// LegacySlug is the slug GenerateSlug made before it kept accented letters
+// ("Défi" was "dfi"): the name labs imported then still carry.
 // It lowercases the title, replaces spaces and underscores with dashes,
 // removes non-alphanumeric characters, and deduplicates/trims dashes.
-func GenerateSlug(title string) string {
+func LegacySlug(title string) string {
 	var slug strings.Builder
 	for _, c := range title {
 		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' {
