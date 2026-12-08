@@ -341,3 +341,17 @@ func TestDropSubscriberResultNumberIndex_LetsASecondLevelBeKept(t *testing.T) {
 	assert.NoError(t, keep("expert"))
 	assert.Error(t, keep("expert"), "still one per level")
 }
+
+func TestChallengeResultCard_NamesTheExpertLevel(t *testing.T) {
+	stack := subscriberStack(t)
+	expertShare := resultShareOf(t, stack, completedExpertRun(t, stack.db, 7))
+	var challenge scenarioModels.Challenge
+	require.NoError(t, stack.db.First(&challenge, "number = 7").Error)
+	discoveryShare := resultShareOf(t, stack, completedRunOf(t, stack.db, challenge.ScenarioID))
+	card := func(share string) []byte {
+		rec := getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.Bytes()
+	}
+	assert.NotEqual(t, card(discoveryShare), card(expertShare), "same time, same hints: only the level's name differs")
+}
