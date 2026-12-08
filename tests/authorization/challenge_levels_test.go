@@ -5,7 +5,11 @@ package authorization_tests
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,4 +140,43 @@ func TestPublicChallenges_ListTheirLevels(t *testing.T) {
 	require.Len(t, list.Challenges, 2)
 	assert.Equal(t, one, list.Challenges[0])
 	assert.Equal(t, challenge{Number: 1, StepCount: 1, Levels: []level{discovery}}, list.Challenges[1], "no expert scenario, discovery only")
+}
+
+func TestStartChallenge_ChosenLevel(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	past := time.Now().Add(-time.Hour)
+	discoveryID := seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, past)
+	expertID := seedExpertLevel(t, stack.db, 1, 2)
+	seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, past)
+	startedScenario := func(rec *httptest.ResponseRecorder) uuid.UUID {
+		t.Helper()
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		var started struct {
+			SessionID string `json:"session_id"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &started))
+		var run scenarioModels.ScenarioSession
+		require.NoError(t, stack.db.First(&run, "id = ?", started.SessionID).Error)
+		return run.ScenarioID
+	}
+
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	assert.Equal(t, expertID, startedScenario(startChallengeFrom(t, stack, 1, `{"level":"expert"}`)))
+	assert.Equal(t, discoveryID, startedScenario(startChallengeFrom(t, stack, 1, `{"level":"discovery"}`)))
+	assert.Equal(t, discoveryID, startedScenario(startChallengeFrom(t, stack, 1, `{}`)), "no level is discovery")
+
+	openGuestChallenges(t, stack.db, true, `{"cap":10,"per_ip_per_10min":1}`)
+	fromFreshAddress := func(number int, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/public/challenges/"+strconv.Itoa(number)+"/start", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = net.JoinHostPort("198.51.100.77", "4000")
+		rec := httptest.NewRecorder()
+		stack.router.ServeHTTP(rec, req)
+		return rec
+	}
+	assert.Equal(t, http.StatusBadRequest, fromFreshAddress(1, `{"level":"master"}`).Code)
+	assert.Equal(t, http.StatusBadRequest, fromFreshAddress(2, `{"level":"expert"}`).Code, "challenge 2 has no expert level")
+	assert.Equal(t, expertID, startedScenario(fromFreshAddress(1, `{"level":"expert"}`)), "a refused level is not charged to the address")
 }

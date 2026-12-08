@@ -145,8 +145,11 @@ func (c *challengeController) GetAvailability(ctx *gin.Context) {
 // @Description Starts a run of a published challenge on a machine in the visitor's browser, and returns the guest token that reaches that run only.
 // @Tags public
 // @Produce json
+// @Accept json
 // @Param number path int true "Challenge number"
+// @Param body body dto.GuestStartInput false "Device, language and level (discovery when empty)"
 // @Success 201 {object} dto.GuestStartOutput
+// @Failure 400 {object} errors.APIError "Unknown level, or expert on a challenge without one; not charged to the address"
 // @Failure 404 {object} errors.APIError
 // @Failure 409 {object} errors.APIError
 // @Failure 429 {object} errors.APIError
@@ -172,7 +175,7 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 		respondGuestsRefused(ctx, "closed")
 		return
 	}
-	if c.startGuestRun(ctx, settings, device, start.Locale) == startNotCharged {
+	if c.startGuestRun(ctx, settings, device, start) == startNotCharged {
 		c.starts.refund(address)
 	}
 }
@@ -219,12 +222,17 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device string)
 // startGuestRun starts the run, or answers why it cannot. A run started, or a
 // full platform's refusal (which writes an event), is charged to the address;
 // any other failure is not.
-func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device, locale string) startOutcome {
+func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device string, start dto.GuestStartInput) startOutcome {
 	challenge, ok := c.publishedChallenge(ctx)
 	if !ok {
 		return startNotCharged
 	}
-	scenario, ok := c.browserScenario(ctx, challenge.ScenarioID)
+	scenarioID, ok := challenge.LevelScenarioID(start.Level)
+	if !ok {
+		errors.Respond(ctx, http.StatusBadRequest, "This challenge has no such level")
+		return startNotCharged
+	}
+	scenario, ok := c.browserScenario(ctx, scenarioID)
 	if !ok {
 		return startNotCharged
 	}
@@ -247,7 +255,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
-	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, locale))
+	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, start.Locale))
 	if err == nil {
 		err = c.db.Model(session).Updates(map[string]any{"challenge_number": challenge.Number, "challenge_device": device}).Error
 	}
