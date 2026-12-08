@@ -374,7 +374,7 @@ func (b *scenarioControllerBase) mayImportOver(ctx *gin.Context, title string, o
 	if orgID == nil {
 		return true
 	}
-	existing, err := services.FindScenarioToReplace(b.db, utils.GenerateSlug(title), orgID)
+	existing, err := services.FindScenarioToReplace(b.db, title, orgID)
 	if stderrors.Is(err, gorm.ErrRecordNotFound) {
 		return true
 	}
