@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"soli/formations/src/scenarios/models"
+
 	"github.com/google/uuid"
 )
 
@@ -28,14 +30,31 @@ func challengeResultMessage(scenarioID uuid.UUID, seconds, hints int) string {
 	return fmt.Sprintf("challenge-result:%s:%d:%d", scenarioID, seconds, hints)
 }
 
-// ChallengeResult is a run's result a share link carries.
+// ChallengeResult is a run's result a share link carries, and the level it was run at.
 type ChallengeResult struct {
 	Seconds, Hints int
+	Level          string
 }
 
 // VerifiedChallengeResult is the result share carries, if CHALLENGE_LINK_KEY
+// signed it for the scenario of one of challenge's levels: that level's.
+func VerifiedChallengeResult(challenge *models.Challenge, share string) (ChallengeResult, bool) {
+	for _, level := range []string{models.ChallengeLevelDiscovery, models.ChallengeLevelExpert} {
+		scenarioID, ok := challenge.LevelScenarioID(level)
+		if !ok {
+			continue
+		}
+		if result, ok := verifiedScenarioResult(scenarioID, share); ok {
+			result.Level = level
+			return result, true
+		}
+	}
+	return ChallengeResult{}, false
+}
+
+// verifiedScenarioResult is the result share carries, if CHALLENGE_LINK_KEY
 // signed it for scenarioID.
-func VerifiedChallengeResult(scenarioID uuid.UUID, share string) (ChallengeResult, bool) {
+func verifiedScenarioResult(scenarioID uuid.UUID, share string) (ChallengeResult, bool) {
 	parts := strings.Split(share, ".")
 	if len(parts) != 3 {
 		return ChallengeResult{}, false

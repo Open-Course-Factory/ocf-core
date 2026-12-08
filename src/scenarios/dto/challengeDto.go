@@ -73,10 +73,12 @@ type ChallengeLevelOutput struct {
 	EstimatedMinutes int    `json:"estimated_minutes"`
 }
 
-// SharedChallengeResult is a run's time, hint penalty included, and hints.
+// SharedChallengeResult is a run's time, hint penalty included, hints, and
+// the level it was run at: discovery or expert.
 type SharedChallengeResult struct {
-	Seconds int `json:"seconds"`
-	Hints   int `json:"hints"`
+	Seconds int    `json:"seconds"`
+	Hints   int    `json:"hints"`
+	Level   string `json:"level"`
 }
 
 type PublicChallengeListOutput struct {

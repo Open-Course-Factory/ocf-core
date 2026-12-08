@@ -121,8 +121,8 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 		return
 	}
 	out := publicChallenge(challenge, stepCounts)
-	if result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, ctx.Query("r")); ok {
-		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints}
+	if result, ok := services.VerifiedChallengeResult(challenge, ctx.Query("r")); ok {
+		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints, Level: result.Level}
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
 	ctx.JSON(http.StatusOK, out)
@@ -366,7 +366,7 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 // must keep that result and language.
 func challengePreview(challenge *models.Challenge, share string, words services.ShareWords) openGraphPreview {
 	page := services.FrontendBaseURL() + fmt.Sprintf("/challenges/%d", challenge.Number)
-	result, signed := services.VerifiedChallengeResult(challenge.ScenarioID, share)
+	result, signed := services.VerifiedChallengeResult(challenge, share)
 	var params []string
 	if signed {
 		params = append(params, "r="+url.QueryEscape(share))
@@ -407,7 +407,7 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	result, ok := services.VerifiedChallengeResult(challenge.ScenarioID, ctx.Query("r"))
+	result, ok := services.VerifiedChallengeResult(challenge, ctx.Query("r"))
 	if !ok {
 		errors.Respond(ctx, http.StatusNotFound, "No such result")
 		return
@@ -450,9 +450,10 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 	ctx.Data(http.StatusOK, "image/png", card)
 }
 
-// challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice".
+// challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice",
+// "Défi #3 · Expert — …" for the expert level.
 func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult, words services.ShareWords) string {
-	return words.Kicker(challenge.Number) + " — " + words.Title(challenge) + " — " + result.Summary(words)
+	return words.LevelKicker(challenge.Number, result.Level) + " — " + words.Title(challenge) + " — " + result.Summary(words)
 }
 
 func openGraphTags(preview openGraphPreview) string {
