@@ -116,6 +116,17 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 					Description: "Preview this challenge's weekly mail in ?lang=fr|en, its personal links carrying a placeholder (admin only)",
 					ResponseDTO: dto.ChallengeMailPreviewOutput{},
 				},
+				{
+					Name:        "weekly-mail-test",
+					Method:      http.MethodPost,
+					Scope:       entityManagementInterfaces.ActionScopeItem,
+					Handler:     challengeMailRoutes.TestHandler,
+					Role:        access.RoleAdministrator,
+					Access:      access.AccessRule{Type: access.AdminOnly},
+					Description: "Mail this challenge's weekly mail to the calling administrator's own address; nothing is recorded (admin only)",
+					RequestDTO:  dto.ChallengeMailTestInput{},
+					ResponseDTO: dto.ChallengeMailTestOutput{},
+				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "challenges",

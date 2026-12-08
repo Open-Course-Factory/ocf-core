@@ -491,6 +491,16 @@ func (s *ChallengeSubscriptions) WeeklyMailPreview(challengeID uuid.UUID, lang s
 	return message.subject, message.html, err
 }
 
+// MailWeeklyMailPreview sends the WeeklyMailPreview to the address to: an
+// administrator's test, recorded nowhere.
+func (s *ChallengeSubscriptions) MailWeeklyMailPreview(challengeID uuid.UUID, lang, to string) error {
+	message, err := s.renderWeeklyMailPreview(challengeID, lang)
+	if err != nil {
+		return err
+	}
+	return s.mailer.SendAlternativeEmail(to, message.subject, message.html, message.text, nil)
+}
+
 func (s *ChallengeSubscriptions) renderWeeklyMailPreview(challengeID uuid.UUID, lang string) (challengeMail, error) {
 	if _, known := challengeMailCopies[lang]; !known {
 		return challengeMail{}, ErrUnknownMailLang
