@@ -26,6 +26,7 @@ func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 	sessionUser := 1000
 	portExposure := true
 	machineNetwork := true
+	kind := models.ScenarioKindChallenge
 	machine := models.ScenarioMachineLocal
 	machineDisplay := models.ScenarioMachineDisplayDesktop
 	noSound := false
@@ -43,6 +44,7 @@ func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 		AllowedFlagPaths:        "/home,/srv",
 		CrashTraps:              true,
 		PortExposureAllowed:     &portExposure,
+		Kind:                    &kind,
 		Machine:                 &machine,
 		MachineApps:             []string{"python", "postgres"},
 		MachineDisplay:          &machineDisplay,
