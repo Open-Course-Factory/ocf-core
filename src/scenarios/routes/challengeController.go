@@ -37,6 +37,8 @@ type challengeController struct {
 	starts *startsPerAddress
 	events *startsPerAddress
 	avail  availabilityMemo
+	// pictures are the preview pictures drawn lately, by what they show.
+	pictures pictureCache
 }
 
 func newChallengeController(db *gorm.DB, launch *scenarioLaunchController) *challengeController {
@@ -400,7 +402,10 @@ func (c *challengeController) GetResultCard(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusNotFound, "No such result")
 		return
 	}
-	card, err := services.DrawChallengeResultCard(challenge, result, services.ShareWordsFor(ctx.Query("lang")))
+	words := services.ShareWordsFor(ctx.Query("lang"))
+	card, err := c.pictures.get(fmt.Sprintf("result:%s:%d:%s:%s", challenge.ID, challenge.UpdatedAt.UnixNano(), words.Lang, ctx.Query("r")), func() ([]byte, error) {
+		return services.DrawChallengeResultCard(challenge, result, words)
+	})
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the result")
 		return
@@ -423,7 +428,10 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	card, err := services.DrawChallengeCard(challenge, services.ShareWordsFor(ctx.Query("lang")))
+	words := services.ShareWordsFor(ctx.Query("lang"))
+	card, err := c.pictures.get(fmt.Sprintf("card:%s:%d:%s", challenge.ID, challenge.UpdatedAt.UnixNano(), words.Lang), func() ([]byte, error) {
+		return services.DrawChallengeCard(challenge, words)
+	})
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to draw the challenge")
 		return
@@ -547,6 +555,40 @@ func guestAvailability(db *gorm.DB) dto.GuestAvailabilityOutput {
 		out.State, out.RetryAfter = "open", 0
 	}
 	return out
+}
+
+// pictureCacheSize is how many pictures pictureCache keeps.
+const pictureCacheSize = 256
+
+// pictureCache keeps the preview pictures drawn lately: crawlers and chat
+// apps ask for one link's picture again and again, and drawing costs CPU.
+//
+// ponytail: emptied whole once full; an LRU if one launch day ever shows
+// a poor hit rate.
+type pictureCache struct {
+	mu       sync.Mutex
+	pictures map[string][]byte
+}
+
+// get is key's picture, drawn by draw the first time it is asked for.
+func (p *pictureCache) get(key string, draw func() ([]byte, error)) ([]byte, error) {
+	p.mu.Lock()
+	picture, ok := p.pictures[key]
+	p.mu.Unlock()
+	if ok {
+		return picture, nil
+	}
+	picture, err := draw()
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pictures == nil || len(p.pictures) >= pictureCacheSize {
+		p.pictures = map[string][]byte{}
+	}
+	p.pictures[key] = picture
+	return picture, nil
 }
 
 // availabilityMemoTTL: the availability is read at most this often.
