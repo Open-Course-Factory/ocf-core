@@ -264,11 +264,11 @@ func coursesEntityRoles() []entityRoleDefinition {
 	}
 }
 
-// emailEntityRoles covers email-related entities. EmailTemplate has no
-// explicit roles; access is admin-only via dedicated routes.
+// emailEntityRoles covers email-related entities. Email templates are
+// platform mail: only the administrator reads or edits them.
 func emailEntityRoles() []entityRoleDefinition {
 	return []entityRoleDefinition{
-		{entityName: "EmailTemplate", routeName: "email-templates", roles: rolesEmpty()},
+		{entityName: "EmailTemplate", routeName: "email-templates", roles: rolesForAdminOnly()},
 	}
 }
 
@@ -802,7 +802,7 @@ func TestRBAC_CasdoorRoleMappingConsistency(t *testing.T) {
 
 // TestRBAC_EntitiesWithoutRoles_HaveNoPolicies verifies that entities registered
 // without explicit roles (Course, Chapter, Section, Page, Theme, Schedule,
-// Generation, Session, EmailTemplate) do not have any role-level Casbin policies.
+// Generation, Session) do not have any role-level Casbin policies.
 func TestRBAC_EntitiesWithoutRoles_HaveNoPolicies(t *testing.T) {
 	setupCasbinEnforcer(t)
 
@@ -816,7 +816,6 @@ func TestRBAC_EntitiesWithoutRoles_HaveNoPolicies(t *testing.T) {
 	entitiesWithoutRoles := []string{
 		"chapters", "courses", "generations", "pages",
 		"schedules", "sections", "sessions", "themes",
-		"email-templates",
 	}
 
 	// Any user with member or admin role should be denied on these routes
