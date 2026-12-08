@@ -158,20 +158,30 @@ func (c *challengeController) StartChallenge(ctx *gin.Context) {
 	start := startInput(ctx)
 	device := services.ChallengeDevice(start.Device)
 	open, settings := services.ReadGuestChallenges(c.db)
-	if !open {
-		c.countRefusedStart(ctx, device)
-		respondGuestsRefused(ctx, "closed")
-		return
-	}
+	// Charged before anything is counted: a closed or full platform's
+	// refusals write an event each, so they cost the address a start too.
 	address := startAddressKey(ctx.ClientIP())
 	if !c.starts.allow(address, settings.PerIPPer10Min, time.Now()) {
 		errors.Respond(ctx, http.StatusTooManyRequests, "Too many challenges started from this address. Try again in a few minutes.")
 		return
 	}
-	if !c.startGuestRun(ctx, settings, device, start.Locale) {
+	if !open {
+		c.countRefusedStart(ctx, device)
+		respondGuestsRefused(ctx, "closed")
+		return
+	}
+	if c.startGuestRun(ctx, settings, device, start.Locale) == startNotCharged {
 		c.starts.refund(address)
 	}
 }
+
+// startOutcome says whether a start attempt costs the address one of its starts.
+type startOutcome bool
+
+const (
+	startCharged    startOutcome = true
+	startNotCharged startOutcome = false
+)
 
 // startInput is the start's optional body: no body counts as an unknown
 // device and the challenge's own language.
@@ -194,14 +204,17 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device string)
 	}
 }
 
-func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device, locale string) bool {
+// startGuestRun starts the run, or answers why it cannot. A run started, or a
+// full platform's refusal (which writes an event), is charged to the address;
+// any other failure is not.
+func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device, locale string) startOutcome {
 	challenge, ok := c.publishedChallenge(ctx)
 	if !ok {
-		return false
+		return startNotCharged
 	}
 	scenario, ok := c.browserScenario(ctx, challenge.ScenarioID)
 	if !ok {
-		return false
+		return startNotCharged
 	}
 
 	guestID := casdoor.GuestUserIDPrefix + uuid.NewString()
@@ -209,18 +222,18 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	if err != nil {
 		slog.Error("failed to compose a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
 		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device)
 		respondGuestsRefused(ctx, "full")
-		return false
+		return startCharged
 	}
 	if err != nil {
 		slog.Error("failed to start a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, locale))
 	if err == nil {
@@ -232,17 +245,17 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 			slog.Warn("failed to end the machine of a failed guest run", "terminal_session_id", terminal.SessionID, "err", delErr)
 		}
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	token, err := casdoor.IssueGuestToken(guestID, session.ID.String(), terminal.ExpiresAt)
 	if err != nil {
 		slog.Error("failed to sign a guest token", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return false
+		return startNotCharged
 	}
 	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device)
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
-	return true
+	return startCharged
 }
 
 // offeredLocale is the visitor's language when the challenge offers it in
