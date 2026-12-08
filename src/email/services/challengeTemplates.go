@@ -5,7 +5,7 @@ package services
 // the layout. Email-safe: tables, inline styles, and a solid colour under
 // every gradient for the clients that drop background-image.
 
-// ChallengeWeeklyTemplate is the Monday mail announcing a new challenge.
+// ChallengeWeeklyTemplate is the mail announcing a new challenge, sent when it is published.
 const ChallengeWeeklyTemplate = "challenge_weekly"
 
 // ChallengeConfirmTemplate asks to confirm an address, or to keep a run's time.

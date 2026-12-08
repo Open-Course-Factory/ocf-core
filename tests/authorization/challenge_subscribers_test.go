@@ -1,7 +1,7 @@
 package authorization_tests
 
 // The public challenges' mailing list: a double opt-in sign-up that may keep a
-// guest run's time, links carrying one token per address, and the Monday mail.
+// guest run's time, links carrying one token per address, and the weekly mail.
 
 import (
 	"bytes"
@@ -143,6 +143,21 @@ func TestChallengeSubscribe_MailsTheConfirmationLink_ConfirmedAddressGetsNothing
 	require.NoError(t, err)
 	require.NoError(t, subscriptions.Subscribe("learner@example.com", "en", ""))
 	assert.Len(t, mailer.sent, 1, "a confirmed address asking again gets nothing")
+}
+
+// The release day is each challenge's publish_at, so no mail names a weekday.
+func TestChallengeConfirmationMail_NamesNoWeekday(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	require.NoError(t, subscriptions.Subscribe("fr@example.com", "fr", ""))
+	require.NoError(t, subscriptions.Subscribe("en@example.com", "en", ""))
+
+	require.Len(t, mailer.sent, 2)
+	for _, mail := range mailer.sent {
+		assert.NotContains(t, strings.ToLower(mail.text), "lundi", mail.to)
+		assert.NotContains(t, strings.ToLower(mail.text), "monday", mail.to)
+	}
 }
 
 func TestChallengeConfirm_ConfirmsAndKeepsACopyOfTheRun(t *testing.T) {
