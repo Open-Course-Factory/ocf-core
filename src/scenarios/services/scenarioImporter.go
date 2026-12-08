@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/utils"
@@ -214,7 +215,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 	}
 
 	// Upsert: an import replaces the namesake it owns, and only that one.
-	if existing, err := FindScenarioToReplace(s.db, scenario.Name, orgID); err == nil {
+	if existing, err := FindScenarioToReplace(s.db, scenario.Title, orgID); err == nil {
 		// Update existing scenario
 		scenario.FlagSecret = existing.FlagSecret // preserve flag secret
 
@@ -641,9 +642,14 @@ func readStepExtensions(dirPath string, stepDir string) (*stepExtensions, error)
 // is nil. The one upsert key: the importers and the import routes'
 // authorization (mayImportOver) all ask it. Without the platform half, an admin's platform import overwrote an
 // organization's scenario that happened to share its title.
-func FindScenarioToReplace(db *gorm.DB, name string, orgID *uuid.UUID) (models.Scenario, error) {
+func FindScenarioToReplace(db *gorm.DB, title string, orgID *uuid.UUID) (models.Scenario, error) {
 	var existing models.Scenario
-	query := db.Where("name = ?", name)
+	// A lab imported before slugs kept accented letters carries its old
+	// slug: it is still the one this title replaces. The current slug wins
+	// when both exist.
+	name := utils.GenerateSlug(title)
+	query := db.Where("name IN ?", []string{name, utils.LegacySlug(title)}).
+		Order(clause.OrderBy{Expression: clause.Expr{SQL: "name = ? DESC", Vars: []any{name}}})
 	if orgID != nil {
 		query = query.Where("organization_id = ?", *orgID)
 	} else {
