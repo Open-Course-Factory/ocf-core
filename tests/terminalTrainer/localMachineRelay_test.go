@@ -65,6 +65,7 @@ func relayAdminRouter(t *testing.T, db *gorm.DB) *gin.Engine {
 	})
 	api.POST("/local-machine-relays", gen.AddEntity)
 	api.GET("/local-machine-relays/:id", gen.GetEntity)
+	api.GET("/local-machine-relay-connections", gen.GetEntities)
 	return r
 }
 
@@ -427,4 +428,33 @@ func TestLocalMachineRelayRotateKey_NewKeyWorksAndOldKeyStopsAtOnce(t *testing.T
 func TestLocalMachineRelayRotateKey_UnknownRelay_NotFound(t *testing.T) {
 	w := relayRequest(t, relayRoutesRouter(relayTestDB()), http.MethodPost, "/api/v1/local-machine-relays/"+uuid.NewString()+"/key", nil)
 	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestLocalMachineRelayConnections_List_FiltersByTerminalAndTimeRange(t *testing.T) {
+	db := relayTestDB()
+	relayID := uuid.New()
+	at := func(hour int) time.Time { return time.Date(2026, 12, 7, hour, 0, 0, 0, time.UTC) }
+	for _, c := range []models.LocalMachineRelayConnection{
+		{RelayID: relayID, TerminalID: "local-a", StartedAt: at(9), DestName: "early.example.org"},
+		{RelayID: relayID, TerminalID: "local-a", StartedAt: at(10), DestName: "inside.example.org"},
+		{RelayID: relayID, TerminalID: "local-b", StartedAt: at(10), DestName: "other-machine.example.org"},
+		{RelayID: relayID, TerminalID: "local-a", StartedAt: at(11), DestName: "late.example.org"},
+	} {
+		require.NoError(t, db.Create(&c).Error)
+	}
+	r := relayAdminRouter(t, db)
+
+	w := relayRequest(t, r, http.MethodGet, "/api/v1/local-machine-relay-connections?terminalId=local-a"+
+		"&startedAtAfter=2026-12-07T10:00:00Z&startedAtBefore=2026-12-07T11:00:00Z", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []struct {
+			DestName string `json:"dest_name"`
+		} `json:"data"`
+		Total int64 `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	require.Len(t, page.Data, 1, w.Body.String())
+	assert.Equal(t, "inside.example.org", page.Data[0].DestName)
+	assert.Equal(t, int64(1), page.Total)
 }
