@@ -127,6 +127,7 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		access.RoutePermission{Path: "/api/v1/public/challenges/:number/events", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Count an anonymous event of a challenge's page: view, refusal, share or trainer link (no sign-in needed)"},
 		access.RoutePermission{Path: "/api/v1/public/og", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Open Graph tags of a public page, for the front's nginx"},
 		access.RoutePermission{Path: "/api/v1/public/challenges/:number/result.png", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Picture of a shared challenge result, for link previews; only for a result its run signed"},
+		access.RoutePermission{Path: "/api/v1/public/challenges/:number/background.png", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "A published challenge's theme picture, for its pages (no sign-in needed)"},
 		access.RoutePermission{Path: "/api/v1/public/challenges/:number/card.png", Method: "GET", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Picture of a published challenge, for link previews when it has no picture of its own"},
 		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Sign up to the challenges' mailing list; mails a confirmation link (no sign-in needed)"},
 		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/confirm", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "Confirm a mailing-list address with its mailed token (no sign-in needed)"},
@@ -135,7 +136,8 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		access.RoutePermission{Path: "/api/v1/public/challenge-subscribers/results", Method: "POST", NoGateway: true, Role: access.RoleMember, Access: access.AccessRule{Type: access.Public}, Description: "The times a mailing-list address kept, with its mailed token (no sign-in needed)"},
 	)
 
-	access.RegisterEnforced(enforcer, "Challenge Statistics",
+	access.RegisterEnforced(enforcer, "Challenge Administration",
+		access.RoutePermission{Path: "/api/v1/challenges/:id/background", Method: "PUT", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Set a challenge's theme picture, a 1200x630 PNG (admin only)"},
 		access.RoutePermission{Path: "/api/v1/challenge-stats", Method: "GET", Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly}, Description: "Every public challenge's anonymous counts: views, refusals, starts, full, ready, finish, shares (admin only)"},
 	)
 
