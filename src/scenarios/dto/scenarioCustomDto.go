@@ -222,6 +222,9 @@ type CurrentStepResponse struct {
 	// WaitingAtGate: the current step is completed and the class's step gate
 	// still keeps the learner from the next one.
 	WaitingAtGate bool `json:"waiting_at_gate"`
+	// Resettable: the step has a setup of its own that reprovision-step can
+	// run again. Without one there is nothing to reset, and no button for it.
+	Resettable bool `json:"resettable"`
 }
 
 // CurrentStepQuestion - sanitized public DTO for a quiz question.

@@ -310,3 +310,19 @@ func TestGetCurrentStep_SurveyStep_ReturnsSanitizedQuestions(t *testing.T) {
 		assert.NotEqual(t, "Explanation", field.Name)
 	}
 }
+
+// A step can be reset only when it has a setup of its own to run again: the
+// page offers "Recommencer l'étape" only then (reprovision-step refuses the rest).
+func TestGetCurrentStep_Resettable_OnlyWithABackgroundScript(t *testing.T) {
+	svc := services.NewScenarioSessionService(sharedTestDB, &mockFlagService{}, &mockVerificationService{})
+
+	without, _ := setupSessionWithStepType(t, "terminal", func(s *models.ScenarioStep) { s.BackgroundScript = "" })
+	response, err := svc.GetCurrentStep(without)
+	require.NoError(t, err)
+	assert.False(t, response.Resettable)
+
+	with, _ := setupSessionWithStepType(t, "terminal", func(s *models.ScenarioStep) { s.BackgroundScript = "touch /tmp/ready" })
+	response, err = svc.GetCurrentStep(with)
+	require.NoError(t, err)
+	assert.True(t, response.Resettable)
+}
