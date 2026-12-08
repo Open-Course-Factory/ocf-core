@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -179,4 +180,36 @@ func TestStartChallenge_ChosenLevel(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, fromFreshAddress(1, `{"level":"master"}`).Code)
 	assert.Equal(t, http.StatusBadRequest, fromFreshAddress(2, `{"level":"expert"}`).Code, "challenge 2 has no expert level")
 	assert.Equal(t, expertID, startedScenario(fromFreshAddress(1, `{"level":"expert"}`)), "a refused level is not charged to the address")
+}
+
+func TestChallengeResultShare_ExpertLevel_NamedWhereverTheResultShows(t *testing.T) {
+	stack := subscriberStack(t)
+	share := resultShareOf(t, stack, completedExpertRun(t, stack.db, 7))
+	discoveryShare := resultShareOf(t, stack, completedGuestRun(t, stack.db, 8))
+
+	sharedResult := func(number int, r string) map[string]any {
+		rec := getPublic(t, stack, "/api/v1/public/challenges/"+strconv.Itoa(number)+"?r="+url.QueryEscape(r))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct {
+			SharedResult map[string]any `json:"shared_result"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out.SharedResult
+	}
+	assert.Equal(t, map[string]any{"seconds": float64(145), "hints": float64(2), "level": "expert"}, sharedResult(7, share))
+	assert.Equal(t, map[string]any{"seconds": float64(145), "hints": float64(2), "level": "discovery"}, sharedResult(8, discoveryShare))
+	assert.Nil(t, sharedResult(8, share), "an expert result of another challenge")
+
+	og := getPublic(t, stack, "/api/v1/public/og?path=/challenges/7&r="+url.QueryEscape(share)).Body.String()
+	assert.Contains(t, og, `<meta property="og:title" content="Défi #7 · Expert — Le serveur — 2 min 25, 2 indices">`)
+	og = getPublic(t, stack, "/api/v1/public/og?path=/challenges/7&lang=en&r="+url.QueryEscape(share)).Body.String()
+	assert.Contains(t, og, `<meta property="og:title" content="Challenge #7 · Expert — The server — 2 min 25, 2 hints">`)
+	og = getPublic(t, stack, "/api/v1/public/og?path=/challenges/8&r="+url.QueryEscape(discoveryShare)).Body.String()
+	assert.Contains(t, og, `<meta property="og:title" content="Défi #8 — Le serveur — 2 min 25, 2 indices">`, "discovery stays unnamed")
+
+	expertCard := getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share))
+	require.Equal(t, http.StatusOK, expertCard.Code, expertCard.Body.String())
+	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 7").Update("expert_scenario_id", nil).Error)
+	assert.Equal(t, http.StatusNotFound, getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share)).Code,
+		"the expert result holds only while the challenge has that level")
 }

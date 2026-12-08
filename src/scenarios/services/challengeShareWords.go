@@ -13,13 +13,14 @@ type ShareWords struct {
 	Lang                                     string
 	challenge, solvedIn, yourTurn, noAccount string
 	noHint, oneHint, manyHints               string
+	expert                                   string
 }
 
 var shareWords = map[string]ShareWords{
 	"fr": {Lang: "fr", challenge: "Défi", solvedIn: "J'ai réussi le défi en", yourTurn: "Et vous ?",
-		noAccount: "Sans compte, dans votre navigateur", noHint: "sans indice", oneHint: "1 indice", manyHints: "%d indices"},
+		noAccount: "Sans compte, dans votre navigateur", noHint: "sans indice", oneHint: "1 indice", manyHints: "%d indices", expert: "Expert"},
 	"en": {Lang: "en", challenge: "Challenge", solvedIn: "I solved the challenge in", yourTurn: "Can you beat it?",
-		noAccount: "No account, in your browser", noHint: "no hints", oneHint: "1 hint", manyHints: "%d hints"},
+		noAccount: "No account, in your browser", noHint: "no hints", oneHint: "1 hint", manyHints: "%d hints", expert: "Expert"},
 }
 
 // ShareWordsFor is lang's words; any language but English reads French, the
@@ -45,6 +46,15 @@ func (w ShareWords) HintCount(hints int) string {
 // Kicker is "Défi #3".
 func (w ShareWords) Kicker(number int) string {
 	return fmt.Sprintf("%s #%d", w.challenge, number)
+}
+
+// LevelKicker is the kicker of a result at level: "Défi #3 · Expert". The
+// discovery level stays unnamed, as on a challenge that has no other.
+func (w ShareWords) LevelKicker(number int, level string) string {
+	if level == models.ChallengeLevelExpert {
+		return w.Kicker(number) + " · " + w.expert
+	}
+	return w.Kicker(number)
 }
 
 // Title is the challenge's title in these words' language, the French one
