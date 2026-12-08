@@ -169,7 +169,7 @@ func (s *ChallengeSubscriptions) completedGuestRun(runToken string) (*models.Sce
 	if err := s.db.Where("id = ? AND user_id = ? AND status = ?", runID, guestID, "completed").First(&run).Error; err != nil {
 		return nil, ErrInvalidRunToken
 	}
-	if _, err := challengeNumberOf(s.db, run.ScenarioID); err != nil {
+	if challenge, _, err := ChallengeOfScenario(s.db, run.ScenarioID); err != nil || challenge == nil {
 		return nil, ErrInvalidRunToken
 	}
 	return &run, nil
@@ -237,7 +237,9 @@ func (s *ChallengeSubscriptions) createSubscriber(email, lang string, pendingID 
 func (s *ChallengeSubscriptions) mailConfirmation(subscriber *models.ChallengeSubscriber, pending *models.ScenarioSession) {
 	keptNumber := 0
 	if pending != nil {
-		keptNumber, _ = challengeNumberOf(s.db, pending.ScenarioID)
+		if challenge, _, err := ChallengeOfScenario(s.db, pending.ScenarioID); err == nil && challenge != nil {
+			keptNumber = challenge.Number
+		}
 	}
 	token, err := ChallengeSubscriberToken(subscriber)
 	if err == nil {
@@ -298,9 +300,11 @@ func keepRunResult(tx *gorm.DB, subscriberID, runID uuid.UUID) (number int, kept
 	} else if err != nil {
 		return 0, false, err
 	}
-	if number, err = challengeNumberOf(tx, run.ScenarioID); err != nil {
+	challenge, _, err := ChallengeOfScenario(tx, run.ScenarioID)
+	if err != nil || challenge == nil {
 		return 0, false, nil
 	}
+	number = challenge.Number
 	duration, plausible := ChallengeTiming(tx, &run)
 	completedAt := time.Now()
 	if run.CompletedAt != nil {
@@ -314,15 +318,6 @@ func keepRunResult(tx *gorm.DB, subscriberID, runID uuid.UUID) (number int, kept
 		HintsUsed: HintsUsed(tx, run.ID), Plausible: plausible, CompletedAt: completedAt,
 	}
 	return number, true, tx.Create(&result).Error
-}
-
-// challengeNumberOf is the number of the challenge built on scenarioID.
-func challengeNumberOf(db *gorm.DB, scenarioID uuid.UUID) (int, error) {
-	var challenge models.Challenge
-	if err := db.Where("scenario_id = ?", scenarioID).Order("number DESC").First(&challenge).Error; err != nil {
-		return 0, err
-	}
-	return challenge.Number, nil
 }
 
 // maskEmail shows the first letter and the domain: t***@example.com.
