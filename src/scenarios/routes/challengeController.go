@@ -102,7 +102,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 
 // GetChallenge godoc
 // @Summary Get a published challenge
-// @Description A published challenge by its number. No sign-in needed.
+// @Description A published challenge by its number, with its levels (discovery, then expert when it has one). No sign-in needed.
 // @Tags public
 // @Produce json
 // @Param number path int true "Challenge number"
@@ -317,7 +317,15 @@ func (c *challengeController) RecordEvent(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
-// GetStats is every challenge's anonymous counts, for platform administrators.
+// GetStats godoc
+// @Summary Every public challenge's anonymous counts
+// @Description Per device, per view source, refusal reason and share channel, and per level (start, ready, finish). Admin only.
+// @Tags challenges
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} dto.ChallengeStatsOutput
+// @Failure 403 {object} errors.APIError
+// @Router /challenge-stats [get]
 func (c *challengeController) GetStats(ctx *gin.Context) {
 	stats, err := services.ReadChallengeStats(c.db)
 	if err != nil {
