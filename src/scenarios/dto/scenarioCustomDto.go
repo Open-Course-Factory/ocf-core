@@ -68,6 +68,9 @@ type SessionResponse struct {
 	// completed, DurationSeconds runs from it and Plausible says whether no
 	// step came faster than its challenge allows (services.ChallengeTiming).
 	ReadyAt         *time.Time `json:"ready_at,omitempty"`
+	// ServerTime is the server's clock when it answered: a page counts a
+	// clock from ReadyAt against it, not against its own computer's clock.
+	ServerTime time.Time `json:"server_time"`
 	DurationSeconds *int       `json:"duration_seconds,omitempty"`
 	Plausible       *bool      `json:"plausible,omitempty"`
 	// HintsUsed is how many hints the run revealed, all steps together.
