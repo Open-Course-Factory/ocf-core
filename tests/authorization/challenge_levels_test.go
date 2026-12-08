@@ -4,6 +4,7 @@ package authorization_tests
 // an optional expert lab (ExpertScenarioID), each with its own steps and clock.
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -99,4 +100,40 @@ func TestChallengeEntity_ExpertLevel_CheckedLikeDiscovery(t *testing.T) {
 	var cleared scenarioModels.Challenge
 	require.NoError(t, stack.db.First(&cleared, "number = 12").Error)
 	assert.Nil(t, cleared.ExpertScenarioID, "the nil id takes the expert level away")
+}
+
+func TestPublicChallenges_ListTheirLevels(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-2*time.Hour))
+	seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	seedExpertLevel(t, stack.db, 2, 3)
+
+	type level struct {
+		Level            string `json:"level"`
+		StepCount        int    `json:"step_count"`
+		EstimatedMinutes int    `json:"estimated_minutes"`
+	}
+	type challenge struct {
+		Number    int     `json:"number"`
+		StepCount int     `json:"step_count"`
+		Levels    []level `json:"levels"`
+	}
+	discovery := level{Level: "discovery", StepCount: 1, EstimatedMinutes: 10}
+
+	rec := getPublic(t, stack, "/api/v1/public/challenges/2")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var one challenge
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &one))
+	assert.Equal(t, challenge{Number: 2, StepCount: 1, Levels: []level{discovery, {Level: "expert", StepCount: 3, EstimatedMinutes: 25}}}, one)
+
+	rec = getPublic(t, stack, "/api/v1/public/challenges")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var list struct {
+		Challenges []challenge `json:"challenges"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Len(t, list.Challenges, 2)
+	assert.Equal(t, one, list.Challenges[0])
+	assert.Equal(t, challenge{Number: 1, StepCount: 1, Levels: []level{discovery}}, list.Challenges[1], "no expert scenario, discovery only")
 }
