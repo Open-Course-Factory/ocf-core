@@ -72,6 +72,52 @@ func DrawChallengeResultCard(challenge *models.Challenge, result ChallengeResult
 	drawText(card, resultCardRegular, 44, resultCardText, 515, sentence(frenchHintCount(result.Hints))+". Et vous\u00a0?")
 	drawText(card, resultCardRegular, 30, resultCardMuted, 575, "Sans compte, dans votre navigateur")
 
+	return encodeCard(card)
+}
+
+// DrawChallengeCard is challenge's own preview card as a PNG, for a link to
+// it that carries no result: its number, title and hook on the billboard.
+func DrawChallengeCard(challenge *models.Challenge) ([]byte, error) {
+	card := image.NewRGBA(image.Rect(0, 0, resultCardWidth, resultCardHeight))
+	draw.Draw(card, card.Bounds(), image.NewUniform(billboardBackground), image.Point{}, draw.Src)
+	drawBrandDisc(card)
+
+	drawText(card, resultCardBold, 40, resultCardText, 110, "Labinux")
+	drawText(card, resultCardBold, 44, billboardAccent, 230, fmt.Sprintf("Défi #%d", challenge.Number))
+	drawText(card, resultCardBold, 72, resultCardText, 320, challenge.TitleFr)
+	for i, line := range wrapLines(resultCardRegular, 36, challenge.HookFr, resultCardTextWidth, 3) {
+		drawText(card, resultCardRegular, 36, resultCardMuted, 390+i*48, line)
+	}
+	drawText(card, resultCardRegular, 30, resultCardMuted, 575, "Sans compte, dans votre navigateur")
+	return encodeCard(card)
+}
+
+// wrapLines cuts text into at most maxLines lines no wider than width; the
+// last one holds the rest, which drawText cuts with an ellipsis.
+func wrapLines(f *opentype.Font, size float64, text string, width, maxLines int) []string {
+	face := resultCardFace(f, size)
+	defer face.Close()
+	drawer := font.Drawer{Face: face}
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		next := strings.TrimSpace(line + " " + word)
+		if line != "" && drawer.MeasureString(next).Ceil() > width {
+			lines = append(lines, line)
+			next = word
+		}
+		line = next
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	if len(lines) > maxLines {
+		lines = append(lines[:maxLines-1], strings.Join(lines[maxLines-1:], " "))
+	}
+	return lines
+}
+
+func encodeCard(card *image.RGBA) ([]byte, error) {
 	var out bytes.Buffer
 	if err := png.Encode(&out, card); err != nil {
 		return nil, err
