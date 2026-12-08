@@ -102,7 +102,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 		out.Challenges = append(out.Challenges, challenge)
 	}
 	var next models.Challenge
-	if err := c.db.Where("publish_at > ?", now).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {
+	if err := c.db.Scopes(services.ScheduledChallenges(now)).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {
 		out.NextPublishAt = &next.PublishAt
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
@@ -268,7 +268,9 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
-		countGuestStart(c.db, preview, challenge.Number, services.ChallengeEventFull, device, level)
+		if !preview {
+			services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device, level)
+		}
 		respondGuestsRefused(ctx, "full")
 		return startCharged
 	}
@@ -295,7 +297,9 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
-	countGuestStart(c.db, preview, challenge.Number, services.ChallengeEventStart, device, level)
+	if !preview {
+		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device, level)
+	}
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
 	return startCharged
 }
@@ -308,13 +312,6 @@ func guestRunMarks(number int, device string, preview bool) map[string]any {
 		return map[string]any{"is_preview": true}
 	}
 	return map[string]any{"challenge_number": number, "challenge_device": device}
-}
-
-// countGuestStart counts a start or a full platform's refusal, except for a preview.
-func countGuestStart(db *gorm.DB, preview bool, number int, event, device, level string) {
-	if !preview {
-		services.RecordChallengeEvent(db, number, event, "", device, level)
-	}
 }
 
 // offeredLocale is the visitor's language when the challenge offers it in

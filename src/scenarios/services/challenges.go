@@ -264,6 +264,11 @@ func PublishedChallenges(now time.Time) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB { return db.Where("publish_at <= ?", now) }
 }
 
+// ScheduledChallenges keeps the challenges not out by now: PublishedChallenges' complement.
+func ScheduledChallenges(now time.Time) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB { return db.Where("publish_at > ?", now) }
+}
+
 // ChallengePublished is PublishedChallenges for a challenge already read.
 func ChallengePublished(challenge *models.Challenge, now time.Time) bool {
 	return !challenge.PublishAt.After(now)
