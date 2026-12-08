@@ -109,3 +109,29 @@ func TestStartChallenge_PreviewOnAFullPlatform_RefusalNotCounted(t *testing.T) {
 	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeEvent{}).Count(&events).Error)
 	assert.Zero(t, events)
 }
+
+// The public list shows what is out, and when the next one opens; an
+// administrator's bearer changes nothing there.
+func TestPublicChallengeList_PublishedOnly_WithTheNextOpening(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	next := time.Now().Add(48 * time.Hour).Truncate(time.Second).UTC()
+	seedChallenge(t, stack.db, 11, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	seedChallenge(t, stack.db, 12, scenarioModels.ScenarioMachineLocal, next)
+	seedChallenge(t, stack.db, 13, scenarioModels.ScenarioMachineLocal, next.Add(7*24*time.Hour))
+
+	rec := publicRequest(t, stack, http.MethodGet, "/api/v1/public/challenges", mxAdmin)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var list struct {
+		Challenges []struct {
+			Number int `json:"number"`
+		} `json:"challenges"`
+		NextPublishAt *time.Time `json:"next_publish_at"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Len(t, list.Challenges, 1)
+	assert.Equal(t, 11, list.Challenges[0].Number)
+	require.NotNil(t, list.NextPublishAt)
+	assert.True(t, list.NextPublishAt.Equal(next), "%s", list.NextPublishAt)
+}
