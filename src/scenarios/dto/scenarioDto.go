@@ -26,6 +26,7 @@ type CreateScenarioInput struct {
 	AllowedFlagPaths string     `json:"allowed_flag_paths,omitempty" mapstructure:"allowed_flag_paths"`
 	CrashTraps     bool       `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed bool  `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
+	Kind           string     `json:"kind,omitempty" mapstructure:"kind"`
 	Machine        string     `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    string     `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay string     `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -62,6 +63,7 @@ type EditScenarioInput struct {
 	AllowedFlagPaths *string    `json:"allowed_flag_paths,omitempty" mapstructure:"allowed_flag_paths"`
 	CrashTraps     *bool      `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
+	Kind           *string    `json:"kind,omitempty" mapstructure:"kind"`
 	Machine        *string    `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    *string    `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay *string    `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -103,6 +105,8 @@ type ScenarioOutput struct {
 	// No omitempty: the learner view reads this to decide whether to show
 	// the exposed-ports panel, and a missing key must not read as "unknown".
 	PortExposureAllowed bool          `json:"port_exposure_allowed"`
+	// Kind is course or challenge (models.ScenarioKind*).
+	Kind           string             `json:"kind"`
 	// No omitempty: the learner's page opens the console on the machine it names.
 	Machine        string             `json:"machine"`
 	// The apps the learner's machine offers; the page shows only those.

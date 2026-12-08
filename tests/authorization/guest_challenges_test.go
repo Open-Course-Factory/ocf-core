@@ -510,6 +510,7 @@ func TestPurgeGuestRuns_DeletesOldGuestRunsOnly(t *testing.T) {
 func TestChallengeEntity_AdminCreates_MemberRefused(t *testing.T) {
 	stack := newMatrixStack(t)
 	w := stack.freshWorld(t)
+	markChallengeLabs(t, stack.db, w.scenPub, w.scenA)
 	body := map[string]any{
 		"number": 12, "scenario_id": w.scenPub, "publish_at": "2026-11-29T08:00:00Z",
 		"title_fr": "Le serveur", "title_en": "The server", "hook_fr": "Réparez-le", "hook_en": "Fix it",
@@ -529,7 +530,7 @@ func TestChallengeEntity_AdminCreates_MemberRefused(t *testing.T) {
 	assert.True(t, saved.PublishAt.Equal(time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)))
 	assert.Equal(t, 5, saved.MinStepSeconds)
 
-	trap := scenarioModels.Scenario{Name: "trap", Title: "Trap", SourceType: "seed", CreatedByID: mxAdmin, IsPublic: true, CrashTraps: true}
+	trap := scenarioModels.Scenario{Name: "trap", Title: "Trap", SourceType: "seed", CreatedByID: mxAdmin, IsPublic: true, CrashTraps: true, Kind: scenarioModels.ScenarioKindChallenge}
 	require.NoError(t, stack.db.Create(&trap).Error)
 	body["number"], body["scenario_id"] = 13, trap.ID
 	code, out = stack.do(t, mxAdmin, matrixRequest{method: http.MethodPost, path: "/api/v1/challenges", body: body})

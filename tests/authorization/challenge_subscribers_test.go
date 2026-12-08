@@ -1,7 +1,7 @@
 package authorization_tests
 
 // The public challenges' mailing list: a double opt-in sign-up that may keep a
-// guest run's time, links carrying one token per address, and the Monday mail.
+// guest run's time, links carrying one token per address, and the weekly mail.
 
 import (
 	"bytes"
@@ -32,12 +32,15 @@ type sentMail struct {
 }
 
 // recordingMailer keeps what it is asked to send; failing makes it refuse.
+// attempts counts every send it was asked for, refused or not.
 type recordingMailer struct {
-	sent    []sentMail
-	failing bool
+	sent     []sentMail
+	failing  bool
+	attempts int
 }
 
 func (m *recordingMailer) SendAlternativeEmail(to, subject, html, text string, headers map[string]string) error {
+	m.attempts++
 	if m.failing {
 		return errors.New("smtp down")
 	}
@@ -143,6 +146,21 @@ func TestChallengeSubscribe_MailsTheConfirmationLink_ConfirmedAddressGetsNothing
 	require.NoError(t, err)
 	require.NoError(t, subscriptions.Subscribe("learner@example.com", "en", ""))
 	assert.Len(t, mailer.sent, 1, "a confirmed address asking again gets nothing")
+}
+
+// The release day is each challenge's publish_at, so no mail names a weekday.
+func TestChallengeConfirmationMail_NamesNoWeekday(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	require.NoError(t, subscriptions.Subscribe("fr@example.com", "fr", ""))
+	require.NoError(t, subscriptions.Subscribe("en@example.com", "en", ""))
+
+	require.Len(t, mailer.sent, 2)
+	for _, mail := range mailer.sent {
+		assert.NotContains(t, strings.ToLower(mail.text), "lundi", mail.to)
+		assert.NotContains(t, strings.ToLower(mail.text), "monday", mail.to)
+	}
 }
 
 func TestChallengeConfirm_ConfirmsAndKeepsACopyOfTheRun(t *testing.T) {
@@ -307,7 +325,7 @@ func TestChallengeWeeklyMail_NewestOnce_ConfirmedOnly(t *testing.T) {
 	assert.Equal(t, 2, subscriberOf(t, stack.db, "reader@example.com").LastSentNumber)
 }
 
-// A mail that fails is tried again on the next run, not marked as sent.
+// A mail that fails is not marked as sent: a run ten minutes later tries again.
 func TestChallengeWeeklyMail_SendFails_TriedAgain(t *testing.T) {
 	stack := subscriberStack(t)
 	mailer := &recordingMailer{}
@@ -321,9 +339,97 @@ func TestChallengeWeeklyMail_SendFails_TriedAgain(t *testing.T) {
 	assert.Equal(t, 0, subscriberOf(t, stack.db, "retry@example.com").LastSentNumber)
 
 	mailer.failing = false
-	require.NoError(t, subscriptions.SendWeekly(time.Now()))
+	require.NoError(t, subscriptions.SendWeekly(time.Now().Add(scenarioServices.WeeklyMailRetryDelay)))
 	require.Len(t, mailer.sent, 1)
+	assert.Zero(t, subscriberOf(t, stack.db, "retry@example.com").WeeklyFailedAttempts, "a success clears the failures")
 	assert.Equal(t, "Challenge #1: The server", mailer.sent[0].subject)
+}
+
+// An address that keeps failing is tried three times, ten minutes apart at
+// least, then given up on for this challenge: counted once as failed, and
+// marked as told, so the next challenge still goes out to it.
+func TestChallengeWeeklyMail_AlwaysFailing_ThreeAttemptsThenGivenUp(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	confirmedSubscriber(t, stack.db, mailer, "bounce@example.com", "fr")
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	mailer.failing, mailer.attempts = true, 0
+
+	start := time.Now()
+	for _, after := range []time.Duration{0, time.Minute, 11 * time.Minute, 21 * time.Minute, 31 * time.Minute} {
+		require.NoError(t, subscriptions.SendWeekly(start.Add(after)))
+	}
+
+	assert.Equal(t, 3, mailer.attempts, "at t, t+11 min and t+21 min only")
+	assert.Equal(t, 1, subscriberOf(t, stack.db, "bounce@example.com").LastSentNumber, "given up on challenge #1")
+	mailing := mailingOf(t, stack.db, 1)
+	assert.Equal(t, 0, mailing.Recipients)
+	assert.Equal(t, 1, mailing.Failed, "one address given up on, not one per attempt")
+}
+
+// Failures on a challenge do not eat into the next one's attempts.
+func TestChallengeWeeklyMail_NewChallenge_AttemptsStartAgain(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	confirmedSubscriber(t, stack.db, mailer, "bounce@example.com", "fr")
+	start := time.Now()
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, start.Add(-time.Minute))
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	mailer.failing, mailer.attempts = true, 0
+
+	require.NoError(t, subscriptions.SendWeekly(start))
+	require.NoError(t, subscriptions.SendWeekly(start.Add(11*time.Minute)))
+	seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, start.Add(15*time.Minute))
+	for _, after := range []time.Duration{16, 26, 36, 46} {
+		require.NoError(t, subscriptions.SendWeekly(start.Add(after*time.Minute)))
+	}
+
+	assert.Equal(t, 2+3, mailer.attempts, "two on #1, then three on #2")
+	assert.Equal(t, 2, subscriberOf(t, stack.db, "bounce@example.com").LastSentNumber)
+	assert.Equal(t, 1, mailingOf(t, stack.db, 2).Failed)
+}
+
+func mailingOf(t *testing.T, db *gorm.DB, number int) scenarioModels.ChallengeMailing {
+	t.Helper()
+	var mailing scenarioModels.ChallengeMailing
+	require.NoError(t, db.Where("number = ?", number).First(&mailing).Error)
+	return mailing
+}
+
+// Each run that mails someone adds the addresses mailed to the challenge's
+// mailing row; a run that only met failures to retry, or nobody due, writes nothing.
+func TestChallengeWeeklyMail_RecordsTheMailingCounts(t *testing.T) {
+	stack := subscriberStack(t)
+	mailer := &recordingMailer{}
+	confirmedSubscriber(t, stack.db, mailer, "first@example.com", "fr")
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Minute))
+	subscriptions := scenarioServices.NewChallengeSubscriptions(stack.db, mailer)
+	start := time.Now()
+
+	mailer.failing = true
+	require.NoError(t, subscriptions.SendWeekly(start))
+	var rows int64
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeMailing{}).Count(&rows).Error)
+	assert.Zero(t, rows, "a failure to retry is not counted yet")
+
+	mailer.failing = false
+	require.NoError(t, subscriptions.SendWeekly(start.Add(scenarioServices.WeeklyMailRetryDelay)))
+	firstRun := mailingOf(t, stack.db, 1)
+	assert.Equal(t, 1, firstRun.Recipients)
+	assert.Zero(t, firstRun.Failed)
+
+	confirmedSubscriber(t, stack.db, mailer, "second@example.com", "en")
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeSubscriber{}).Where("email = ?", "second@example.com").Update("last_sent_number", 0).Error)
+	require.NoError(t, subscriptions.SendWeekly(start.Add(20*time.Minute)))
+	require.NoError(t, subscriptions.SendWeekly(start.Add(21*time.Minute)))
+
+	require.NoError(t, stack.db.Model(&scenarioModels.ChallengeMailing{}).Count(&rows).Error)
+	assert.EqualValues(t, 1, rows, "one row per challenge")
+	mailing := mailingOf(t, stack.db, 1)
+	assert.Equal(t, 2, mailing.Recipients)
+	assert.True(t, mailing.StartedAt.Equal(firstRun.StartedAt), "the first counted run started the mailing")
+	assert.True(t, mailing.LastSentAt.After(firstRun.LastSentAt))
 }
 
 func TestPurgeUnconfirmedChallengeSubscribers_AfterAWeek(t *testing.T) {
@@ -461,4 +567,87 @@ func TestChallengeSubscriberEntities_AdminReadsWithoutTokens_MemberRefused_NoGen
 	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/challenge-subscribers/" + subscriber.ID.String()})
 	require.Equal(t, http.StatusOK, code)
 	assert.Contains(t, body, `"email":"reader@example.com"`)
+}
+
+func TestChallengeMailingEntity_AdminReads_MemberRefused_NoGenericWrites(t *testing.T) {
+	stack := subscriberStack(t)
+	sentAt := time.Date(2026, 12, 8, 9, 0, 30, 0, time.UTC)
+	mailing := scenarioModels.ChallengeMailing{ID: uuid.New(), Number: 4, StartedAt: sentAt, LastSentAt: sentAt.Add(time.Minute), Recipients: 12, Failed: 1}
+	require.NoError(t, stack.db.Create(&mailing).Error)
+	collection, item := "/api/v1/challenge-mailings", "/api/v1/challenge-mailings/"+mailing.ID.String()
+
+	for _, path := range []string{collection, item} {
+		code, body := stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path})
+		assert.Equal(t, http.StatusForbidden, code, "%s: %s", path, body)
+	}
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: item})
+	require.Equal(t, http.StatusOK, code, body)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &got))
+	assert.Equal(t, map[string]any{
+		"id": mailing.ID.String(), "number": float64(4), "started_at": "2026-12-08T09:00:30Z",
+		"last_sent_at": "2026-12-08T09:01:30Z", "recipients": float64(12), "failed": float64(1),
+	}, got)
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: collection})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, mailing.ID.String())
+
+	for _, req := range []matrixRequest{
+		{method: http.MethodPost, path: collection, body: map[string]any{}},
+		{method: http.MethodPatch, path: item, body: map[string]any{}},
+		{method: http.MethodDelete, path: item},
+	} {
+		code, body := stack.do(t, mxAdmin, req)
+		assert.Equal(t, http.StatusNotFound, code, "%s %s is not mounted: %s", req.method, req.path, body)
+	}
+}
+
+func TestChallengeMailingStatus_SaysWhetherMailsLeaveAndHowOften_AdminOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	path := "/api/v1/challenges/mailing-status"
+
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.JSONEq(t, `{"links_enabled":true,"interval_minutes":1}`, body)
+
+	t.Setenv("CHALLENGE_LINK_KEY", "")
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.JSONEq(t, `{"links_enabled":false,"interval_minutes":1}`, body)
+
+	code, body = stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path})
+	assert.Equal(t, http.StatusForbidden, code, body)
+}
+
+func challengeIDOf(t *testing.T, db *gorm.DB, number int) string {
+	t.Helper()
+	var challenge scenarioModels.Challenge
+	require.NoError(t, db.Where("number = ?", number).First(&challenge).Error)
+	return challenge.ID.String()
+}
+
+// The preview is the weekly mail itself, rendered for nobody: its personal
+// links carry a visible placeholder. It works before CHALLENGE_LINK_KEY is set.
+func TestChallengeWeeklyMailPreview_RendersTheWeeklyMail_AdminOnly(t *testing.T) {
+	stack := subscriberStack(t)
+	t.Setenv("CHALLENGE_LINK_KEY", "")
+	seedChallenge(t, stack.db, 3, scenarioModels.ScenarioMachineLocal, time.Now().Add(72*time.Hour))
+	path := "/api/v1/challenges/" + challengeIDOf(t, stack.db, 3) + "/weekly-mail-preview"
+
+	for lang, subject := range map[string]string{"fr": "Défi #3\u00a0: Le serveur", "en": "Challenge #3: The server"} {
+		code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path + "?lang=" + lang})
+		require.Equal(t, http.StatusOK, code, body)
+		var preview struct{ Subject, HTML string }
+		require.NoError(t, json.Unmarshal([]byte(body), &preview))
+		assert.Equal(t, subject, preview.Subject)
+		assert.Contains(t, preview.HTML, "https://www.labinux.com/challenges/3?src=mail")
+		assert.Contains(t, preview.HTML, "https://app.example.com/challenges/unsubscribe?t="+scenarioServices.WeeklyMailPreviewToken)
+	}
+
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path + "?lang=de"})
+	assert.Equal(t, http.StatusBadRequest, code, body)
+	code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: "/api/v1/challenges/" + uuid.NewString() + "/weekly-mail-preview?lang=fr"})
+	assert.Equal(t, http.StatusNotFound, code, body)
+	code, body = stack.do(t, mxLearner, matrixRequest{method: http.MethodGet, path: path + "?lang=fr"})
+	assert.Equal(t, http.StatusForbidden, code, body)
 }

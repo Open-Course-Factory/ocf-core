@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"soli/formations/src/auth/casdoor"
 	emailServices "soli/formations/src/email/services"
@@ -39,6 +40,11 @@ const RunTokenGrace = 24 * time.Hour
 // UnconfirmedSubscriberRetention is how long an address waits for its
 // confirmation before it is deleted.
 const UnconfirmedSubscriberRetention = 7 * 24 * time.Hour
+
+// ChallengeWeeklyMailInterval is how often the weekly mail job looks for a
+// newly published challenge: each challenge's publish_at is the release
+// setting, so its mail leaves within this much of it.
+const ChallengeWeeklyMailInterval = time.Minute
 
 // ConfirmationResendCooldown is how long an address waits before a new
 // sign-up naming it mails it again.
@@ -159,14 +165,15 @@ func normalizeSubscriberEmail(email, lang string) (string, error) {
 	return email, nil
 }
 
-// completedGuestRun is the completed challenge run runToken names.
+// completedGuestRun is the completed challenge run runToken names, a
+// visitor's: an administrator's preview keeps no time.
 func (s *ChallengeSubscriptions) completedGuestRun(runToken string) (*models.ScenarioSession, error) {
 	runID, guestID, err := casdoor.GuestRunOfToken(runToken, RunTokenGrace)
 	if err != nil {
 		return nil, ErrInvalidRunToken
 	}
 	var run models.ScenarioSession
-	if err := s.db.Where("id = ? AND user_id = ? AND status = ?", runID, guestID, "completed").First(&run).Error; err != nil {
+	if err := s.db.Where("id = ? AND user_id = ? AND status = ? AND is_preview = ?", runID, guestID, "completed", false).First(&run).Error; err != nil {
 		return nil, ErrInvalidRunToken
 	}
 	if challenge, _, err := ChallengeOfScenario(s.db, run.ScenarioID); err != nil || challenge == nil {
@@ -210,7 +217,7 @@ func (s *ChallengeSubscriptions) recordSubscription(email, lang string, pending 
 }
 
 // createSubscriber starts the address after the challenges already out: the
-// first Monday mail is the next one.
+// first weekly mail is the next one.
 func (s *ChallengeSubscriptions) createSubscriber(email, lang string, pendingID *uuid.UUID) (*models.ChallengeSubscriber, error) {
 	seed := make([]byte, 32)
 	if _, err := rand.Read(seed); err != nil {
@@ -376,7 +383,7 @@ func (s *ChallengeSubscriptions) Results(token string) (*dto.ChallengeSubscriber
 // newestPublishedChallenge is the highest-numbered challenge published by now.
 func newestPublishedChallenge(db *gorm.DB, now time.Time) (*models.Challenge, bool, error) {
 	var challenge models.Challenge
-	err := db.Where("publish_at <= ?", now).Order("number DESC").First(&challenge).Error
+	err := db.Scopes(PublishedChallenges(now)).Order("number DESC").First(&challenge).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, false, nil
 	}
@@ -389,7 +396,8 @@ func newestPublishedChallenge(db *gorm.DB, now time.Time) (*models.Challenge, bo
 //
 // Each address is claimed by moving its LastSentNumber before the mail goes,
 // so that two replicas running the job send it once. A mail that fails gives
-// the claim back, for the next run to try again.
+// the claim back, for a run WeeklyMailRetryDelay later to try again, until
+// WeeklyMailMaxAttempts: then the address is given up on for this challenge.
 func (s *ChallengeSubscriptions) SendWeekly(now time.Time) error {
 	if !ChallengeLinksEnabled() {
 		return ErrChallengeLinksDisabled
@@ -403,24 +411,91 @@ func (s *ChallengeSubscriptions) SendWeekly(now time.Time) error {
 		return err
 	}
 	links := readChallengeLinks()
+	outcomes := map[weeklySendOutcome]int{}
 	for i := range due {
-		s.sendWeeklyTo(&due[i], challenge, links)
+		outcomes[s.sendWeeklyTo(&due[i], challenge, links, now)]++
 	}
-	return nil
+	return recordChallengeMailing(s.db, challenge.Number, outcomes[weeklyMailSent], outcomes[weeklyMailGivenUp], now)
 }
 
-func (s *ChallengeSubscriptions) sendWeeklyTo(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks) {
+// A weekly mail that fails is tried again WeeklyMailRetryDelay later at the
+// earliest, WeeklyMailMaxAttempts times in all: enough for an SMTP outage,
+// and an address that always bounces is not hit every minute.
+const (
+	WeeklyMailMaxAttempts = 3
+	WeeklyMailRetryDelay  = 10 * time.Minute
+)
+
+// weeklySendOutcome is what became of one address's weekly mail.
+type weeklySendOutcome int
+
+const (
+	// weeklyMailNotTried: the last failure is too recent, another run had
+	// claimed the address, or the claim could not be written; nothing was sent.
+	weeklyMailNotTried weeklySendOutcome = iota
+	weeklyMailSent
+	// weeklyMailRetrying: the send failed, and will be tried again.
+	weeklyMailRetrying
+	// weeklyMailGivenUp: the last attempt failed; the address is marked as
+	// told of this challenge, so that the next one still goes out to it.
+	weeklyMailGivenUp
+)
+
+func (s *ChallengeSubscriptions) sendWeeklyTo(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks, now time.Time) weeklySendOutcome {
+	failures := failedAttemptsOn(subscriber, challenge)
+	if failures > 0 && now.Sub(*subscriber.WeeklyLastFailedAt) < WeeklyMailRetryDelay {
+		return weeklyMailNotTried
+	}
+	// The claim clears the failures: a send that succeeds, or the last one
+	// given up on, leaves none for the next challenge.
 	claim := s.db.Model(&models.ChallengeSubscriber{}).
 		Where("id = ? AND last_sent_number = ?", subscriber.ID, subscriber.LastSentNumber).
-		Update("last_sent_number", challenge.Number)
+		Updates(map[string]any{"last_sent_number": challenge.Number, "weekly_failed_attempts": 0, "weekly_last_failed_at": nil})
 	if claim.Error != nil || claim.RowsAffected == 0 {
-		return
+		return weeklyMailNotTried
 	}
 	if err := s.mailWeekly(subscriber, challenge, links); err != nil {
-		slog.Error("could not mail the challenge of the week", "subscriber_id", subscriber.ID, "number", challenge.Number, "err", err)
-		s.db.Model(&models.ChallengeSubscriber{}).Where("id = ? AND last_sent_number = ?", subscriber.ID, challenge.Number).
-			Update("last_sent_number", subscriber.LastSentNumber)
+		slog.Error("could not mail the challenge of the week", "subscriber_id", subscriber.ID, "number", challenge.Number, "attempt", failures+1, "err", err)
+		return s.recordWeeklyFailure(subscriber, challenge.Number, failures+1, now)
 	}
+	return weeklyMailSent
+}
+
+// failedAttemptsOn is how many times challenge's mail already failed to subscriber.
+func failedAttemptsOn(subscriber *models.ChallengeSubscriber, challenge *models.Challenge) int {
+	if subscriber.WeeklyLastFailedAt == nil || subscriber.WeeklyLastFailedAt.Before(challenge.PublishAt) {
+		return 0
+	}
+	return subscriber.WeeklyFailedAttempts
+}
+
+// recordWeeklyFailure gives the claim back with the failure counted, for a
+// later run to try again; after the last attempt it keeps the claim.
+func (s *ChallengeSubscriptions) recordWeeklyFailure(subscriber *models.ChallengeSubscriber, number, failures int, now time.Time) weeklySendOutcome {
+	if failures >= WeeklyMailMaxAttempts {
+		return weeklyMailGivenUp
+	}
+	s.db.Model(&models.ChallengeSubscriber{}).Where("id = ? AND last_sent_number = ?", subscriber.ID, number).
+		Updates(map[string]any{"last_sent_number": subscriber.LastSentNumber, "weekly_failed_attempts": failures, "weekly_last_failed_at": now})
+	return weeklyMailRetrying
+}
+
+// recordChallengeMailing adds a run's counts to the challenge's mailing row:
+// the addresses mailed, and the ones given up on. It creates the row on the
+// first run that counts any; a run that counts none writes nothing.
+func recordChallengeMailing(db *gorm.DB, number, sent, failed int, now time.Time) error {
+	if sent+failed == 0 {
+		return nil
+	}
+	mailing := models.ChallengeMailing{ID: uuid.New(), Number: number, StartedAt: now, LastSentAt: now, Recipients: sent, Failed: failed}
+	return db.Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "number"}},
+		DoUpdates: clause.Assignments(map[string]any{
+			"recipients":   gorm.Expr("challenge_mailings.recipients + ?", sent),
+			"failed":       gorm.Expr("challenge_mailings.failed + ?", failed),
+			"last_sent_at": now,
+		}),
+	}).Create(&mailing).Error
 }
 
 func (s *ChallengeSubscriptions) mailWeekly(subscriber *models.ChallengeSubscriber, challenge *models.Challenge, links challengeLinks) error {
@@ -440,6 +515,39 @@ func (s *ChallengeSubscriptions) mailWeekly(subscriber *models.ChallengeSubscrib
 		return err
 	}
 	return s.mailer.SendAlternativeEmail(subscriber.Email, message.subject, message.html, message.text, message.headers)
+}
+
+// ErrUnknownMailLang is a mail language other than fr or en.
+var ErrUnknownMailLang = errors.New("lang must be fr or en")
+
+// WeeklyMailPreview is the weekly mail of challengeID as a subscriber in lang
+// would get it, its personal links carrying WeeklyMailPreviewToken. It needs
+// no CHALLENGE_LINK_KEY. gorm.ErrRecordNotFound for an unknown challenge.
+func (s *ChallengeSubscriptions) WeeklyMailPreview(challengeID uuid.UUID, lang string) (subject, html string, err error) {
+	message, err := s.renderWeeklyMailPreview(challengeID, lang)
+	return message.subject, message.html, err
+}
+
+// MailWeeklyMailPreview sends the WeeklyMailPreview to the address to: an
+// administrator's test, recorded nowhere.
+func (s *ChallengeSubscriptions) MailWeeklyMailPreview(challengeID uuid.UUID, lang, to string) error {
+	message, err := s.renderWeeklyMailPreview(challengeID, lang)
+	if err != nil {
+		return err
+	}
+	return s.mailer.SendAlternativeEmail(to, message.subject, message.html, message.text, nil)
+}
+
+func (s *ChallengeSubscriptions) renderWeeklyMailPreview(challengeID uuid.UUID, lang string) (challengeMail, error) {
+	if _, known := challengeMailCopies[lang]; !known {
+		return challengeMail{}, ErrUnknownMailLang
+	}
+	var challenge models.Challenge
+	if err := s.db.Omit("card_background").First(&challenge, "id = ?", challengeID).Error; err != nil {
+		return challengeMail{}, err
+	}
+	nobody := models.ChallengeSubscriber{Lang: lang}
+	return weeklyMail(s.templates, &nobody, WeeklyMailPreviewToken, &challenge, nil, readChallengeLinks())
 }
 
 // PurgeUnconfirmedChallengeSubscribers deletes the addresses created before

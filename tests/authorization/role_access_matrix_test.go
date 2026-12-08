@@ -598,6 +598,7 @@ func newMatrixStack(t *testing.T) *matrixStack {
 	scenarioRegistration.RegisterChallengeEvent(registry)
 	scenarioRegistration.RegisterChallengeSubscriber(registry)
 	scenarioRegistration.RegisterChallengeSubscriberResult(registry)
+	scenarioRegistration.RegisterChallengeMailing(registry)
 
 	scenarioController.RegisterScenarioPermissions(casdoor.Enforcer)
 	terminalController.RegisterTerminalPermissions(casdoor.Enforcer)
@@ -685,7 +686,7 @@ func (s *matrixStack) do(t *testing.T, actor string, req matrixRequest) (int, st
 // ---------------------------------------------------------------------------
 
 var matrixTables = []string{
-	"challenge_events", "challenge_subscriber_results", "challenge_subscribers", "email_templates", "challenges", "scenario_step_progress", "scenario_flags", "scenario_sessions", "scenario_assignments",
+	"challenge_events", "challenge_mailings", "challenge_subscriber_results", "challenge_subscribers", "email_templates", "challenges", "scenario_step_progress", "scenario_flags", "scenario_sessions", "scenario_assignments",
 	"scenario_instance_types", "scenario_step_questions", "scenario_step_hints", "scenario_lexicon_names",
 	"scenario_lexicon_entries", "scenario_step_translations", "scenario_translations", "scenario_steps",
 	"scenarios", "project_files", "group_members", "class_groups", "organization_members", "organizations",
@@ -701,7 +702,7 @@ func migrateMatrixDB(t *testing.T, db *gorm.DB) {
 		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{},
 		&scenarioModels.ScenarioInstanceType{}, &scenarioModels.ScenarioTranslation{}, &scenarioModels.ScenarioStepTranslation{},
 		&scenarioModels.ScenarioLexiconEntry{}, &scenarioModels.ScenarioLexiconName{}, &scenarioModels.Challenge{},
-		&scenarioModels.ChallengeSubscriber{}, &scenarioModels.ChallengeSubscriberResult{}, &scenarioModels.ChallengeEvent{}, &emailModels.EmailTemplate{},
+		&scenarioModels.ChallengeSubscriber{}, &scenarioModels.ChallengeSubscriberResult{}, &scenarioModels.ChallengeEvent{}, &scenarioModels.ChallengeMailing{}, &emailModels.EmailTemplate{},
 		&groupModels.ClassGroup{}, &groupModels.GroupMember{},
 		&orgModels.Organization{}, &orgModels.OrganizationMember{},
 		&terminalModels.Terminal{}, &terminalModels.UserTerminalKey{}, &terminalModels.SessionBlock{},

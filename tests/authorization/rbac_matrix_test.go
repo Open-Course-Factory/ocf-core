@@ -272,6 +272,16 @@ func emailEntityRoles() []entityRoleDefinition {
 	}
 }
 
+// challengeEntityRoles covers the public challenges' admin-only records:
+// administrators read them, and nobody writes them through the generic routes.
+func challengeEntityRoles() []entityRoleDefinition {
+	return []entityRoleDefinition{
+		{entityName: "ChallengeMailing", routeName: "challenge-mailings", roles: entityManagementInterfaces.EntityRoles{Roles: map[string]string{
+			adminRoles(): methodRegex(http.MethodGet),
+		}}},
+	}
+}
+
 // allEntityRoles is the spec: for each entity, the methods each role may call
 // on its generic routes. TestRBAC_EntityRolesSpec_MatchesProductionRegistration
 // compares it with the production registrations, so a registration that
@@ -296,6 +306,7 @@ func allEntityRoles() []entityRoleDefinition {
 		terminalTrainerEntityRoles(),
 		coursesEntityRoles(),
 		emailEntityRoles(),
+		challengeEntityRoles(),
 	}
 
 	var all []entityRoleDefinition
@@ -870,6 +881,7 @@ func TestRBAC_RouteNameDerivation(t *testing.T) {
 		"Session":            "sessions",
 		"Theme":              "themes",
 		"EmailTemplate":      "email-templates",
+		"ChallengeMailing":   "challenge-mailings",
 	}
 
 	for _, ent := range allEntityRoles() {

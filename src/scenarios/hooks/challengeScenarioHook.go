@@ -10,10 +10,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// ChallengeScenarioHook refuses a challenge on a scenario no visitor may run
+// ChallengeScenarioHook refuses a challenge on a lab that is not a challenge
+// lab (Scenario.Kind) or that no visitor may run
 // (services.ChallengeScenarioProblem), for either level, and an expert level
-// on the discovery level's own scenario. The start route asks again, for a
-// scenario edited after its challenge was saved.
+// on the discovery level's own lab. The start route asks the second again,
+// for a lab edited after its challenge was saved.
 type ChallengeScenarioHook struct {
 	hooks.BaseHook
 	db *gorm.DB
@@ -104,6 +105,9 @@ func (h *ChallengeScenarioHook) checkScenario(field string, scenarioID uuid.UUID
 	var scenario models.Scenario
 	if err := h.db.First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return entityErrors.NewValidationError(field, "lab not found")
+	}
+	if scenario.Kind != models.ScenarioKindChallenge {
+		return entityErrors.NewValidationError(field, "a challenge runs a challenge lab: set this lab's kind to challenge first")
 	}
 	if err := services.ChallengeScenarioProblem(h.db, &scenario); err != nil {
 		return entityErrors.NewValidationError(field, err.Error())

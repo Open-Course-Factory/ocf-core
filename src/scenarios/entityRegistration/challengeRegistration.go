@@ -3,11 +3,13 @@ package scenarioRegistration
 import (
 	"net/http"
 
+	access "soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/routes/challengeMailRoutes"
 
 	"github.com/google/uuid"
 )
@@ -37,8 +39,12 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 							ExpertScenarioID:       model.ExpertScenarioID,
 							ExpertEstimatedMinutes: model.ExpertEstimatedMinutes,
 						},
-						CreatedAt: model.CreatedAt,
-						UpdatedAt: model.UpdatedAt,
+						// ponytail: the generic read loads the picture to answer this
+						// (SELECT *, as it always did); a select hook in entity
+						// management, or the picture in its own table, if the list grows.
+						HasCardBackground: len(model.CardBackground) > 0,
+						CreatedAt:         model.CreatedAt,
+						UpdatedAt:         model.UpdatedAt,
 					}, nil
 				},
 				DtoToModel: func(input dto.CreateChallengeInput) *models.Challenge {
@@ -101,6 +107,29 @@ func RegisterChallenge(service *ems.EntityRegistrationService) {
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Admin): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+				},
+			},
+			Actions: []entityManagementInterfaces.ActionConfig{
+				{
+					Name:        "weekly-mail-preview",
+					Method:      http.MethodGet,
+					Scope:       entityManagementInterfaces.ActionScopeItem,
+					Handler:     challengeMailRoutes.PreviewHandler,
+					Role:        access.RoleAdministrator,
+					Access:      access.AccessRule{Type: access.AdminOnly},
+					Description: "Preview this challenge's weekly mail in ?lang=fr|en, its personal links carrying a placeholder (admin only)",
+					ResponseDTO: dto.ChallengeMailPreviewOutput{},
+				},
+				{
+					Name:        "weekly-mail-test",
+					Method:      http.MethodPost,
+					Scope:       entityManagementInterfaces.ActionScopeItem,
+					Handler:     challengeMailRoutes.TestHandler,
+					Role:        access.RoleAdministrator,
+					Access:      access.AccessRule{Type: access.AdminOnly},
+					Description: "Mail this challenge's weekly mail to the calling administrator's own address; nothing is recorded (admin only)",
+					RequestDTO:  dto.ChallengeMailTestInput{},
+					ResponseDTO: dto.ChallengeMailTestOutput{},
 				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{

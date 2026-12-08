@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/errors"
 	config "soli/formations/src/configuration"
@@ -80,7 +81,7 @@ func allowPublicSiteOrigins(ctx *gin.Context) {
 func (c *challengeController) ListChallenges(ctx *gin.Context) {
 	now := time.Now()
 	var challenges []models.Challenge
-	if err := c.db.Omit("card_background").Where("publish_at <= ?", now).Order("publish_at DESC").Find(&challenges).Error; err != nil {
+	if err := c.db.Omit("card_background").Scopes(services.PublishedChallenges(now)).Order("publish_at DESC").Find(&challenges).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
 		return
 	}
@@ -94,7 +95,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 		out.Challenges = append(out.Challenges, publicChallenge(&challenges[i], stepCounts))
 	}
 	var next models.Challenge
-	if err := c.db.Where("publish_at > ?", now).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {
+	if err := c.db.Scopes(services.ScheduledChallenges(now)).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {
 		out.NextPublishAt = &next.PublishAt
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
@@ -103,7 +104,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 
 // GetChallenge godoc
 // @Summary Get a published challenge
-// @Description A published challenge by its number, with its levels (discovery, then expert when it has one). No sign-in needed.
+// @Description A published challenge by its number, with its levels (discovery, then expert when it has one). No sign-in needed; a platform administrator also reads one not out yet, its preview.
 // @Tags public
 // @Produce json
 // @Param number path int true "Challenge number"
@@ -112,7 +113,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 // @Failure 404 {object} errors.APIError
 // @Router /public/challenges/{number} [get]
 func (c *challengeController) GetChallenge(ctx *gin.Context) {
-	challenge, ok := c.publishedChallenge(ctx)
+	challenge, ok := c.previewableChallenge(ctx)
 	if !ok {
 		return
 	}
@@ -125,7 +126,12 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 	if result, ok := services.VerifiedChallengeResult(challenge, ctx.Query("r")); ok {
 		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints, Level: result.Level}
 	}
-	ctx.Header("Cache-Control", "public, max-age=60")
+	cacheControl := "public, max-age=60"
+	if !services.ChallengePublished(challenge, time.Now()) {
+		// A preview: a shared cache must not hand it to visitors.
+		cacheControl = "private, no-store"
+	}
+	ctx.Header("Cache-Control", cacheControl)
 	ctx.JSON(http.StatusOK, out)
 }
 
@@ -143,7 +149,7 @@ func (c *challengeController) GetAvailability(ctx *gin.Context) {
 
 // StartChallenge godoc
 // @Summary Start a challenge without an account
-// @Description Starts a run of a published challenge on a machine in the visitor's browser, and returns the guest token that reaches that run only.
+// @Description Starts a run of a published challenge on a machine in the visitor's browser, and returns the guest token that reaches that run only. A platform administrator may also start a challenge not out yet: a preview, which counts in no statistic and keeps no result.
 // @Tags public
 // @Produce json
 // @Accept json
@@ -216,7 +222,7 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device, level 
 		return
 	}
 	var challenge models.Challenge
-	if err := c.db.Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error; err != nil {
+	if err := c.db.Scopes(services.PublishedChallenges(time.Now())).Where("number = ?", number).First(&challenge).Error; err != nil {
 		return
 	}
 	counted := ""
@@ -230,10 +236,11 @@ func (c *challengeController) countRefusedStart(ctx *gin.Context, device, level 
 // full platform's refusal (which writes an event), is charged to the address;
 // any other failure is not.
 func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.GuestChallengeSettings, device string, start dto.GuestStartInput) startOutcome {
-	challenge, ok := c.publishedChallenge(ctx)
+	challenge, ok := c.previewableChallenge(ctx)
 	if !ok {
 		return startNotCharged
 	}
+	preview := !services.ChallengePublished(challenge, time.Now())
 	scenarioID, ok := challenge.LevelScenarioID(start.Level)
 	if !ok {
 		errors.Respond(ctx, http.StatusBadRequest, "This challenge has no such level")
@@ -254,7 +261,9 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
-		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device, level)
+		if !preview {
+			services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device, level)
+		}
 		respondGuestsRefused(ctx, "full")
 		return startCharged
 	}
@@ -265,7 +274,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, start.Locale))
 	if err == nil {
-		err = c.db.Model(session).Updates(map[string]any{"challenge_number": challenge.Number, "challenge_device": device}).Error
+		err = c.db.Model(session).Updates(guestRunMarks(challenge.Number, device, preview)).Error
 	}
 	if err != nil {
 		slog.Error("failed to start a guest run", "scenario", scenario.Name, "err", err)
@@ -281,9 +290,21 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
-	services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device, level)
+	if !preview {
+		services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventStart, "", device, level)
+	}
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
 	return startCharged
+}
+
+// guestRunMarks mark a guest's run: a visitor's run of challenge number, its
+// ready and finish then counted with device; or an administrator's preview of
+// a challenge not out yet, which counts nothing and keeps no result.
+func guestRunMarks(number int, device string, preview bool) map[string]any {
+	if preview {
+		return map[string]any{"is_preview": true}
+	}
+	return map[string]any{"challenge_number": number, "challenge_device": device}
 }
 
 // offeredLocale is the visitor's language when the challenge offers it in
@@ -336,6 +357,22 @@ func (c *challengeController) GetStats(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, stats)
 }
 
+// GetMailingStatus godoc
+// @Summary Whether the challenges' weekly mails can leave
+// @Description links_enabled is false while CHALLENGE_LINK_KEY is unset: no mail leaves. interval_minutes is how often the mail job runs, so a challenge's mail leaves within that much of its publish_at. Admin only.
+// @Tags challenges
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} dto.ChallengeMailingStatusOutput
+// @Failure 403 {object} errors.APIError
+// @Router /challenges/mailing-status [get]
+func (c *challengeController) GetMailingStatus(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, dto.ChallengeMailingStatusOutput{
+		LinksEnabled:    services.ChallengeLinksEnabled(),
+		IntervalMinutes: int(services.ChallengeWeeklyMailInterval / time.Minute),
+	})
+}
+
 // GetOpenGraph godoc
 // @Summary Open Graph tags of a public page
 // @Description The <title> and <meta> tags the front's nginx includes in a shared page: a published challenge's for /challenges/{number}, the platform's for any other path.
@@ -371,7 +408,7 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 		return nil
 	}
 	var challenge models.Challenge
-	if c.db.Omit("card_background").Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error != nil {
+	if c.db.Omit("card_background").Scopes(services.PublishedChallenges(time.Now())).Where("number = ?", number).First(&challenge).Error != nil {
 		return nil
 	}
 	return &challenge
@@ -555,12 +592,28 @@ func openGraphTags(preview openGraphPreview) string {
 // publishedChallenge is the challenge the :number parameter names, if it is
 // published. On failure it has answered the request, and reports false.
 func (c *challengeController) publishedChallenge(ctx *gin.Context) (*models.Challenge, bool) {
+	return c.challengeOfNumber(ctx, services.PublishedChallenges(time.Now()))
+}
+
+// previewableChallenge is publishedChallenge, or for a platform administrator
+// (IdentifyIfPresent) the challenge whatever its publish_at: the preview of a
+// challenge not out yet.
+func (c *challengeController) previewableChallenge(ctx *gin.Context) (*models.Challenge, bool) {
+	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
+		return c.challengeOfNumber(ctx)
+	}
+	return c.publishedChallenge(ctx)
+}
+
+// challengeOfNumber is the challenge the :number parameter names, among the
+// ones scopes keep. On failure it has answered the request, and reports false.
+func (c *challengeController) challengeOfNumber(ctx *gin.Context, scopes ...func(*gorm.DB) *gorm.DB) (*models.Challenge, bool) {
 	number, err := strconv.Atoi(ctx.Param("number"))
 	var challenge models.Challenge
 	if err == nil {
 		// The theme picture, up to megabytes, only for the routes that draw
 		// or serve it (withBackground).
-		err = c.db.Omit("card_background").Where("number = ? AND publish_at <= ?", number, time.Now()).First(&challenge).Error
+		err = c.db.Omit("card_background").Scopes(scopes...).Where("number = ?", number).First(&challenge).Error
 	}
 	if err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")

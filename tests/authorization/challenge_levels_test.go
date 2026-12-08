@@ -74,7 +74,8 @@ func TestChallengeLevels_ExpertRun_TimedAndSignedAsAChallenge(t *testing.T) {
 func TestChallengeEntity_ExpertLevel_CheckedLikeDiscovery(t *testing.T) {
 	stack := newMatrixStack(t)
 	w := stack.freshWorld(t)
-	expert := scenarioModels.Scenario{Name: "expert", Title: "Expert", SourceType: "seed", CreatedByID: mxAdmin, IsPublic: true}
+	markChallengeLabs(t, stack.db, w.scenPub, w.scenA)
+	expert := scenarioModels.Scenario{Name: "expert", Title: "Expert", SourceType: "seed", CreatedByID: mxAdmin, IsPublic: true, Kind: scenarioModels.ScenarioKindChallenge}
 	require.NoError(t, stack.db.Create(&expert).Error)
 	body := map[string]any{
 		"number": 12, "scenario_id": w.scenPub, "publish_at": "2026-11-29T08:00:00Z", "title_fr": "Le serveur",

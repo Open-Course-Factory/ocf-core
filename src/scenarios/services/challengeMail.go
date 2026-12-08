@@ -36,8 +36,8 @@ var challengeMailCopies = map[string]challengeMailCopy{
 		unsubscribe:   "Se désinscrire",
 
 		confirmSubject:     "Confirmez votre adresse",
-		confirmSentence:    "Confirmez votre adresse pour recevoir chaque lundi le défi de la semaine.",
-		signUpKeepSentence: "Confirmez votre adresse pour garder votre temps sur le défi #%d et recevoir chaque lundi le défi de la semaine.",
+		confirmSentence:    "Confirmez votre adresse pour recevoir chaque défi dès sa sortie.",
+		signUpKeepSentence: "Confirmez votre adresse pour garder votre temps sur le défi #%d et recevoir chaque défi dès sa sortie.",
 		confirmButton:      "Confirmer mon adresse",
 		keepSubject:        "Gardez votre temps sur le défi #%d",
 		keepSentence:       "Confirmez pour ajouter votre temps sur le défi #%d à vos temps.",
@@ -54,8 +54,8 @@ var challengeMailCopies = map[string]challengeMailCopy{
 		unsubscribe:   "Unsubscribe",
 
 		confirmSubject:     "Confirm your address",
-		confirmSentence:    "Confirm your address to get the challenge of the week every Monday.",
-		signUpKeepSentence: "Confirm your address to keep your time on challenge #%d and get the challenge of the week every Monday.",
+		confirmSentence:    "Confirm your address to get each challenge as soon as it is out.",
+		signUpKeepSentence: "Confirm your address to keep your time on challenge #%d and get each challenge as soon as it is out.",
 		confirmButton:      "Confirm my address",
 		keepSubject:        "Keep your time on challenge #%d",
 		keepSentence:       "Confirm to add your time on challenge #%d to your times.",
@@ -92,6 +92,10 @@ func (l challengeLinks) siteHost() string {
 	}
 	return l.site
 }
+
+// WeeklyMailPreviewToken stands in a preview's personal links, where a
+// subscriber's token goes: visible, and unchanged by URL escaping.
+const WeeklyMailPreviewToken = "PREVIEW-TOKEN"
 
 // challengeMail is one rendered mail, ready for the mailer.
 type challengeMail struct {

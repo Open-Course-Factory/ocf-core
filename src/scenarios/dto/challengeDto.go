@@ -43,8 +43,11 @@ type EditChallengeInput struct {
 type ChallengeOutput struct {
 	ID uuid.UUID `json:"id"`
 	CreateChallengeInput
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// HasCardBackground: a theme picture is stored for the cards
+	// (PUT /challenges/:id/background).
+	HasCardBackground bool      `json:"has_card_background"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // PublicChallengeOutput is what anyone may read of a published challenge.
@@ -257,6 +260,39 @@ type ChallengeSubscriberKeptResultOutput struct {
 	HintsUsed       int       `json:"hints_used"`
 	Plausible       *bool     `json:"plausible"`
 	CompletedAt     time.Time `json:"completed_at"`
+}
+
+// ChallengeMailingStatusOutput says whether the weekly mails can leave, and
+// how often the job looks for a newly published challenge.
+type ChallengeMailingStatusOutput struct {
+	LinksEnabled    bool `json:"links_enabled"`
+	IntervalMinutes int  `json:"interval_minutes"`
+}
+
+// ChallengeMailPreviewOutput is a rendered mail, for an administrator to look at.
+type ChallengeMailPreviewOutput struct {
+	Subject string `json:"subject"`
+	HTML    string `json:"html"`
+}
+
+// ChallengeMailTestInput is the language of a test weekly mail.
+type ChallengeMailTestInput struct {
+	Lang string `json:"lang"`
+}
+
+// ChallengeMailTestOutput says where the test mail went: the caller's own address.
+type ChallengeMailTestOutput struct {
+	SentTo string `json:"sent_to"`
+}
+
+// ChallengeMailingOutput is a challenge's weekly mail as administrators read it.
+type ChallengeMailingOutput struct {
+	ID         uuid.UUID `json:"id"`
+	Number     int       `json:"number"`
+	StartedAt  time.Time `json:"started_at"`
+	LastSentAt time.Time `json:"last_sent_at"`
+	Recipients int       `json:"recipients"`
+	Failed     int       `json:"failed"`
 }
 
 // NoChallengeSubscriberInput: the mailing list is written only by its public

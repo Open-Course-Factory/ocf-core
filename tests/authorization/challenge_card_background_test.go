@@ -72,3 +72,26 @@ func TestChallengeBackground_AdminUploads_AnyoneReadsIt(t *testing.T) {
 	r, g, b, _ := img.At(1190, 620).RGBA()
 	assert.Equal(t, [3]uint32{200, 0, 0}, [3]uint32{r >> 8, g >> 8, b >> 8})
 }
+
+// The admin list says which challenges have their own card picture, without
+// the picture itself.
+func TestChallengeEntity_SaysWhetherACardPictureIsStored(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	var challenge scenarioModels.Challenge
+	require.NoError(t, stack.db.First(&challenge, "number = 1").Error)
+	item := "/api/v1/challenges/" + challenge.ID.String()
+
+	code, body := stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: item})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, `"has_card_background":false`)
+
+	require.Equal(t, http.StatusNoContent, putBackground(t, stack, mxAdmin, challenge.ID.String(), solidPNG(t, 1200, 630, color.White)))
+	for _, path := range []string{item, "/api/v1/challenges"} {
+		code, body = stack.do(t, mxAdmin, matrixRequest{method: http.MethodGet, path: path})
+		require.Equal(t, http.StatusOK, code, body)
+		assert.Contains(t, body, `"has_card_background":true`, path)
+		assert.Less(t, len(body), 4096, "%s: the picture's bytes stay out of the answer", path)
+	}
+}

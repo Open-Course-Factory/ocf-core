@@ -257,3 +257,29 @@ func PurgeGuestRuns(db *gorm.DB, cutoff time.Time) error {
 		return nil
 	})
 }
+
+// PublishedChallenges keeps the challenges out by now: the one place that says
+// what "published" means, with ChallengePublished its twin for a loaded row.
+func PublishedChallenges(now time.Time) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB { return db.Where("publish_at <= ?", now) }
+}
+
+// ScheduledChallenges keeps the challenges not out by now: PublishedChallenges' complement.
+func ScheduledChallenges(now time.Time) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB { return db.Where("publish_at > ?", now) }
+}
+
+// ChallengePublished is PublishedChallenges for a challenge already read.
+func ChallengePublished(challenge *models.Challenge, now time.Time) bool {
+	return !challenge.PublishAt.After(now)
+}
+
+// MarkChallengeLabs makes every lab a live challenge runs, at either level, a
+// challenge lab: the startup backfill of Scenario.Kind. Idempotent.
+func MarkChallengeLabs(db *gorm.DB) error {
+	discovery := db.Model(&models.Challenge{}).Select("scenario_id")
+	expert := db.Model(&models.Challenge{}).Select("expert_scenario_id").Where("expert_scenario_id IS NOT NULL")
+	return db.Model(&models.Scenario{}).
+		Where("kind <> ? AND (id IN (?) OR id IN (?))", models.ScenarioKindChallenge, discovery, expert).
+		Update("kind", models.ScenarioKindChallenge).Error
+}
