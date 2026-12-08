@@ -220,12 +220,20 @@ func SetupUsers() {
 		log.Fatal(err.Error())
 	}
 
-	_, err = userService.AddUser(dto.CreateUserInput{UserName: "1_sup", DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "1", DefaultRole: "administrator", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	supervisor, err := userService.AddUser(dto.CreateUserInput{UserName: "1_sup", DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{UserName: "2_sup", DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "2", DefaultRole: "administrator", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	// A signup is a member only: the supervisors get their role as an administrator would give it.
+	if _, err = casdoor.Enforcer.AddGroupingPolicy(supervisor.Id.String(), "administrator"); err != nil {
+		log.Fatal(err.Error())
+	}
+	supervisor, err = userService.AddUser(dto.CreateUserInput{UserName: "2_sup", DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
+		log.Fatal(err.Error())
+	}
+	// A signup is a member only: the supervisors get their role as an administrator would give it.
+	if _, err = casdoor.Enforcer.AddGroupingPolicy(supervisor.Id.String(), "administrator"); err != nil {
 		log.Fatal(err.Error())
 	}
 }

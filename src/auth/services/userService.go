@@ -113,7 +113,9 @@ func (us *userService) AddUser(userCreateDTO dto.CreateUserInput) (*dto.UserOutp
 		return nil, errGet
 	}
 
-	ProvisionNewUser(casdoor.Enforcer, sqldb.DB, createdUser, userCreateDTO.DefaultRole)
+	// A self-signup is a member, nothing more: only an administrator picks a
+	// role (admin user creation).
+	ProvisionNewUser(casdoor.Enforcer, sqldb.DB, createdUser, "")
 
 	return dto.UserModelToUserOutput(createdUser), nil
 }

@@ -82,8 +82,8 @@ type AdminCreateUserInput struct {
 	// self-service verification flow like any other account.
 	EmailVerified bool `json:"email_verified"`
 	// DefaultRole is an extra Casbin role to grant alongside "member" (e.g. a
-	// custom role registered via access.RegisterRole), mirroring
-	// dto.CreateUserInput.DefaultRole on the public signup endpoint. Optional.
+	// custom role registered via access.RegisterRole). Only here: the public
+	// signup never takes a role. Optional.
 	DefaultRole string `json:"default_role,omitempty"`
 }
 
