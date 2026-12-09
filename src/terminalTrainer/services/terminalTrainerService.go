@@ -147,9 +147,9 @@ type TerminalTrainerService interface {
 	// SetLabPort plugs (connected) or unplugs a port of a machine of the lab
 	// run sessionID is a machine of.
 	SetLabPort(sessionID, machine, port string, connected bool) error
-	// LabPortStates reads whether each port of the lab run sessionID is a
-	// machine of is connected.
-	LabPortStates(sessionID string) ([]dto.LabPortState, error)
+	// LabState reads whether each port of the lab run sessionID is a
+	// machine of is connected, and whether its backend can cut them.
+	LabState(sessionID string) (*dto.LabState, error)
 	// RestartClock gives a running session, and every machine of its lab
 	// run, its plan's whole duration again, counted from now.
 	RestartClock(sessionID string) error

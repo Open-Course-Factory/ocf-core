@@ -193,7 +193,7 @@ func (m *mockTTService) SetLabPort(string, string, string, bool) error {
 	return errors.New("this stub rewires no lab")
 }
 
-func (m *mockTTService) LabPortStates(string) ([]ttDto.LabPortState, error) {
+func (m *mockTTService) LabState(string) (*ttDto.LabState, error) {
 	return nil, errors.New("this stub reads no lab")
 }
 func (m *mockTTService) RestartClock(string) error { return nil }

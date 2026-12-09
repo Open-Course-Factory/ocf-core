@@ -57,6 +57,7 @@ type labTTBackend struct {
 	onLab          func()              // called on each lab run asked for, before it is answered, when set
 	nicStatus      int                 // answer a port's rewiring with this status when set
 	labStateStatus int                 // answer GET /1.0/labs/{id} with this status when set
+	noRewiring     bool                // a backend on Incus < 6.21: refuses cable cuts, says so on GET
 	catalogStatus  int                 // answer GET /1.0/distributions with this status when set
 	machineOf      map[string]string   // each lab session's machine
 	unplugged      map[string]bool     // "machine/port" the learner unplugged
@@ -149,6 +150,12 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 			tt.mu.Lock()
 			body, _ := io.ReadAll(r.Body)
 			tt.nics = append(tt.nics, r.URL.Path+" "+string(body))
+			if tt.noRewiring {
+				tt.mu.Unlock()
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"code":"cable_cut_unsupported","error":"Cutting a lab cable needs Incus 6.21 or later; this server runs Incus 6.0.0"}`))
+				return
+			}
 			status := tt.nicStatus
 			if status == 0 {
 				// /1.0/labs/{id}/machines/{name}/nics/{port}
@@ -261,7 +268,7 @@ func (tt *labTTBackend) answerLabState(w http.ResponseWriter, labID string) {
 			ports = append(ports, map[string]any{"lab_id": labID, "machine": name, "port": port, "connected": connected})
 		}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": labID, "ports": ports})
+	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": labID, "rewiring_supported": !tt.noRewiring, "ports": ports})
 }
 
 // labRunFixture is a learner whose plan holds a lab of two S machines, the
@@ -925,6 +932,23 @@ func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.setPort(t, run.ID, f.learner, "router", "eth0", false).Code, "the lab is gone on tt-backend")
 }
 
+// A backend on Incus older than 6.21 cannot cut a cable the way a real one
+// is cut: the learner gets a refusal the page can name, not a gateway error.
+func TestLabRun_Rewiring_BackendTooOld_RefusedWithItsReason(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	f.tt.noRewiring = true
+
+	w := f.setPort(t, run.ID, f.learner, "router", "eth0", false)
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"reason":"cable_cut_unsupported"`)
+	assert.Contains(t, w.Body.String(), "6.21")
+}
+
 // A machine of the lab no image fits fails the launch as a lone session's
 // machine does: no compatible environment.
 func TestLaunchLab_AMachineNoImageFits_RefusedAsALoneSession(t *testing.T) {
@@ -1135,6 +1159,37 @@ func TestLabRun_Info_TtBackendCannotTell_NoCableState(t *testing.T) {
 	f.tt.labStateStatus = http.StatusServiceUnavailable
 
 	assert.Empty(t, f.labCables(t, run.ID))
+}
+
+// labRewiringSupported is the run's rewiring_supported as /info gives it,
+// nil when absent.
+func (f labRunFixture) labRewiringSupported(t *testing.T, runID uuid.UUID) *bool {
+	t.Helper()
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+runID.String()+"/info", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Lab struct {
+			RewiringSupported *bool `json:"rewiring_supported"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	return info.Lab.RewiringSupported
+}
+
+// The run page greys its cable buttons before the click on a backend too old
+// to cut a cable; when tt-backend cannot tell, /info says nothing.
+func TestLabRun_Info_SaysWhetherItsBackendCanRewire(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	assert.Equal(t, new(true), f.labRewiringSupported(t, run.ID))
+	f.tt.noRewiring = true
+	assert.Equal(t, new(false), f.labRewiringSupported(t, run.ID))
+	f.tt.labStateStatus = http.StatusServiceUnavailable
+	assert.Nil(t, f.labRewiringSupported(t, run.ID))
 }
 
 // A lab run refused for its budget says how many machines it needs, and how

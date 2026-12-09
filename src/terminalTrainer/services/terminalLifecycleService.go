@@ -445,10 +445,11 @@ func (l *terminalLifecycleService) SetLabPort(sessionID, machine, port string, c
 	return l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey)
 }
 
-// LabPortStates is, for the lab run terminal is a machine of, whether each
-// port of each machine is connected, as tt-backend reads it from Incus: a
-// port the learner unplugged and an internet port a trainer cut are not.
-func (l *terminalLifecycleService) LabPortStates(sessionID string) ([]dto.LabPortState, error) {
+// LabState is, for the lab run terminal is a machine of, whether each port
+// of each machine is connected, as tt-backend reads it from Incus (a port the
+// learner unplugged and an internet port a trainer cut are not), and whether
+// the run's backend lets the learner cut them.
+func (l *terminalLifecycleService) LabState(sessionID string) (*dto.LabState, error) {
 	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -456,7 +457,7 @@ func (l *terminalLifecycleService) LabPortStates(sessionID string) ([]dto.LabPor
 	if terminal.LabRunID == "" {
 		return nil, ErrNotALabRun
 	}
-	return l.proxy.labPortStates(terminal.LabRunID, terminal.UserTerminalKey.APIKey)
+	return l.proxy.labState(terminal.LabRunID, terminal.UserTerminalKey.APIKey)
 }
 
 // ErrNotALabRun is a lab operation on a session that is no lab run's machine.
