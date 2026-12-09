@@ -18,15 +18,24 @@ import (
 	"gorm.io/gorm"
 )
 
+// openSweepTestDB opens a database the sweep's own goroutine shares: a file,
+// not :memory:, where a second pooled connection would open an empty database.
+// Durability is off: on a busy CI runner, fsync on each DDL commit stalled the
+// migration past the 2-minute test timeout.
+func openSweepTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	dsn := filepath.Join(t.TempDir(), "cron.db") + "?_sync=OFF&_journal_mode=MEMORY"
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	require.NoError(t, err)
+	return db
+}
+
 // The scenario sweep now syncs terminals over HTTP before it sweeps, and
 // startJob runs the first pass synchronously — at boot, before the server
 // listens. A slow or hung tt-backend then held the whole API down. The job
 // must be started without waiting on its first sweep.
 func TestStartScenarioSessionCleanupJob_DoesNotBlockOnASlowSync(t *testing.T) {
-	// A file, not :memory: — the sweep runs on its own goroutine and a second
-	// pooled connection to :memory: would open an empty database.
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "cron.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db := openSweepTestDB(t)
 	require.NoError(t, db.AutoMigrate(&models.UserTerminalKey{}, &models.Terminal{},
 		&scenarioModels.Scenario{}, &scenarioModels.ScenarioSession{}))
 
@@ -94,8 +103,7 @@ func TestStartScenarioSessionCleanupJob_DoesNotBlockOnASlowSync(t *testing.T) {
 // rebuildable again) and delete the half-built terminal, while a stalled
 // ordinary launch, which has no progress to keep, is still reaped.
 func TestSweepScenarioSessions_ReleasesStalledReplaysAndDeletesTheirTerminals(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "cron.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db := openSweepTestDB(t)
 	require.NoError(t, db.AutoMigrate(&models.UserTerminalKey{}, &models.Terminal{},
 		&scenarioModels.Scenario{}, &scenarioModels.ScenarioSession{}))
 
