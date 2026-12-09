@@ -7,7 +7,7 @@
   "schedule": [
     "before 7am on monday"
   ],
-  "rebaseWhen": "behind-base-branch",
+  "rebaseWhen": "conflicted",
   "goGetDirs": [
     "./src/configuration/models"
   ],
