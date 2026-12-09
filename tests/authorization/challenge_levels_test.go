@@ -356,3 +356,31 @@ func TestChallengeResultCard_NamesTheExpertLevel(t *testing.T) {
 	}
 	assert.NotEqual(t, card(discoveryShare), card(expertShare), "same time, same hints: only the level's name differs")
 }
+
+func TestPublicChallenges_SayHowManyRunsWereSolved(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedChallenge(t, stack.db, 1, scenarioModels.ScenarioMachineLocal, time.Now().Add(-2*time.Hour))
+	seedChallenge(t, stack.db, 2, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	for _, e := range []scenarioModels.ChallengeEvent{
+		{ChallengeNumber: 2, Event: "finish", Level: "discovery"},
+		{ChallengeNumber: 2, Event: "finish", Level: "expert"},
+		{ChallengeNumber: 2, Event: "start", Level: "discovery"},
+		{ChallengeNumber: 1, Event: "finish", Level: "discovery"},
+	} {
+		require.NoError(t, stack.db.Create(&e).Error)
+	}
+
+	rec := getPublic(t, stack, "/api/v1/public/challenges")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var list struct {
+		Challenges []struct {
+			Number      int   `json:"number"`
+			SolvedCount int64 `json:"solved_count"`
+		} `json:"challenges"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Len(t, list.Challenges, 2)
+	assert.Equal(t, int64(2), list.Challenges[0].SolvedCount, "both levels' finished runs, not the starts")
+	assert.Equal(t, int64(1), list.Challenges[1].SolvedCount)
+}

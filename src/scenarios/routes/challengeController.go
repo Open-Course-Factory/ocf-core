@@ -90,9 +90,16 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
 		return
 	}
+	solved, err := services.SolvedCounts(c.db)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
+		return
+	}
 	out := dto.PublicChallengeListOutput{Challenges: make([]dto.PublicChallengeOutput, 0, len(challenges))}
 	for i := range challenges {
-		out.Challenges = append(out.Challenges, publicChallenge(&challenges[i], stepCounts))
+		challenge := publicChallenge(&challenges[i], stepCounts)
+		challenge.SolvedCount = solved[challenges[i].Number]
+		out.Challenges = append(out.Challenges, challenge)
 	}
 	var next models.Challenge
 	if err := c.db.Scopes(services.ScheduledChallenges(now)).Order("publish_at ASC").Limit(1).Find(&next).Error; err == nil && next.ID != uuid.Nil {

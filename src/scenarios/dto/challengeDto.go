@@ -64,6 +64,9 @@ type PublicChallengeOutput struct {
 	StepCount int `json:"step_count"`
 	// Levels is discovery, then expert when the challenge has one.
 	Levels []ChallengeLevelOutput `json:"levels"`
+	// SolvedCount is how many runs were finished, both levels and replays
+	// included. Only the list carries it, and none is the same as zero.
+	SolvedCount int64 `json:"solved_count,omitempty"`
 	// SharedResult is the result a shared link (?r=) carries, once its
 	// signature is checked: the time to beat on the page it opens.
 	SharedResult *SharedChallengeResult `json:"shared_result,omitempty"`

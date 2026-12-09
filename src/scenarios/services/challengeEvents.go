@@ -90,6 +90,24 @@ func addCount(counts map[string]map[string]int64, event, key string, count int64
 	counts[event][key] += count
 }
 
+// SolvedCounts is each challenge's finished runs, both levels and replays
+// included, by number: the real figure the public pages may show.
+func SolvedCounts(db *gorm.DB) (map[int]int64, error) {
+	var rows []struct {
+		ChallengeNumber int
+		Count           int64
+	}
+	if err := db.Model(&models.ChallengeEvent{}).Select("challenge_number, COUNT(*) AS count").
+		Where("event = ?", ChallengeEventFinish).Group("challenge_number").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	counts := make(map[int]int64, len(rows))
+	for _, row := range rows {
+		counts[row.ChallengeNumber] = row.Count
+	}
+	return counts, nil
+}
+
 // ReadChallengeStats is every challenge's counts, all time, newest number first.
 func ReadChallengeStats(db *gorm.DB) (dto.ChallengeStatsOutput, error) {
 	var challenges []models.Challenge
