@@ -272,7 +272,7 @@ func TestMachineTemplateStartSession_RecordsTheTemplateAndItsRecipeHash(t *testi
 	configureTTServerForPersistence(t, ttSrv.URL)
 
 	w := startTemplateSession(t, db, author, template.ID.String(), map[string]any{"organization_id": orgID.String()})
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 	var out templateSessionAnswer
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
 
