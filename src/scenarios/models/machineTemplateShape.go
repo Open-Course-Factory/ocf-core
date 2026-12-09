@@ -31,8 +31,8 @@ const (
 
 // ShapeProblems checks what kind of machine the template is, its network
 // interfaces, container or VM, and its extra disks. None when all are valid.
-func (t MachineTemplate) ShapeProblems() []MachineFieldProblem {
-	return collectMachineProblems([]MachineFieldProblem{
+func (t MachineTemplate) ShapeProblems() []SettingProblem {
+	return collectSettingProblems([]SettingProblem{
 		{"name", nameProblem(t.Name)},
 		{"name", tooLongProblem("name", t.Name, 255)},
 		{"title", tooLongProblem("title", t.Title, 500)},
