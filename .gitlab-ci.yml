@@ -155,6 +155,9 @@ include:
 
 build:casdoor-test-image:
   stage: prepare
+  # One build at a time across the project: MySQL's first init is disk-bound, and
+  # two or three Renovate MRs building at once pushed it past the script's 300 s.
+  resource_group: casdoor-test-image
   image: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/docker:27
   services:
     - name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/docker:27-dind
