@@ -465,10 +465,10 @@ func (c *challengeController) GetChallengeCard(ctx *gin.Context) {
 	ctx.Data(http.StatusOK, "image/png", card)
 }
 
-// challengeResultTitle: "Défi #3 — Le disque est plein — 8 min 12, 1 indice",
-// "Défi #3 · Expert — …" for the expert level.
+// challengeResultTitle: "Défi #3 · Le disque est plein · 8 min 12, 1 indice",
+// "Défi #3 · Expert · …" for the expert level.
 func challengeResultTitle(challenge *models.Challenge, result services.ChallengeResult, words services.ShareWords) string {
-	return words.LevelKicker(challenge.Number, result.Level) + " — " + words.Title(challenge) + " — " + result.Summary(words)
+	return words.LevelKicker(challenge.Number, result.Level) + " · " + words.Title(challenge) + " · " + result.Summary(words)
 }
 
 func openGraphTags(preview openGraphPreview) string {

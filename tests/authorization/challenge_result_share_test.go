@@ -65,7 +65,7 @@ func TestChallengeResultShare_OpenGraph_ShowsTheSignedResultOnly(t *testing.T) {
 	}
 
 	tags := og(share)
-	assert.Contains(t, tags, `<meta property="og:title" content="Défi #7 — Le serveur — 2 min 25, 2 indices">`)
+	assert.Contains(t, tags, `<meta property="og:title" content="Défi #7 · Le serveur · 2 min 25, 2 indices">`)
 	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/challenges/7/result.png?r=`+share+`">`)
 	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges/7?r=`+share+`">`, "a crawler re-reading og:url keeps the result")
 
@@ -163,7 +163,7 @@ func TestChallengeResultShare_OpenGraph_SpeaksTheSharersLanguage(t *testing.T) {
 	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges/7?lang=en">`)
 
 	tags = og("lang=en&r=" + url.QueryEscape(share))
-	assert.Contains(t, tags, `<meta property="og:title" content="Challenge #7 — The server — 2 min 25, 2 hints">`)
+	assert.Contains(t, tags, `<meta property="og:title" content="Challenge #7 · The server · 2 min 25, 2 hints">`)
 	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/challenges/7/result.png?r=`+share+`&amp;lang=en">`)
 	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges/7?r=`+share+`&amp;lang=en">`)
 
