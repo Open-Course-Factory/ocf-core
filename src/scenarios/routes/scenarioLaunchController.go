@@ -122,7 +122,7 @@ func (sc *scenarioLaunchController) GetMySessions(ctx *gin.Context) {
 func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	userID := ctx.GetString("userId")
 
-	orgID := orgContextID(ctx)
+	orgID := paymentMiddleware.OrgContextID(ctx)
 
 	var scenarios []models.Scenario
 
@@ -584,7 +584,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 	// gate included, so a refused launch leaves nothing behind. StartScenario
 	// re-checks the run in progress and the exam lock in its transaction for
 	// the race.
-	orgID := orgContextID(ctx)
+	orgID := paymentMiddleware.OrgContextID(ctx)
 	planResult := launchPlanOf(ctx)
 	placement, refusal, err := sc.judgeLaunch(launchRequest{
 		UserID: userID, Admin: access.IsAdmin(ctx.GetStringSlice("userRoles")), Scenario: &scenario,
@@ -832,17 +832,6 @@ func (sc *scenarioLaunchController) footprintOf(s *models.Scenario, main service
 // remainingBudgetFits weighs a size against what remains of userID's budget.
 func remainingBudgetFits(quota paymentServices.QuotaService, userID string, plan *paymentModels.SubscriptionPlan) func(sizeKey string) (bool, error) {
 	return func(sizeKey string) (bool, error) { return quota.RemainingBudgetFits(userID, nil, plan, sizeKey) }
-}
-
-// orgContextID is the organization InjectOrgContext read from the request,
-// nil without one.
-func orgContextID(ctx *gin.Context) *uuid.UUID {
-	orgStr, _ := ctx.Get("org_context_id")
-	parsed, err := uuid.Parse(fmt.Sprint(orgStr))
-	if err != nil {
-		return nil
-	}
-	return &parsed
 }
 
 // launchPlanOf is the plan the plan chain put on a launch request: the
