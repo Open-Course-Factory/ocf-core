@@ -54,11 +54,11 @@ func TestRepublish_Seed_KeepsTheIdsOfUnchangedQuestions(t *testing.T) {
 	org := uuid.New()
 	seeder := services.NewScenarioSeedService(db)
 
-	first, _, err := seeder.SeedScenario(decisionScenario("multiple_choice"), "author", &org)
+	first, _, err := seeder.SeedScenario(decisionScenario("multiple_choice"), "author", nil, &org)
 	require.NoError(t, err)
 	before := questionIDs(t, db, first.ID)
 
-	second, isUpdate, err := seeder.SeedScenario(decisionScenario("free_text"), "author", &org)
+	second, isUpdate, err := seeder.SeedScenario(decisionScenario("free_text"), "author", nil, &org)
 	require.NoError(t, err)
 	require.True(t, isUpdate)
 	after := questionIDs(t, db, second.ID)
@@ -70,13 +70,13 @@ func TestRepublish_Seed_KeepsTheIdsOfUnchangedQuestions(t *testing.T) {
 func TestRepublish_Archive_KeepsTheIdsOfUnchangedQuestions(t *testing.T) {
 	db := freshTestDB(t)
 	org := uuid.New()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(decisionScenario("multiple_choice"), "author", &org)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(decisionScenario("multiple_choice"), "author", nil, &org)
 	require.NoError(t, err)
 	before := questionIDs(t, db, seeded.ID)
 
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
 	require.NoError(t, err)
-	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author", &org, "upload")
+	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author", nil, &org, "upload")
 	require.NoError(t, err)
 	require.Equal(t, seeded.ID, reimported.ID, "the archive must update the scenario it came from")
 

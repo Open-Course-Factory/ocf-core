@@ -26,7 +26,7 @@ func TestGetAvailableScenarios_CanManage_TeacherTrueLearnerFalse(t *testing.T) {
 	// Managing the class alone does not once teachers author scenarios
 	// (fix/scenario-authoring-teacher-role): it lets them run a colleague's
 	// lab, not edit it.
-	scenario := models.Scenario{Name: "can-manage", Title: "Can Manage", InstanceType: "debian",
+	scenario := models.Scenario{Name: "can-manage", Title: "Can Manage", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
 		CreatedByID: teacher, OrganizationID: &orgID}
 	require.NoError(t, db.Create(&scenario).Error)
 

@@ -111,7 +111,7 @@ func createTestScenarioForOrg(t *testing.T, db *gorm.DB, orgID uuid.UUID, name s
 		Name:           name,
 		Title:          "Test: " + name,
 		Description:    "Test scenario for org management",
-		InstanceType:   "ubuntu:22.04",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		SourceType:     "seed",
 		CreatedByID:    "test-creator",
 		OrganizationID: &orgID,
@@ -126,11 +126,11 @@ func createTestScenarioForOrg(t *testing.T, db *gorm.DB, orgID uuid.UUID, name s
 func createTestScenarioNoOrg(t *testing.T, db *gorm.DB, name string) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name:         name,
-		Title:        "Test: " + name,
-		InstanceType: "ubuntu:22.04",
-		SourceType:   "seed",
-		CreatedByID:  "test-creator",
+		Name:        name,
+		Title:       "Test: " + name,
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		SourceType:  "seed",
+		CreatedByID: "test-creator",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step 1", TextContent: "Do step 1"},
 		},

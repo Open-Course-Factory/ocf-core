@@ -37,7 +37,7 @@ func TestCalculateGrade_AllStepsCompleted(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "grade-test", Title: "Grade Test", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "grade-test", Title: "Grade Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -70,7 +70,7 @@ func TestCalculateGrade_PartialCompletion(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "grade-partial", Title: "Partial", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "grade-partial", Title: "Partial", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -104,7 +104,7 @@ func TestCalculateGrade_NoSteps(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "grade-empty", Title: "Empty", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "grade-empty", Title: "Empty", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -130,7 +130,7 @@ func TestGetScenarioResults_Success(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "results-test", Title: "Results", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "results-test", Title: "Results", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -176,7 +176,7 @@ func TestGetScenarioResults_Paginated(t *testing.T) {
 	}
 
 	scenario := models.Scenario{
-		Name: "paginate-test", Title: "Paginate", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "paginate-test", Title: "Paginate", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -246,7 +246,7 @@ func TestGetScenarioResults_Paginated_HTTPController(t *testing.T) {
 	}
 
 	scenario := models.Scenario{
-		Name: "pag-http-test", Title: "Pag HTTP", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "pag-http-test", Title: "Pag HTTP", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -301,7 +301,7 @@ func TestGetScenarioAnalytics_Success(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "analytics-test", Title: "Analytics", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "analytics-test", Title: "Analytics", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -349,7 +349,7 @@ func TestGetScenarioAnalytics_ExclusionsAndAvgTime(t *testing.T) {
 		Update("is_active", false).Error)
 
 	scenario := models.Scenario{
-		Name: "analytics-excl-test", Title: "Analytics Exclusions", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "analytics-excl-test", Title: "Analytics Exclusions", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -503,7 +503,7 @@ func TestGradeCalculation_ViaVerifyCurrentStep(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "grade-verify", Title: "Grade Verify", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "grade-verify", Title: "Grade Verify", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -548,7 +548,7 @@ func TestResetGroupScenarioSessions_ResetsActiveSessions(t *testing.T) {
 	}
 
 	scenario := models.Scenario{
-		Name: "reset-test", Title: "Reset Test", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "reset-test", Title: "Reset Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -582,7 +582,7 @@ func TestResetGroupScenarioSessions_SkipsCompletedAndAbandoned(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "reset-skip", Title: "Reset Skip", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "reset-skip", Title: "Reset Skip", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -618,7 +618,7 @@ func TestResetGroupScenarioSessions_NoActiveSessions(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "reset-empty", Title: "Reset Empty", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "reset-empty", Title: "Reset Empty", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -641,7 +641,7 @@ func TestResetGroupScenarioSessions_OnlyAffectsGroupMembers(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "reset-group-iso", Title: "Reset Group Isolation", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "reset-group-iso", Title: "Reset Group Isolation", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -681,7 +681,7 @@ func TestGetScenarioResults_ExcludesSoftDeletedSteps(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "sd-results", Title: "Soft Delete Results", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "sd-results", Title: "Soft Delete Results", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -716,7 +716,7 @@ func TestGetSessionDetail_ExcludesSoftDeletedSteps(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "sd-detail", Title: "Soft Delete Detail", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "sd-detail", Title: "Soft Delete Detail", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -774,7 +774,7 @@ func TestGetSessionDetail_DuplicateStepOrders_NoCartesianExplosion(t *testing.T)
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "dup-orders", Title: "Duplicate Step Orders", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "dup-orders", Title: "Duplicate Step Orders", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -822,7 +822,7 @@ func TestGetSessionDetail_AssignedScenario_Success(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "assign-test", Title: "Assign Test", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "assign-test", Title: "Assign Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -860,7 +860,7 @@ func TestGetSessionDetail_UnassignedScenario_Error(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "unassign-test", Title: "Unassign Test", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "unassign-test", Title: "Unassign Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -887,7 +887,7 @@ func TestGetSessionDetail_SoftDeletedScenario_ReturnsScenarioNotFound(t *testing
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "gone-test", Title: "Gone Test", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "gone-test", Title: "Gone Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -934,7 +934,7 @@ func TestTeacherController_ResetSessions_ReturnsCount(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "reset-ctrl-test", Title: "Reset Ctrl", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "reset-ctrl-test", Title: "Reset Ctrl", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -967,7 +967,7 @@ func TestTeacherController_ResetSessions_AccessDenied(t *testing.T) {
 	require.NoError(t, db.Omit("Metadata").Create(&group).Error)
 
 	scenario := models.Scenario{
-		Name: "reset-deny-test", Title: "Reset Deny", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "reset-deny-test", Title: "Reset Deny", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -1114,7 +1114,7 @@ func TestGetScenarioResults_PopulatesCorrectCounts(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cc-results", Title: "Correct Counts Results", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cc-results", Title: "Correct Counts Results", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -1184,7 +1184,7 @@ func TestGetScenarioResults_TotalCorrectPossibleStaticForInProgress(t *testing.T
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cc-static", Title: "Static Denominator", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cc-static", Title: "Static Denominator", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -1226,7 +1226,7 @@ func TestGetScenarioResults_ExcludesSoftDeletedStepsFromCounts(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cc-sd", Title: "Soft-Deleted Counts", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cc-sd", Title: "Soft-Deleted Counts", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -1275,7 +1275,7 @@ func TestGetSessionDetail_PopulatesCorrectCounts(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cc-detail", Title: "Detail Counts", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cc-detail", Title: "Detail Counts", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -1339,7 +1339,7 @@ func seedRemovedLearnerSession(t *testing.T, db *gorm.DB) (groupID uuid.UUID, sc
 	member := groupModels.GroupMember{GroupID: groupID, UserID: "removed-student", Role: "member", JoinedAt: time.Now(), IsActive: true}
 	require.NoError(t, db.Omit("Metadata").Create(&member).Error)
 	require.NoError(t, db.Delete(&member).Error)
-	scenario := models.Scenario{Name: "removed-learner", Title: "Removed", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "removed-learner", Title: "Removed", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioSession{
 		ScenarioID: scenario.ID, UserID: "removed-student", Status: "active", StartedAt: time.Now(),

@@ -2,6 +2,7 @@ package scenarios_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -184,6 +185,19 @@ func (m *mockTTService) GetSessionOptions(*paymentModels.SubscriptionPlan, strin
 }
 func (m *mockTTService) EnrichSessionOptionsBudget(*ttDto.SessionOptionsResponse, *paymentModels.SubscriptionPlan, string) {
 }
+func (m *mockTTService) StartLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
+	return nil, errors.New("this stub starts no lab run")
+}
+
+func (m *mockTTService) SetLabPort(string, string, string, bool) error {
+	return errors.New("this stub rewires no lab")
+}
+
+func (m *mockTTService) LabPortStates(string) ([]ttDto.LabPortState, error) {
+	return nil, errors.New("this stub reads no lab")
+}
+func (m *mockTTService) RestartClock(string) error { return nil }
+
 func (m *mockTTService) StartLocalSession(string, ttDto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	return nil, nil
 }
@@ -202,7 +216,7 @@ func TestBulkStartScenario_ReplacesExistingActiveSessions(t *testing.T) {
 
 	// Create scenario with steps
 	scenario := models.Scenario{
-		Name: "replace-active", Title: "Replace Active", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "replace-active", Title: "Replace Active", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i := range 2 {
@@ -285,7 +299,7 @@ func TestBulkStartScenario_ReplacesInProgressSessions(t *testing.T) {
 
 	// Create scenario with steps
 	scenario := models.Scenario{
-		Name: "replace-progress", Title: "Replace InProgress", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "replace-progress", Title: "Replace InProgress", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	for i := range 2 {

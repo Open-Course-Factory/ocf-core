@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 
 	err = db.AutoMigrate(
 		&models.ProjectFile{},
-		&models.Scenario{},
+		&models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSwitch{}, &models.ScenarioCable{},
 		&models.ScenarioStep{},
 		&models.ScenarioStepHint{},
 		&models.ScenarioStepQuestion{},
@@ -41,6 +41,7 @@ func TestMain(m *testing.M) {
 		&models.ScenarioStepProgress{},
 		&models.ScenarioFlag{},
 		&models.ScenarioAssignment{},
+		&models.LabPreparation{},
 		&models.ParticipationArchive{},
 		&models.ScenarioInstanceType{},
 		&models.ScenarioTranslation{},
@@ -53,6 +54,7 @@ func TestMain(m *testing.M) {
 		&terminalModels.UserTerminalKey{},
 		&terminalModels.LocalMachineRelayPool{},
 		&terminalModels.LocalMachineRelay{},
+		&terminalModels.ExposedPort{},
 		&orgModels.Organization{},
 		&orgModels.OrganizationMember{},
 		&paymentModels.SubscriptionPlan{},
@@ -88,6 +90,7 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM scenario_flags")
 	sharedTestDB.Exec("DELETE FROM scenario_sessions")
 	sharedTestDB.Exec("DELETE FROM scenario_assignments")
+	sharedTestDB.Exec("DELETE FROM lab_preparations")
 	sharedTestDB.Exec("DELETE FROM participation_archives")
 	sharedTestDB.Exec("DELETE FROM scenario_instance_types")
 	sharedTestDB.Exec("DELETE FROM scenario_step_questions")
@@ -97,12 +100,17 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM scenario_step_translations")
 	sharedTestDB.Exec("DELETE FROM scenario_translations")
 	sharedTestDB.Exec("DELETE FROM scenario_steps")
+	sharedTestDB.Exec("DELETE FROM scenario_cables")
+	sharedTestDB.Exec("DELETE FROM scenario_switches")
+	sharedTestDB.Exec("DELETE FROM scenario_machines")
 	sharedTestDB.Exec("DELETE FROM scenarios")
+	sharedTestDB.Exec("DELETE FROM machine_templates")
 	sharedTestDB.Exec("DELETE FROM project_files")
 	sharedTestDB.Exec("DELETE FROM group_members")
 	sharedTestDB.Exec("DELETE FROM class_groups")
 	sharedTestDB.Exec("DELETE FROM organization_members")
 	sharedTestDB.Exec("DELETE FROM organizations")
+	sharedTestDB.Exec("DELETE FROM exposed_ports")
 	sharedTestDB.Exec("DELETE FROM terminals")
 	sharedTestDB.Exec("DELETE FROM user_terminal_keys")
 	sharedTestDB.Exec("DELETE FROM blocked_accounts")

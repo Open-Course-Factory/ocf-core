@@ -30,7 +30,7 @@ import (
 func createScenarioForFlagRule(t *testing.T, db *gorm.DB, name string) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name: name, Title: name, InstanceType: "ubuntu:22.04", CreatedByID: "flag-rule-author",
+		Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "flag-rule-author",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 	return scenario
@@ -137,7 +137,7 @@ func TestFlagRule_SeededFlagStep_PatchTitleOnly_KeepsItsFlag(t *testing.T) {
 		Steps: []dto.SeedStepInput{
 			{Title: "Find the day", HasFlag: true, BackgroundScript: "echo OCF_ANSWER: tuesday"},
 		},
-	}, "seed-author", nil)
+	}, "seed-author", nil, nil)
 	require.NoError(t, err)
 
 	var step models.ScenarioStep
@@ -245,9 +245,9 @@ func TestFlagRule_ReseededFlagStepWithoutHasFlag_KeepsItsFlag(t *testing.T) {
 		},
 	}
 	seeder := services.NewScenarioSeedService(db)
-	_, _, err := seeder.SeedScenario(input, "seed-author", nil)
+	_, _, err := seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
-	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil)
+	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
 
 	var step models.ScenarioStep

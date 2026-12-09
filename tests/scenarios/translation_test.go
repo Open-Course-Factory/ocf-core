@@ -25,10 +25,10 @@ func setupTranslatedSession(t *testing.T, sessionLocale string, translate func(*
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "translated-" + sessionLocale,
-		Title:        "Down to the Cellar",
-		InstanceType: "debian",
-		CreatedByID:  "creator-1",
+		Name:        "translated-" + sessionLocale,
+		Title:       "Down to the Cellar",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
+		CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -191,7 +191,7 @@ func TestScenarioCardText_CarriesEveryOfferedLanguage(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "card", Title: "Down to the Cellar", Description: "A castle adventure.",
-		InstanceType: "debian", CreatedByID: "creator-1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 		DefaultLocale: "en", Locales: `["en","fr"]`,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -215,7 +215,7 @@ func TestScenarioCardText_UntranslatedLanguage_KeepsTheOriginal(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "card-partial", Title: "Down to the Cellar", Description: "A castle adventure.",
-		InstanceType: "debian", CreatedByID: "creator-1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 		DefaultLocale: "en", Locales: `["en","fr"]`,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -237,7 +237,7 @@ func TestScenarioCardText_SingleLanguage_CarriesNothing(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "card-single", Title: "Down to the Cellar",
-		InstanceType: "debian", CreatedByID: "creator-1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -262,7 +262,7 @@ func TestResolveScenarioText_UsesTheSessionsLanguage(t *testing.T) {
 	scenario := models.Scenario{
 		Name: "briefing", Title: "GameShell Basics", Description: "A castle adventure.",
 		IntroText: "Welcome to the castle!", FinishText: "The adventure ends.",
-		InstanceType: "debian", CreatedByID: "creator-1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 		DefaultLocale: "en", Locales: `["en","fr"]`,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -287,7 +287,7 @@ func TestResolveScenarioText_NoLocale_IsTheScenarioItself(t *testing.T) {
 	scenario := models.Scenario{
 		Name: "untranslated", Title: "GameShell Basics",
 		IntroText: "Welcome to the castle!",
-		InstanceType: "debian", CreatedByID: "creator-1",
+		Machines:  models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -303,7 +303,7 @@ func TestResolveScenarioText_PartialTranslation_KeepsWhatIsMissing(t *testing.T)
 	scenario := models.Scenario{
 		Name: "half", Title: "GameShell Basics",
 		IntroText: "Welcome to the castle!", FinishText: "The adventure ends.",
-		InstanceType: "debian", CreatedByID: "creator-1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 		DefaultLocale: "en", Locales: `["en","fr"]`,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -326,7 +326,7 @@ func TestScenarioCardText_AgreesWithTheSessionResolver(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "agree", Title: "GameShell Basics", Description: "A castle adventure.",
-		InstanceType: "debian", CreatedByID: "creator-1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 		DefaultLocale: "en", Locales: `["en","fr"]`,
 	}
 	require.NoError(t, db.Create(&scenario).Error)

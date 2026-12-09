@@ -24,6 +24,10 @@ type SessionResponse struct {
 	// after a reload never saw the advance response, so it needs the ceiling
 	// from here to know when to stop waiting.
 	ProvisioningTimeoutSeconds int `json:"provisioning_timeout_seconds,omitempty"`
+	// ClockStartsOnOpen says the run was prepared for the learner and its
+	// clock starts on their first console attach: the page re-reads the run
+	// until it is false to show the restarted clock.
+	ClockStartsOnOpen bool `json:"clock_starts_on_open,omitempty"`
 	// ResumeMode says how the run is resumed, with the same values as
 	// MySessionResponse.ResumeMode; empty when it cannot be.
 	ResumeMode string `json:"resume_mode,omitempty"`
@@ -89,6 +93,10 @@ type SessionResponse struct {
 	// because the session is what knows the locale — a client asking the plain
 	// scenario endpoint gets the source language and has no way to tell.
 	ScenarioText *SessionScenarioText `json:"scenario_text,omitempty"`
+	// Lab is the run's network when the run is a lab run (several machines,
+	// or switches): what the learner page draws, and each machine's terminal
+	// to open. Absent for a run of one machine on no switch.
+	Lab *RunLab `json:"lab,omitempty"`
 }
 
 // SessionScenarioText is the briefing, the farewell, and the names around them.
@@ -227,6 +235,9 @@ type CurrentStepResponse struct {
 	Status                string                `json:"status"`
 	HasFlag               bool                  `json:"has_flag"`
 	StepType              string                `json:"step_type"`
+	// Machine is the lab machine the step runs on, whose terminal the page
+	// shows; empty is the main machine.
+	Machine               string                `json:"machine,omitempty"`
 	TextContent           string                `json:"text_content,omitempty"`
 	Questions             []CurrentStepQuestion `json:"questions,omitempty"`
 	ShowImmediateFeedback bool                  `json:"show_immediate_feedback"`
@@ -338,6 +349,9 @@ type SeedScenarioInput struct {
 	// Kind is course or challenge (models.ScenarioKind*). A pointer so that
 	// absent keeps on a re-seed, and absent on a new scenario means course.
 	Kind *string `json:"kind,omitempty"`
+	// AllowRewiring lets the learner of a lab run cut and restore its cables.
+	// Absent keeps on a re-import; exported only when true.
+	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
 	// Machine is where runs of the scenario run (models.ScenarioMachine*).
 	// A pointer so that absent keeps on a re-seed, and absent on a new
 	// scenario means Incus.
@@ -389,13 +403,87 @@ type SeedScenarioInput struct {
 	// BuildFeatures names features held only while the container is
 	// provisioned, then removed. Same meaning as the archive importer's field.
 	BuildFeatures []string `json:"build_features,omitempty"`
+	// Ports are the main machine's network interfaces (none is one, eth0),
+	// which the topology block's cables plug into. Absent keeps.
+	Ports []models.MachinePort `json:"ports,omitempty"`
 	// Translations carry the scenario's own text in other languages. Absent
 	// keeps; present replaces every scenario-level translation.
 	Translations []SeedScenarioTranslationInput `json:"translations,omitempty"`
 	// Lexicon is the scenario's vocabulary, in the shape PUT /lexicon takes.
 	// Absent keeps; present replaces it.
 	Lexicon []LexiconEntryInput `json:"lexicon,omitempty"`
-	Steps   []SeedStepInput     `json:"steps" binding:"required,min=1"`
+	// Topology is the lab's network: its machines beyond the main one, its
+	// switches and its cables. Absent is a single-machine lab on a new
+	// scenario, and keeps the stored network on a re-import; present replaces
+	// it. The fields above are the main machine's.
+	Topology *SeedTopologyInput `json:"topology,omitempty"`
+	Steps    []SeedStepInput    `json:"steps" binding:"required,min=1"`
+}
+
+// SeedTopologyInput is a lab's network, every reference by name.
+type SeedTopologyInput struct {
+	Machines []SeedLabMachineInput `json:"machines"`
+	Switches []SeedLabSwitchInput  `json:"switches,omitempty"`
+	Cables   []SeedLabCableInput   `json:"cables,omitempty"`
+}
+
+// SeedLabMachineInput is one machine of the lab. Order 0 is the main machine:
+// it only takes a name and a place, its machine being the scenario's own
+// fields. Any other machine names a public machine template (Template) or
+// carries its machine inline (Machine), one of the two.
+type SeedLabMachineInput struct {
+	Name     string            `json:"name"`
+	Order    int               `json:"order"`
+	X        float64           `json:"x,omitempty"`
+	Y        float64           `json:"y,omitempty"`
+	Template string            `json:"template,omitempty"`
+	Machine  *SeedMachineInput `json:"machine,omitempty"`
+}
+
+// SeedMachineInput is a machine written inline, with the scenario's own
+// machine fields and their meaning, plus its network ports (none is one, eth0).
+type SeedMachineInput struct {
+	InstanceType            string                   `json:"instance_type"`
+	Hostname                string                   `json:"hostname,omitempty"`
+	ShellPrompt             *string                  `json:"shell_prompt,omitempty"`
+	OsType                  string                   `json:"os_type,omitempty"`
+	SessionUser             *int                     `json:"session_user,omitempty"`
+	SetupScript             string                   `json:"setup_script,omitempty"`
+	CompatibleInstanceTypes []string                 `json:"compatible_instance_types,omitempty"`
+	RequiredFeatures        []string                 `json:"required_features,omitempty"`
+	BuildFeatures           []string                 `json:"build_features,omitempty"`
+	MachineApps             []string                 `json:"machine_apps,omitempty"`
+	MachineDisplay          *string                  `json:"machine_display,omitempty"`
+	MachineBoot             *models.LocalMachineBoot `json:"machine_boot,omitempty"`
+	Ports                   []models.MachinePort     `json:"ports,omitempty"`
+}
+
+// MainMachine is the scenario's own machine fields, as an inline machine.
+func (in SeedScenarioInput) MainMachine() SeedMachineInput {
+	return SeedMachineInput{
+		InstanceType: in.InstanceType, Hostname: in.Hostname, ShellPrompt: in.ShellPrompt, OsType: in.OsType,
+		SessionUser: in.SessionUser, SetupScript: in.SetupScript, CompatibleInstanceTypes: in.CompatibleInstanceTypes,
+		RequiredFeatures: in.RequiredFeatures, BuildFeatures: in.BuildFeatures, MachineApps: in.MachineApps,
+		MachineDisplay: in.MachineDisplay, MachineBoot: in.MachineBoot, Ports: in.Ports,
+	}
+}
+
+// SeedLabSwitchInput is one switch of the lab: kind lab (the default) or internet.
+type SeedLabSwitchInput struct {
+	Name string  `json:"name"`
+	Kind string  `json:"kind,omitempty"`
+	X    float64 `json:"x,omitempty"`
+	Y    float64 `json:"y,omitempty"`
+}
+
+// SeedLabCableInput plugs a machine's port into a switch, both by name. Vlan
+// (1..4094) makes it an access port, TaggedVlans a trunk; neither, untagged.
+type SeedLabCableInput struct {
+	Machine     string `json:"machine"`
+	Port        string `json:"port"`
+	Switch      string `json:"switch"`
+	Vlan        int    `json:"vlan,omitempty"`
+	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
 }
 
 // SeedScenarioTranslationInput is one language's wording of the scenario's
@@ -451,7 +539,10 @@ type SeedStepInput struct {
 	HasFlag                  bool                `json:"has_flag"`
 	FlagPath                 string              `json:"flag_path,omitempty"`
 	FlagLevel                int                 `json:"flag_level,omitempty"`
-	Questions                []SeedQuestionInput `json:"questions,omitempty"`
+	// Machine names the lab machine (topology) the step's scripts run on;
+	// absent is the main machine.
+	Machine   string              `json:"machine,omitempty"`
+	Questions []SeedQuestionInput `json:"questions,omitempty"`
 	// Translations carry this step's text in other languages. Absent keeps;
 	// present replaces every translation of the step.
 	Translations []SeedStepTranslationInput `json:"translations,omitempty"`
@@ -568,6 +659,8 @@ type AvailableScenarioOutput struct {
 	// or "by_account"): whether a browser that cannot run a machine blocks
 	// the card (local) or launches it in a container (by_account).
 	MachineSetting string `json:"machine_setting"`
+	// MachineCount is how many machines the lab has, its main one included.
+	MachineCount int  `json:"machine_count"`
 	IsPublic             bool   `json:"is_public"`
 	AdminOnly            bool   `json:"admin_only,omitempty"`
 	// CanManage says whether the caller may edit this scenario, by the rule
@@ -651,10 +744,67 @@ type MySessionResponse struct {
 	// same step) or "rebuild" (the container is gone: a new one is built as
 	// the learner left it). Empty when the run cannot be resumed.
 	ResumeMode string `json:"resume_mode,omitempty"`
+	// EndsOnStop says stopping the run ends it (crash traps, a preview):
+	// otherwise a stop pauses it, or it is rebuilt where the learner left it.
+	EndsOnStop bool `json:"ends_on_stop"`
 	// OrganizationID and Locale are where and in which language the run is
 	// played, so "Start over" relaunches it there: the organization its
 	// terminal was filed under (else its scenario's), and the locale it was
 	// started in. Empty for none.
 	OrganizationID *uuid.UUID `json:"organization_id,omitempty"`
 	Locale         string     `json:"locale,omitempty"`
+}
+
+// SetLabPortInput cuts (false) or restores (true) a lab cable.
+type SetLabPortInput struct {
+	Connected *bool `json:"connected"`
+}
+
+// RunLab is a lab run's network: its machines with their terminals, its
+// switches and its cables, every reference by name.
+type RunLab struct {
+	// AllowRewiring says the learner may cut and restore cables
+	// (POST /scenario-sessions/{id}/machines/{name}/ports/{port}).
+	AllowRewiring bool            `json:"allow_rewiring"`
+	Machines      []RunLabMachine `json:"machines"`
+	Switches      []RunLabSwitch  `json:"switches"`
+	Cables        []RunLabCable   `json:"cables"`
+}
+
+// RunLabMachine is one machine of a lab run, in order (0 is the main one).
+type RunLabMachine struct {
+	Name  string  `json:"name"`
+	Order int     `json:"order"`
+	Kind  string  `json:"kind"` // the template's: server, client, router, ...
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	// TerminalSessionID is the machine's terminal, which the console opens.
+	TerminalSessionID string `json:"terminal_session_id"`
+	// The equipment the machine was started with: its distribution's
+	// catalogue name, its size, and that size's vCPUs and memory.
+	Distribution string  `json:"distribution,omitempty"`
+	Size         string  `json:"size,omitempty"`
+	VCPU         float64 `json:"vcpu,omitempty"`
+	MemoryMB     int     `json:"memory_mb,omitempty"`
+}
+
+// RunLabSwitch is one switch of a lab run: kind lab or internet.
+type RunLabSwitch struct {
+	Name string  `json:"name"`
+	Kind string  `json:"kind"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+}
+
+// RunLabCable plugs a machine's port into a switch.
+type RunLabCable struct {
+	Machine     string `json:"machine"`
+	Port        string `json:"port"`
+	Switch      string `json:"switch"`
+	Vlan        int    `json:"vlan,omitempty"`
+	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
+	// Connected says the cable is plugged in right now, as tt-backend reads it:
+	// the learner may have unplugged it, a trainer may have cut the internet.
+	// Absent when tt-backend could not tell.
+	Connected *bool `json:"connected,omitempty"`
 }

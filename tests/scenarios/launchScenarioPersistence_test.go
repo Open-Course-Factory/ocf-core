@@ -67,6 +67,12 @@ type persistenceRecorder struct {
 	onCreate func() string
 	created  string
 	deleted  []string
+	// execs are the bodies of POST /1.0/exec, answered with execAnswer (exit
+	// 0 and no output when unset); buildCompleted the sessions told their
+	// build is over.
+	execs          []map[string]any
+	execAnswer     map[string]any
+	buildCompleted []string
 }
 
 // newPersistenceTTBackend stands up a fake tt-backend wired for the full
@@ -139,6 +145,24 @@ func newPersistenceTTBackend(t *testing.T) (*httptest.Server, *persistenceRecord
 				"backend":    "local",
 				"status":     0,
 			})
+		case r.Method == http.MethodPost && r.URL.Path == "/1.0/exec":
+			body := map[string]any{}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			rec.mu.Lock()
+			rec.execs = append(rec.execs, body)
+			answer := rec.execAnswer
+			rec.mu.Unlock()
+			if answer == nil {
+				answer = map[string]any{"exit_code": 0, "stdout": "", "stderr": ""}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(answer)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/build-complete"):
+			rec.mu.Lock()
+			rec.buildCompleted = append(rec.buildCompleted, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/1.0/sessions/"), "/build-complete"))
+			rec.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"dropped_profiles":["network"]}`))
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/1.0/sessions/"):
 			rec.mu.Lock()
 			rec.deleted = append(rec.deleted, strings.TrimPrefix(r.URL.Path, "/1.0/sessions/"))
@@ -211,13 +235,12 @@ func seedPersistenceUserKey(t *testing.T, db *gorm.DB, userID string) {
 func seedPersistenceScenario(t *testing.T, db *gorm.DB, userID string, crashTraps bool) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name:         "persistence-test-" + uuid.New().String(),
-		Title:        "Persistence Test",
-		InstanceType: "M",
-		OsType:       "deb",
-		IsPublic:     true,
-		CreatedByID:  userID,
-		CrashTraps:   crashTraps,
+		Name:        "persistence-test-" + uuid.New().String(),
+		Title:       "Persistence Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
+		IsPublic:    true,
+		CreatedByID: userID,
+		CrashTraps:  crashTraps,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{

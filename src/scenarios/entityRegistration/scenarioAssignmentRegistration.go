@@ -35,20 +35,24 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 					}
 
 					if model.Scenario.ID.String() != "00000000-0000-0000-0000-000000000000" {
+						machine, err := model.Scenario.Template()
+						if err != nil {
+							return output, err
+						}
 						scenarioOutput := dto.ScenarioOutput{
-							ID:             model.Scenario.ID,
-							Name:           model.Scenario.Name,
-							Title:          model.Scenario.Title,
-							Description:    model.Scenario.Description,
-							Difficulty:     model.Scenario.Difficulty,
-							EstimatedTimeMinutes:  model.Scenario.EstimatedTimeMinutes,
-							InstanceType:   model.Scenario.InstanceType,
-							OsType:         model.Scenario.OsType,
-							SourceType:     model.Scenario.SourceType,
-							CreatedByID:    model.Scenario.CreatedByID,
-							OrganizationID: model.Scenario.OrganizationID,
-							CreatedAt:      model.Scenario.CreatedAt,
-							UpdatedAt:      model.Scenario.UpdatedAt,
+							ID:                   model.Scenario.ID,
+							Name:                 model.Scenario.Name,
+							Title:                model.Scenario.Title,
+							Description:          model.Scenario.Description,
+							Difficulty:           model.Scenario.Difficulty,
+							EstimatedTimeMinutes: model.Scenario.EstimatedTimeMinutes,
+							InstanceType:         machine.InstanceType,
+							OsType:               machine.OsType,
+							SourceType:           model.Scenario.SourceType,
+							CreatedByID:          model.Scenario.CreatedByID,
+							OrganizationID:       model.Scenario.OrganizationID,
+							CreatedAt:            model.Scenario.CreatedAt,
+							UpdatedAt:            model.Scenario.UpdatedAt,
 						}
 						output.Scenario = &scenarioOutput
 					}
@@ -84,7 +88,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			DefaultIncludes: []string{"Scenario"},
+			DefaultIncludes: []string{"Scenario", "Scenario.Machines.MachineTemplate"},
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",

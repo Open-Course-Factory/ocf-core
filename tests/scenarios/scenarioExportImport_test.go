@@ -23,20 +23,19 @@ func TestExportService_ExportAsJSON_Success(t *testing.T) {
 
 	// Create a scenario with steps (including scripts that are json:"-" on the model)
 	scenario := models.Scenario{
-		Name:          "export-test",
-		Title:         "Export Test",
-		Description:   "A test scenario for export",
-		Difficulty:    "beginner",
+		Name:                 "export-test",
+		Title:                "Export Test",
+		Description:          "A test scenario for export",
+		Difficulty:           "beginner",
 		EstimatedTimeMinutes: 15,
-		InstanceType:  "ubuntu:22.04",
-		OsType:        "deb",
-		SourceType:    "seed",
-		FlagsEnabled:  true,
-		FlagSecret:    "test-secret",
-		CrashTraps:    false,
-		IntroText:     "# Welcome",
-		FinishText:    "# Done",
-		CreatedByID:   "user-1",
+		Machines:             models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", OsType: "deb"}),
+		SourceType:           "seed",
+		FlagsEnabled:         true,
+		FlagSecret:           "test-secret",
+		CrashTraps:           false,
+		IntroText:            "# Welcome",
+		FinishText:           "# Done",
+		CreatedByID:          "user-1",
 		Steps: []models.ScenarioStep{
 			{
 				Order:            0,
@@ -116,19 +115,19 @@ func TestExportService_ExportAsArchive_Success(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:          "archive-test",
-		Title:         "Archive Test",
-		Description:   "Archive scenario",
-		Difficulty:    "intermediate",
+		Name:                 "archive-test",
+		Title:                "Archive Test",
+		Description:          "Archive scenario",
+		Difficulty:           "intermediate",
 		EstimatedTimeMinutes: 30,
-		InstanceType:  "debian:12",
-		SourceType:    "seed",
-		FlagsEnabled:  true,
-		FlagSecret:    "secret",
-		CrashTraps:    true,
-		IntroText:     "# Intro Text",
-		FinishText:    "# Finish Text",
-		CreatedByID:   "user-1",
+		Machines:             models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian:12"}),
+		SourceType:           "seed",
+		FlagsEnabled:         true,
+		FlagSecret:           "secret",
+		CrashTraps:           true,
+		IntroText:            "# Intro Text",
+		FinishText:           "# Finish Text",
+		CreatedByID:          "user-1",
 		Steps: []models.ScenarioStep{
 			{
 				Order:            0,
@@ -220,21 +219,21 @@ func TestExportService_ExportMultiple_Success(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario1 := models.Scenario{
-		Name:         "multi-1",
-		Title:        "Multi 1",
-		InstanceType: "ubuntu:22.04",
-		SourceType:   "seed",
-		CreatedByID:  "user-1",
+		Name:        "multi-1",
+		Title:       "Multi 1",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		SourceType:  "seed",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step A", TextContent: "Content A"},
 		},
 	}
 	scenario2 := models.Scenario{
-		Name:         "multi-2",
-		Title:        "Multi 2",
-		InstanceType: "debian:12",
-		SourceType:   "seed",
-		CreatedByID:  "user-1",
+		Name:        "multi-2",
+		Title:       "Multi 2",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian:12"}),
+		SourceType:  "seed",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step B", TextContent: "Content B"},
 			{Order: 1, Title: "Step C", TextContent: "Content C"},
@@ -314,7 +313,7 @@ func TestSeedService_Create_Success(t *testing.T) {
 		},
 	}
 
-	scenario, isUpdate, err := seedService.SeedScenario(input, "user-1", nil)
+	scenario, isUpdate, err := seedService.SeedScenario(input, "user-1", nil, nil)
 
 	require.NoError(t, err)
 	assert.False(t, isUpdate)
@@ -323,8 +322,8 @@ func TestSeedService_Create_Success(t *testing.T) {
 	assert.Equal(t, "Seed Create Test", scenario.Title)
 	assert.Equal(t, "Testing seed create", scenario.Description)
 	assert.Equal(t, "beginner", scenario.Difficulty)
-	assert.Equal(t, "ubuntu:22.04", scenario.InstanceType)
-	assert.Equal(t, "deb", scenario.OsType)
+	assert.Equal(t, "ubuntu:22.04", scenario.MainTemplate().InstanceType)
+	assert.Equal(t, "deb", scenario.MainTemplate().OsType)
 	assert.True(t, scenario.FlagsEnabled)
 	assert.Empty(t, scenario.FlagSecret, "the secret is minted at the first run")
 	assert.Equal(t, "seed", scenario.SourceType)
@@ -354,7 +353,7 @@ func TestSeedService_Upsert_Updates(t *testing.T) {
 		},
 	}
 
-	scenario1, isUpdate1, err := seedService.SeedScenario(input1, "user-1", nil)
+	scenario1, isUpdate1, err := seedService.SeedScenario(input1, "user-1", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, isUpdate1)
 	originalID := scenario1.ID
@@ -373,7 +372,7 @@ func TestSeedService_Upsert_Updates(t *testing.T) {
 		},
 	}
 
-	scenario2, isUpdate2, err := seedService.SeedScenario(input2, "user-1", nil)
+	scenario2, isUpdate2, err := seedService.SeedScenario(input2, "user-1", nil, nil)
 	require.NoError(t, err)
 	assert.True(t, isUpdate2)
 
@@ -382,7 +381,7 @@ func TestSeedService_Upsert_Updates(t *testing.T) {
 	// Description updated
 	assert.Equal(t, "Updated description", scenario2.Description)
 	// Instance type updated
-	assert.Equal(t, "debian:12", scenario2.InstanceType)
+	assert.Equal(t, "debian:12", scenario2.MainTemplate().InstanceType)
 	// Flag secret preserved
 	assert.Equal(t, originalSecret, scenario2.FlagSecret)
 	// Steps replaced
@@ -410,7 +409,7 @@ func TestSeedService_WithOrgID(t *testing.T) {
 		},
 	}
 
-	scenario, _, err := seedService.SeedScenario(input, "user-1", &orgID)
+	scenario, _, err := seedService.SeedScenario(input, "user-1", nil, &orgID)
 
 	require.NoError(t, err)
 	require.NotNil(t, scenario.OrganizationID)
@@ -423,11 +422,11 @@ func TestExportArchive_ContainsIndexJSON(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "index-check",
-		Title:        "Index Check",
-		InstanceType: "ubuntu:22.04",
-		SourceType:   "seed",
-		CreatedByID:  "user-1",
+		Name:        "index-check",
+		Title:       "Index Check",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
+		SourceType:  "seed",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Only Step", TextContent: "Content"},
 		},
@@ -467,13 +466,13 @@ func TestExportArchive_ContainsStepFiles(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:         "step-files-check",
-		Title:        "Step Files Check",
-		InstanceType: "alpine",
-		SourceType:   "seed",
-		IntroText:    "# Intro",
-		FinishText:   "# Finish",
-		CreatedByID:  "user-1",
+		Name:        "step-files-check",
+		Title:       "Step Files Check",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "alpine"}),
+		SourceType:  "seed",
+		IntroText:   "# Intro",
+		FinishText:  "# Finish",
+		CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{
 			{
 				Order:            0,
@@ -565,7 +564,7 @@ func TestExportImport_JSONRoundtrip(t *testing.T) {
 		},
 	}
 
-	scenario, _, err := seedService.SeedScenario(originalInput, "user-1", nil)
+	scenario, _, err := seedService.SeedScenario(originalInput, "user-1", nil, nil)
 	require.NoError(t, err)
 
 	// Export as JSON
@@ -600,7 +599,7 @@ func TestExportImport_JSONRoundtrip(t *testing.T) {
 	}
 
 	// Re-import with different title (so it creates a new scenario)
-	reimported, isUpdate, err := seedService.SeedScenario(reimportInput, "user-2", nil)
+	reimported, isUpdate, err := seedService.SeedScenario(reimportInput, "user-2", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, isUpdate) // different title -> new scenario
 	assert.NotEqual(t, scenario.ID, reimported.ID)
@@ -609,8 +608,8 @@ func TestExportImport_JSONRoundtrip(t *testing.T) {
 	assert.Equal(t, "Testing roundtrip", reimported.Description)
 	assert.Equal(t, "advanced", reimported.Difficulty)
 	assert.Equal(t, 60, reimported.EstimatedTimeMinutes)
-	assert.Equal(t, "ubuntu:22.04", reimported.InstanceType)
-	assert.Equal(t, "deb", reimported.OsType)
+	assert.Equal(t, "ubuntu:22.04", reimported.MainTemplate().InstanceType)
+	assert.Equal(t, "deb", reimported.MainTemplate().OsType)
 	assert.True(t, reimported.FlagsEnabled)
 	assert.False(t, reimported.CrashTraps)
 	assert.Equal(t, "# Welcome", reimported.IntroText)

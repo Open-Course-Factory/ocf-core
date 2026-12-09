@@ -75,12 +75,11 @@ func buildLeakyScenarioWithSetupScript(t *testing.T, db *gorm.DB, name, creatorI
 	scenario := &models.Scenario{
 		Name:           name,
 		Title:          "Leaky: " + name,
-		InstanceType:   "ubuntu:22.04",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", SetupScript: leakSetupScript}),
 		SourceType:     "seed",
 		CreatedByID:    creatorID,
 		OrganizationID: orgID,
 		FlagsEnabled:   true,
-		SetupScript:    leakSetupScript,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 

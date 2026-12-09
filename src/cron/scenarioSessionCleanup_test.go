@@ -28,7 +28,7 @@ func TestStartScenarioSessionCleanupJob_DoesNotBlockOnASlowSync(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "cron.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.UserTerminalKey{}, &models.Terminal{},
-		&scenarioModels.Scenario{}, &scenarioModels.ScenarioSession{}))
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{}, &scenarioModels.ScenarioSession{}))
 
 	// A learner whose terminal auto-stopped at its TTL: the sweep syncs them.
 	userID := "boot-sweep-owner"
@@ -97,7 +97,7 @@ func TestSweepScenarioSessions_ReleasesStalledReplaysAndDeletesTheirTerminals(t 
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "cron.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.UserTerminalKey{}, &models.Terminal{},
-		&scenarioModels.Scenario{}, &scenarioModels.ScenarioSession{}))
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{}, &scenarioModels.ScenarioSession{}))
 
 	var mu sync.Mutex
 	var deleted []string

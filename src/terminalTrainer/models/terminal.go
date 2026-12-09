@@ -264,6 +264,16 @@ func (t *Terminal) LocalAgentHolder(now time.Time) string {
 // tt-backend keeps across a stop, until the reap deadline.
 const PersistenceModePersistent = "persistent"
 
+// StateAfterStop is the state a stop leaves the terminal in: stopped for a
+// persistent lone session, whose container is kept; deleted for any other,
+// an ephemeral one or a machine of a lab run, which lives or ends as a whole.
+func (t *Terminal) StateAfterStop() TerminalState {
+	if t.LabRunID == "" && t.PersistenceMode == PersistenceModePersistent {
+		return StateStopped
+	}
+	return StateDeleted
+}
+
 // ContainerHeldScope filters terminals that still hold a container the learner
 // can come back to — the "is there anything left to resume?" predicate. It is
 // wider than RunningDisplayScope: a non-deleted terminal holds its container
@@ -438,6 +448,16 @@ type Terminal struct {
 	// is still told from the run's own. Empty for a container, and until the
 	// tab first connects.
 	LocalBoot string `gorm:"type:varchar(128);default:''" json:"-"`
+	// LabRunID is the tt-backend lab run the session is a machine of, and
+	// LabMachine that machine's name: every machine of a multi-machine lab
+	// run has a row, the main one the run's terminal. Both are empty for a
+	// lone session.
+	LabRunID   string `gorm:"type:varchar(64);default:'';index" json:"lab_run_id,omitempty"`
+	LabMachine string `gorm:"type:varchar(63);default:''" json:"lab_machine,omitempty"`
+	// MachineTemplateID is the machine template a lab's session was built
+	// from, nil for a session no lab composed: the record of which machine
+	// the learner had, kept with the row after the session ends.
+	MachineTemplateID *uuid.UUID `gorm:"type:uuid" json:"machine_template_id,omitempty"`
 	// The tab of a local session holds a socket on one ocf-core replica;
 	// what every replica must know of it lives here (scenarios/services
 	// LocalAgents). All are empty for a container.

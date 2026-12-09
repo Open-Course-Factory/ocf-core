@@ -49,7 +49,7 @@ func listScenarioNames(t *testing.T, db *gorm.DB, userID string, roles []string,
 
 func makeScenario(t *testing.T, db *gorm.DB, name, creatorID string, orgID *uuid.UUID, public bool) *models.Scenario {
 	t.Helper()
-	s := &models.Scenario{Name: name, Title: name, InstanceType: "s", SourceType: "seed",
+	s := &models.Scenario{Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), SourceType: "seed",
 		CreatedByID: creatorID, OrganizationID: orgID, IsPublic: public}
 	require.NoError(t, db.Create(s).Error)
 	return s

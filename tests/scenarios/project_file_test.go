@@ -97,7 +97,7 @@ func TestImport_StoresContentInlineAndOnlyImagesAsFiles(t *testing.T) {
 	dir := t.TempDir()
 	writeInlineOnlyScenario(t, dir, "v1")
 
-	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "user-inline", nil, "builtin")
+	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "user-inline", nil, nil, "builtin")
 	require.NoError(t, err)
 
 	assertInlineOnly(t, db, scenario.ID, "v1")
@@ -108,11 +108,11 @@ func TestImport_Reimport_ReplacesContentAndImages(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 	dir := t.TempDir()
 	writeInlineOnlyScenario(t, dir, "v1")
-	first, err := importer.ImportFromDirectory(dir, "user-inline", nil, "builtin")
+	first, err := importer.ImportFromDirectory(dir, "user-inline", nil, nil, "builtin")
 	require.NoError(t, err)
 
 	writeInlineOnlyScenario(t, dir, "v2")
-	second, err := importer.ImportFromDirectory(dir, "user-inline", nil, "builtin")
+	second, err := importer.ImportFromDirectory(dir, "user-inline", nil, nil, "builtin")
 	require.NoError(t, err)
 
 	require.Equal(t, first.ID, second.ID)
@@ -126,7 +126,7 @@ func TestImport_Reimport_ReplacesContentAndImages(t *testing.T) {
 func TestProjectFileController_GetByScenario_ListsLinkedFiles(t *testing.T) {
 	db := freshTestDB(t)
 
-	scenario := models.Scenario{Name: "by-scenario-test", Title: "By Scenario Test", InstanceType: "ubuntu:22.04", CreatedByID: "user-1"}
+	scenario := models.Scenario{Name: "by-scenario-test", Title: "By Scenario Test", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "user-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	image := models.ProjectFile{Name: "diagram.png", RelPath: "images/diagram.png", ContentType: "image", Content: "aW1n", StorageType: "database", SizeBytes: 3, ScenarioID: &scenario.ID}
 	unlinked := models.ProjectFile{Name: "other.png", ContentType: "image", Content: "aW1n", StorageType: "database"}
@@ -168,7 +168,7 @@ func TestProjectFileController_GetByScenario_Empty(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "no-files-test",
 		Title:        "No Files",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step 1"},

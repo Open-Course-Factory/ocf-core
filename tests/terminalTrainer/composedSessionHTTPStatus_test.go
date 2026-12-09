@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,19 @@ import (
 type mockTerminalTrainerService struct {
 	mock.Mock
 }
+
+func (m *mockTerminalTrainerService) StartLabRun(string, dto.LabRunInput, *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
+	return nil, errors.New("this stub starts no lab run")
+}
+
+func (m *mockTerminalTrainerService) SetLabPort(string, string, string, bool) error {
+	return errors.New("this stub rewires no lab")
+}
+
+func (m *mockTerminalTrainerService) LabPortStates(string) ([]dto.LabPortState, error) {
+	return nil, errors.New("this stub reads no lab")
+}
+func (m *mockTerminalTrainerService) RestartClock(string) error { return nil }
 
 func (m *mockTerminalTrainerService) StartLocalSession(string, dto.CreateComposedSessionInput, *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
 	return nil, nil

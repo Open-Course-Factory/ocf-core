@@ -1,0 +1,377 @@
+package scenarioHooks
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	entityErrors "soli/formations/src/entityManagement/errors"
+	"soli/formations/src/entityManagement/hooks"
+	"soli/formations/src/scenarios/models"
+	ttServices "soli/formations/src/terminalTrainer/services"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// NewMachineTemplateHooks are the hooks guarding writes to machine templates,
+// in the order they run: who may write, then what is written.
+func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
+	return []hooks.Hook{
+		&machineTemplateAuthorizationHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_authorization", EntityName: "MachineTemplate", Enabled: true, Priority: 10,
+			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
+		}},
+		&machineTemplateShapeHook{BaseHook: hooks.BaseHook{
+			Name: "machine_template_shape", EntityName: "MachineTemplate", Enabled: true, Priority: 20,
+			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
+		}},
+		&machineTemplateSaveHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "machine_template_save", EntityName: "MachineTemplate", Enabled: true, Priority: 1000, // it writes, so after every check
+			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
+		}},
+	}
+}
+
+var errMayNotAuthorTemplate = entityErrors.NewForbiddenError(
+	"You may not author machine templates in this organization: it takes a teacher role and a plan that includes machine templates")
+
+var errTemplatesSwitchedOff = entityErrors.NewForbiddenError("Machine templates are switched off on this platform")
+
+var errPublicTemplateIsAdmins = entityErrors.NewForbiddenError(
+	"Only a platform administrator changes a public machine template: copy it into your organization to change it")
+
+var errAnotherLabsMachine = entityErrors.NewForbiddenError(
+	"This machine template is another lab's own machine: only its lab's author or a manager of the organization changes it")
+
+var errOnlyAdminsPublish = entityErrors.NewForbiddenError("Only a platform administrator publishes or withdraws a machine template")
+
+var errMayNotApplyToAllLabs = entityErrors.NewForbiddenError(
+	"Only a manager of this organization changes a machine template under every lab running on it: keep the current version for them (mode freeze) or save a new template")
+
+type machineTemplateAuthorizationHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *machineTemplateAuthorizationHook) Execute(ctx *hooks.HookContext) error {
+	switch ctx.HookType {
+	case hooks.BeforeCreate:
+		template, ok := ctx.NewEntity.(*models.MachineTemplate)
+		if !ok {
+			return fmt.Errorf("machine template create: unexpected %T", ctx.NewEntity)
+		}
+		return h.authorizeCreate(ctx, template)
+	case hooks.BeforeUpdate:
+		old, ok := ctx.OldEntity.(*models.MachineTemplate)
+		updates, isMap := ctx.NewEntity.(map[string]any)
+		if !ok || !isMap {
+			return fmt.Errorf("machine template edit: unexpected %T, %T", ctx.OldEntity, ctx.NewEntity)
+		}
+		return h.authorizeEdit(ctx, old, updates)
+	case hooks.BeforeDelete:
+		template, ok := ctx.NewEntity.(*models.MachineTemplate)
+		if !ok {
+			return fmt.Errorf("machine template delete: unexpected %T", ctx.NewEntity)
+		}
+		return h.authorizeDelete(ctx, template)
+	}
+	return nil
+}
+
+// authorizeCreate also makes the caller the template's author, whatever the
+// request said.
+func (h *machineTemplateAuthorizationHook) authorizeCreate(ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, template.OrganizationID) {
+		return errMayNotAuthorTemplate
+	}
+	if template.IsPublic && !ctx.IsAdmin() {
+		return errOnlyAdminsPublish
+	}
+	template.CreatedByID = ctx.UserID
+	return nil
+}
+
+func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext, old *models.MachineTemplate, updates map[string]any) error {
+	if err := h.requireManageable(ctx, old); err != nil {
+		return err
+	}
+	if old.FrozenAt != nil {
+		return entityErrors.NewConflictError("This machine template is frozen: labs that ran on an older version keep it. Copy it to change it.")
+	}
+	if public, sent := updates["is_public"].(bool); sent && public != old.IsPublic && !ctx.IsAdmin() {
+		return errOnlyAdminsPublish
+	}
+	return nil
+}
+
+// requireManageable answers a template the caller cannot read as a missing
+// one, and one they may not manage (CanManageMachineTemplate) with a 403.
+func (h *machineTemplateAuthorizationHook) requireManageable(ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	readable, err := CanReadMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template.ID)
+	if err != nil {
+		return err
+	}
+	if !readable {
+		return entityErrors.NewEntityNotFound("MachineTemplate", template.ID)
+	}
+	if CanManageMachineTemplate(h.db, ctx.UserID, ctx.UserRoles, template) {
+		return nil
+	}
+	return refusalToManage(h.db, ctx, template)
+}
+
+// refusalToManage says why CanManageMachineTemplate refused: the switch,
+// which refuses everyone, administrators included; a public template, which
+// is administrators' only; the author's role and plan; or, for one who has
+// those, a lab's own template whose lab they may not edit.
+func refusalToManage(db *gorm.DB, ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	if !ttServices.MachineTemplatesEnabled(db) {
+		return errTemplatesSwitchedOff
+	}
+	if template.IsPublic && !ctx.IsAdmin() {
+		return errPublicTemplateIsAdmins
+	}
+	if template.LabOwned && ttServices.CanAuthorMachineTemplates(db, ctx.UserID, ctx.UserRoles, template.OrganizationID) {
+		return errAnotherLabsMachine
+	}
+	return errMayNotAuthorTemplate
+}
+
+// authorizeDelete refuses while a lab runs on the template, administrators
+// included: the lab would lose its machine. A lab's own template no lab runs
+// on any more is the organization's managers' to delete
+// (requireOrganizationManager): its author may still edit or promote it.
+func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	if err := h.requireManageable(ctx, template); err != nil {
+		return err
+	}
+	var labs int64
+	if err := models.LabsRunningOn(h.db, template.ID).Count(&labs).Error; err != nil {
+		return err
+	}
+	if labs > 0 {
+		return entityErrors.NewConflictError(fmt.Sprintf("%d labs run on this machine template: point them at another one first", labs))
+	}
+	if template.LabOwned {
+		return h.requireOrganizationManager(ctx, template)
+	}
+	return nil
+}
+
+var errOnlyManagersDeleteLabTemplates = entityErrors.NewForbiddenError(
+	"Only a manager of the organization deletes a lab's machine template: keep it or move it into the library")
+
+func (h *machineTemplateAuthorizationHook) requireOrganizationManager(ctx *hooks.HookContext, template *models.MachineTemplate) error {
+	if ctx.IsAdmin() {
+		return nil
+	}
+	if template.OrganizationID == nil {
+		return errOnlyManagersDeleteLabTemplates
+	}
+	manages, err := CanUserManageOrg(h.db, *template.OrganizationID, ctx.UserID)
+	if err != nil {
+		return err
+	}
+	if !manages {
+		return errOnlyManagersDeleteLabTemplates
+	}
+	return nil
+}
+
+type machineTemplateShapeHook struct {
+	hooks.BaseHook
+}
+
+// Execute checks the template as it will be saved: on an edit, the stored
+// template with the edit applied, so a disk is weighed against the instance
+// kind whichever of the two the edit changes.
+func (h *machineTemplateShapeHook) Execute(ctx *hooks.HookContext) error {
+	var template models.MachineTemplate
+	switch entity := ctx.NewEntity.(type) {
+	case *models.MachineTemplate:
+		template = *entity
+	case map[string]any:
+		old, ok := ctx.OldEntity.(*models.MachineTemplate)
+		if !ok {
+			return fmt.Errorf("machine template edit: unexpected %T", ctx.OldEntity)
+		}
+		edited, err := old.WithEdit(entity)
+		if err != nil {
+			return entityErrors.NewValidationError("body", err.Error())
+		}
+		template = edited
+	default:
+		return fmt.Errorf("machine template: unexpected %T", ctx.NewEntity)
+	}
+	problems := append(template.ShapeProblems(), template.MachineProblems()...)
+	if len(problems) > 0 {
+		return entityErrors.NewValidationError(problems[0].Field, problems[0].Problem)
+	}
+	return nil
+}
+
+// machineTemplateSaveHook writes what an edit changes besides the template's
+// columns, in one transaction. An edit that changes nothing saves nothing:
+// it never freezes and never asks. Otherwise, on a template labs run on, the
+// mode decides: "all" edits it under them, "freeze" first keeps the current
+// version, with its images, for them (FreezeForItsLabs), and no mode gets a
+// 409 naming the labs, which is what the front's warning shows. A copy is
+// not an edit: it is a create with copy_of.
+// New images replace the template's last, after a freeze kept the old ones.
+//
+// The template's columns are saved in the same transaction, so a freeze, the
+// new images and the edit land together or not at all.
+type machineTemplateSaveHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
+	updates, isMap := ctx.NewEntity.(map[string]any)
+	old, ok := ctx.OldEntity.(*models.MachineTemplate)
+	if !isMap || !ok {
+		return fmt.Errorf("machine template edit: unexpected %T, %T", ctx.OldEntity, ctx.NewEntity)
+	}
+	mode, _ := updates[models.MachineTemplateEditModeKey].(string)
+	delete(updates, models.MachineTemplateEditModeKey)
+	newImages, err := takeImages(updates)
+	if err != nil {
+		return err
+	}
+	changes, err := h.editChanges(old, updates, newImages)
+	if err != nil {
+		return err
+	}
+	if !changes {
+		clear(updates)
+		return nil
+	}
+	freeze, err := h.freezeFirst(ctx, old, mode)
+	if err != nil {
+		return err
+	}
+	if !freeze {
+		if err := h.requireLabsKeepTheirCables(old, updates); err != nil {
+			return err
+		}
+	}
+	err = h.db.Transaction(func(tx *gorm.DB) error {
+		if freeze {
+			if err := models.FreezeForItsLabs(tx, old, time.Now()); err != nil {
+				return err
+			}
+		}
+		if newImages != nil {
+			if err := models.ReplaceTemplateImages(tx, old.ID, uuid.Nil, *newImages); err != nil {
+				return err
+			}
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		return tx.Model(&models.MachineTemplate{}).Where("id = ?", old.ID).Updates(updates).Error
+	})
+	// Saved here, with the freeze and the images: the generic UPDATE that
+	// follows the hooks has nothing left to write.
+	clear(updates)
+	if errors.Is(err, models.ErrNoLabToFreezeFor) {
+		return entityErrors.NewConflictError("Someone saved this machine template meanwhile: reload it and save again")
+	}
+	return err
+}
+
+// requireLabsKeepTheirCables refuses an edit of the ports under the labs that
+// run on the template (RequireLabNetworksSoundAfter) when one of their cables
+// plugs into a port the edit drops.
+func (h *machineTemplateSaveHook) requireLabsKeepTheirCables(old *models.MachineTemplate, updates map[string]any) error {
+	edited, err := old.WithEdit(updates)
+	if err != nil || slices.Equal(old.PortNames(), edited.PortNames()) {
+		return err
+	}
+	var labIDs []uuid.UUID
+	if err := models.LabsRunningOn(h.db, old.ID).Pluck("scenarios.id", &labIDs).Error; err != nil {
+		return err
+	}
+	runsEdited := func(network models.LabNetwork) models.LabNetwork { return network.RunningTemplate(&edited) }
+	return RequireLabNetworksSoundAfter(h.db, labIDs, runsEdited)
+}
+
+// takeImages takes the new images out of the edit: nil when it names none,
+// an empty list when it removes them all.
+func takeImages(updates map[string]any) (*[]models.ScenarioInstanceType, error) {
+	if _, named := updates[models.MachineTemplateImagesKey]; !named {
+		return nil, nil
+	}
+	// The edit's []dto.MachineImageInput, as rows: the JSON field names match.
+	encoded, err := json.Marshal(updates[models.MachineTemplateImagesKey])
+	delete(updates, models.MachineTemplateImagesKey)
+	images := []models.ScenarioInstanceType{}
+	if err == nil {
+		err = json.Unmarshal(encoded, &images)
+	}
+	if err != nil {
+		return nil, entityErrors.NewValidationError(models.MachineTemplateImagesKey, err.Error())
+	}
+	if problem := models.ImagesProblem(images); problem != "" {
+		return nil, entityErrors.NewValidationError(models.MachineTemplateImagesKey, problem)
+	}
+	return &images, nil
+}
+
+// editChanges says the edit would save something the template does not
+// already hold.
+func (h *machineTemplateSaveHook) editChanges(old *models.MachineTemplate, updates map[string]any, newImages *[]models.ScenarioInstanceType) (bool, error) {
+	edited, err := old.WithEdit(updates)
+	if err != nil || !old.SameAs(edited) {
+		return true, err
+	}
+	if newImages == nil {
+		return false, nil
+	}
+	var stored []models.ScenarioInstanceType
+	if err := h.db.Where("machine_template_id = ?", old.ID).Find(&stored).Error; err != nil {
+		return false, err
+	}
+	return !models.SameImages(stored, *newImages), nil
+}
+
+// freezeFirst says, from the edit's mode, whether the labs running on the
+// template keep its current version; it refuses an edit of a template in use
+// without a mode.
+func (h *machineTemplateSaveHook) freezeFirst(ctx *hooks.HookContext, old *models.MachineTemplate, mode string) (bool, error) {
+	var labs int64
+	if err := models.LabsRunningOn(h.db, old.ID).Count(&labs).Error; err != nil || labs == 0 {
+		return false, err
+	}
+	switch mode {
+	case models.MachineTemplateEditModeAll:
+		if !CanApplyEditToAllLabs(h.db, ctx.UserID, ctx.UserRoles, old) {
+			return false, errMayNotApplyToAllLabs
+		}
+		return false, nil
+	case models.MachineTemplateEditModeFreeze:
+		return true, nil
+	case "":
+		usage, err := MachineTemplateUsageFor(h.db, old.ID, ctx.UserID, ctx.UserRoles)
+		if err != nil {
+			return false, err
+		}
+		return false, machineTemplateInUseConflict(usage)
+	default:
+		return false, entityErrors.NewValidationError(models.MachineTemplateEditModeKey,
+			fmt.Sprintf("%q is not freeze or all", mode))
+	}
+}
+
+// machineTemplateInUseConflict is the 409 of an edit without a mode; its
+// details are the usage, the same shape GET /machine-templates/:id/usage
+// answers.
+func machineTemplateInUseConflict(usage MachineTemplateUsage) error {
+	err := entityErrors.NewConflictError("Labs run on this machine template: say whether the edit applies to them (mode all) or only to the labs to come (mode freeze)")
+	err.Code = "template_in_use" // the front's warning dialog answers this one, not the other 409s
+	err.Details = map[string]any{"labs": usage.Labs, "other_count": usage.OtherCount}
+	return err
+}

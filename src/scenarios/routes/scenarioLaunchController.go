@@ -16,10 +16,12 @@ import (
 	authModels "soli/formations/src/auth/models"
 	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
+	"soli/formations/src/payment/catalog"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/dto"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
@@ -47,6 +49,7 @@ type scenarioLaunchController struct {
 	sessionService      *services.ScenarioSessionService
 	terminalService     terminalServices.TerminalTrainerService
 	provisioningService *services.ScenarioProvisioningService
+	preparations        *labPreparationQueue
 }
 
 // NewScenarioLaunchController creates a launch controller with its service
@@ -67,19 +70,18 @@ func NewScenarioLaunchController(db *gorm.DB) *scenarioLaunchController {
 	// the mirror image of the terminal-stop callback above.
 	terminalServices.SetConsoleShellKilledObserver(sessionService.EndCrashTrapRun)
 	// Same inversion for the learner's console attach, which is when a
-	// foreground script left pending by a build can finally be typed, and
-	// when the run's clock starts (ReadyAt).
-	terminalServices.SetConsoleAttachedObserver(func(terminalSessionID string) {
-		sessionService.MarkRunReady(terminalSessionID)
-		sessionService.DeliverPendingForeground(terminalSessionID)
-	})
+	// foreground script left pending by a build can finally be typed, when the
+	// run's ReadyAt is recorded, and when a prepared run's clock starts.
+	terminalServices.SetConsoleAttachedObserver(sessionService.LearnerConsoleAttached)
 
-	return &scenarioLaunchController{
+	controller := &scenarioLaunchController{
 		scenarioControllerBase: newScenarioControllerBase(db),
 		provisioningService:    services.NewScenarioProvisioningService(db, terminalService),
 		sessionService:         sessionService,
 		terminalService:        terminalService,
 	}
+	controller.preparations = newLabPreparationQueue(db, controller.launchPreparation)
+	return controller
 }
 
 // GetMySessions godoc
@@ -120,20 +122,12 @@ func (sc *scenarioLaunchController) GetMySessions(ctx *gin.Context) {
 func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	userID := ctx.GetString("userId")
 
-	// Read org context from middleware (set by InjectOrgContext)
-	var orgID *uuid.UUID
-	if orgCtx, exists := ctx.Get("org_context_id"); exists {
-		if orgStr, ok := orgCtx.(string); ok && orgStr != "" {
-			if parsed, parseErr := uuid.Parse(orgStr); parseErr == nil {
-				orgID = &parsed
-			}
-		}
-	}
+	orgID := orgContextID(ctx)
 
 	var scenarios []models.Scenario
 
 	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
-		if err := sc.db.Scopes(models.NotArchived).Preload("CompatibleInstanceTypes").Find(&scenarios).Error; err != nil {
+		if err := services.LabTopologyPreload(sc.db).Scopes(models.NotArchived).Find(&scenarios).Error; err != nil {
 			slog.Error("failed to fetch all scenarios", "err", err)
 			errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
 			return
@@ -145,8 +139,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			slog.Error("failed to get the user's assignments", "err", err)
 		}
 		if assignments != nil {
-			if err := sc.db.Scopes(models.NotArchived).
-				Preload("CompatibleInstanceTypes").
+			if err := services.LabTopologyPreload(sc.db).Scopes(models.NotArchived).
 				Where("scenarios.id IN (?)", assignments.Select("scenario_id")).
 				Find(&scenarios).Error; err != nil {
 				slog.Error("failed to fetch available scenarios", "err", err)
@@ -157,7 +150,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 
 		// Also include public scenarios
 		var publicScenarios []models.Scenario
-		sc.db.Scopes(models.PublicCatalogue).Preload("CompatibleInstanceTypes").Find(&publicScenarios)
+		services.LabTopologyPreload(sc.db).Scopes(models.PublicCatalogue).Find(&publicScenarios)
 		// Merge, avoiding duplicates
 		existingIDs := make(map[uuid.UUID]bool)
 		for _, s := range scenarios {
@@ -170,6 +163,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		}
 	}
 
+	scenarios = withMachines(scenarios)
 	switches := services.ReadMachineSwitches(sc.db)
 	scenarios = switches.LaunchableDisplays(scenarios)
 
@@ -267,6 +261,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	// Convert to enriched output with launchability info
 	output := make([]dto.AvailableScenarioOutput, 0, len(scenarios))
 	for _, s := range scenarios {
+		machine := s.MainTemplate()
 		item := dto.AvailableScenarioOutput{
 			ID:                   s.ID,
 			Name:                 s.Name,
@@ -274,12 +269,13 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			Description:          s.Description,
 			Difficulty:           s.Difficulty,
 			EstimatedTimeMinutes: s.EstimatedTimeMinutes,
-			InstanceType:         s.InstanceType,
-			OsType:               s.OsType,
+			InstanceType:         machine.InstanceType,
+			OsType:               machine.OsType,
 			IsPublic:             s.IsPublic,
 			CanManage:            manageable[s.ID],
 			CanRun:               runnable[s.ID],
 			MachineSetting:       s.MachineSetting(),
+			MachineCount:         s.MachineCount(),
 		}
 
 		// A scenario offered in more than one language says so here, so the card
@@ -304,25 +300,10 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			}
 		}
 
-		// Convert compatible instance types
-		if len(s.CompatibleInstanceTypes) > 0 {
-			types := make([]dto.ScenarioInstanceTypeOutput, 0, len(s.CompatibleInstanceTypes))
-			for _, t := range s.CompatibleInstanceTypes {
-				types = append(types, dto.ScenarioInstanceTypeOutput{
-					ID:           t.ID,
-					ScenarioID:   t.ScenarioID,
-					InstanceType: t.InstanceType,
-					OsType:       t.OsType,
-					Priority:     t.Priority,
-					CreatedAt:    t.CreatedAt,
-					UpdatedAt:    t.UpdatedAt,
-				})
-			}
-			item.CompatibleInstanceTypes = types
-		}
+		item.CompatibleInstanceTypes = scenarioRegistration.InstanceTypesToOutput(machine.CompatibleInstanceTypes)
 
 		// Populate required features
-		if rf, rfErr := s.GetRequiredFeatures(); rfErr != nil {
+		if rf, rfErr := machine.GetRequiredFeatures(); rfErr != nil {
 			slog.Warn("invalid required_features for scenario", "scenario", s.Name, "err", rfErr)
 		} else {
 			item.RequiredFeatures = rf
@@ -338,15 +319,14 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			item.LocalMachineMemoryMiB = services.LocalMachineMemoryMiB(s)
 		}
 
-		// Budget gate: the scenario's required size must fit in the user's
-		// remaining CPU/RAM budget. A machine in the browser reserves none.
+		// Budget gate: the run's machines must fit in the user's remaining
+		// CPU/RAM budget together. A machine in the browser reserves none.
 		if budgetGateActive && item.Launchable && !provisioning.IsLocal() && provisioning.Size != "" {
-			fits, fitErr := quotaSvc.RemainingBudgetFits(userID, nil, resolvedPlan, provisioning.Size)
-			if fitErr != nil {
+			if reason, fitErr := judge.budgetMiss(s, provisioning); fitErr != nil {
 				slog.Warn("budget fit check failed for scenario", "scenario", s.Name, "err", fitErr)
-			} else if !fits {
+			} else if reason != "" {
 				item.Launchable = false
-				item.BlockReason = blockReasonForBudgetMiss(quotaSvc, resolvedPlan, provisioning.Size, s.Name)
+				item.BlockReason = reason
 			}
 		}
 
@@ -394,10 +374,15 @@ type cardJudge struct {
 // which host and image fit, on the host the assignment names when it names
 // one. The block reason says why it cannot be launched, "" when it can.
 func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisioning, services.MachineDecision, string) {
+	if services.IsLabRun(&s) {
+		if reason, _ := labRunRefusal(j.sc.db, &s); reason != "" {
+			return services.ScenarioProvisioning{}, services.MachineDecision{}, reason
+		}
+	}
 	backend, assigned := j.assignedServers[s.ID]
 	req := services.RunRequest{Plan: j.plan, Assigned: assigned}
 	if j.quota != nil {
-		req.ContainerFits = j.sc.containerFits(j.quota, j.userID, s, j.orgID, j.plan, backend)
+		req.ContainerFits = j.sc.containerFits(remainingBudgetFits(j.quota, j.userID, j.plan), s, j.orgID, j.plan, backend)
 	}
 	decision, err := j.switches.RunMachine(j.sc.db, &s, req)
 	if err != nil {
@@ -423,7 +408,7 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 // machineBlockReason is the block reason of a run services.RunMachine
 // refuses, "" for an error that is no refusal.
 func machineBlockReason(err error) string {
-	if stderrors.Is(err, services.ErrScenarioNeedsContainer) {
+	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrLabRunNeedsContainers) {
 		return blockReasonNeedsContainer
 	}
 	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
@@ -453,29 +438,19 @@ const (
 	blockReasonNeedsContainer = "needs_container"
 	// A desktop scenario while the platform's desktop switch is off.
 	blockReasonDesktopUnavailable = "desktop_unavailable"
+	// A lab of several machines while the platform's multi_machine_labs
+	// switch is off.
+	blockReasonMultiMachineLabsOff = "multi_machine_labs_off"
+	// A lab of more machines than the platform runs (LabMachinesCeiling).
+	blockReasonTooManyMachines = "too_many_machines"
+	// Another lab run of the learner's is being created: retry once it is.
+	blockReasonLabRunInProgress = "lab_run_in_progress"
 
 	// Resume refusals.
 	reasonRunOver          = "run_over"
 	reasonResumeInProgress = "resume_in_progress"
 	reasonResumeRetry      = "resume_retry"
 )
-
-// rejectIfRunInProgress answers the request and reports true when the learner
-// already has a run of this scenario to resume, live or paused. It runs before
-// a terminal exists, so a refused launch leaves nothing behind;
-// StartScenario re-checks inside its transaction for the race.
-func (sc *scenarioLaunchController) rejectIfRunInProgress(ctx *gin.Context, userID string, scenarioID uuid.UUID) bool {
-	exists, err := sc.sessionService.HasResumableRun(userID, scenarioID)
-	if err != nil {
-		slog.Error("failed to check for an existing scenario run", "userID", userID, "scenarioID", scenarioID, "err", err)
-		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start scenario session. Please try again or contact support.")
-		return true
-	}
-	if exists {
-		respondSessionExists(ctx)
-	}
-	return exists
-}
 
 // respondSessionExists refuses a launch because the learner already has a run
 // of this scenario to resume; the launcher offers Resume on this reason.
@@ -505,42 +480,22 @@ func (sc *scenarioLaunchController) respondPreviewBlocked(ctx *gin.Context, user
 	ctx.JSON(http.StatusConflict, body)
 }
 
-// rejectIfExamLocked answers the request and reports true when the learner
-// has used their exam attempt. Like rejectIfRunInProgress it runs before a
-// terminal exists; StartScenario checks again for the race.
-func (sc *scenarioLaunchController) rejectIfExamLocked(ctx *gin.Context, userID string, scenarioID uuid.UUID) bool {
-	err := services.RefuseIfExamLocked(sc.db, userID, scenarioID)
-	if err == nil {
-		return false
-	}
-	if stderrors.Is(err, services.ErrExamAlreadySubmitted) {
-		respondExamLocked(ctx)
-		return true
-	}
-	slog.Error("failed to check the exam attempt", "userID", userID, "scenarioID", scenarioID, "err", err)
-	errors.Respond(ctx, http.StatusInternalServerError, "Failed to start scenario session. Please try again or contact support.")
-	return true
-}
-
 // respondExamLocked refuses a launch or an abandon because the learner's one
 // exam attempt is used; the launcher hides Relaunch and Start over on it.
 func respondExamLocked(ctx *gin.Context) {
-	ctx.JSON(http.StatusConflict, gin.H{
+	ctx.JSON(http.StatusConflict, examLockedBody())
+}
+
+func examLockedBody() gin.H {
+	return gin.H{
 		"error_code":    http.StatusConflict,
 		"error_message": services.ErrExamAlreadySubmitted.Error(),
 		"reason":        services.ExamLockReason,
-	})
+	}
 }
 
-// respondProvisioningFailure turns a failed resolution into the right refusal.
-//
-// A catalog nobody would serve is an outage the caller can retry (503); a
-// catalog that simply holds nothing suitable is a conflict no retry fixes
-// (409). Named once so the three endpoints that provision a scenario cannot
-// disagree about which of the two just happened — before this, an unreachable
-// tt-backend was reported to a learner as "no compatible environment".
-// blockReasonFor names, on a catalogue card, why a scenario could not be
-// resolved: the cases respondProvisioningFailure answers a launch with.
+// blockReasonFor names why a scenario could not be resolved: the code a
+// catalogue card shows and a launch is refused with (provisioningRefusal).
 func blockReasonFor(err error) string {
 	switch {
 	case stderrors.Is(err, terminalServices.ErrBackendNotAllowed):
@@ -554,39 +509,36 @@ func blockReasonFor(err error) string {
 	}
 }
 
+// respondProvisioningFailure answers a request whose scenario could not be
+// resolved (provisioningRefusal).
 func respondProvisioningFailure(ctx *gin.Context, scenarioName string, err error) {
-	if stderrors.Is(err, terminalServices.ErrBackendNotAllowed) {
-		errors.Respond(ctx, http.StatusForbidden, err.Error())
-		return
-	}
-	if stderrors.Is(err, services.ErrBackendCatalogUnavailable) {
-		slog.Error("backend catalog unavailable for scenario", "scenario", scenarioName, "err", err)
-		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
-		return
-	}
-	slog.Error("no compatible distribution for scenario", "scenario", scenarioName, "err", err)
-	errors.Respond(ctx, http.StatusConflict, "No compatible environment available for this scenario")
+	provisioningRefusal(scenarioName, err).respond(ctx)
 }
 
-// blockReasonForBudgetMiss names WHY the machine does not fit. A size larger
-// than the plan's own maximum never fits, however much the learner stops, so
-// reporting it as an exhausted budget sent them hunting for sessions they did
-// not have — the launcher told a learner with nothing running that their
-// "budget is fully used by your current sessions".
+// budgetMissReason names WHY a run of footprint does not fit, "" when it
+// does. A run larger than the plan itself never fits, however much the
+// learner stops, so reporting it as an exhausted budget sent them hunting for
+// sessions they did not have — the launcher told a learner with nothing
+// running that their "budget is fully used by your current sessions". A lab's
+// machines are weighed together: no plan caps their count, its budget does.
 //
-// The plan-capacity question belongs to the quota service, which owns the
-// arithmetic; this only chooses which of its two answers to name. A failure to
-// decide keeps the conservative, older reason.
-func blockReasonForBudgetMiss(quotaSvc paymentServices.QuotaService, plan *paymentModels.SubscriptionPlan, sizeKey string, scenarioName string) string {
-	allowed, err := quotaSvc.PlanAllowsSize(plan, sizeKey)
+// The arithmetic belongs to the quota service; this only chooses which of its
+// answers to name. On an idle account only the plan's size counts.
+func budgetMissReason(quota paymentServices.QuotaService, userID string, plan *paymentModels.SubscriptionPlan, footprint dto.LaunchFootprint, horizon launchHorizon) (string, error) {
+	if !quota.PlanHolds(plan, footprint.CPU, footprint.MemoryMB) {
+		return blockReasonSizeOverPlan, nil
+	}
+	if horizon == launchOnIdleAccount {
+		return "", nil
+	}
+	check, err := quota.CheckBudget(userID, nil, plan, footprint.CPU, footprint.MemoryMB)
 	if err != nil {
-		slog.Warn("plan capacity check failed for scenario", "scenario", scenarioName, "err", err)
-		return blockReasonBudgetExhausted
+		return "", err
 	}
-	if !allowed {
-		return blockReasonSizeOverPlan
+	if !check.Allowed {
+		return blockReasonBudgetExhausted, nil
 	}
-	return blockReasonBudgetExhausted
+	return "", nil
 }
 
 // LaunchScenario godoc
@@ -604,15 +556,6 @@ func blockReasonForBudgetMiss(quotaSvc paymentServices.QuotaService, plan *payme
 // @Router /scenario-sessions/launch [post]
 // @Security BearerAuth
 func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
-	// Dunning gate (MANDATORY on every new session-creation route): launching
-	// a scenario provisions a terminal. The route carries InjectEffectivePlan,
-	// so the gate has its EffectivePlanResult. Without this, a past_due
-	// customer could keep starting sessions through scenarios after the
-	// terminal routes locked them out.
-	if paymentMiddleware.GatePastDueBeyondGrace(ctx) {
-		return
-	}
-
 	var input dto.LaunchScenarioInput
 	if err := ctx.ShouldBindJSON(&input); err != nil {
 		errors.Respond(ctx, http.StatusBadRequest, "Invalid input: "+err.Error())
@@ -628,80 +571,39 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 
 	// Load scenario with CompatibleInstanceTypes and Steps
 	var scenario models.Scenario
-	if err := sc.db.Preload("CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}
 
-	if sc.rejectIfArchived(ctx, &scenario) {
+	if !validLocalMachineUnavailable(ctx, input.LocalMachineUnavailable) {
 		return
 	}
 
-	// Check assignment access: admin OR user has group/org assignment
-	if sc.rejectWithoutScenarioAccess(ctx, userID, scenarioID) {
-		return
-	}
-
-	if sc.rejectIfRunInProgress(ctx, userID, scenarioID) {
-		return
-	}
-	if sc.rejectIfExamLocked(ctx, userID, scenarioID) {
-		return
-	}
-
-	// Read org context from middleware (set by InjectOrgContext)
-	var orgID *uuid.UUID
-	if orgCtx, exists := ctx.Get("org_context_id"); exists {
-		if orgStr, ok := orgCtx.(string); ok && orgStr != "" {
-			if parsed, parseErr := uuid.Parse(orgStr); parseErr == nil {
-				orgID = &parsed
-			}
-		}
-	}
-
-	// Read plan from middleware context (set by InjectEffectivePlan + RequirePlan)
-	planInterface, exists := ctx.Get("subscription_plan")
-	if !exists {
-		errors.Respond(ctx, http.StatusForbidden, "No active subscription plan")
-		return
-	}
-	plan, ok := planInterface.(*paymentModels.SubscriptionPlan)
-	if !ok {
-		errors.Respond(ctx, http.StatusInternalServerError, "Invalid subscription plan")
-		return
-	}
-
-	// Resolve backend + distribution using org-aware logic. The server the
-	// assignment names wins; a request for another server is a 409. With no
-	// assigned server, the requested one is used (Resolve rejects a server
-	// the org/plan disallows).
-	assignedServers, err := sc.assignedBackends(userID, orgID)
-	if err != nil {
-		slog.Error("failed to read the assigned backend", "err", err)
-		errors.Respond(ctx, http.StatusInternalServerError, "Failed to verify access")
-		return
-	}
-	backend := assignedServers[scenarioID]
-	if backend == "" {
-		backend = input.Backend
-	} else if input.Backend != "" && input.Backend != backend {
-		errors.Respond(ctx, http.StatusConflict, "This scenario runs on server "+backend+" for your class")
-		return
-	}
-	_, assigned := assignedServers[scenarioID]
-	decision, ok := sc.decideMachine(ctx, &scenario, services.RunRequest{
-		Plan: plan, Assigned: assigned, LocalUnavailable: input.LocalMachineUnavailable,
-		ContainerFits: sc.containerFits(sc.quotaService(), userID, scenario, orgID, plan, backend),
+	// Everything that refuses a launch before a terminal exists, the dunning
+	// gate included, so a refused launch leaves nothing behind. StartScenario
+	// re-checks the run in progress and the exam lock in its transaction for
+	// the race.
+	orgID := orgContextID(ctx)
+	planResult := launchPlanOf(ctx)
+	placement, refusal, err := sc.judgeLaunch(launchRequest{
+		UserID: userID, Admin: access.IsAdmin(ctx.GetStringSlice("userRoles")), Scenario: &scenario,
+		OrgID: orgID, Plan: planResult, Backend: input.Backend,
+		LocalUnavailable: input.LocalMachineUnavailable, Horizon: launchNow,
 	})
-	if !ok {
+	if err != nil {
+		slog.Error("failed to judge a scenario launch", "userID", userID, "scenarioID", scenarioID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start scenario session. Please try again or contact support.")
 		return
 	}
-	provisioning, ok := sc.resolveProvisioning(ctx, scenario, decision.Machine, orgID, plan, backend)
-	if !ok {
+	if refusal != nil {
+		refusal.respond(ctx)
 		return
 	}
+	plan := planResult.Plan
+	decision := placement.Decision
 
-	terminalResp, ok := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, orgID, plan, "scenario-")
+	terminalResp, ok := sc.provisionScenarioTerminal(ctx, userID, &scenario, placement.Provisioning, orgID, plan)
 	if !ok {
 		return
 	}
@@ -741,12 +643,15 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 // capacity, the learner's terminal key, the terms, the composed session — so
 // the three cannot drift apart on any of it. On failure it has answered the
 // request, and reports false.
-func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (*terminalDto.TerminalSessionResponse, bool) {
+func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
 	if !sc.ensureTerminalKey(ctx, userID) {
 		return nil, false
 	}
 	if provisioning.IsLocal() {
-		return sc.provisionLocalTerminal(ctx, userID, scenario, provisioning, orgID, plan, namePrefix)
+		return sc.provisionLocalTerminal(ctx, userID, scenario, provisioning, orgID, plan)
+	}
+	if services.IsLabRun(scenario) {
+		return sc.provisionLabRun(ctx, userID, scenario, provisioning, orgID, plan)
 	}
 
 	// Fetch terms from tt-backend
@@ -757,7 +662,7 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 		return nil, false
 	}
 
-	composedInput, inputErr := provisioning.ComposedSessionInput(sc.db, userID, scenario, terms, orgID, plan, namePrefix)
+	composedInput, inputErr := provisioning.ComposedSessionInput(sc.db, userID, scenario, terms, orgID, plan)
 	if inputErr != nil {
 		slog.Error("failed to compose the scenario terminal", "scenario", scenario.Name, "userID", userID, "err", inputErr)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
@@ -774,11 +679,70 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 	return terminalResp, true
 }
 
+// provisionLabRun starts every machine of a lab of several machines as one
+// lab run, and answers the main machine's terminal, which the run is built
+// on. The platform switch must allow that many machines (MayHaveLabMachines),
+// and their summed size must fit the learner's budget (StartLabRun). On failure
+// it has answered the request, and reports false.
+func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
+	if reason, message := labRunRefusal(sc.db, scenario); reason != "" {
+		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
+		return nil, false
+	}
+	// Before every machine is resolved on the host: a blocked learner costs
+	// no lookup per machine.
+	if err := terminalModels.SessionStartRefusal(sc.db, userID, orgID); err != nil {
+		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
+		return nil, false
+	}
+	terms, err := sc.terminalService.GetTerms()
+	if err != nil {
+		slog.Error("failed to fetch terminal terms", "err", err)
+		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
+		return nil, false
+	}
+	run, err := sc.provisioningService.LabRunInput(scenario, main, userID, terms, orgID, plan)
+	if err != nil {
+		respondProvisioningFailure(ctx, scenario.Name, err)
+		return nil, false
+	}
+	started, err := sc.terminalService.StartLabRun(userID, run, plan)
+	if stderrors.Is(err, terminalServices.ErrLabRunStarting) {
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error_code": http.StatusTooManyRequests,
+			"error_message": err.Error(), "reason": blockReasonLabRunInProgress})
+		return nil, false
+	}
+	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {
+		slog.Warn("tt-backend refused a lab run", "scenario", scenario.Name, "reason", refused.Reason)
+		errors.Respond(ctx, http.StatusUnprocessableEntity, "This lab's network cannot be built: "+refused.Reason)
+		return nil, false
+	}
+	if err != nil {
+		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
+		return nil, false
+	}
+	return started, true
+}
+
+// labRunRefusal is why lab may not be launched as a lab run, as a block
+// reason and a message, "" when it may: the one rule the launch and the
+// catalogue card apply. Whether its machines fit the learner's plan is the
+// budget's question, asked when the run starts.
+func labRunRefusal(db *gorm.DB, lab *models.Scenario) (string, string) {
+	if !terminalServices.MultiMachineLabsEnabled(db) {
+		return blockReasonMultiMachineLabsOff, "Labs with several machines are not available on this platform."
+	}
+	if !terminalServices.MayHaveLabMachines(db, lab.MachineCount()) {
+		return blockReasonTooManyMachines, fmt.Sprintf("A lab may not have more than %d machines.", terminalServices.LabMachinesCeiling)
+	}
+	return "", ""
+}
+
 // provisionLocalTerminal starts the session of a machine in the learner's
 // browser: the same request as a container's, less the terms, which only
 // tt-backend asks for. On failure it has answered the request, and reports false.
-func (sc *scenarioLaunchController) provisionLocalTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (*terminalDto.TerminalSessionResponse, bool) {
-	input, err := provisioning.ComposedSessionInput(sc.db, userID, scenario, "", orgID, plan, namePrefix)
+func (sc *scenarioLaunchController) provisionLocalTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
+	input, err := provisioning.ComposedSessionInput(sc.db, userID, scenario, "", orgID, plan)
 	if err != nil {
 		slog.Error("failed to compose the scenario terminal", "scenario", scenario.Name, "userID", userID, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
@@ -792,45 +756,107 @@ func (sc *scenarioLaunchController) provisionLocalTerminal(ctx *gin.Context, use
 	return terminalResp, true
 }
 
-// decideMachine asks services.RunMachine where a new run goes. On a refusal
-// it has answered the request, and reports false.
+// decideMachine asks services.RunMachine where a new run goes (machineFor).
+// On a refusal it has answered the request, and reports false.
 func (sc *scenarioLaunchController) decideMachine(ctx *gin.Context, scenario *models.Scenario, req services.RunRequest) (services.MachineDecision, bool) {
-	if !services.ValidLocalMachineUnavailable(req.LocalUnavailable) {
-		errors.Respond(ctx, http.StatusBadRequest, "Invalid local_machine_unavailable: one of "+strings.Join(services.LocalMachineUnavailableReasons, ", "))
+	if !validLocalMachineUnavailable(ctx, req.LocalUnavailable) {
 		return services.MachineDecision{}, false
 	}
-	decision, err := services.ReadMachineSwitches(sc.db).RunMachine(sc.db, scenario, req)
-	if stderrors.Is(err, services.ErrLocalMachineUnavailable) {
-		ctx.JSON(http.StatusUnprocessableEntity, gin.H{
-			"error_code":    http.StatusUnprocessableEntity,
-			"error_message": err.Error(),
-			"reason":        blockReasonLocalMachineUnavailable,
-		})
-		return services.MachineDecision{}, false
-	}
-	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
-		errors.Respond(ctx, http.StatusUnprocessableEntity, err.Error())
-		return services.MachineDecision{}, false
-	}
+	decision, refusal, err := sc.machineFor(scenario, req)
 	if err != nil {
 		slog.Error("failed to decide where a scenario run goes", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the scenario run")
 		return services.MachineDecision{}, false
 	}
+	if refusal != nil {
+		refusal.respond(ctx)
+		return services.MachineDecision{}, false
+	}
 	return decision, true
 }
 
-// containerFits says whether a container of scenario fits userID's CPU/RAM
-// budget, as the launch's own budget check judges it (QuotaService). A
-// container that cannot be placed is not weighed: the launch then reports why.
-func (sc *scenarioLaunchController) containerFits(quota paymentServices.QuotaService, userID string, scenario models.Scenario, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) func() (bool, error) {
+// validLocalMachineUnavailable answers 400 and reports false on a reason the
+// launcher may not give for a browser that cannot run a machine.
+func validLocalMachineUnavailable(ctx *gin.Context, reason string) bool {
+	if services.ValidLocalMachineUnavailable(reason) {
+		return true
+	}
+	errors.Respond(ctx, http.StatusBadRequest, "Invalid local_machine_unavailable: one of "+strings.Join(services.LocalMachineUnavailableReasons, ", "))
+	return false
+}
+
+// containerFits says whether a container of scenario fits the budget
+// sizeFits weighs, as the launch's own budget check judges it (QuotaService).
+// A container that cannot be placed is not weighed: the launch then reports
+// why.
+func (sc *scenarioLaunchController) containerFits(sizeFits func(sizeKey string) (bool, error), scenario models.Scenario, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) func() (bool, error) {
 	return func() (bool, error) {
 		provisioning, err := sc.provisioningService.Resolve(scenario, orgID, plan, backend)
 		if err != nil || provisioning.Size == "" {
 			return true, nil
 		}
-		return quota.RemainingBudgetFits(userID, nil, plan, provisioning.Size)
+		return sizeFits(provisioning.Size)
 	}
+}
+
+// budgetMiss is why the learner's budget does not take every machine of a
+// run of s at once (budgetMissReason), main being its main machine's
+// provisioning; "" when it does.
+func (j cardJudge) budgetMiss(s models.Scenario, main services.ScenarioProvisioning) (string, error) {
+	footprint, err := j.sc.footprintOf(&s, main, j.orgID, j.plan)
+	if err != nil {
+		return "", err
+	}
+	return budgetMissReason(j.quota, j.userID, j.plan, footprint, launchNow)
+}
+
+// footprintOf sums the sizes every machine of a run of s takes, main being
+// its main machine's provisioning: the amount the launch's budget check
+// weighs (StartLabRun sums the same sizes).
+func (sc *scenarioLaunchController) footprintOf(s *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (dto.LaunchFootprint, error) {
+	sizes, err := sc.provisioningService.RunSizes(s, main, orgID, plan)
+	if err != nil {
+		return dto.LaunchFootprint{}, err
+	}
+	footprint := dto.LaunchFootprint{Machines: len(sizes)}
+	for _, key := range sizes {
+		size, ok := catalog.LookupSize(key)
+		if !ok {
+			return dto.LaunchFootprint{}, fmt.Errorf("unknown size %q", key)
+		}
+		footprint.CPU, footprint.MemoryMB = footprint.CPU+size.CPU, footprint.MemoryMB+size.MemoryMB
+	}
+	return footprint, nil
+}
+
+// remainingBudgetFits weighs a size against what remains of userID's budget.
+func remainingBudgetFits(quota paymentServices.QuotaService, userID string, plan *paymentModels.SubscriptionPlan) func(sizeKey string) (bool, error) {
+	return func(sizeKey string) (bool, error) { return quota.RemainingBudgetFits(userID, nil, plan, sizeKey) }
+}
+
+// orgContextID is the organization InjectOrgContext read from the request,
+// nil without one.
+func orgContextID(ctx *gin.Context) *uuid.UUID {
+	orgStr, _ := ctx.Get("org_context_id")
+	parsed, err := uuid.Parse(fmt.Sprint(orgStr))
+	if err != nil {
+		return nil
+	}
+	return &parsed
+}
+
+// launchPlanOf is the plan the plan chain put on a launch request: the
+// EffectivePlanResult InjectEffectivePlan resolved (the dunning rule reads its
+// subscription), or the bare subscription_plan when only that was set; nil
+// without either.
+func launchPlanOf(ctx *gin.Context) *paymentServices.EffectivePlanResult {
+	if result, _ := ctx.Value("effective_plan_result").(*paymentServices.EffectivePlanResult); result != nil {
+		return result
+	}
+	if plan, _ := ctx.Value("subscription_plan").(*paymentModels.SubscriptionPlan); plan != nil {
+		return &paymentServices.EffectivePlanResult{Plan: plan}
+	}
+	return nil
 }
 
 // quotaService is the budget engine the launch's own check uses.
@@ -838,16 +864,32 @@ func (sc *scenarioLaunchController) quotaService() paymentServices.QuotaService 
 	return paymentServices.NewQuotaService(sc.db, paymentServices.NewEffectivePlanService(sc.db))
 }
 
-// resolveProvisioning is how the run's machine is built: in the learner's
-// browser, or a container Resolve places on backend. On failure it has
-// answered the request, and reports false.
-func (sc *scenarioLaunchController) resolveProvisioning(ctx *gin.Context, scenario models.Scenario, machine string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (services.ScenarioProvisioning, bool) {
-	if machine == models.ScenarioMachineLocal {
-		return services.LocalProvisioning(scenario), true
+// withMachines drops the labs read without their machine template, logging
+// each: every card reads the machine, and one broken lab must not take the
+// whole catalogue down.
+func withMachines(scenarios []models.Scenario) []models.Scenario {
+	kept := scenarios[:0]
+	for i := range scenarios {
+		if _, err := scenarios[i].Template(); err != nil {
+			slog.Error("scenario left out of the catalogue", "scenario_id", scenarios[i].ID, "err", err)
+			continue
+		}
+		kept = append(kept, scenarios[i])
 	}
-	provisioning, err := sc.provisioningService.Resolve(scenario, orgID, plan, backend)
+	return kept
+}
+
+// resolveProvisioning is how the run's machine is built (provisioningFor).
+// On failure it has answered the request, and reports false.
+func (sc *scenarioLaunchController) resolveProvisioning(ctx *gin.Context, scenario models.Scenario, machine string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (services.ScenarioProvisioning, bool) {
+	provisioning, refusal, err := sc.provisioningFor(scenario, machine, orgID, plan, backend)
 	if err != nil {
-		respondProvisioningFailure(ctx, scenario.Name, err)
+		slog.Error("cannot build the machine of a scenario", "scenario_id", scenario.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load the scenario's machine")
+		return services.ScenarioProvisioning{}, false
+	}
+	if refusal != nil {
+		refusal.respond(ctx)
 		return services.ScenarioProvisioning{}, false
 	}
 	return provisioning, true
@@ -907,14 +949,19 @@ func respondTerminalStartFailure(ctx *gin.Context, userID, scenarioName string, 
 	// The upstream text names hosts and endpoints: the learner gets a
 	// fixed answer, the log keeps the detail.
 	if httperrors.IsPlanRefusal(err) {
-		ctx.JSON(http.StatusForbidden, gin.H{
-			"error_code":    http.StatusForbidden,
-			"error_message": "Your plan does not cover the machine this scenario needs.",
-			"reason":        blockReasonNotInPlan,
-		})
+		ctx.JSON(http.StatusForbidden, notInPlanBody())
 		return
 	}
 	errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
+}
+
+// notInPlanBody refuses a machine the learner's plan does not cover.
+func notInPlanBody() gin.H {
+	return gin.H{
+		"error_code":    http.StatusForbidden,
+		"error_message": "Your plan does not cover the machine this scenario needs.",
+		"reason":        blockReasonNotInPlan,
+	}
 }
 
 // launchResponse is what a launch, a preview or a resume answers: the run, its
@@ -939,31 +986,19 @@ func (b *scenarioControllerBase) openClassMembershipIDs(userID string) ([]uuid.U
 }
 
 // rejectWithoutScenarioAccess answers 403 and reports true when userID may not
-// run scenarioID; administrators always may. When a block is what removed the
-// access, the learner is told so, with its scope and reason.
+// run scenarioID (accessRefusal); administrators always may.
 func (sc *scenarioLaunchController) rejectWithoutScenarioAccess(ctx *gin.Context, userID string, scenarioID uuid.UUID) bool {
-	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
-		return false
-	}
-	hasAccess, err := sc.checkScenarioAccess(userID, scenarioID)
+	refusal, err := sc.accessRefusal(userID, access.IsAdmin(ctx.GetStringSlice("userRoles")), scenarioID)
 	if err != nil {
 		slog.Error("failed to check scenario access", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to verify access")
 		return true
 	}
-	if hasAccess {
-		return false
-	}
-	refusal, err := terminalModels.ScenarioBlockRefusal(sc.db, userID, scenarioID, true)
-	if err != nil {
-		slog.Error("failed to read the blocks on a scenario's assignments", "err", err)
-	}
 	if refusal != nil {
-		httperrors.WriteSessionStartBlocked(ctx, refusal)
+		refusal.respond(ctx)
 		return true
 	}
-	errors.Respond(ctx, http.StatusForbidden, "No access to this scenario")
-	return true
+	return false
 }
 
 // checkScenarioAccess: see services.CheckScenarioAccess.
@@ -1061,7 +1096,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 
 	// Load scenario with CompatibleInstanceTypes and Steps
 	var scenario models.Scenario
-	if err := sc.db.Preload("CompatibleInstanceTypes").Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}
@@ -1103,12 +1138,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 			previewOrgID = &parsed
 		}
 	}
-	// A platform admin outside that org has no plan of it: they preview on
-	// their own plan, on a terminal of no org.
-	isAdmin := access.IsAdmin(ctx.GetStringSlice("userRoles"))
-	if isAdmin && previewOrgID != nil && !sc.isActiveOrgMember(userID, *previewOrgID) {
-		previewOrgID = nil
-	}
+	previewOrgID = sc.organizationToRunIn(ctx, previewOrgID)
 
 	// Every refusal below comes before a terminal exists: a refused preview
 	// must not leave one behind holding budget.
@@ -1144,7 +1174,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 	// The author previews as a learner launching on their own would.
 	decision, ok := sc.decideMachine(ctx, &scenario, services.RunRequest{
 		Plan: planResult.Plan, LocalUnavailable: body.LocalMachineUnavailable,
-		ContainerFits: sc.containerFits(sc.quotaService(), userID, scenario, previewOrgID, planResult.Plan, backend),
+		ContainerFits: sc.containerFits(remainingBudgetFits(sc.quotaService(), userID, planResult.Plan), scenario, previewOrgID, planResult.Plan, backend),
 	})
 	if !ok {
 		return
@@ -1174,7 +1204,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 		}
 	}
 
-	terminalResp, provisioned := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, previewOrgID, planResult.Plan, "preview-")
+	terminalResp, provisioned := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, previewOrgID, planResult.Plan)
 	if !provisioned {
 		return
 	}
@@ -1366,7 +1396,7 @@ func (sc *scenarioLaunchController) resumePausedRun(ctx *gin.Context, run *model
 // the gates of a launch — a rebuild is a new container — and answers.
 func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.ScenarioSession) {
 	var scenario models.Scenario
-	if err := sc.db.Preload("CompatibleInstanceTypes").Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return
 	}
@@ -1393,7 +1423,8 @@ func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.Sce
 	if !ok {
 		return
 	}
-	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, &scenario, provisioning, orgID, planResult.Plan, "scenario-")
+	sc.endRestOfLabRun(*run.TerminalSessionID)
+	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, &scenario, provisioning, orgID, planResult.Plan)
 	if !ok {
 		return
 	}
@@ -1414,6 +1445,19 @@ func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.Sce
 		return
 	}
 	ctx.JSON(http.StatusOK, sc.launchResponse(rebuilding))
+}
+
+// endRestOfLabRun ends the machines left of the lab run whose terminal is
+// gone, before a rebuild starts another: they would hold their budget for
+// nothing. A lone run's terminal has nothing left to end.
+func (sc *scenarioLaunchController) endRestOfLabRun(goneTerminalID string) {
+	terminal, err := sc.terminalService.GetSessionInfo(goneTerminalID)
+	if err != nil || terminal.LabRunID == "" {
+		return
+	}
+	if err := sc.terminalService.DeleteSession(goneTerminalID); err != nil {
+		slog.Warn("failed to end the rest of a rebuilt lab run", "terminal_session_id", goneTerminalID, "err", err)
+	}
 }
 
 // respondRunChangedUnderResume answers a rebuild whose run changed between

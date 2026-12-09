@@ -38,7 +38,7 @@ func TestSeedScenario_PersistsStepProvisioningFields(t *testing.T) {
 				BackgroundAsync:          true,
 			},
 		},
-	}, "creator-1", nil)
+	}, "creator-1", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep
@@ -57,7 +57,7 @@ func TestExportAsJSON_CarriesStepProvisioningFields(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "export-provisioning",
 		Title:        "Export provisioning",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{
 			{Order: 0, Title: "Step 1", BackgroundScript: "echo one"},
@@ -97,7 +97,7 @@ func TestExportAsArchive_WritesProvisioningFieldsIntoIndexJSON(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "archive-provisioning",
 		Title:        "Archive provisioning",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{
 			{
@@ -232,7 +232,7 @@ func TestDuplicateScenario_CopiesStepProvisioningFields(t *testing.T) {
 	source := models.Scenario{
 		Name:         "duplicate-provisioning",
 		Title:        "Duplicate provisioning",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{
 			{
@@ -246,7 +246,7 @@ func TestDuplicateScenario_CopiesStepProvisioningFields(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&source).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "creator-2", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "creator-2", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep

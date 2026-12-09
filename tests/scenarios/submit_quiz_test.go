@@ -38,7 +38,7 @@ func quizFixture(t *testing.T, withFollowingStep bool) (uuid.UUID, []uuid.UUID) 
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "quiz-submit", Title: "Quiz Submit", InstanceType: "ubuntu:22.04", CreatedByID: "creator-1",
+		Name: "quiz-submit", Title: "Quiz Submit", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -246,7 +246,7 @@ func TestSubmitQuiz_NonQuizStep_ReturnsError(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "submit-quiz-on-terminal", Title: "Wrong Step Type", InstanceType: "ubuntu:22.04", CreatedByID: "creator-1",
+		Name: "submit-quiz-on-terminal", Title: "Wrong Step Type", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -464,7 +464,7 @@ func surveyFixture(t *testing.T) (uuid.UUID, []uuid.UUID) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "survey-submit", Title: "Survey Submit", InstanceType: "ubuntu:22.04", CreatedByID: "creator-1",
+		Name: "survey-submit", Title: "Survey Submit", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

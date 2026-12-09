@@ -61,10 +61,10 @@ func TestImportScenario_CarriesRequiredFeatures(t *testing.T) {
 	dir := writeFeatureScenarioDir(t, "Needs The Network",
 		`, "extensions": {"ocf": {"required_features": ["network"]}}`)
 
-	scenario, err := importer.ImportFromDirectory(dir, "rf-import-user", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "rf-import-user", nil, nil, "")
 	require.NoError(t, err)
 
-	features, err := scenario.GetRequiredFeatures()
+	features, err := scenario.MainTemplate().GetRequiredFeatures()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"network"}, features,
 		"a scenario whose setup script installs packages must be able to say so; "+
@@ -77,13 +77,13 @@ func TestImportScenario_WithoutRequiredFeaturesAsksForNothing(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 
 	scenario, err := importer.ImportFromDirectory(
-		writeFeatureScenarioDir(t, "Needs Nothing", ""), "rf-import-plain", nil, "")
+		writeFeatureScenarioDir(t, "Needs Nothing", ""), "rf-import-plain", nil, nil, "")
 	require.NoError(t, err)
 
-	assert.Empty(t, scenario.RequiredFeatures,
+	assert.Empty(t, scenario.MainTemplate().RequiredFeatures,
 		"the column's empty value must stay empty rather than becoming \"[]\" — "+
 			"network is opt-in and silence must not read as a request")
-	features, err := scenario.GetRequiredFeatures()
+	features, err := scenario.MainTemplate().GetRequiredFeatures()
 	require.NoError(t, err)
 	assert.Empty(t, features)
 }
@@ -95,14 +95,14 @@ func TestImportScenario_ReimportWithdrawsRequiredFeatures(t *testing.T) {
 	_, err := importer.ImportFromDirectory(
 		writeFeatureScenarioDir(t, "Withdrawn Network",
 			`, "extensions": {"ocf": {"required_features": ["network"]}}`),
-		"rf-withdraw-user", nil, "")
+		"rf-withdraw-user", nil, nil, "")
 	require.NoError(t, err)
 
 	second, err := importer.ImportFromDirectory(
-		writeFeatureScenarioDir(t, "Withdrawn Network", ""), "rf-withdraw-user", nil, "")
+		writeFeatureScenarioDir(t, "Withdrawn Network", ""), "rf-withdraw-user", nil, nil, "")
 	require.NoError(t, err)
 
-	assert.Empty(t, second.RequiredFeatures,
+	assert.Empty(t, second.MainTemplate().RequiredFeatures,
 		"required_features is a column, so the upsert's Updates map must list it; "+
 			"omitting it silently pins the scenario to whatever it asked for first")
 }
@@ -116,16 +116,14 @@ func TestExportScenario_KeepsImageAndFeatureRequirements(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name:             "export-keeps-requirements",
-		Title:            "Export Keeps Requirements",
-		InstanceType:     "s",
-		RequiredFeatures: `["network"]`,
-		SourceType:       "builtin",
-		CompatibleInstanceTypes: []models.ScenarioInstanceType{
+		Name:  "export-keeps-requirements",
+		Title: "Export Keeps Requirements",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", RequiredFeatures: `["network"]`, CompatibleInstanceTypes: []models.ScenarioInstanceType{
 			{InstanceType: "challenge-deb", Priority: 1},
 			{InstanceType: "rogueLite", Priority: 0},
-		},
-		Steps: []models.ScenarioStep{{Order: 0, Title: "Level 0", TextContent: "go"}},
+		}}),
+		SourceType: "builtin",
+		Steps:      []models.ScenarioStep{{Order: 0, Title: "Level 0", TextContent: "go"}},
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -171,14 +169,14 @@ func TestImportScenario_CarriesBuildFeatures(t *testing.T) {
 	dir := writeFeatureScenarioDir(t, "Builds With The Network",
 		`, "extensions": {"ocf": {"build_features": ["network"]}}`)
 
-	scenario, err := importer.ImportFromDirectory(dir, "bf-import-user", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "bf-import-user", nil, nil, "")
 	require.NoError(t, err)
 
-	build, err := scenario.GetBuildFeatures()
+	build, err := scenario.MainTemplate().GetBuildFeatures()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"network"}, build)
 
-	required, err := scenario.GetRequiredFeatures()
+	required, err := scenario.MainTemplate().GetRequiredFeatures()
 	require.NoError(t, err)
 	assert.Empty(t, required,
 		"a build-time declaration must not become a session entitlement: the "+
@@ -192,14 +190,14 @@ func TestImportScenario_BuildAndRequiredFeaturesAreIndependent(t *testing.T) {
 	dir := writeFeatureScenarioDir(t, "Both Kinds",
 		`, "extensions": {"ocf": {"required_features": ["persistence"], "build_features": ["network"]}}`)
 
-	scenario, err := importer.ImportFromDirectory(dir, "bf-import-both", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "bf-import-both", nil, nil, "")
 	require.NoError(t, err)
 
-	required, err := scenario.GetRequiredFeatures()
+	required, err := scenario.MainTemplate().GetRequiredFeatures()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"persistence"}, required)
 
-	build, err := scenario.GetBuildFeatures()
+	build, err := scenario.MainTemplate().GetBuildFeatures()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"network"}, build)
 }
@@ -209,13 +207,13 @@ func TestScenario_BuildFeaturesMapIsNilWhenNothingIsDeclared(t *testing.T) {
 	importer := services.NewScenarioImporterService(db)
 
 	scenario, err := importer.ImportFromDirectory(
-		writeFeatureScenarioDir(t, "Builds Offline", ""), "bf-import-none", nil, "")
+		writeFeatureScenarioDir(t, "Builds Offline", ""), "bf-import-none", nil, nil, "")
 	require.NoError(t, err)
 
-	assert.Empty(t, scenario.BuildFeatures,
+	assert.Empty(t, scenario.MainTemplate().BuildFeatures,
 		"silence must stay silence rather than becoming \"[]\"")
 
-	m, err := scenario.GetBuildFeaturesMap()
+	m, err := scenario.MainTemplate().GetBuildFeaturesMap()
 	require.NoError(t, err)
 	assert.Nil(t, m,
 		"an empty map and a nil map are not the same downstream: the composed "+
@@ -223,9 +221,9 @@ func TestScenario_BuildFeaturesMapIsNilWhenNothingIsDeclared(t *testing.T) {
 }
 
 func TestScenario_BuildFeaturesMapRejectsAMalformedDeclaration(t *testing.T) {
-	scenario := models.Scenario{BuildFeatures: "network"} // not a JSON array
+	scenario := models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{BuildFeatures: "network"})} // not a JSON array
 
-	_, err := scenario.GetBuildFeaturesMap()
+	_, err := scenario.MainTemplate().GetBuildFeaturesMap()
 	assert.Error(t, err,
 		"a bad declaration must be reported, not silently read as no features — "+
 			"the launch logs it and provisions without them")

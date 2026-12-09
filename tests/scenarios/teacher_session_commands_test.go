@@ -78,7 +78,7 @@ func TestGetSessionCommands_AsGroupManager_Allowed(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-success", Title: "Commands Success", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-success", Title: "Commands Success", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -103,7 +103,7 @@ func TestGetSessionCommands_AsGroupManager_Allowed(t *testing.T) {
 	sessionSvc := services.NewScenarioSessionService(db, &mockFlagService{}, verifySvc)
 	dashSvc := services.NewTeacherDashboardService(db, tt, sessionSvc)
 
-	gotBody, contentType, err := dashSvc.GetSessionCommands(groupID, session.ID, 25, 5)
+	gotBody, contentType, err := dashSvc.GetSessionCommands(groupID, session.ID, "", 25, 5)
 	require.NoError(t, err)
 	assert.Equal(t, terminalUUID, tt.lastSessionUUID, "service must forward the terminal session UUID")
 	assert.Equal(t, 25, tt.lastLimit)
@@ -128,7 +128,7 @@ func TestGetSessionCommands_SessionWithoutTerminal_404(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-no-term", Title: "No Term", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-no-term", Title: "No Term", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -141,7 +141,7 @@ func TestGetSessionCommands_SessionWithoutTerminal_404(t *testing.T) {
 	tt := newCommandsCapturingTTService(nil)
 	dashSvc := services.NewTeacherDashboardService(db, tt, nil)
 
-	body, _, err := dashSvc.GetSessionCommands(groupID, session.ID, 0, 0)
+	body, _, err := dashSvc.GetSessionCommands(groupID, session.ID, "", 0, 0)
 	assert.ErrorIs(t, err, services.ErrSessionHasNoTerminal,
 		"missing TerminalSessionID must produce ErrSessionHasNoTerminal so the controller returns 404")
 	assert.Nil(t, body)
@@ -161,7 +161,7 @@ func TestGetSessionCommands_SessionNotInGroup_404(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-other-grp", Title: "Other Group", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-other-grp", Title: "Other Group", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -175,7 +175,7 @@ func TestGetSessionCommands_SessionNotInGroup_404(t *testing.T) {
 	tt := newCommandsCapturingTTService(nil)
 	dashSvc := services.NewTeacherDashboardService(db, tt, nil)
 
-	body, _, err := dashSvc.GetSessionCommands(groupID, session.ID, 0, 0)
+	body, _, err := dashSvc.GetSessionCommands(groupID, session.ID, "", 0, 0)
 	assert.ErrorIs(t, err, services.ErrSessionNotInGroup,
 		"session whose user is NOT in the requested group must produce ErrSessionNotInGroup so the controller returns 404 (no existence leak)")
 	assert.Nil(t, body)
@@ -188,7 +188,7 @@ func TestGetSessionCommands_SessionUnknown_404(t *testing.T) {
 	tt := newCommandsCapturingTTService(nil)
 	dashSvc := services.NewTeacherDashboardService(db, tt, nil)
 
-	body, _, err := dashSvc.GetSessionCommands(uuid.New(), uuid.New(), 0, 0)
+	body, _, err := dashSvc.GetSessionCommands(uuid.New(), uuid.New(), "", 0, 0)
 	assert.ErrorIs(t, err, services.ErrSessionNotFound)
 	assert.Nil(t, body)
 }
@@ -243,7 +243,7 @@ func setupCommandsTeacherRouter(t *testing.T, db *gorm.DB, dashSvc *services.Tea
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid session ID"})
 			return
 		}
-		body, contentType, err := dashSvc.GetSessionCommands(groupID, sessionID, 0, 0)
+		body, contentType, err := dashSvc.GetSessionCommands(groupID, sessionID, "", 0, 0)
 		if err != nil {
 			switch err {
 			case services.ErrSessionNotFound, services.ErrSessionNotInGroup:

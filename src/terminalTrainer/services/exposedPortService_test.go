@@ -30,7 +30,7 @@ func setupExposedPortTestDB(t *testing.T) *gorm.DB {
 		&models.Terminal{},
 		&models.ExposedPort{},
 		&paymentModels.SubscriptionPlan{},
-		&scenarioModels.Scenario{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{},
 		&scenarioModels.ScenarioSession{},
 		&configModels.Feature{},
 	))
@@ -54,7 +54,7 @@ func setPortExposureFeature(t *testing.T, db *gorm.DB, enabled bool) {
 // createOpenScenarioRun links an open scenario run to the given terminal
 // session, on a scenario that does or does not allow port exposure.
 func createOpenScenarioRun(t *testing.T, db *gorm.DB, sessionID string, portExposureAllowed bool) {
-	scenario := &scenarioModels.Scenario{Name: "s", Title: "S", InstanceType: "alp", PortExposureAllowed: portExposureAllowed}
+	scenario := &scenarioModels.Scenario{Name: "s", Title: "S", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "alp"}), PortExposureAllowed: portExposureAllowed}
 	require.NoError(t, db.Create(scenario).Error)
 	run := &scenarioModels.ScenarioSession{
 		ScenarioID:        scenario.ID,

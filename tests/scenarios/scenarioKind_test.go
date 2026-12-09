@@ -22,17 +22,19 @@ import (
 
 func TestCreateScenario_KindDefaultsToCourse(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := &models.Scenario{Name: "kind-default", Title: "Kind default", InstanceType: "S", SourceType: "builtin", CreatedByID: "creator"}
+	scenario := &models.Scenario{Name: "kind-default", Title: "Kind default", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}), SourceType: "builtin", CreatedByID: "creator"}
 	require.NoError(t, db.Create(scenario).Error)
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&stored, "id = ?", scenario.ID).Error)
 	assert.Equal(t, models.ScenarioKindCourse, stored.Kind)
-	assert.Equal(t, models.ScenarioKindCourse, scenarioRegistration.ScenarioToOutput(&stored).Kind)
+	output, err := scenarioRegistration.ScenarioToOutput(&stored)
+	require.NoError(t, err)
+	assert.Equal(t, models.ScenarioKindCourse, output.Kind)
 }
 
 func TestPATCHScenario_Kind_ChallengeStored_UnknownRefused(t *testing.T) {
 	db := freshTestDB(t)
-	scenario := &models.Scenario{Name: "kind", Title: "Kind", InstanceType: "S", SourceType: "builtin", CreatedByID: "creator"}
+	scenario := &models.Scenario{Name: "kind", Title: "Kind", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}), SourceType: "builtin", CreatedByID: "creator"}
 	require.NoError(t, db.Create(scenario).Error)
 	r := setupScenarioPatchRouter(t, db, "creator", []string{"administrator"})
 	withScenarioHooks(t, db)
@@ -58,20 +60,20 @@ func TestImportScenario_KindFromIndex(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
 
-	course, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, "")
+	course, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindCourse, kindOf(t, db, course.ID))
 
-	challenge, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "challenge"`), "kind-user", nil, "")
+	challenge, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "challenge"`), "kind-user", nil, nil, "")
 	require.NoError(t, err)
 	require.Equal(t, course.ID, challenge.ID, "the same lab, imported again")
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, challenge.ID))
 
-	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, "")
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "kind-user", nil, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, challenge.ID), "absent keeps")
 
-	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "exam"`), "kind-user", nil, "")
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"kind": "exam"`), "kind-user", nil, nil, "")
 	assert.Error(t, err, "an unknown kind is refused")
 }
 
@@ -87,7 +89,7 @@ func kindOf(t *testing.T, db *gorm.DB, id uuid.UUID) string {
 func TestExportImport_KeepsTheKind(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := models.Scenario{
-		Name: "kind-export", Title: "Kind Export", InstanceType: "s", SourceType: "seed", CreatedByID: "user-1",
+		Name: "kind-export", Title: "Kind Export", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), SourceType: "seed", CreatedByID: "user-1",
 		Kind: models.ScenarioKindChallenge, Steps: []models.ScenarioStep{{Order: 0, Title: "Only Step", TextContent: "Content"}},
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -103,7 +105,7 @@ func TestExportImport_KeepsTheKind(t *testing.T) {
 	assert.Equal(t, models.ScenarioKindChallenge, *exported.Kind)
 	exported.Title = "Kind Export Again"
 	org := uuid.New()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(*exported, "user-1", &org)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(*exported, "user-1", nil, &org)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, seeded.ID))
 }
@@ -131,7 +133,7 @@ func TestDuplicateScenario_KeepsTheKind(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Update("kind", models.ScenarioKindChallenge).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "user1", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioKindChallenge, kindOf(t, db, copied.ID))
 }

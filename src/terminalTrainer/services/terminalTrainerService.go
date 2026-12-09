@@ -140,6 +140,19 @@ type TerminalTrainerService interface {
 	// StartLocalSession starts a session whose machine runs in the learner's
 	// browser tab: the row and its budget, nothing on tt-backend.
 	StartLocalSession(userID string, input dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error)
+	// StartLabRun starts every machine of a lab run, all or nothing, under
+	// one budget check: each machine a terminal row of the run. It answers
+	// the main machine's session.
+	StartLabRun(userID string, run dto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error)
+	// SetLabPort plugs (connected) or unplugs a port of a machine of the lab
+	// run sessionID is a machine of.
+	SetLabPort(sessionID, machine, port string, connected bool) error
+	// LabPortStates reads whether each port of the lab run sessionID is a
+	// machine of is connected.
+	LabPortStates(sessionID string) ([]dto.LabPortState, error)
+	// RestartClock gives a running session, and every machine of its lab
+	// run, its plan's whole duration again, counted from now.
+	RestartClock(sessionID string) error
 	// BuildComplete removes the features a session held only while it was
 	// being provisioned. Called once the scenario's setup has run.
 	BuildComplete(sessionID string) error
@@ -997,6 +1010,17 @@ type BudgetRejection struct {
 	Reason            string // "budget_cpu_exceeded" | "budget_memory_exceeded" | "plan_restriction"
 	RemainingCPU      int
 	RemainingMemoryMB int
+	// Lab is set when a lab run of several machines was refused.
+	Lab *LabBudgetShortfall
+}
+
+// LabBudgetShortfall says, of a lab run refused for its budget, how many
+// machines it needs and how many of its largest size the remaining budget
+// takes.
+type LabBudgetShortfall struct {
+	Machines int    `json:"machines"`
+	Fits     int    `json:"fits"`
+	Size     string `json:"size"`
 }
 
 func (e *BudgetRejection) Error() string {

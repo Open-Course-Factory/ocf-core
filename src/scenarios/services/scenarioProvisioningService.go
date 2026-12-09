@@ -47,7 +47,7 @@ func NewScenarioProvisioningService(db *gorm.DB, terminalService ttServices.Term
 // question with 503. So they load, decide, then resolve.
 func (s *ScenarioProvisioningService) ScenarioForProvisioning(scenarioID uuid.UUID) (models.Scenario, error) {
 	var scenario models.Scenario
-	err := s.db.Preload("CompatibleInstanceTypes").First(&scenario, "id = ?", scenarioID).Error
+	err := s.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", scenarioID).Error
 	return scenario, err
 }
 
@@ -129,16 +129,25 @@ func (s *ScenarioProvisioningService) Resolve(
 // ClassAssignmentBackend is the backend the class's assignment of the scenario
 // names; "" when it names none, or the class has no active assignment of it.
 func (s *ScenarioProvisioningService) ClassAssignmentBackend(groupID, scenarioID uuid.UUID) (string, error) {
-	var backends []string
-	err := s.db.Model(&models.ScenarioAssignment{}).
-		Where("scenario_id = ? AND group_id = ? AND scope = ? AND is_active = ?", scenarioID, groupID, "group", true).
-		Order("created_at DESC").
-		Limit(1).
-		Pluck("backend", &backends).Error
-	if err != nil || len(backends) == 0 {
+	assignment, err := ClassAssignment(s.db, groupID, scenarioID)
+	if err != nil || assignment == nil {
 		return "", err
 	}
-	return backends[0], nil
+	return assignment.Backend, nil
+}
+
+// ClassAssignment is the class's active assignment of the scenario, the most
+// recent one; nil when the scenario is not assigned to the class.
+func ClassAssignment(db *gorm.DB, groupID, scenarioID uuid.UUID) (*models.ScenarioAssignment, error) {
+	var assignments []models.ScenarioAssignment
+	err := db.Where("scenario_id = ? AND group_id = ? AND scope = ? AND is_active = ?", scenarioID, groupID, "group", true).
+		Order("created_at DESC").
+		Limit(1).
+		Find(&assignments).Error
+	if err != nil || len(assignments) == 0 {
+		return nil, err
+	}
+	return &assignments[0], nil
 }
 
 // ErrBackendCatalogUnavailable marks a resolution that failed because no
@@ -156,6 +165,14 @@ var ErrBackendCatalogUnavailable = stderrors.New("backend catalog unavailable")
 // this scenario's os_type, size and features".
 var ErrDeclaredImageUnavailable = stderrors.New("declared instance type unavailable")
 
+// TemplateDistribution is the distribution a launch of template would get
+// from distributions: the launch's own choice (resolveDistribution), with the
+// template as a lab's main machine.
+func TemplateDistribution(template *models.MachineTemplate, distributions []terminalDto.TTDistribution, sizes []terminalDto.TTSize) (string, error) {
+	name, _, _, err := resolveDistribution(models.Scenario{Machines: models.MainMachineOn(template)}, distributions, sizes)
+	return name, err
+}
+
 // resolveDistribution finds a compatible distribution for a scenario.
 // Returns the distribution name, the size key, and the features map.
 //
@@ -166,15 +183,19 @@ var ErrDeclaredImageUnavailable = stderrors.New("declared instance type unavaila
 // through unchanged — tt-backend's `validateComposition()` remains the final
 // authority and will reject truly invalid sizes.
 func resolveDistribution(scenario models.Scenario, distributions []terminalDto.TTDistribution, sizes []terminalDto.TTSize) (distName string, size string, features map[string]bool, err error) {
-	requiredFeatures, featErr := scenario.GetRequiredFeatures()
+	machine, err := scenario.Template()
+	if err != nil {
+		return "", "", nil, err
+	}
+	requiredFeatures, featErr := machine.GetRequiredFeatures()
 	if featErr != nil {
 		return "", "", nil, fmt.Errorf("invalid scenario configuration: %w", featErr)
 	}
-	requiredSize := scenario.InstanceType // This is actually a SIZE like "M"
+	requiredSize := machine.InstanceType // This is actually a SIZE like "M"
 
 	// Priority path: if CompatibleInstanceTypes is populated, try matching by name first
-	if len(scenario.CompatibleInstanceTypes) > 0 {
-		sorted := SortInstanceTypesByPriority(scenario.CompatibleInstanceTypes)
+	if len(machine.CompatibleInstanceTypes) > 0 {
+		sorted := SortInstanceTypesByPriority(machine.CompatibleInstanceTypes)
 
 		for _, cit := range sorted {
 			for _, dist := range distributions {
@@ -210,7 +231,7 @@ func resolveDistribution(scenario models.Scenario, distributions []terminalDto.T
 
 	for _, dist := range distributions {
 		// Match OS type
-		if scenario.OsType != "" && dist.OsType != scenario.OsType {
+		if machine.OsType != "" && dist.OsType != machine.OsType {
 			continue
 		}
 		// Check distribution supports all required features
@@ -237,7 +258,7 @@ func resolveDistribution(scenario models.Scenario, distributions []terminalDto.T
 		}
 		return dist.Name, applySizeFallback(scenario, size, dist, sizes), featuresMap, nil
 	}
-	return "", "", nil, fmt.Errorf("no compatible distribution found for scenario (os_type=%s, size=%s)", scenario.OsType, requiredSize)
+	return "", "", nil, fmt.Errorf("no compatible distribution found for scenario (os_type=%s, size=%s)", machine.OsType, requiredSize)
 }
 
 // distributionSupportsFeatures checks if a distribution supports all required features
@@ -349,7 +370,7 @@ func applySizeFallback(scenario models.Scenario, requested string, dist terminal
 // happened to land on: it worked where somebody had baked a renderer in, and
 // printed plain text with no explanation anywhere else.
 func scenarioFeatures(scenario models.Scenario) (map[string]bool, error) {
-	features, err := scenario.GetFeaturesMap()
+	features, err := scenario.MainTemplate().GetFeaturesMap()
 	if err != nil {
 		return nil, fmt.Errorf("invalid scenario configuration: %w", err)
 	}
@@ -378,7 +399,7 @@ func scenarioFeatures(scenario models.Scenario) (map[string]bool, error) {
 // fails visibly during provisioning, where the trainer can see it, rather than
 // as an opaque refusal here.
 func scenarioBuildFeatures(scenario models.Scenario) map[string]bool {
-	features, err := scenario.GetBuildFeaturesMap()
+	features, err := scenario.MainTemplate().GetBuildFeaturesMap()
 	if err != nil {
 		slog.Error("scenario has an unreadable build_features declaration; provisioning without it",
 			"scenario", scenario.Name, "err", err)

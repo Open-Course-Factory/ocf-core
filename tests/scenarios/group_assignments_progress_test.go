@@ -54,12 +54,12 @@ func TestGetGroupAssignmentsProgress_AggregatesPerScenario(t *testing.T) {
 	}).Error)
 
 	// Two scenarios with sessions.
-	scenarioA := models.Scenario{Name: "scen-a", Title: "Scenario A", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
-	scenarioB := models.Scenario{Name: "scen-b", Title: "Scenario B", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenarioA := models.Scenario{Name: "scen-a", Title: "Scenario A", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
+	scenarioB := models.Scenario{Name: "scen-b", Title: "Scenario B", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenarioA).Error)
 	require.NoError(t, db.Create(&scenarioB).Error)
 	// A third scenario with NO group sessions — must not appear in the result.
-	scenarioC := models.Scenario{Name: "scen-c", Title: "Scenario C", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenarioC := models.Scenario{Name: "scen-c", Title: "Scenario C", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenarioC).Error)
 
 	now := time.Now()
@@ -159,7 +159,7 @@ func TestGetGroupAssignmentsProgress_DistinctMembers(t *testing.T) {
 		GroupID: groupID, UserID: "repeat-student", Role: "member", JoinedAt: time.Now(), IsActive: true,
 	}).Error)
 
-	scenario := models.Scenario{Name: "scen-d", Title: "Scenario D", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "scen-d", Title: "Scenario D", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 
 	now := time.Now()

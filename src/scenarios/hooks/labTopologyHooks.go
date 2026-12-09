@@ -1,0 +1,351 @@
+package scenarioHooks
+
+import (
+	"fmt"
+
+	entityErrors "soli/formations/src/entityManagement/errors"
+	"soli/formations/src/entityManagement/hooks"
+	groupServices "soli/formations/src/groups/services"
+	"soli/formations/src/scenarios/models"
+	ttServices "soli/formations/src/terminalTrainer/services"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// NewLabTopologyHooks guards every write to a lab's machines, switches and
+// cables: the lab's managers only, the multi_machine_labs switch on (for
+// administrators too), the author's plan cap on machines, and a network shape
+// tt-backend can run. Binding tags are inert on entity routes, so the shape
+// is checked here.
+func NewLabTopologyHooks(db *gorm.DB) []hooks.Hook {
+	guard := labPartGuard{db: db, groupService: groupServices.NewGroupService(db)}
+	return []hooks.Hook{
+		&labMachineHook{guard, labPartBaseHook("lab_machine_write", "ScenarioMachine")},
+		&labSwitchHook{guard, labPartBaseHook("lab_switch_write", "ScenarioSwitch")},
+		&labCableHook{guard, labPartBaseHook("lab_cable_write", "ScenarioCable")},
+		&labMachinePolicyHook{guard, hooks.BaseHook{Name: "lab_machine_policy", EntityName: "Scenario", Enabled: true,
+			Priority: 20, HookTypes: []hooks.HookType{hooks.BeforeUpdate}}},
+	}
+}
+
+func labPartBaseHook(name, entity string) hooks.BaseHook {
+	return hooks.BaseHook{
+		Name: name, EntityName: entity, Enabled: true, Priority: 10,
+		HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
+	}
+}
+
+var errMultiMachineLabsOff = entityErrors.NewForbiddenError("Labs with several machines are not available on this platform")
+
+type labPartGuard struct {
+	db           *gorm.DB
+	groupService groupServices.GroupService
+}
+
+// authorize lets the write through when the multi_machine_labs switch is on
+// and the caller manages the lab (administrators always do), and returns the lab.
+func (g labPartGuard) authorize(ctx *hooks.HookContext, labID uuid.UUID) (*models.Scenario, error) {
+	if !ttServices.MultiMachineLabsEnabled(g.db) {
+		return nil, errMultiMachineLabsOff
+	}
+	lab, err := loadScenarioByID(g.db, labID)
+	if err != nil {
+		return nil, entityErrors.NewValidationError("scenario_id", err.Error())
+	}
+	if ctx.IsAdmin() {
+		return lab, nil
+	}
+	allowed, err := CanManageScenario(g.db, g.groupService, lab, ctx.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("permission check failed: %w", err)
+	}
+	if !allowed {
+		return nil, entityErrors.NewForbiddenError("Only the lab's authors change its network")
+	}
+	return lab, nil
+}
+
+// refuseLocalLabRun refuses a lab that runs in the browser (machine policy)
+// with the network it would have.
+func refuseLocalLabRun(machine string, network models.LabNetwork) error {
+	if problem := models.LocalLabRunProblem(machine, len(network.Machines), len(network.Switches)); problem != "" {
+		return entityErrors.NewValidationError("machine", problem)
+	}
+	return nil
+}
+
+// labMachinePolicyHook refuses setting a lab run to run in the browser.
+type labMachinePolicyHook struct {
+	labPartGuard
+	hooks.BaseHook
+}
+
+func (h *labMachinePolicyHook) Execute(ctx *hooks.HookContext) error {
+	updates, ok := ctx.NewEntity.(map[string]any)
+	if !ok {
+		return nil
+	}
+	machine, _ := updates["machine"].(string)
+	if machine != models.ScenarioMachineLocal {
+		return nil
+	}
+	lab, ok := ctx.OldEntity.(*models.Scenario)
+	if !ok {
+		return fmt.Errorf("lab machine policy: expected the lab before the update, got %T", ctx.OldEntity)
+	}
+	network, err := models.LoadLabNetwork(h.db, lab.ID)
+	if err != nil {
+		return err
+	}
+	return refuseLocalLabRun(machine, network)
+}
+
+// edited is the part the write is about (as sent on a create, as stored
+// otherwise), and the part as the write leaves it: the stored one with the
+// edit applied on an update, the same part on a create or a delete.
+func edited[T any](ctx *hooks.HookContext) (subject, result *T, err error) {
+	switch ctx.HookType {
+	case hooks.BeforeCreate, hooks.BeforeDelete:
+		part, ok := ctx.NewEntity.(*T)
+		if !ok {
+			return nil, nil, fmt.Errorf("lab topology: expected %T, got %T", part, ctx.NewEntity)
+		}
+		return part, part, nil
+	}
+	stored, ok := ctx.OldEntity.(*T)
+	updates, isMap := ctx.NewEntity.(map[string]any)
+	if !ok || !isMap {
+		return nil, nil, fmt.Errorf("lab topology update: unexpected %T / %T", ctx.OldEntity, ctx.NewEntity)
+	}
+	applied, err := models.ApplyEdit(*stored, updates)
+	if err != nil {
+		return nil, nil, entityErrors.NewValidationError("body", err.Error())
+	}
+	return stored, &applied, nil
+}
+
+// requireSoundNetwork refuses a write that leaves the lab's network with a
+// problem (models.NetworkProblems), editedID being the part written.
+func requireSoundNetwork(network models.LabNetwork, editedID uuid.UUID) error {
+	problems := network.Problems()
+	if len(problems) == 0 {
+		return nil
+	}
+	return networkEditError(problemAbout(problems, editedID), editedID)
+}
+
+// problemAbout is the first problem about the edited part, else the first.
+func problemAbout(problems []models.NetworkProblem, editedID uuid.UUID) models.NetworkProblem {
+	for _, problem := range problems {
+		if problem.Part == editedID {
+			return problem
+		}
+	}
+	return problems[0]
+}
+
+// networkEditError is how a network problem refuses the write: a wrong value
+// of the written part is the request's (400); a clash, or a problem a stored
+// part now has, is a conflict with what the lab holds (409); more parts than
+// a lab has is a limit (403).
+func networkEditError(problem models.NetworkProblem, editedID uuid.UUID) error {
+	if problem.Kind == models.NetworkOverLimit {
+		return entityErrors.NewForbiddenError(problem.Problem)
+	}
+	if problem.Kind == models.NetworkInvalid && problem.Part == editedID {
+		return entityErrors.NewValidationError(problem.Field, problem.Problem)
+	}
+	return entityErrors.NewConflictError(problem.Problem)
+}
+
+// RequireLabNetworksSoundAfter refuses (409) a change the labs' networks would
+// not survive (models.NetworkProblems): a machine moved to a template, or a
+// template edited, without the ports their cables plug into. The rule of a
+// machine's own template change, for the lab PATCH and the template edit.
+func RequireLabNetworksSoundAfter(db *gorm.DB, labIDs []uuid.UUID, change func(models.LabNetwork) models.LabNetwork) error {
+	for _, labID := range labIDs {
+		network, err := models.LoadLabNetwork(db, labID)
+		if err != nil {
+			return err
+		}
+		if problems := change(network).Problems(); len(problems) > 0 {
+			return entityErrors.NewConflictError(problems[0].Problem)
+		}
+	}
+	return nil
+}
+
+// deleteCables removes the cables plugged into a machine or a switch going away.
+func (g labPartGuard) deleteCables(column string, partID uuid.UUID) error {
+	return g.db.Where(column+" = ?", partID).Delete(&models.ScenarioCable{}).Error
+}
+
+type labMachineHook struct {
+	labPartGuard
+	hooks.BaseHook
+}
+
+func (h *labMachineHook) Execute(ctx *hooks.HookContext) error {
+	subject, machine, err := edited[models.ScenarioMachine](ctx)
+	if err != nil {
+		return err
+	}
+	lab, err := h.authorize(ctx, subject.ScenarioID)
+	if err != nil {
+		return err
+	}
+	switch ctx.HookType {
+	case hooks.BeforeCreate:
+		return h.validateNewMachine(ctx, lab, machine)
+	case hooks.BeforeUpdate:
+		if err := h.validateMachineEdit(ctx, lab, subject, machine); err != nil {
+			return err
+		}
+		return h.renameStepsMachine(subject, machine.Name)
+	case hooks.BeforeDelete:
+		if err := h.refuseRemovingAMachineInUse(subject); err != nil {
+			return err
+		}
+		return h.deleteCables("machine_id", subject.ID)
+	}
+	return nil
+}
+
+// validateNewMachine requires room for one machine more, a
+// template the lab may run on, and a sound network with the machine added.
+func (h *labMachineHook) validateNewMachine(ctx *hooks.HookContext, lab *models.Scenario, machine *models.ScenarioMachine) error {
+	network, err := models.LoadLabNetwork(h.db, lab.ID)
+	if err != nil {
+		return err
+	}
+	if err := refuseLocalLabRun(lab.Machine, network.WithMachine(*machine)); err != nil {
+		return err
+	}
+	if err := h.requireRoomForMachines(len(network.Machines) + 1); err != nil {
+		return err
+	}
+	if err := h.takeTemplateTheLabMayRunOn(ctx, lab, machine); err != nil {
+		return err
+	}
+	return requireSoundNetwork(network.WithMachine(*machine), machine.ID)
+}
+
+// validateMachineEdit keeps the main machine first, requires a template the
+// lab may run on when the edit changes it, and a sound network after the edit:
+// a new template must still have the ports the machine's cables plug into.
+func (h *labMachineHook) validateMachineEdit(ctx *hooks.HookContext, lab *models.Scenario, stored, machine *models.ScenarioMachine) error {
+	if (stored.Order == models.MainMachineOrder) != (machine.Order == models.MainMachineOrder) {
+		return entityErrors.NewValidationError("order", "the main machine stays the main machine (order 0)")
+	}
+	network, err := models.LoadLabNetwork(h.db, lab.ID)
+	if err != nil {
+		return err
+	}
+	if stored.MachineTemplateID == machine.MachineTemplateID {
+		machine.MachineTemplate = network.MachineTemplateOf(machine.ID)
+	} else if err := h.takeTemplateTheLabMayRunOn(ctx, lab, machine); err != nil {
+		return err
+	}
+	return requireSoundNetwork(network.WithMachine(*machine), machine.ID)
+}
+
+// takeTemplateTheLabMayRunOn requires a template the lab may run on, the rule
+// of the lab PATCH (RequireTemplateTheLabMayRunOn), and loads it into machine.
+func (h *labMachineHook) takeTemplateTheLabMayRunOn(ctx *hooks.HookContext, lab *models.Scenario, machine *models.ScenarioMachine) error {
+	var template models.MachineTemplate
+	if err := h.db.First(&template, "id = ?", machine.MachineTemplateID).Error; err != nil {
+		return entityErrors.NewValidationError("machine_template_id", "no such machine template")
+	}
+	if err := RequireTemplateTheLabMayRunOn(h.db, ctx, lab, template.ID); err != nil {
+		return err
+	}
+	machine.MachineTemplate = &template
+	return nil
+}
+
+// renameStepsMachine carries the lab's steps along when their machine is
+// renamed: a step names its machine (ScenarioStep.Machine).
+func (h *labMachineHook) renameStepsMachine(old *models.ScenarioMachine, name string) error {
+	if old.Name == name {
+		return nil
+	}
+	return h.db.Model(&models.ScenarioStep{}).Where("scenario_id = ? AND machine = ?", old.ScenarioID, old.Name).
+		Update("machine", name).Error
+}
+
+// refuseRemovingAMachineInUse keeps the main machine, which goes only with its
+// lab, and a machine steps still run on.
+func (h *labMachineHook) refuseRemovingAMachineInUse(machine *models.ScenarioMachine) error {
+	if machine.Order == models.MainMachineOrder {
+		return entityErrors.NewConflictError("The main machine goes only with its lab")
+	}
+	var steps int64
+	if err := h.db.Model(&models.ScenarioStep{}).Where("scenario_id = ? AND machine = ?", machine.ScenarioID, machine.Name).
+		Count(&steps).Error; err != nil {
+		return err
+	}
+	if steps > 0 {
+		return entityErrors.NewConflictError(fmt.Sprintf("%d steps run on machine %s: move them to another machine first", steps, machine.Name))
+	}
+	return nil
+}
+
+// requireRoomForMachines asks the one owner of the count (MayHaveLabMachines)
+// for a lab of count machines.
+func (h *labMachineHook) requireRoomForMachines(count int) error {
+	if !ttServices.MayHaveLabMachines(h.db, count) {
+		return entityErrors.NewForbiddenError(fmt.Sprintf("A lab may not have %d machines", count))
+	}
+	return nil
+}
+
+type labSwitchHook struct {
+	labPartGuard
+	hooks.BaseHook
+}
+
+func (h *labSwitchHook) Execute(ctx *hooks.HookContext) error {
+	subject, sw, err := edited[models.ScenarioSwitch](ctx)
+	if err != nil {
+		return err
+	}
+	lab, err := h.authorize(ctx, subject.ScenarioID)
+	if err != nil {
+		return err
+	}
+	if ctx.HookType == hooks.BeforeDelete {
+		return h.deleteCables("switch_id", subject.ID)
+	}
+	network, err := models.LoadLabNetwork(h.db, sw.ScenarioID)
+	if err != nil {
+		return err
+	}
+	if err := refuseLocalLabRun(lab.Machine, network.WithSwitch(*sw)); err != nil {
+		return err
+	}
+	return requireSoundNetwork(network.WithSwitch(*sw), sw.ID)
+}
+
+type labCableHook struct {
+	labPartGuard
+	hooks.BaseHook
+}
+
+func (h *labCableHook) Execute(ctx *hooks.HookContext) error {
+	subject, cable, err := edited[models.ScenarioCable](ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := h.authorize(ctx, subject.ScenarioID); err != nil {
+		return err
+	}
+	if ctx.HookType == hooks.BeforeDelete {
+		return nil
+	}
+	network, err := models.LoadLabNetwork(h.db, cable.ScenarioID)
+	if err != nil {
+		return err
+	}
+	return requireSoundNetwork(network.WithCable(*cable), cable.ID)
+}

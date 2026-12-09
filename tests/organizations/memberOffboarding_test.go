@@ -202,7 +202,7 @@ func newOffboardingDB(t *testing.T) *gorm.DB {
 		&authModels.PasswordResetToken{},
 		&authModels.SshKey{},
 		&auditModels.AuditLog{},
-		&scenarioModels.Scenario{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{},
 		&scenarioModels.ScenarioSession{},
 		&scenarioModels.ScenarioStepProgress{},
 		&scenarioModels.ScenarioFlag{},

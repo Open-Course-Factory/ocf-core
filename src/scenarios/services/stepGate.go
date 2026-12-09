@@ -131,7 +131,7 @@ func (s *ScenarioSessionService) ValidateCurrentStep(sessionID uuid.UUID) (*dto.
 // in order, its progress and its flags.
 func (s *ScenarioSessionService) loadRunForAdvance(sessionID uuid.UUID) (*models.ScenarioSession, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -141,7 +141,7 @@ func (s *ScenarioSessionService) loadRunForAdvance(sessionID uuid.UUID) (*models
 	if err := DropForeignTerminal(s.db, &session); err != nil {
 		return nil, err
 	}
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	return &session, nil

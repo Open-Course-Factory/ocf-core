@@ -32,9 +32,7 @@ func createFullSourceScenario(t *testing.T, db *gorm.DB, orgID *uuid.UUID) model
 		Description:          "A test scenario for duplication",
 		Difficulty:           "intermediate",
 		EstimatedTimeMinutes: 30,
-		InstanceType:         "ubuntu:22.04",
-		Hostname:             "lab-host",
-		OsType:               "deb",
+		Machines:             models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04", Hostname: "lab-host", OsType: "deb", SetupScript: "#!/bin/bash\necho setup"}),
 		SourceType:           "upload",
 		FlagsEnabled:         true,
 		FlagSecret:           "original-secret-that-should-not-be-copied",
@@ -43,7 +41,6 @@ func createFullSourceScenario(t *testing.T, db *gorm.DB, orgID *uuid.UUID) model
 		Prerequisites:        "None",
 		IntroText:            "Welcome to the test",
 		FinishText:           "Congratulations!",
-		SetupScript:          "#!/bin/bash\necho setup",
 		CreatedByID:          "original-user",
 		OrganizationID:       orgID,
 		IsPublic:             true,
@@ -119,7 +116,7 @@ func createFullSourceScenario(t *testing.T, db *gorm.DB, orgID *uuid.UUID) model
 	require.NoError(t, db.
 		Preload("Steps", func(db *gorm.DB) *gorm.DB { return db.Order("\"order\" ASC") }).
 		Preload("Steps.Hints").
-		Preload("CompatibleInstanceTypes").
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
 		First(&loaded, "id = ?", scenario.ID).Error)
 
 	return loaded
@@ -132,7 +129,7 @@ func TestDuplicateScenario_Success(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "new-user", nil)
+	result, err := svc.DuplicateScenario(source.ID, "new-user", nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
@@ -161,7 +158,7 @@ func TestDuplicateScenario_Success(t *testing.T) {
 	assert.Len(t, result.Steps[1].Hints, 1)
 
 	// Instance types copied
-	assert.Len(t, result.CompatibleInstanceTypes, 2)
+	assert.Len(t, result.MainTemplate().CompatibleInstanceTypes, 2)
 
 	// CreatedByID is the new user
 	assert.Equal(t, "new-user", result.CreatedByID)
@@ -172,7 +169,7 @@ func TestDuplicateScenario_NewIDs(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// Scenario ID is new
@@ -193,8 +190,8 @@ func TestDuplicateScenario_NewIDs(t *testing.T) {
 	}
 
 	// Instance type IDs are new
-	for i, it := range result.CompatibleInstanceTypes {
-		assert.NotEqual(t, source.CompatibleInstanceTypes[i].ID, it.ID)
+	for i, it := range result.MainTemplate().CompatibleInstanceTypes {
+		assert.NotEqual(t, source.MainTemplate().CompatibleInstanceTypes[i].ID, it.ID)
 		assert.Equal(t, result.ID, it.ScenarioID)
 	}
 }
@@ -204,7 +201,7 @@ func TestDuplicateScenario_FlagSecretRegenerated(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// FlagSecret is not copied from the source; the copy gets its own at its
@@ -219,7 +216,7 @@ func TestDuplicateScenario_AssignmentsNotCopied(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// No assignments on the new scenario
@@ -237,7 +234,7 @@ func TestDuplicateScenario_NotFound(t *testing.T) {
 	db := freshTestDB(t)
 	svc := services.NewScenarioDuplicateService(db)
 
-	_, err := svc.DuplicateScenario(uuid.New(), "user1", nil)
+	_, err := svc.DuplicateScenario(uuid.New(), "user1", nil, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "scenario not found")
 }
@@ -247,7 +244,7 @@ func TestDuplicateScenario_ImageFilesCopied(t *testing.T) {
 	source := createFullSourceScenario(t, db, nil)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "user1", nil)
+	result, err := svc.DuplicateScenario(source.ID, "user1", nil, nil)
 	require.NoError(t, err)
 
 	// Check that image files were copied and linked to the new scenario
@@ -264,7 +261,7 @@ func TestDuplicateScenario_OrgIDSetOnCopy(t *testing.T) {
 	source := createFullSourceScenario(t, db, &orgID)
 	svc := services.NewScenarioDuplicateService(db)
 
-	result, err := svc.DuplicateScenario(source.ID, "org-owner", &orgID)
+	result, err := svc.DuplicateScenario(source.ID, "org-owner", nil, &orgID)
 	require.NoError(t, err)
 	require.NotNil(t, result.OrganizationID)
 	assert.Equal(t, orgID, *result.OrganizationID)

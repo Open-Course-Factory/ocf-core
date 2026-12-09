@@ -196,7 +196,7 @@ func (sc *scenarioManagementController) OrgListScenarios(ctx *gin.Context) {
 	}
 
 	var scenarios []models.Scenario
-	if err := sc.db.Where("organization_id = ?", orgID).Preload("Steps").Find(&scenarios).Error; err != nil {
+	if err := services.LabTopologyPreload(sc.db).Where("organization_id = ?", orgID).Preload("Steps").Find(&scenarios).Error; err != nil {
 		slog.Error("failed to list org scenarios", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list scenarios")
 		return
@@ -216,7 +216,12 @@ func (sc *scenarioManagementController) OrgListScenarios(ctx *gin.Context) {
 	}
 	output := make([]dto.ScenarioOutput, 0, len(scenarios))
 	for i := range scenarios {
-		out := scenarioRegistration.ScenarioToOutput(&scenarios[i])
+		out, err := scenarioRegistration.ScenarioToOutput(&scenarios[i])
+		if err != nil {
+			slog.Error("cannot render scenario", "scenario_id", scenarios[i].ID, "err", err)
+			errors.Respond(ctx, http.StatusInternalServerError, "Failed to list scenarios")
+			return
+		}
 		out.CanManage, out.CanRun = manageable[scenarios[i].ID], runnable[scenarios[i].ID]
 		output = append(output, out)
 	}
@@ -297,7 +302,7 @@ func (sc *scenarioManagementController) OrgCreateScenario(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusCreated, scenarioRegistration.ScenarioToOutput(scenario))
+	respondScenario(ctx, http.StatusCreated, scenario)
 }
 
 // runScenarioBeforeCreateHooks runs the checks the generic POST /scenarios
@@ -389,7 +394,7 @@ func (sc *scenarioManagementController) GroupCreateScenario(ctx *gin.Context) {
 		// Don't fail the whole request — the scenario was already created.
 	}
 
-	ctx.JSON(http.StatusCreated, scenarioRegistration.ScenarioToOutput(scenario))
+	respondScenario(ctx, http.StatusCreated, scenario)
 }
 
 // GroupDuplicateScenario godoc
@@ -430,7 +435,10 @@ func (sc *scenarioManagementController) GroupDuplicateScenario(ctx *gin.Context)
 	if !sc.mayCopyScenarioInto(ctx, scenarioID, group.OrganizationID) {
 		return
 	}
-	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, group.OrganizationID)
+	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, ctx.GetStringSlice("userRoles"), group.OrganizationID)
+	if respondNetworkRefused(ctx, err) {
+		return
+	}
 	if err != nil {
 		slog.Error("failed to duplicate scenario for group", "err", err, "group_id", groupID)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to duplicate scenario")
@@ -449,7 +457,7 @@ func (sc *scenarioManagementController) GroupDuplicateScenario(ctx *gin.Context)
 		// The copy exists; the teacher can still assign it by hand.
 	}
 
-	ctx.JSON(http.StatusCreated, scenarioRegistration.ScenarioToOutput(newScenario))
+	respondScenario(ctx, http.StatusCreated, newScenario)
 }
 
 // OrgUploadScenario godoc
@@ -601,7 +609,7 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 		var orgScenarios []models.Scenario
 		if err := sc.db.Scopes(models.NotArchived).
 			Where("organization_id = ?", group.OrganizationID).
-			Preload("Steps").
+			Preload("Steps").Preload("Machines.MachineTemplate").
 			Find(&orgScenarios).Error; err != nil {
 			slog.Error("failed to fetch org scenarios", "err", err)
 			errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
@@ -619,7 +627,7 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 	var groupAssignments []models.ScenarioAssignment
 	if err := sc.db.Where("group_id = ? AND scope = ? AND is_active = true",
 		groupID, "group").
-		Preload("Scenario", models.NotArchived).Preload("Scenario.Steps").
+		Preload("Scenario", models.NotArchived).Preload("Scenario.Steps").Preload("Scenario.Machines.MachineTemplate").
 		Find(&groupAssignments).Error; err != nil {
 		slog.Error("failed to fetch group scenario assignments", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
@@ -639,7 +647,7 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 	// reached the picker as org-owned or assigned — those sources take precedence
 	var publicScenarios []models.Scenario
 	if err := sc.db.Scopes(models.PublicCatalogue).
-		Preload("Steps").
+		Preload("Steps").Preload("Machines.MachineTemplate").
 		Find(&publicScenarios).Error; err != nil {
 		slog.Error("failed to fetch public scenarios", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
@@ -657,7 +665,12 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 	// Build output with source field
 	output := make([]gin.H, 0, len(scenarioMap))
 	for _, sw := range scenarioMap {
-		scenarioOutput := scenarioRegistration.ScenarioToOutput(&sw.Scenario)
+		scenarioOutput, err := scenarioRegistration.ScenarioToOutput(&sw.Scenario)
+		if err != nil {
+			slog.Error("cannot render scenario", "scenario_id", sw.Scenario.ID, "err", err)
+			errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
+			return
+		}
 		output = append(output, gin.H{
 			"id":              scenarioOutput.ID,
 			"name":            scenarioOutput.Name,
@@ -718,14 +731,17 @@ func (sc *scenarioManagementController) OrgDuplicateScenario(ctx *gin.Context) {
 
 	userID := ctx.GetString("userId")
 
-	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, &orgID)
+	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, ctx.GetStringSlice("userRoles"), &orgID)
+	if respondNetworkRefused(ctx, err) {
+		return
+	}
 	if err != nil {
 		slog.Error("failed to duplicate org scenario", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to duplicate scenario")
 		return
 	}
 
-	ctx.JSON(http.StatusCreated, scenarioRegistration.ScenarioToOutput(newScenario))
+	respondScenario(ctx, http.StatusCreated, newScenario)
 }
 
 // orgScenarioIf loads a scenario of the organization and checks it against

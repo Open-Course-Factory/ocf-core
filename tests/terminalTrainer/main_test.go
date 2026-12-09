@@ -42,7 +42,7 @@ var terminalTestModels = []any{
 	&configModels.Feature{},
 	&authModels.BlockedAccount{},
 	// A terminal start looks for the open scenario run the terminal backs.
-	&scenarioModels.Scenario{},
+	&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{},
 	&scenarioModels.ScenarioAssignment{},
 	&scenarioModels.ScenarioSession{},
 	// Trainer controls on participants write audit rows before acting and

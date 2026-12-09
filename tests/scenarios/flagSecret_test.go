@@ -34,7 +34,7 @@ func startRunWithRealFlags(t *testing.T, db *gorm.DB, scenarioID uuid.UUID) []mo
 func TestFlagSecret_ScenarioWithoutSecret_GetsOneStoredBeforeItsFlags(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := &models.Scenario{
-		Name: "no-secret", Title: "No Secret", InstanceType: "ubuntu:22.04",
+		Name: "no-secret", Title: "No Secret", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID: "editor-author", FlagsEnabled: true,
 	}
 	require.NoError(t, db.Create(scenario).Error)
@@ -58,7 +58,7 @@ func TestFlagSecret_ScenarioWithoutSecret_GetsOneStoredBeforeItsFlags(t *testing
 func TestFlagSecret_ScenarioWithoutFlagSteps_GetsNoSecret(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := &models.Scenario{
-		Name: "no-flag-steps", Title: "No Flag Steps", InstanceType: "ubuntu:22.04",
+		Name: "no-flag-steps", Title: "No Flag Steps", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID: "editor-author", FlagsEnabled: true,
 	}
 	require.NoError(t, db.Create(scenario).Error)
@@ -79,13 +79,13 @@ func TestFlagSecret_ReseedAfterARun_KeepsTheSecret(t *testing.T) {
 		Steps: []dto.SeedStepInput{{Title: "find it", StepType: "flag"}},
 	}
 	seeder := services.NewScenarioSeedService(db)
-	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil)
+	scenario, _, err := seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
 	require.Len(t, startRunWithRealFlags(t, db, scenario.ID), 1)
 	minted := reloadScenario(t, db, scenario.ID).FlagSecret
 	require.Len(t, minted, 64)
 
-	_, _, err = seeder.SeedScenario(input, "seed-author", nil)
+	_, _, err = seeder.SeedScenario(input, "seed-author", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, minted, reloadScenario(t, db, scenario.ID).FlagSecret)
 }
@@ -94,13 +94,13 @@ func TestFlagSecret_ReimportAfterARun_KeepsTheSecret(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
 	dir := writeFlagScenarioDir(t, true)
-	scenario, err := importer.ImportFromDirectory(dir, "importer-author", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "importer-author", nil, nil, "")
 	require.NoError(t, err)
 	require.Len(t, startRunWithRealFlags(t, db, scenario.ID), 1)
 	minted := reloadScenario(t, db, scenario.ID).FlagSecret
 	require.Len(t, minted, 64)
 
-	_, err = importer.ImportFromDirectory(dir, "importer-author", nil, "")
+	_, err = importer.ImportFromDirectory(dir, "importer-author", nil, nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, minted, reloadScenario(t, db, scenario.ID).FlagSecret)
 }

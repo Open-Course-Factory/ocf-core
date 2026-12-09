@@ -33,7 +33,7 @@ func TestSeedScenario_PersistsStepBannerFields(t *testing.T) {
 		Title:        "Seeded banners",
 		InstanceType: "ubuntu:22.04",
 		Steps:        []dto.SeedStepInput{{Title: "Plain step"}, effectStepInput()},
-	}, "creator-1", nil)
+	}, "creator-1", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep
@@ -54,7 +54,7 @@ func TestExportAsJSON_CarriesStepBannerFieldsAndRebindsAsSeedInput(t *testing.T)
 	scenario := models.Scenario{
 		Name:         "export-banners",
 		Title:        "Export banners",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{{
 			Order:       0,
@@ -127,7 +127,7 @@ func TestDuplicateScenario_CopiesStepBannerFields(t *testing.T) {
 	source := models.Scenario{
 		Name:         "duplicate-banners",
 		Title:        "Duplicate banners",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		Steps: []models.ScenarioStep{{
 			Order:       0,
@@ -140,7 +140,7 @@ func TestDuplicateScenario_CopiesStepBannerFields(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&source).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "creator-2", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "creator-2", nil, nil)
 	require.NoError(t, err)
 
 	var steps []models.ScenarioStep

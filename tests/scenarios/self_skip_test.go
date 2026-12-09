@@ -27,7 +27,7 @@ const selfSkipAuthor = "author-self-skip"
 func selfSkipSession(t *testing.T, db *gorm.DB, owner string) models.ScenarioSession {
 	t.Helper()
 	scenario := models.Scenario{
-		Name: "self-skip-" + owner, Title: "Self skip", InstanceType: "ubuntu:22.04",
+		Name: "self-skip-" + owner, Title: "Self skip", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID: selfSkipAuthor,
 	}
 	require.NoError(t, db.Create(&scenario).Error)

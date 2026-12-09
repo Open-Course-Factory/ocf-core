@@ -33,7 +33,7 @@ func setupSessionWithStepType(t *testing.T, stepType string, mutate func(*models
 	scenario := models.Scenario{
 		Name:         "current-step-" + stepType,
 		Title:        "Current Step " + stepType,
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -133,7 +133,7 @@ func TestGetCurrentStep_QuizStep_IncludesSanitizedQuestions(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "quiz-current", Title: "Quiz Current", InstanceType: "ubuntu:22.04", CreatedByID: "creator-1",
+		Name: "quiz-current", Title: "Quiz Current", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -223,7 +223,7 @@ func TestGetCurrentStep_QuizStep_IncludesShowImmediateFeedback(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "quiz-feedback", Title: "Quiz Feedback", InstanceType: "ubuntu:22.04", CreatedByID: "creator-1",
+		Name: "quiz-feedback", Title: "Quiz Feedback", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

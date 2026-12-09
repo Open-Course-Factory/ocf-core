@@ -67,7 +67,7 @@ func createPlatformScenario(t *testing.T, db *gorm.DB, name, creatorID string, o
 		Name:           name,
 		Title:          "Test: " + name,
 		Description:    "Platform export authorization test",
-		InstanceType:   "ubuntu:22.04",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		SourceType:     "seed",
 		CreatedByID:    creatorID,
 		OrganizationID: orgID,

@@ -44,12 +44,11 @@ func TestBulkStartScenario_402sWhenTrainerPastDueBeyondGrace(t *testing.T) {
 	seedPastDuePlan(t, db, trainerID)
 
 	scenario := &models.Scenario{
-		Name:         "bulk-dunning-test",
-		Title:        "Bulk Dunning Test",
-		InstanceType: "M",
-		OsType:       "deb",
-		IsPublic:     true,
-		CreatedByID:  trainerID,
+		Name:        "bulk-dunning-test",
+		Title:       "Bulk Dunning Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb"}),
+		IsPublic:    true,
+		CreatedByID: trainerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 

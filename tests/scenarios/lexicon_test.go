@@ -21,7 +21,7 @@ func lexiconScenario(t *testing.T) (*gorm.DB, models.Scenario) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "lexicon", Title: "Lexicon", InstanceType: "debian", CreatedByID: "creator-1",
+		Name: "lexicon", Title: "Lexicon", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), CreatedByID: "creator-1",
 		DefaultLocale: "en", Locales: `["en","fr"]`,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -187,9 +187,8 @@ func TestLexicon_ProvisioningInstallsTheSessionsLanguage(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := models.Scenario{
-		Name: "lexicon-provision", Title: "Lexicon", InstanceType: "debian", CreatedByID: "creator-1",
+		Name: "lexicon-provision", Title: "Lexicon", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", SetupScript: `mkdir -p "$P_CELLAR"`}), CreatedByID: "creator-1",
 		DefaultLocale: "en", Locales: `["en","fr"]`,
-		SetupScript: `mkdir -p "$P_CELLAR"`,
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 

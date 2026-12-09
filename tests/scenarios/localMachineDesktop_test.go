@@ -30,10 +30,10 @@ func setDesktopSwitches(t *testing.T, db *gorm.DB, localMachines, desktop bool) 
 // A public desktop scenario and a public terminal one, both local.
 func seedDesktopAndTerminalScenarios(t *testing.T, db *gorm.DB) (desktop, terminal models.Scenario) {
 	t.Helper()
-	desktop = models.Scenario{Name: "desk", Title: "Desk", InstanceType: "debian", IsPublic: true,
-		CreatedByID: "desk-author", Machine: models.ScenarioMachineLocal, MachineDisplay: models.ScenarioMachineDisplayDesktop}
-	terminal = models.Scenario{Name: "term", Title: "Term", InstanceType: "debian", IsPublic: true,
-		CreatedByID: "desk-author", Machine: models.ScenarioMachineLocal, MachineDisplay: models.ScenarioMachineDisplayTerminal}
+	desktop = models.Scenario{Name: "desk", Title: "Desk", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", MachineDisplay: models.ScenarioMachineDisplayDesktop}), IsPublic: true,
+		CreatedByID: "desk-author", Machine: models.ScenarioMachineLocal}
+	terminal = models.Scenario{Name: "term", Title: "Term", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", MachineDisplay: models.ScenarioMachineDisplayTerminal}), IsPublic: true,
+		CreatedByID: "desk-author", Machine: models.ScenarioMachineLocal}
 	require.NoError(t, db.Create(&desktop).Error)
 	require.NoError(t, db.Create(&terminal).Error)
 	return desktop, terminal
@@ -99,8 +99,8 @@ func TestGetAvailableScenarios_BothOn_ShowsDesktopScenarios(t *testing.T) {
 func TestListableScenarioIDs_DesktopOff_AuthorStillSeesIt(t *testing.T) {
 	db := freshTestDB(t)
 	setDesktopSwitches(t, db, true, false)
-	desktop := models.Scenario{Name: "desk-private", Title: "Desk", InstanceType: "debian",
-		CreatedByID: "desk-author", Machine: models.ScenarioMachineLocal, MachineDisplay: models.ScenarioMachineDisplayDesktop}
+	desktop := models.Scenario{Name: "desk-private", Title: "Desk", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", MachineDisplay: models.ScenarioMachineDisplayDesktop}),
+		CreatedByID: "desk-author", Machine: models.ScenarioMachineLocal}
 	require.NoError(t, db.Create(&desktop).Error)
 
 	ids, err := scenarioHooks.ListableScenarioIDs(db, groupServices.NewGroupService(db), "desk-author")
@@ -137,7 +137,7 @@ func TestRunMachine_BothOn_DesktopScenarioRunsLocally(t *testing.T) {
 
 func TestLaunchScenario_DesktopOff_RefusedWithReason(t *testing.T) {
 	db, userID, scenario, rec := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
-	require.NoError(t, db.Model(scenario).Update("machine_display", models.ScenarioMachineDisplayDesktop).Error)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).Update("machine_display", models.ScenarioMachineDisplayDesktop).Error)
 
 	w := launchScenarioForTest(t, setupPersistenceRouter(t, db, userID), scenario.ID)
 	require.Equal(t, http.StatusUnprocessableEntity, w.Code, "body=%s", w.Body.String())
@@ -154,8 +154,7 @@ func TestLaunchScenario_DesktopOff_RefusedWithReason(t *testing.T) {
 func TestBulkStartScenario_DesktopOff_RefusesEveryLearner(t *testing.T) {
 	db := freshTestDB(t)
 	setDesktopSwitches(t, db, true, false)
-	scenario := models.Scenario{Name: "bulk-desk", Title: "Bulk Desk", InstanceType: "s", CreatedByID: "c1",
-		MachineDisplay: models.ScenarioMachineDisplayDesktop}
+	scenario := models.Scenario{Name: "bulk-desk", Title: "Bulk Desk", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s", MachineDisplay: models.ScenarioMachineDisplayDesktop}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", StepType: "terminal"}).Error)
 

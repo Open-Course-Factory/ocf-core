@@ -16,6 +16,7 @@ import (
 	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
 // --- Service-level tests for TeacherDashboardService.GetSessionDetails (bulk) ---
@@ -37,7 +38,7 @@ func seedBulkSessionDetailsScenario(t *testing.T, prefix string, n int) (uuid.UU
 
 	groupID := uuid.New()
 	scenario := models.Scenario{
-		Name: prefix + "-bulk-detail", Title: "Bulk Detail", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: prefix + "-bulk-detail", Title: "Bulk Detail", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -240,4 +241,23 @@ func contains(haystack, needle string) bool {
 		}
 	}
 	return false
+}
+
+// The machines of a lab run are extra on a detail: failing to read them
+// costs the detail its machines, not the teacher the whole page.
+func TestGetSessionDetails_MachinesUnreadable_DetailsStillServed(t *testing.T) {
+	groupID, ids := seedBulkSessionDetailsScenario(t, "machines-unreadable", 1)
+	terminalID := "lab-main-terminal"
+	require.NoError(t, sharedTestDB.Model(&models.ScenarioSession{}).Where("id = ?", ids[0]).Update("terminal_session_id", terminalID).Error)
+	// The schema is shared with the other tests: put the column back after.
+	t.Cleanup(func() { require.NoError(t, sharedTestDB.AutoMigrate(&terminalModels.Terminal{})) })
+	require.NoError(t, sharedTestDB.Exec("DROP INDEX idx_terminals_lab_run_id").Error)
+	require.NoError(t, sharedTestDB.Exec("ALTER TABLE terminals DROP COLUMN lab_run_id").Error)
+	svc := services.NewTeacherDashboardService(sharedTestDB, nil, nil)
+
+	details, err := svc.GetSessionDetails(groupID, ids)
+
+	require.NoError(t, err)
+	require.Len(t, details, 1)
+	assert.Empty(t, details[0].Machines)
 }

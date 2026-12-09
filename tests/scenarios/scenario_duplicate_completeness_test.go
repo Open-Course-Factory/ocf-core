@@ -59,7 +59,7 @@ func TestDuplicateScenario_StepsAreFieldCompleteAgainstSource(t *testing.T) {
 
 	sourceSteps := loadStepsWithRelations(t, db, source.ID)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 	copiedSteps := loadStepsWithRelations(t, db, copied.ID)
 
@@ -125,7 +125,7 @@ func TestDuplicateScenario_CopiesStepHintsAndQuestions(t *testing.T) {
 		Points:        2,
 	}).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 
 	sourceSteps := loadStepsWithRelations(t, db, source.ID)
@@ -169,7 +169,7 @@ func TestDuplicateScenario_PreservesExamMode(t *testing.T) {
 		Where("id = ?", source.Steps[0].ID).
 		Updates(map[string]any{"step_type": "quiz", "show_immediate_feedback": false}).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 
 	copiedSteps := loadStepsWithRelations(t, db, copied.ID)
@@ -180,16 +180,27 @@ func TestDuplicateScenario_PreservesExamMode(t *testing.T) {
 }
 
 var scenarioFieldsNotCopiedVerbatim = map[string]string{
-	"Name":                    "a fresh unique slug",
-	"Title":                   "marked as the copy",
-	"FlagSecret":              "the copy must not share the source's flags; minted at its first run",
-	"CreatedByID":             "the duplicating user",
-	"OrganizationID":          "the organisation the copy is made for",
-	"SetupScriptID":           "deprecated file pointer into the source's files; content is inline",
-	"IntroFileID":             "deprecated file pointer into the source's files; content is inline",
-	"FinishFileID":            "deprecated file pointer into the source's files; content is inline",
-	"Steps":                   "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
+	"Name":           "a fresh unique slug",
+	"Title":          "marked as the copy",
+	"FlagSecret":     "the copy must not share the source's flags; minted at its first run",
+	"CreatedByID":    "the duplicating user",
+	"OrganizationID": "the organisation the copy is made for",
+	"SetupScriptID":  "deprecated file pointer into the source's files; content is inline",
+	"IntroFileID":    "deprecated file pointer into the source's files; content is inline",
+	"FinishFileID":   "deprecated file pointer into the source's files; content is inline",
+	"Steps":          "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
+	"Machines":       "separate rows; the main machine's template is compared field by field below",
+}
+
+var machineTemplateFieldsNotCopiedVerbatim = map[string]string{
 	"CompatibleInstanceTypes": "separate rows with their own IDs",
+	"Name":                    "the copy's template takes the copy's identity",
+	"Title":                   "the copy's template takes the copy's identity",
+	"Description":             "the copy's template takes the copy's identity",
+	"OrganizationID":          "the copy's template takes the copy's identity",
+	"CreatedByID":             "the copy's template takes the copy's identity",
+	"IsPublic":                "publishing a machine is an administrator's call",
+	"FrozenAt":                "the copy's template is its own, never frozen",
 }
 
 // A scenario field the duplicate forgets saves cleanly and fails nobody: a
@@ -198,43 +209,56 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 	db := freshTestDB(t)
 	source := createFullSourceScenario(t, db, nil)
 	sessionUser := 1000
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", source.MainMachine().MachineTemplateID).Updates(map[string]any{
+		"required_features": `["docker"]`,
+		"build_features":    `["network"]`,
+		"session_user":      sessionUser,
+		"machine_apps":      `["nvim"]`,
+		"machine_display":   models.ScenarioMachineDisplayDesktop,
+		"machine_boot":      `{"sound":false}`,
+		"shell_prompt":      `\u@\h:\w\$ `,
+		"kind":              models.MachineKindRouter,
+		"instance_kind":     models.InstanceKindVM,
+		"browser_ready":     true,
+		"ports":             `[{"name":"wan0","role":"wan"}]`,
+		"disks":             `[{"name":"data","size_gb":2,"type":"block"}]`,
+	}).Error)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Updates(map[string]any{
-		"required_features":     `["docker"]`,
-		"build_features":        `["network"]`,
-		"session_user":          sessionUser,
 		"default_locale":        "en",
 		"locales":               `["en","fr"]`,
 		"allowed_flag_paths":    "/srv",
 		"port_exposure_allowed": true,
 		"machine":               models.ScenarioMachineByAccount,
-		"machine_apps":          `["nvim"]`,
-		"machine_display":       models.ScenarioMachineDisplayDesktop,
-		"machine_boot":          `{"sound":false}`,
 		"machine_network":       true,
-		"shell_prompt":          `\u@\h:\w\$ `,
 		"git_repository":        "https://example.org/lab.git",
 		"git_branch":            "main",
 		"source_path":           "labs/one",
 	}).Error)
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", source.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&reloaded, "id = ?", source.ID).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
+	assertFieldsCopied(t, reloaded, *copied, scenarioFieldsNotCopiedVerbatim)
+	assertFieldsCopied(t, *reloaded.MainTemplate(), *copied.MainTemplate(), machineTemplateFieldsNotCopiedVerbatim)
+	require.NotNil(t, copied.MainMachine())
+	assert.NotEqual(t, reloaded.MainMachine().MachineTemplateID, copied.MainMachine().MachineTemplateID, "the copy runs on a template of its own")
+}
 
-	scenarioType := reflect.TypeFor[models.Scenario]()
-	src, dst := reflect.ValueOf(reloaded), reflect.ValueOf(*copied)
-	for f := 0; f < scenarioType.NumField(); f++ {
-		field := scenarioType.Field(f)
-		if field.Anonymous {
+// assertFieldsCopied compares every non-embedded field of src and dst, except
+// the excluded ones.
+func assertFieldsCopied[T any](t *testing.T, src, dst T, excluded map[string]string) {
+	t.Helper()
+	typ := reflect.TypeFor[T]()
+	srcValue, dstValue := reflect.ValueOf(src), reflect.ValueOf(dst)
+	for f := 0; f < typ.NumField(); f++ {
+		field := typ.Field(f)
+		if _, skip := excluded[field.Name]; skip || field.Anonymous {
 			continue
 		}
-		if _, excluded := scenarioFieldsNotCopiedVerbatim[field.Name]; excluded {
-			continue
-		}
-		assert.Equal(t, src.Field(f).Interface(), dst.Field(f).Interface(),
-			"scenario field %s was not carried over by duplication. Copy it in DuplicateScenario, or list it in scenarioFieldsNotCopiedVerbatim with the reason it differs.",
-			field.Name)
+		assert.Equal(t, srcValue.Field(f).Interface(), dstValue.Field(f).Interface(),
+			"%s field %s was not carried over by duplication. Copy it in DuplicateScenario, or list it as excluded with the reason it differs.",
+			typ.Name(), field.Name)
 	}
 }
 
@@ -259,7 +283,7 @@ func TestDuplicateScenario_CopiesTranslationsAndLexicon(t *testing.T) {
 		Names: []models.ScenarioLexiconName{{Locale: "en", Name: "cellar"}, {Locale: "fr", Name: "cave"}}}
 	require.NoError(t, db.Create(&cellar).Error)
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 
 	var translations []models.ScenarioTranslation
@@ -308,7 +332,7 @@ func TestDuplicateScenario_IntoAnOrganisation_IsNotPublic(t *testing.T) {
 	require.True(t, source.IsPublic)
 	orgID := createTestOrg(t, db, "dup-org-owner")
 
-	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", &orgID)
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, &orgID)
 	require.NoError(t, err)
 
 	var stored models.Scenario

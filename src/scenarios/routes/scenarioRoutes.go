@@ -17,6 +17,8 @@ import (
 func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	controller := NewScenarioController(db)
 	launchController := NewScenarioLaunchController(db)
+	// Preparations a restart left waiting move again without anyone looking.
+	launchController.preparations.kick()
 	progressController := NewScenarioProgressController(db)
 	managementController := NewScenarioManagementController(db)
 	middleware := auth.NewAuthMiddleware(db)
@@ -32,6 +34,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	scenarioRoutes.POST("/:id/duplicate", middleware.AuthManagement(), controller.DuplicateScenario)
 	scenarioRoutes.POST("/:id/preview", middleware.AuthManagement(), launchController.PreviewScenario)
 	scenarioRoutes.GET("/:id/translation-coverage", middleware.AuthManagement(), controller.GetTranslationCoverage)
+	scenarioRoutes.GET("/:id/launch-check", middleware.AuthManagement(), launchController.LaunchCheck)
 	// Catalogue-wide, so it sits beside the scenarios rather than under one of
 	// them: the faults it reports are the kind nobody goes looking for on a
 	// scenario they already believe is fine.
@@ -65,6 +68,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	sessionRoutes.POST("/:id/steps/:stepOrder/hints/:level/reveal", middleware.AuthManagement(), progressController.RevealHint)
 	sessionRoutes.POST("/:id/abandon", middleware.AuthManagement(), progressController.AbandonSession)
 	sessionRoutes.POST("/:id/reprovision-step", middleware.AuthManagement(), rateLimiter, progressController.ReprovisionStep)
+	sessionRoutes.POST("/:id/machines/:name/ports/:port", middleware.AuthManagement(), rateLimiter, progressController.SetLabPort)
 	sessionRoutes.POST("/:id/skip-to-step", middleware.AuthManagement(), rateLimiter, progressController.SkipToStep)
 	// No plan chain: the plan is resolved in the handler for the run's own
 	// organization, never the one the request claims.
@@ -131,6 +135,13 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	orgScenarioRoutes.DELETE("/:scenarioId", middleware.AuthManagement(), managementController.OrgDeleteScenario)
 	orgScenarioRoutes.POST("/:scenarioId/duplicate", middleware.AuthManagement(), managementController.OrgDuplicateScenario)
 
+	// Machine templates: what the generic entity routes cannot say
+	templateCtrl := NewMachineTemplateController(db)
+	router.POST("/organizations/:id/machine-templates", middleware.AuthManagement(), templateCtrl.OrgCreate)
+	router.GET("/machine-templates/:id/usage", middleware.AuthManagement(), templateCtrl.Usage)
+	router.POST("/machine-templates/:id/test-boot", middleware.AuthManagement(), launchController.TestBootMachineTemplate)
+	router.POST("/machine-templates/:id/promote", middleware.AuthManagement(), templateCtrl.Promote)
+
 	// ProjectFile custom routes
 	projectFileCtrl := NewProjectFileController(db)
 	projectFileRoutes := router.Group("/project-files")
@@ -157,6 +168,10 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	teacherRoutes.POST("/groups/:groupId/sessions/:sessionId/skip-to-step", middleware.AuthManagement(), teacherCtrl.SkipToStep)
 	teacherRoutes.POST("/groups/:groupId/sessions/:sessionId/validate-step", middleware.AuthManagement(), teacherCtrl.ValidateStep)
 	teacherRoutes.POST("/groups/:groupId/scenarios/:scenarioId/bulk-start", middleware.AuthManagement(), teacherCtrl.BulkStartScenario)
+	teacherRoutes.GET("/groups/:groupId/scenarios/:scenarioId/launch-check", middleware.AuthManagement(), launchController.ClassLaunchCheck)
+	teacherRoutes.POST("/groups/:groupId/scenarios/:scenarioId/prepare", middleware.AuthManagement(), launchController.PrepareClassLab)
+	teacherRoutes.GET("/groups/:groupId/scenarios/:scenarioId/prepare", middleware.AuthManagement(), launchController.ClassLabPreparation)
+	teacherRoutes.DELETE("/groups/:groupId/scenarios/:scenarioId/prepare", middleware.AuthManagement(), launchController.CancelClassLabPreparation)
 	teacherRoutes.POST("/groups/:groupId/scenarios/:scenarioId/reset-sessions", middleware.AuthManagement(), teacherCtrl.ResetGroupScenarioSessions)
 	teacherRoutes.POST("/groups/:groupId/scenarios/:scenarioId/results/publish", middleware.AuthManagement(), teacherCtrl.PublishScenarioResults)
 	teacherRoutes.DELETE("/groups/:groupId/scenarios/:scenarioId/results/publish", middleware.AuthManagement(), teacherCtrl.UnpublishScenarioResults)

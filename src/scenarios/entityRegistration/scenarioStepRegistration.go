@@ -30,6 +30,7 @@ func RegisterScenarioStep(service *ems.EntityRegistrationService) {
 						Order:              input.Order,
 						Title:              input.Title,
 						StepType:           stepType,
+						Machine:            input.Machine,
 						ShowImmediateFeedback: input.ShowImmediateFeedback,
 						Ungraded:           input.Ungraded,
 						ShowTerminal:       input.ShowTerminal,
@@ -61,6 +62,9 @@ func RegisterScenarioStep(service *ems.EntityRegistrationService) {
 					}
 					if input.StepType != nil {
 						updates["step_type"] = *input.StepType
+					}
+					if input.Machine != nil {
+						updates["machine"] = *input.Machine
 					}
 					if input.ShowImmediateFeedback != nil {
 						updates["show_immediate_feedback"] = *input.ShowImmediateFeedback
@@ -172,7 +176,7 @@ func RegisterScenarioStep(service *ems.EntityRegistrationService) {
 	// Register the read-time redactor so the generic GET handlers strip
 	// sensitive step + embedded question content from non-managers (issue #293).
 	service.RegisterDtoRedactor("ScenarioStep", scenarioStepRedactor)
-	service.RegisterListScope("ScenarioStep", scenarioStepListScope)
+	service.RegisterListScope("ScenarioStep", labPartReadScope(&models.ScenarioStep{}))
 }
 
 // ScenarioStepToOutput is a step as the editor reads it: every field, the
@@ -184,6 +188,7 @@ func ScenarioStepToOutput(model *models.ScenarioStep) dto.ScenarioStepOutput {
 		Order:              model.Order,
 		Title:              model.Title,
 		StepType:           model.StepType,
+		Machine:            model.Machine,
 		ShowImmediateFeedback: model.ShowImmediateFeedback,
 		Ungraded:           model.Ungraded,
 		ShowTerminal:       model.ShowTerminal,

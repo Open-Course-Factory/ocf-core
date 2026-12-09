@@ -65,6 +65,10 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario step authorization hook registered")
 	}
 
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewScenarioStepMachineHook(db)); err != nil {
+		log.Printf("Failed to register scenario step machine hook: %v", err)
+	}
+
 	stepFlagHook := NewScenarioStepFlagHook()
 	if err := hooks.GlobalHookRegistry.RegisterHook(stepFlagHook); err != nil {
 		log.Printf("Failed to register scenario step flag hook: %v", err)
@@ -91,6 +95,27 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Printf("Failed to register scenario machine hook: %v", err)
 	} else {
 		log.Println("Scenario machine hook registered")
+	}
+
+	machineTemplateHook := NewScenarioMachineTemplateHook(db)
+	if err := hooks.GlobalHookRegistry.RegisterHook(machineTemplateHook); err != nil {
+		log.Printf("Failed to register scenario machine template hook: %v", err)
+	} else {
+		log.Println("Scenario machine template hook registered")
+	}
+
+	for _, hook := range NewMachineTemplateHooks(db) {
+		if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
+			log.Printf("Failed to register %s hook: %v", hook.GetName(), err)
+		}
+	}
+
+	// Lab machines, switches and cables are Member-writable: every write goes
+	// through these.
+	for _, hook := range NewLabTopologyHooks(db) {
+		if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
+			log.Printf("Failed to register %s hook: %v", hook.GetName(), err)
+		}
 	}
 
 	hintSyncHook := NewScenarioStepHintSyncHook(db)

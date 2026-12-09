@@ -243,7 +243,7 @@ func (b *scenarioControllerBase) importUploadedArchive(ctx *gin.Context, orgID *
 		return
 	}
 
-	scenario, err := b.importerService.ImportFromDirectory(scenarioDir, userID, orgID, "upload")
+	scenario, err := b.importerService.ImportFromDirectory(scenarioDir, userID, ctx.GetStringSlice("userRoles"), orgID, "upload")
 	if err != nil {
 		respondImportError(ctx, err)
 		return
@@ -254,14 +254,26 @@ func (b *scenarioControllerBase) importUploadedArchive(ctx *gin.Context, orgID *
 	}
 
 	var loaded models.Scenario
-	if err := b.db.Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := b.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).First(&loaded, "id = ?", scenario.ID).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to reload scenario")
 		return
 	}
 
-	ctx.JSON(http.StatusOK, scenarioRegistration.ScenarioToOutput(&loaded))
+	respondScenario(ctx, http.StatusOK, &loaded)
+}
+
+// respondScenario writes scenario as the API's ScenarioOutput, or a 500 when
+// it cannot: a scenario rendered without its machine would show it empty.
+func respondScenario(ctx *gin.Context, status int, scenario *models.Scenario) {
+	out, err := scenarioRegistration.ScenarioToOutput(scenario)
+	if err != nil {
+		slog.Error("cannot render scenario", "scenario_id", scenario.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load scenario")
+		return
+	}
+	ctx.JSON(status, out)
 }
 
 // ensureGroupAssignment links a scenario to a group unless it already is. A
@@ -346,7 +358,7 @@ func (b *scenarioControllerBase) importScenarioJSON(ctx *gin.Context, orgID *uui
 
 	userID := ctx.GetString("userId")
 
-	scenario, isUpdate, err := b.seedService.SeedScenario(input, userID, orgID)
+	scenario, isUpdate, err := b.seedService.SeedScenario(input, userID, ctx.GetStringSlice("userRoles"), orgID)
 	if err != nil {
 		respondImportError(ctx, err)
 		return
@@ -360,7 +372,7 @@ func (b *scenarioControllerBase) importScenarioJSON(ctx *gin.Context, orgID *uui
 	if isUpdate {
 		statusCode = http.StatusOK
 	}
-	ctx.JSON(statusCode, scenarioRegistration.ScenarioToOutput(scenario))
+	respondScenario(ctx, statusCode, scenario)
 }
 
 // mayImportOver refuses an import into an organization that would replace a
@@ -408,6 +420,19 @@ func respondImportError(ctx *gin.Context, err error) {
 		})
 		return
 	}
+	if respondNetworkRefused(ctx, err) {
+		return
+	}
 	slog.Error("failed to import scenario", "err", err)
 	errors.Respond(ctx, http.StatusInternalServerError, "Failed to import scenario")
+}
+
+// respondNetworkRefused answers 403 to a lab network the platform switch or
+// the plan refuses (services.ErrLabTopologyRefused), and says it did.
+func respondNetworkRefused(ctx *gin.Context, err error) bool {
+	if !stderrors.Is(err, services.ErrLabTopologyRefused) {
+		return false
+	}
+	errors.Respond(ctx, http.StatusForbidden, err.Error())
+	return true
 }

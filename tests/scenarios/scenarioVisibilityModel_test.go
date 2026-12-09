@@ -17,7 +17,7 @@ func TestScenarioModel_OrgScenarioNeverStoredPublic(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "vis-owner")
 
-	created := models.Scenario{Name: "vis-org", Title: "Org", InstanceType: "debian", OrganizationID: &orgID, IsPublic: true}
+	created := models.Scenario{Name: "vis-org", Title: "Org", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}), OrganizationID: &orgID, IsPublic: true}
 	require.NoError(t, db.Create(&created).Error)
 	assertStoredPublic(t, created, false, "create")
 
@@ -27,7 +27,7 @@ func TestScenarioModel_OrgScenarioNeverStoredPublic(t *testing.T) {
 	require.NoError(t, db.Model(&created).Update("is_public", true).Error)
 	assertStoredPublic(t, created, false, "single column update")
 
-	platform := models.Scenario{Name: "vis-platform", Title: "Platform", InstanceType: "debian"}
+	platform := models.Scenario{Name: "vis-platform", Title: "Platform", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"})}
 	require.NoError(t, db.Create(&platform).Error)
 	require.NoError(t, db.Model(&platform).Updates(map[string]any{"is_public": true}).Error)
 	assertStoredPublic(t, platform, true, "a platform scenario may be published")
@@ -51,12 +51,12 @@ func TestScenarioModel_OrgImportClaimingPublicIsStoredPrivate(t *testing.T) {
 	input.IsPublic = &public
 	seeder := services.NewScenarioSeedService(db)
 
-	created, isUpdate, err := seeder.SeedScenario(input, "vis-import-owner", &orgID)
+	created, isUpdate, err := seeder.SeedScenario(input, "vis-import-owner", nil, &orgID)
 	require.NoError(t, err)
 	require.False(t, isUpdate)
 	assertStoredPublic(t, *created, false, "first import")
 
-	_, isUpdate, err = seeder.SeedScenario(input, "vis-import-owner", &orgID)
+	_, isUpdate, err = seeder.SeedScenario(input, "vis-import-owner", nil, &orgID)
 	require.NoError(t, err)
 	require.True(t, isUpdate)
 	assertStoredPublic(t, *created, false, "re-import")

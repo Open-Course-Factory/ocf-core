@@ -132,7 +132,7 @@ func TestSubmitFlag_RunOnAnotherUsersTerminal_RunsNothingThere(t *testing.T) {
 // answer passes) followed by a step with a background script.
 func surveyThenSetupSession(t *testing.T, db *gorm.DB, terminalID string) models.ScenarioSession {
 	t.Helper()
-	scenario := models.Scenario{Name: "foreign-quiz-" + uuid.NewString()[:8], Title: "Foreign Quiz", InstanceType: "ubuntu:22.04", CreatedByID: "creator-1"}
+	scenario := models.Scenario{Name: "foreign-quiz-" + uuid.NewString()[:8], Title: "Foreign Quiz", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	survey := models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Feedback", StepType: "survey"}
 	require.NoError(t, db.Create(&survey).Error)
@@ -252,7 +252,7 @@ func TestGetSessionCommands_RunOnAnotherUsersTerminal_ReadsNothing(t *testing.T)
 		GroupID: groupID, UserID: studentID, Role: groupModels.GroupMemberRoleMember,
 		JoinedAt: time.Now(), IsActive: true,
 	}).Error)
-	scenario := models.Scenario{Name: "foreign-cmd", Title: "Foreign Commands", InstanceType: "ubuntu:22.04", CreatedByID: "c1"}
+	scenario := models.Scenario{Name: "foreign-cmd", Title: "Foreign Commands", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1"}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
 		ScenarioID: scenario.ID, GroupID: &groupID, Scope: "group", CreatedByID: "c1", IsActive: true,
@@ -269,7 +269,7 @@ func TestGetSessionCommands_RunOnAnotherUsersTerminal_ReadsNothing(t *testing.T)
 	sessionSvc := services.NewScenarioSessionService(db, &mockFlagService{}, &mockVerificationService{})
 	dashSvc := services.NewTeacherDashboardService(db, tt, sessionSvc)
 
-	_, _, err := dashSvc.GetSessionCommands(groupID, session.ID, 50, 0)
+	_, _, err := dashSvc.GetSessionCommands(groupID, session.ID, "", 50, 0)
 
 	assert.Error(t, err)
 	assert.Empty(t, tt.lastSessionUUID, "another user's terminal history must not be read")

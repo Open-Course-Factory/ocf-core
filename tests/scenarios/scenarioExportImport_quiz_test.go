@@ -99,7 +99,7 @@ func TestExportService_ExportAsJSON_PreservesStepTypeAndQuiz(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "quiz-export",
 		Title:        "Quiz Export",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		SourceType:   "seed",
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
@@ -225,7 +225,7 @@ func TestSeedService_SeedScenario_CreatesQuizQuestions(t *testing.T) {
 
 	input := buildSeedInputWithQuestions(t, ext)
 
-	scenario, _, err := seedService.SeedScenario(input, "user-1", nil)
+	scenario, _, err := seedService.SeedScenario(input, "user-1", nil, nil)
 	require.NoError(t, err)
 
 	// Reload with questions preloaded
@@ -294,7 +294,7 @@ func TestExportImport_JSONRoundtrip_Quiz(t *testing.T) {
 	}
 	input := buildSeedInputWithQuestions(t, ext)
 
-	original, _, err := seedService.SeedScenario(input, "user-1", nil)
+	original, _, err := seedService.SeedScenario(input, "user-1", nil, nil)
 	require.NoError(t, err)
 
 	// Export the original as JSON
@@ -310,7 +310,7 @@ func TestExportImport_JSONRoundtrip_Quiz(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &reimport))
 	reimport.Title = "Roundtrip Quiz Reimported"
 
-	reimported, isUpdate, err := seedService.SeedScenario(reimport, "user-2", nil)
+	reimported, isUpdate, err := seedService.SeedScenario(reimport, "user-2", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, isUpdate)
 	assert.NotEqual(t, original.ID, reimported.ID)
@@ -346,7 +346,7 @@ func TestExportArchive_AddsQuizFileWithoutChangingIndexJson(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "archive-quiz",
 		Title:        "Archive Quiz",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		SourceType:   "seed",
 		CreatedByID:  "user-1",
 		Steps: []models.ScenarioStep{
@@ -497,7 +497,7 @@ func TestImportFromDirectory_ReadsExtensionsJsonForQuizSteps(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(stepDir, "extensions.json"), extJSON, 0o644))
 
 	importerService := services.NewScenarioImporterService(db)
-	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, "upload")
+	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 
 	var loaded models.Scenario
@@ -557,7 +557,7 @@ func TestImportFromDirectory_LegacyArchiveStillWorks(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(stepDir, "text.md"), []byte("plain content"), 0o644))
 
 	importerService := services.NewScenarioImporterService(db)
-	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, "upload")
+	scenario, err := importerService.ImportFromDirectory(dir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 
 	var loaded models.Scenario
@@ -599,7 +599,7 @@ func TestExportImport_SurveyStep_RoundTrips(t *testing.T) {
 				{Order: 1, QuestionText: "Anything else?", QuestionType: "free_text"},
 			},
 		}},
-	}, "user-1", nil)
+	}, "user-1", nil, nil)
 	require.NoError(t, err)
 
 	export, err := services.NewScenarioExportService(db).ExportAsJSON(original.ID)
@@ -610,7 +610,7 @@ func TestExportImport_SurveyStep_RoundTrips(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &reimport))
 	reimport.Title = "Survey Roundtrip Reimported"
 
-	reimported, _, err := seedService.SeedScenario(reimport, "user-2", nil)
+	reimported, _, err := seedService.SeedScenario(reimport, "user-2", nil, nil)
 	require.NoError(t, err)
 
 	var loaded models.Scenario

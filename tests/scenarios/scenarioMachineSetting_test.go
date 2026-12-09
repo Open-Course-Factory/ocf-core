@@ -45,15 +45,15 @@ func TestScenarioMachine_ImportRefusesUnknownAndDefaultsToIncus(t *testing.T) {
 
 	input := fullyPopulatedScenarioInput()
 	input.Machine = nil
-	seeded, _, err := seeder.SeedScenario(input, "author", &org)
+	seeded, _, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", seeded.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
 	assert.Equal(t, models.ScenarioMachineIncus, stored.Machine, "a scenario that says nothing runs on Incus")
 
 	cloud := "cloud"
 	input.Title, input.Machine = "Elsewhere", &cloud
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.Error(t, err, "an unknown machine is refused at import")
 }
 
@@ -72,8 +72,8 @@ func TestScenarioMachineHook_RefusesAppsOutsideTheList(t *testing.T) {
 	run := func(hookType hooks.HookType, entity any) error {
 		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
 	}
-	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{MachineApps: `["nvim"]`}))
-	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{MachineApps: `["doom"]`}))
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineApps: `["nvim"]`})}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineApps: `["doom"]`})}))
 
 	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"machine_apps": `["nvim"]`}))
 	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"machine_apps": `["doom"]`}))
@@ -86,18 +86,18 @@ func TestScenarioMachineApps_SeedKeepsWhenAbsentAndRefusesUnknown(t *testing.T) 
 
 	input := fullyPopulatedScenarioInput()
 	input.MachineApps = []string{"python"}
-	seeded, _, err := seeder.SeedScenario(input, "author", &org)
+	seeded, _, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 
 	input.MachineApps = nil
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", seeded.ID).Error)
-	assert.JSONEq(t, `["python"]`, stored.MachineApps, "a re-seed that says nothing keeps the list")
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
+	assert.JSONEq(t, `["python"]`, stored.MainTemplate().MachineApps, "a re-seed that says nothing keeps the list")
 
 	input.Title, input.MachineApps = "With a game", []string{"doom"}
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.Error(t, err, "an app outside the platform's list is refused at import")
 }
 
@@ -113,8 +113,8 @@ func TestScenarioMachineHook_RefusesUnknownDisplay(t *testing.T) {
 	run := func(hookType hooks.HookType, entity any) error {
 		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
 	}
-	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{MachineDisplay: models.ScenarioMachineDisplayDesktop}))
-	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{MachineDisplay: "fullscreen"}))
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineDisplay: models.ScenarioMachineDisplayDesktop})}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineDisplay: "fullscreen"})}))
 
 	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"machine_display": models.ScenarioMachineDisplayDesktop}))
 	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"machine_display": "fullscreen"}))
@@ -126,28 +126,28 @@ func TestScenarioMachineDisplay_SeedDefaultsToTerminalKeepsWhenAbsentAndRefusesU
 	org := uuid.New()
 	stored := func(id uuid.UUID) string {
 		var s models.Scenario
-		require.NoError(t, db.First(&s, "id = ?", id).Error)
-		return s.MachineDisplay
+		require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&s, "id = ?", id).Error)
+		return s.MainTemplate().MachineDisplay
 	}
 
 	input := fullyPopulatedScenarioInput()
 	input.MachineDisplay = nil
-	seeded, _, err := seeder.SeedScenario(input, "author", &org)
+	seeded, _, err := seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioMachineDisplayTerminal, stored(seeded.ID), "a scenario that says nothing shows a terminal")
 
 	desktop := models.ScenarioMachineDisplayDesktop
 	input.MachineDisplay = &desktop
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	input.MachineDisplay = nil
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioMachineDisplayDesktop, stored(seeded.ID), "a re-seed that says nothing keeps the display")
 
 	fullscreen := "fullscreen"
 	input.Title, input.MachineDisplay = "Fullscreen", &fullscreen
-	_, _, err = seeder.SeedScenario(input, "author", &org)
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	require.Error(t, err, "an unknown display is refused at import")
 }
 
@@ -168,9 +168,9 @@ func TestScenarioMachineHook_RefusesABadMachineBoot(t *testing.T) {
 	run := func(hookType hooks.HookType, entity any) error {
 		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
 	}
-	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{MachineBoot: `{"sound":false}`}))
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineBoot: `{"sound":false}`})}))
 	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{}))
-	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{MachineBoot: `{"append":"quiet"}`}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{MachineBoot: `{"append":"quiet"}`})}))
 
 	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"machine_boot": `{"sound":false}`}))
 	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"machine_boot": `{"turbo":true}`}))
@@ -182,6 +182,31 @@ func TestScenarioMachineBoot_ImportRefusesAppend(t *testing.T) {
 	input := fullyPopulatedScenarioInput()
 	kernel := "init=/bin/sh"
 	input.MachineBoot = &models.LocalMachineBoot{Append: &kernel}
-	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil)
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil, nil)
 	require.ErrorContains(t, err, "append")
+}
+
+// tt-backend records a command by cutting the console line after the prompt's
+// last "$ ", "# ", "> " or "% " (stripPrompt). A prompt without one of those
+// endings would be recorded as part of every command the learner types.
+func TestScenarioShellPromptProblem_NeedsAnEndingTheRecorderCuts(t *testing.T) {
+	for _, prompt := range []string{"", `\u@\h:\w\$ `, "routeur # ", "R1> ", "zsh% "} {
+		assert.Empty(t, models.ScenarioShellPromptProblem(prompt), "%q is a prompt the recorder cuts", prompt)
+	}
+	for _, prompt := range []string{"[routeur] ", `\u@\h:\w\$`, "routeur:"} {
+		assert.NotEmpty(t, models.ScenarioShellPromptProblem(prompt), "%q has no ending the recorder cuts", prompt)
+	}
+}
+
+func TestScenarioMachineHook_RefusesAPromptTheRecorderCannotCut(t *testing.T) {
+	h := scenarioHooks.NewScenarioMachineHook()
+	run := func(hookType hooks.HookType, entity any) error {
+		return h.Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hookType, NewEntity: entity})
+	}
+	require.NoError(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{ShellPrompt: "routeur # "})}))
+	require.Error(t, run(hooks.BeforeCreate, &models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{ShellPrompt: "[routeur] "})}))
+
+	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"shell_prompt": "routeur # "}))
+	require.NoError(t, run(hooks.BeforeUpdate, map[string]any{"shell_prompt": ""}), "clearing it keeps the image's prompt")
+	require.Error(t, run(hooks.BeforeUpdate, map[string]any{"shell_prompt": "[routeur] "}))
 }

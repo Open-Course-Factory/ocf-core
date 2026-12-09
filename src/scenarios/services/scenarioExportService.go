@@ -36,7 +36,8 @@ func withExportAssociations(db *gorm.DB) *gorm.DB {
 	return db.
 		Preload("Steps", byOrder).
 		Preload("Steps.Questions", byOrder).
-		Preload("CompatibleInstanceTypes")
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
+		Preload("Switches").Preload("Cables")
 }
 
 // ExportAsJSON loads a scenario with steps and returns the export DTO
@@ -94,19 +95,19 @@ func (s *ScenarioExportService) ExportMultipleAsJSON(scenarioIDs []uuid.UUID) ([
 // buildExportOutput converts a Scenario model, with its steps, questions and
 // declared images loaded, into the import shape.
 func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*dto.SeedScenarioInput, error) {
-	requiredFeatures, err := scenario.GetRequiredFeatures()
+	machine, err := scenario.Template()
 	if err != nil {
 		return nil, err
 	}
-	buildFeatures, err := scenario.GetBuildFeatures()
+	main, err := exportMachine(machine)
+	if err != nil {
+		return nil, err
+	}
+	topology, err := exportLabTopology(scenario)
 	if err != nil {
 		return nil, err
 	}
 	locales, err := scenario.GetLocales()
-	if err != nil {
-		return nil, err
-	}
-	machineApps, err := scenario.GetMachineApps()
 	if err != nil {
 		return nil, err
 	}
@@ -147,16 +148,15 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 			HasFlag:                  step.HasFlag,
 			FlagPath:                 step.FlagPath,
 			FlagLevel:                step.FlagLevel,
+			Machine:                  step.Machine,
 			Questions:                exportQuestions(step.Questions),
 			Translations:             stepTranslations[step.ID],
 		})
 	}
 
-	declaredImages := declaredImageNames(scenario)
 	portExposureAllowed := scenario.PortExposureAllowed
 	kind := scenario.Kind
-	machine := scenario.Machine
-	machineDisplay := scenario.MachineDisplay
+	runsOn := scenario.Machine
 	machineNetwork := scenario.MachineNetwork
 
 	return &dto.SeedScenarioInput{
@@ -164,35 +164,80 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		Description:             scenario.Description,
 		Difficulty:              scenario.Difficulty,
 		EstimatedTimeMinutes:    scenario.EstimatedTimeMinutes,
-		InstanceType:            scenario.InstanceType,
-		Hostname:                scenario.Hostname,
-		ShellPrompt:             nonEmpty(scenario.ShellPrompt),
-		OsType:                  scenario.OsType,
+		InstanceType:            main.InstanceType,
+		Hostname:                main.Hostname,
+		ShellPrompt:             main.ShellPrompt,
+		OsType:                  main.OsType,
 		FlagsEnabled:            scenario.FlagsEnabled,
 		AllowedFlagPaths:        scenario.AllowedFlagPaths,
 		CrashTraps:              scenario.CrashTraps,
 		PortExposureAllowed:     &portExposureAllowed,
 		Kind:                    &kind,
-		Machine:                 &machine,
-		MachineApps:             machineApps,
-		MachineDisplay:          &machineDisplay,
-		MachineBoot:             models.DecodeScenarioMachineBoot(scenario.MachineBoot),
+		AllowRewiring:           trueOrAbsent(scenario.AllowRewiring),
+		Machine:                 &runsOn,
+		MachineApps:             main.MachineApps,
+		MachineDisplay:          main.MachineDisplay,
+		MachineBoot:             main.MachineBoot,
 		MachineNetwork:          &machineNetwork,
-		SessionUser:             scenario.SessionUser,
+		SessionUser:             main.SessionUser,
 		IntroText:               scenario.IntroText,
 		FinishText:              scenario.FinishText,
-		SetupScript:             scenario.SetupScript,
+		SetupScript:             main.SetupScript,
 		Objectives:              scenario.Objectives,
 		Prerequisites:           scenario.Prerequisites,
 		DefaultLocale:           scenario.DefaultLocale,
 		Locales:                 locales,
-		CompatibleInstanceTypes: declaredImages,
-		RequiredFeatures:        requiredFeatures,
-		BuildFeatures:           buildFeatures,
+		CompatibleInstanceTypes: main.CompatibleInstanceTypes,
+		RequiredFeatures:        main.RequiredFeatures,
+		BuildFeatures:           main.BuildFeatures,
+		Ports:                   main.Ports,
 		Translations:            translations,
 		Lexicon:                 lexicon,
+		Topology:                topology,
 		Steps:                   steps,
 	}, nil
+}
+
+// exportMachine is a template's machine in the file's terms: the scenario's
+// own fields for the main machine, an inline machine for another.
+func exportMachine(machine *models.MachineTemplate) (dto.SeedMachineInput, error) {
+	requiredFeatures, err := machine.GetRequiredFeatures()
+	if err != nil {
+		return dto.SeedMachineInput{}, err
+	}
+	buildFeatures, err := machine.GetBuildFeatures()
+	if err != nil {
+		return dto.SeedMachineInput{}, err
+	}
+	machineApps, err := machine.GetMachineApps()
+	if err != nil {
+		return dto.SeedMachineInput{}, err
+	}
+	machineDisplay := machine.MachineDisplay
+	return dto.SeedMachineInput{
+		InstanceType:            machine.InstanceType,
+		Hostname:                machine.Hostname,
+		ShellPrompt:             nonEmpty(machine.ShellPrompt),
+		OsType:                  machine.OsType,
+		SessionUser:             machine.SessionUser,
+		SetupScript:             machine.SetupScript,
+		CompatibleInstanceTypes: declaredImageNames(machine),
+		RequiredFeatures:        requiredFeatures,
+		BuildFeatures:           buildFeatures,
+		MachineApps:             machineApps,
+		MachineDisplay:          &machineDisplay,
+		MachineBoot:             models.DecodeScenarioMachineBoot(machine.MachineBoot),
+		Ports:                   machine.Ports,
+	}, nil
+}
+
+// trueOrAbsent is a setting off by default as an optional field of an
+// export: absent when false, so the file of a lab without it reads as before.
+func trueOrAbsent(value bool) *bool {
+	if !value {
+		return nil
+	}
+	return &value
 }
 
 // nonEmpty is value as an optional field of an export: nil when empty, so the
@@ -204,11 +249,11 @@ func nonEmpty(value string) *string {
 	return &value
 }
 
-// declaredImageNames lists the scenario's compatible distributions in the
+// declaredImageNames lists the machine's compatible distributions in the
 // author's order of preference.
-func declaredImageNames(scenario *models.Scenario) []string {
-	names := make([]string, 0, len(scenario.CompatibleInstanceTypes))
-	for _, cit := range SortInstanceTypesByPriority(scenario.CompatibleInstanceTypes) {
+func declaredImageNames(machine *models.MachineTemplate) []string {
+	names := make([]string, 0, len(machine.CompatibleInstanceTypes))
+	for _, cit := range SortInstanceTypesByPriority(machine.CompatibleInstanceTypes) {
 		names = append(names, cit.InstanceType)
 	}
 	return names
@@ -302,11 +347,19 @@ func (s *ScenarioExportService) exportLexicon(scenarioID uuid.UUID) ([]dto.Lexic
 }
 
 func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte, error) {
+	machine, err := scenario.Template()
+	if err != nil {
+		return nil, err
+	}
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 
+	topology, err := exportLabTopology(scenario)
+	if err != nil {
+		return nil, err
+	}
 	// Build KillerCoda index.json
-	index := s.buildKillerCodaIndex(scenario)
+	index := s.buildKillerCodaIndex(scenario, topology)
 	indexJSON, err := json.MarshalIndent(index, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal index.json: %w", err)
@@ -317,8 +370,8 @@ func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte,
 	}
 
 	// Write background.sh (scenario-level setup script)
-	if scenario.SetupScript != "" {
-		if err := addFileToZip(w, "background.sh", []byte(scenario.SetupScript)); err != nil {
+	if machine.SetupScript != "" {
+		if err := addFileToZip(w, "background.sh", []byte(machine.SetupScript)); err != nil {
 			return nil, err
 		}
 	}
@@ -390,7 +443,9 @@ func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte,
 }
 
 // buildKillerCodaIndex constructs the KillerCoda index.json structure from a scenario.
-func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) *KillerCodaIndex {
+// The scenario's template must be loaded (buildArchive checks).
+func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, topology *dto.SeedTopologyInput) *KillerCodaIndex {
+	machine := scenario.MainTemplate()
 	details := KillerCodaDetails{
 		Steps: make([]KillerCodaStep, 0, len(scenario.Steps)),
 	}
@@ -399,7 +454,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 	if scenario.IntroText != "" {
 		introFile.Text = "intro.md"
 	}
-	if scenario.SetupScript != "" {
+	if machine.SetupScript != "" {
 		introFile.Background = "background.sh"
 	}
 	if introFile.Text != "" || introFile.Background != "" {
@@ -445,6 +500,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		kcStep.BackgroundTimeoutSeconds = step.BackgroundTimeoutSeconds
 		kcStep.BackgroundAsync = step.BackgroundAsync
 		kcStep.Ungraded = step.Ungraded
+		kcStep.Machine = step.Machine
 
 		details.Steps = append(details.Steps, kcStep)
 	}
@@ -455,7 +511,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		Difficulty:  scenario.Difficulty,
 		TimeMinutes: scenario.EstimatedTimeMinutes,
 		Details:     details,
-		Backend:     KillerCodaBackend{ImageID: scenario.InstanceType},
+		Backend:     KillerCodaBackend{ImageID: machine.InstanceType},
 	}
 
 	// Add OCF extensions if the scenario carries any.
@@ -466,14 +522,14 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 	// distribution and fails provisioning on its first apt-get. Export is how a
 	// scenario moves between environments, so a lossy one is a silent
 	// downgrade, not a cosmetic gap.
-	declaredImages := declaredImageNames(scenario)
-	requiredFeatures, featErr := scenario.GetRequiredFeatures()
+	declaredImages := declaredImageNames(scenario.MainTemplate())
+	requiredFeatures, featErr := machine.GetRequiredFeatures()
 	if featErr != nil {
 		slog.Warn("scenario has unparseable required_features, exporting without them",
 			"scenario_id", scenario.ID, "err", featErr)
 		requiredFeatures = nil
 	}
-	buildFeatures, featErr := scenario.GetBuildFeatures()
+	buildFeatures, featErr := machine.GetBuildFeatures()
 	if featErr != nil {
 		slog.Warn("scenario has unparseable build_features, exporting without them",
 			"scenario_id", scenario.ID, "err", featErr)
@@ -486,7 +542,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		CompatibleInstanceTypes: declaredImages,
 		RequiredFeatures:        requiredFeatures,
 		BuildFeatures:           buildFeatures,
-		SessionUser:             scenario.SessionUser,
+		SessionUser:             machine.SessionUser,
 	}
 	if scenario.PortExposureAllowed {
 		ocf.PortExposureAllowed = &scenario.PortExposureAllowed
@@ -500,13 +556,14 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 		kind := scenario.Kind
 		ocf.Kind = &kind
 	}
+	ocf.AllowRewiring = trueOrAbsent(scenario.AllowRewiring)
 	// Only when it is not the default, so an Incus scenario's archive reads as before.
 	runsElsewhere := scenario.Machine != "" && scenario.Machine != models.ScenarioMachineIncus
 	if runsElsewhere {
-		machine := scenario.Machine
-		ocf.Machine = &machine
+		runsOn := scenario.Machine
+		ocf.Machine = &runsOn
 	}
-	machineApps, appsErr := scenario.GetMachineApps()
+	machineApps, appsErr := machine.GetMachineApps()
 	if appsErr != nil {
 		slog.Warn("scenario has unparseable machine_apps, exporting without them",
 			"scenario_id", scenario.ID, "err", appsErr)
@@ -514,21 +571,23 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario) 
 	}
 	ocf.MachineApps = machineApps
 	// Only a desktop, so a terminal scenario's archive reads as before.
-	showsDesktop := scenario.MachineDisplay == models.ScenarioMachineDisplayDesktop
+	showsDesktop := machine.MachineDisplay == models.ScenarioMachineDisplayDesktop
 	if showsDesktop {
-		display := scenario.MachineDisplay
+		display := machine.MachineDisplay
 		ocf.MachineDisplay = &display
 	}
-	ocf.MachineBoot = models.DecodeScenarioMachineBoot(scenario.MachineBoot)
+	ocf.MachineBoot = models.DecodeScenarioMachineBoot(machine.MachineBoot)
 	// Export the hostname so an exported archive re-imports with the same
 	// terminal name instead of falling back to the generated one.
-	if scenario.Hostname != "" {
-		hostname := scenario.Hostname
+	if machine.Hostname != "" {
+		hostname := machine.Hostname
 		ocf.Hostname = &hostname
 	}
-	ocf.ShellPrompt = nonEmpty(scenario.ShellPrompt)
-	if scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || scenario.MachineNetwork || runsElsewhere || isChallengeLab ||
-		scenario.SessionUser != nil || scenario.Hostname != "" || scenario.ShellPrompt != "" ||
+	ocf.ShellPrompt = nonEmpty(machine.ShellPrompt)
+	ocf.Ports = machine.Ports
+	ocf.Topology = topology
+	if topology != nil || len(machine.Ports) > 0 || scenario.AllowRewiring || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || scenario.MachineNetwork || runsElsewhere || isChallengeLab ||
+		machine.SessionUser != nil || machine.Hostname != "" || machine.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}
 	}

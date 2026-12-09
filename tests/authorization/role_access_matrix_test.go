@@ -317,6 +317,18 @@ func classRows() []accessRow {
 			allowed: classManagers, verdict: pastAuthorization},
 		{action: "classA: bulk-start scenA", request: send(http.MethodPost, teacherGroup("/scenarios/%s/bulk-start", scenA), nil),
 			allowed: classManagers, verdict: pastAuthorization},
+		{action: "classA: check scenA's launch for each learner", request: get(teacherGroup("/scenarios/%s/launch-check", scenA)),
+			allowed: classManagers, verdict: pastAuthorization},
+		// A lab the class does not have: past authorization it is refused, and nothing is queued.
+		{action: "classA: prepare a lab it was not assigned", request: send(http.MethodPost,
+			teacherGroup("/scenarios/%s/prepare", func(matrixWorld) uuid.UUID { return uuid.Nil }), nil),
+			allowed: classManagers, verdict: func(_ matrixWorld, code int, body string) (bool, bool) {
+				return code == http.StatusNotFound && strings.Contains(body, "not assigned"), true
+			}},
+		{action: "classA: follow scenA's preparation", request: get(teacherGroup("/scenarios/%s/prepare", scenA)), allowed: classManagers},
+		{action: "classA: cancel scenA's preparation", request: send(http.MethodDelete, teacherGroup("/scenarios/%s/prepare", scenA), nil),
+			allowed: classManagers},
+		{action: "every class's lab preparations", request: get(entityPath("LabPreparation", nil)), allowed: allow(mxAdmin)},
 		{action: "classA: reset scenA sessions", request: send(http.MethodPost, teacherGroup("/scenarios/%s/reset-sessions", scenA), nil),
 			allowed: classManagers},
 		{action: "classA: publish scenA results", request: send(http.MethodPost, teacherGroup("/scenarios/%s/results/publish", scenA), nil),
@@ -593,6 +605,7 @@ func newMatrixStack(t *testing.T) *matrixStack {
 	scenarioRegistration.RegisterScenarioStepQuestion(registry)
 	scenarioRegistration.RegisterScenarioTranslation(registry)
 	scenarioRegistration.RegisterScenarioAssignment(registry)
+	scenarioRegistration.RegisterLabPreparation(registry)
 	scenarioRegistration.RegisterScenarioSession(registry)
 	scenarioRegistration.RegisterChallenge(registry)
 	scenarioRegistration.RegisterChallengeEvent(registry)
@@ -697,9 +710,9 @@ var matrixTables = []string{
 func migrateMatrixDB(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	require.NoError(t, db.AutoMigrate(
-		&scenarioModels.ProjectFile{}, &scenarioModels.Scenario{}, &scenarioModels.ScenarioStep{},
+		&scenarioModels.ProjectFile{}, &scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{}, &scenarioModels.ScenarioStep{},
 		&scenarioModels.ScenarioStepHint{}, &scenarioModels.ScenarioStepQuestion{}, &scenarioModels.ScenarioSession{},
-		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{},
+		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{}, &scenarioModels.LabPreparation{},
 		&scenarioModels.ScenarioInstanceType{}, &scenarioModels.ScenarioTranslation{}, &scenarioModels.ScenarioStepTranslation{},
 		&scenarioModels.ScenarioLexiconEntry{}, &scenarioModels.ScenarioLexiconName{}, &scenarioModels.Challenge{},
 		&scenarioModels.ChallengeSubscriber{}, &scenarioModels.ChallengeSubscriberResult{}, &scenarioModels.ChallengeEvent{}, &scenarioModels.ChallengeMailing{}, &emailModels.EmailTemplate{},
@@ -765,7 +778,7 @@ func seedMatrixWorld(t *testing.T, db *gorm.DB) matrixWorld {
 
 	scenario := func(name, author string, org *uuid.UUID, public bool) *scenarioModels.Scenario {
 		s := &scenarioModels.Scenario{
-			Name: name, Title: "Lab " + name, Description: "matrix fixture", InstanceType: "ubuntu:22.04",
+			Name: name, Title: "Lab " + name, Description: "matrix fixture", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 			SourceType: "seed", CreatedByID: author, OrganizationID: org, IsPublic: public,
 			Steps: []scenarioModels.ScenarioStep{{Order: 0, Title: "Step 1", TextContent: "Do step 1"}},
 		}

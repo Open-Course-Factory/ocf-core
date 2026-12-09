@@ -239,7 +239,7 @@ func Building(terminal *terminalModels.Terminal) bool {
 func MirrorOpen(terminal *terminalModels.Terminal, scenario models.Scenario) bool {
 	// ponytail: challenges get no Debian mirror in v1; lift for guests once one needs apt.
 	return terminal != nil && !casdoor.IsGuestUserID(terminal.UserID) &&
-		(Building(terminal) || scenario.OffersMachineApps() || terminal.HasNetwork())
+		(Building(terminal) || scenario.MainTemplate() != nil && scenario.MainTemplate().OffersMachineApps() || terminal.HasNetwork())
 }
 
 // ReplaceMachine makes the next machine to connect terminalID's own.

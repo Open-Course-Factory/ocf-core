@@ -21,7 +21,7 @@ func TestStartScenario_ZombieSession_ExpiredTerminal_AutoAbandons(t *testing.T) 
 	scenario := models.Scenario{
 		Name:         "zombie-expired",
 		Title:        "Zombie Expired Terminal",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		// Crash traps: only a permadeath run dies with its container; any
 		// other run is rebuilt (TestStartScenarioWithRebuildableRunReturnsTypedConflict).
@@ -105,7 +105,7 @@ func TestStartScenario_ZombieSession_StoppedTerminal_AutoAbandons(t *testing.T) 
 	scenario := models.Scenario{
 		Name:         "zombie-stopped",
 		Title:        "Zombie Stopped Terminal",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		// Crash traps: only a permadeath run dies with its container; any
 		// other run is rebuilt (TestStartScenarioWithRebuildableRunReturnsTypedConflict).
@@ -184,7 +184,7 @@ func TestStartScenario_ZombieSession_DeletedTerminal_AutoAbandons(t *testing.T) 
 	scenario := models.Scenario{
 		Name:         "zombie-deleted",
 		Title:        "Zombie Deleted Terminal",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 		// Crash traps: only a permadeath run dies with its container; any
 		// other run is rebuilt (TestStartScenarioWithRebuildableRunReturnsTypedConflict).
@@ -259,7 +259,7 @@ func TestStartScenario_ActiveTerminal_StillBlocks(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "active-blocks",
 		Title:        "Active Terminal Blocks Duplicate",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
@@ -336,7 +336,7 @@ func TestStartScenario_ZombieSession_NilTerminalID_AutoAbandons(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "zombie-nil-terminal",
 		Title:        "Zombie Nil Terminal",
-		InstanceType: "ubuntu:22.04",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		CreatedByID:  "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)

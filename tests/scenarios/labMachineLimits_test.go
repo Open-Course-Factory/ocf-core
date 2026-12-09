@@ -1,0 +1,79 @@
+package scenarios_test
+
+// Pins MayHaveLabMachines, the one answer to "may this user's lab have that
+// many machines": the multi_machine_labs switch (which needs machine_templates
+// on too), then the cap of the plan that applies in the lab's organization.
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	configModels "soli/formations/src/configuration/models"
+	paymentModels "soli/formations/src/payment/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
+)
+
+func switchMultiMachineLabs(t *testing.T, db *gorm.DB, on bool) {
+	t.Helper()
+	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MultiMachineLabsFeatureKey, Name: "x", Enabled: on}).Error)
+}
+
+// seedLabAuthor makes a teacher of a team organization whose own plan
+// includes machine templates.
+func seedLabAuthor(t *testing.T, db *gorm.DB) (string, uuid.UUID) {
+	t.Helper()
+	userID := "author-" + uuid.NewString()[:8]
+	orgID := createTestOrg(t, db, "someone-else")
+	addOrgMember(t, db, orgID, userID, "teacher")
+	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
+		MachineTemplatesEnabled: true}
+	require.NoError(t, db.Create(plan).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID, Status: "active",
+		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
+	return userID, orgID
+}
+
+func TestMayHaveLabMachines_BothSwitchesOn_UpToThePlatformCeiling(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	switchMultiMachineLabs(t, db, true)
+
+	assert.True(t, terminalServices.MayHaveLabMachines(db, terminalServices.LabMachinesCeiling))
+	assert.False(t, terminalServices.MayHaveLabMachines(db, terminalServices.LabMachinesCeiling+1))
+}
+
+func TestMayHaveLabMachines_EitherSwitchOff_OnlyOneMachine(t *testing.T) {
+	for name, switches := range map[string][2]bool{
+		"multi_machine_labs off":       {true, false},
+		"machine_templates off":        {false, true},
+		"no switch row (fails closed)": {false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := freshTestDB(t)
+			if switches[0] || switches[1] {
+				switchMachineTemplates(t, db, switches[0])
+				switchMultiMachineLabs(t, db, switches[1])
+			}
+
+			assert.True(t, terminalServices.MayHaveLabMachines(db, 1), "a one-machine lab is every lab today")
+			assert.False(t, terminalServices.MayHaveLabMachines(db, 2))
+		})
+	}
+}
+
+func seedLabAuthorWithoutTemplateRight(t *testing.T, db *gorm.DB) (string, uuid.UUID) {
+	t.Helper()
+	userID, orgID := seedLabAuthor(t, db)
+	require.NoError(t, db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)",
+		db.Model(&paymentModels.UserSubscription{}).Select("subscription_plan_id").Where("user_id = ?", userID)).
+		Update("machine_templates_enabled", false).Error)
+	return userID, orgID
+}
+
+// The cap is the plan's alone: launching a lab asks it too, and learners
+// author nothing.

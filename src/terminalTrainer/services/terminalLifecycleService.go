@@ -9,6 +9,7 @@ import (
 	"time"
 
 	scenarioModels "soli/formations/src/scenarios/models"
+	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/terminalTrainer/repositories"
 	"soli/formations/src/utils"
@@ -108,6 +109,10 @@ func (l *terminalLifecycleService) StopSession(sessionID string) error {
 	if err != nil {
 		return fmt.Errorf("session not found: %w", err)
 	}
+	// A lab run is ephemeral and lives or ends as a whole.
+	if terminal.LabRunID != "" {
+		return l.deleteLabRun(terminal)
+	}
 
 	utils.Debug("Session %s current state: %s (persistence_mode=%s)",
 		sessionID, terminal.State, terminal.PersistenceMode)
@@ -136,7 +141,7 @@ func (l *terminalLifecycleService) StopSession(sessionID string) error {
 	if terminal.State == models.StateDeleted {
 		utils.Debug("Session %s was deleted while stopping — leaving it deleted", sessionID)
 	} else {
-		if terminal.PersistenceMode == models.PersistenceModePersistent {
+		if terminal.StateAfterStop() == models.StateStopped {
 			// Persistent : markSessionStopped est la SSOT — même chemin que la
 			// propagation depuis sync (étape 5a) quand tt-backend signale stop.
 			l.sync.markSessionStopped(terminal, idleUntil)
@@ -186,6 +191,54 @@ func resolvePlanExpirySeconds(plan *paymentModels.SubscriptionPlan) int {
 	return plan.MaxSessionDurationMinutes * 60
 }
 
+// terminalPlanExpirySeconds is the expiry the terminal's plan allows
+// (resolvePlanExpirySeconds). A terminal that predates the SubscriptionPlanID
+// column (legacy row), or whose plan cannot be read, gets 0: the call sends no
+// expiry field and tt-backend uses its default.
+func (l *terminalLifecycleService) terminalPlanExpirySeconds(terminal *models.Terminal) int {
+	if terminal.SubscriptionPlanID == nil {
+		return 0
+	}
+	var plan paymentModels.SubscriptionPlan
+	if err := l.db.First(&plan, "id = ?", *terminal.SubscriptionPlanID).Error; err != nil {
+		utils.Warn("failed to load plan %s for terminal %s: %v — falling back to tt-backend default expiry",
+			terminal.SubscriptionPlanID.String(), terminal.SessionID, err)
+		return 0
+	}
+	return resolvePlanExpirySeconds(&plan)
+}
+
+// RestartClock gives a running session its plan's whole duration again,
+// counted from now, on every machine of its lab run. A run prepared for a
+// learner ahead of the slot gets it when the learner opens it, so the time
+// the run waited for them is not taken from their time.
+func (l *terminalLifecycleService) RestartClock(sessionID string) error {
+	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
+	if err != nil {
+		return fmt.Errorf("session not found: %w", err)
+	}
+	machines := []models.Terminal{*terminal}
+	if terminal.LabRunID != "" {
+		if err := l.db.Where("lab_run_id = ?", terminal.LabRunID).Find(&machines).Error; err != nil {
+			return fmt.Errorf("load the lab run's machines: %w", err)
+		}
+	}
+	expirySeconds := l.terminalPlanExpirySeconds(terminal)
+	for _, machine := range machines {
+		expiresAt, err := l.proxy.restartSessionExpiry(machine.SessionID, terminal.UserTerminalKey.APIKey, expirySeconds)
+		if err != nil {
+			return fmt.Errorf("restart the expiry of session %s: %w", machine.SessionID, err)
+		}
+		if expiresAt > 0 {
+			if err := l.db.Model(&models.Terminal{}).Where("session_id = ?", machine.SessionID).
+				Update("expires_at", time.Unix(expiresAt, 0)).Error; err != nil {
+				return fmt.Errorf("record the new expiry of session %s: %w", machine.SessionID, err)
+			}
+		}
+	}
+	return nil
+}
+
 // StartSession reprend une session précédemment arrêtée via l'endpoint
 // /sessions/{id}/start de tt-backend. Le disque est restauré côté backend.
 //
@@ -233,21 +286,7 @@ func (l *terminalLifecycleService) StartSession(sessionID string, plan *paymentM
 		return err
 	}
 
-	// Resolve the plan-derived expiry cap. When the terminal predates the
-	// SubscriptionPlanID column (legacy row), we leave expirySeconds=0 so
-	// the call sends no expiry field and tt-backend uses its default.
-	expirySeconds := 0
-	if terminal.SubscriptionPlanID != nil {
-		var plan paymentModels.SubscriptionPlan
-		if err := l.db.First(&plan, "id = ?", *terminal.SubscriptionPlanID).Error; err == nil {
-			expirySeconds = resolvePlanExpirySeconds(&plan)
-		} else {
-			utils.Warn("StartSession: failed to load plan %s for terminal %s: %v — falling back to tt-backend default expiry",
-				terminal.SubscriptionPlanID.String(), sessionID, err)
-		}
-	}
-
-	expiresAtUnix, err := l.host.startSession(sessionID, terminal.UserTerminalKey.APIKey, expirySeconds)
+	expiresAtUnix, err := l.host.startSession(sessionID, terminal.UserTerminalKey.APIKey, l.terminalPlanExpirySeconds(terminal))
 	if err != nil {
 		// Released first, even for a lost container: should the deleted
 		// write below fail, the row must read paused again, not live.
@@ -345,6 +384,9 @@ func (l *terminalLifecycleService) DeleteSession(sessionID string) error {
 	if err != nil {
 		return fmt.Errorf("session not found: %w", err)
 	}
+	if terminal.LabRunID != "" {
+		return l.deleteLabRun(terminal)
+	}
 
 	if err := l.host.deleteSession(sessionID, terminal.UserTerminalKey.APIKey); err != nil {
 		// Log mais on continue : la session locale doit être marquée StateDeleted
@@ -365,6 +407,60 @@ func (l *terminalLifecycleService) DeleteSession(sessionID string) error {
 
 	return nil
 }
+
+// deleteLabRun deletes the lab run terminal is a machine of, every machine
+// and switch (DELETE /1.0/labs/{id}), and marks each machine's row deleted.
+// As for a lone session, the rows are marked even when tt-backend cannot be
+// reached: a machine left counting would hold its budget.
+func (l *terminalLifecycleService) deleteLabRun(terminal *models.Terminal) error {
+	if err := l.proxy.deleteLab(terminal.LabRunID, terminal.UserTerminalKey.APIKey); err != nil {
+		utils.Warn("failed to delete lab run %s in Terminal Trainer API: %v", terminal.LabRunID, err)
+	}
+	var sessionIDs []string
+	if err := l.db.Model(&models.Terminal{}).Where("lab_run_id = ?", terminal.LabRunID).Pluck("session_id", &sessionIDs).Error; err != nil {
+		return fmt.Errorf("load the lab run's machines: %w", err)
+	}
+	if err := l.db.Model(&models.Terminal{}).Where("lab_run_id = ?", terminal.LabRunID).
+		Update("state", models.StateDeleted).Error; err != nil {
+		return fmt.Errorf("mark the lab run's machines deleted: %w", err)
+	}
+	for _, sessionID := range sessionIDs {
+		if err := l.repository.DeleteExposedPortsBySessionID(sessionID); err != nil {
+			utils.Warn("failed to clear exposed ports for deleted session %s: %v", sessionID, err)
+		}
+	}
+	return nil
+}
+
+// SetLabPort plugs or unplugs a port of a machine of the lab run terminal is
+// a machine of.
+func (l *terminalLifecycleService) SetLabPort(sessionID, machine, port string, connected bool) error {
+	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
+	if err != nil {
+		return fmt.Errorf("session not found: %w", err)
+	}
+	if terminal.LabRunID == "" {
+		return ErrNotALabRun
+	}
+	return l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey)
+}
+
+// LabPortStates is, for the lab run terminal is a machine of, whether each
+// port of each machine is connected, as tt-backend reads it from Incus: a
+// port the learner unplugged and an internet port a trainer cut are not.
+func (l *terminalLifecycleService) LabPortStates(sessionID string) ([]dto.LabPortState, error) {
+	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("session not found: %w", err)
+	}
+	if terminal.LabRunID == "" {
+		return nil, ErrNotALabRun
+	}
+	return l.proxy.labPortStates(terminal.LabRunID, terminal.UserTerminalKey.APIKey)
+}
+
+// ErrNotALabRun is a lab operation on a session that is no lab run's machine.
+var ErrNotALabRun = errors.New("this session is not a machine of a lab run")
 
 // HasTerminalAccess checks if a user has access to a terminal.
 // Only terminal owners and group owners of the owner's group have access.
@@ -593,9 +689,13 @@ func (l *terminalLifecycleService) BuildComplete(sessionID string) error {
 // through, whatever organization the terminal names: starting it is resuming
 // that run. A terminal with no open run has nothing to refuse here.
 func (l *terminalLifecycleService) scenarioRunRefusal(terminal *models.Terminal) error {
+	runSessions, err := models.RunSessionIDs(l.db, terminal.SessionID)
+	if err != nil {
+		return fmt.Errorf("failed to read the terminal's lab run: %w", err)
+	}
 	var scenarioIDs []uuid.UUID
 	if err := l.db.Model(&scenarioModels.ScenarioSession{}).
-		Where("terminal_session_id = ? AND user_id = ? AND status IN ?", terminal.SessionID, terminal.UserID, scenarioModels.OpenSessionStatuses).
+		Where("terminal_session_id IN ? AND user_id = ? AND status IN ?", runSessions, terminal.UserID, scenarioModels.OpenSessionStatuses).
 		Pluck("scenario_id", &scenarioIDs).Error; err != nil {
 		return fmt.Errorf("failed to find the scenario run on the terminal: %w", err)
 	}

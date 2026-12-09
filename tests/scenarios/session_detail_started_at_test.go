@@ -34,7 +34,7 @@ func TestGetSessionDetail_StartedAt_FirstStepEqualsSessionStart(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "sa-first", Title: "StartedAt First", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "sa-first", Title: "StartedAt First", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -77,7 +77,7 @@ func TestGetSessionDetail_StartedAt_NthStepEqualsPreviousCompletion(t *testing.T
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "sa-chain", Title: "StartedAt Chain", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "sa-chain", Title: "StartedAt Chain", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{
@@ -142,7 +142,7 @@ func TestGetSessionDetail_StartedAt_NilWhenPreviousIncomplete(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "sa-nil", Title: "StartedAt Nil", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "sa-nil", Title: "StartedAt Nil", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioAssignment{

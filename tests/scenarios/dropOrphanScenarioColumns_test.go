@@ -44,7 +44,7 @@ func isolatedScenarioDB(t *testing.T, name string) *gorm.DB {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 
-	require.NoError(t, db.AutoMigrate(&models.Scenario{}))
+	require.NoError(t, db.AutoMigrate(&models.MachineTemplate{}, &models.Scenario{}, &models.ScenarioMachine{}, &models.ScenarioSwitch{}, &models.ScenarioCable{}))
 	return db
 }
 
@@ -106,7 +106,7 @@ func TestDropOrphanScenarioColumns_ScenarioStillWritable(t *testing.T) {
 	scenario := models.Scenario{
 		Name:         "post-migration-write",
 		Title:        "Post migration write",
-		InstanceType: "s",
+		Machines:     models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}),
 		FlagsEnabled: true,
 	}
 	require.NoError(t, db.Create(&scenario).Error)

@@ -30,7 +30,7 @@ func fullyPopulatedScenarioInput() dto.SeedScenarioInput {
 	machine := models.ScenarioMachineLocal
 	machineDisplay := models.ScenarioMachineDisplayDesktop
 	noSound := false
-	shellPrompt := `\u@\h:\w\$ it's mine `
+	shellPrompt := `\u@\h:\w it's mine\$ `
 	return dto.SeedScenarioInput{
 		Title:                   "Lossless Castle",
 		Description:             "Every field, once",
@@ -134,19 +134,19 @@ func TestScenarioJSONExport_ImportedIntoAnotherOrg_ExportsIdentically(t *testing
 	orgA, orgB := uuid.New(), uuid.New()
 	original := fullyPopulatedScenarioInput()
 
-	first, _, err := seeder.SeedScenario(original, "author-a", &orgA)
+	first, _, err := seeder.SeedScenario(original, "author-a", nil, &orgA)
 	require.NoError(t, err)
 	exportedFromA := exportedJSON(t, db, first.ID)
 	assert.Equal(t, original, exportedFromA, "the export must carry every field the import accepted")
 
-	second, isUpdate, err := seeder.SeedScenario(exportedFromA, "author-b", &orgB)
+	second, isUpdate, err := seeder.SeedScenario(exportedFromA, "author-b", nil, &orgB)
 	require.NoError(t, err)
 	require.False(t, isUpdate)
 	require.NotEqual(t, first.ID, second.ID)
 	assert.Equal(t, exportedFromA, exportedJSON(t, db, second.ID))
 
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", second.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", second.ID).Error)
 	assert.Equal(t, &orgB, stored.OrganizationID, "ownership comes from the importing route, never the file")
 	assert.Equal(t, "author-b", stored.CreatedByID)
 }
@@ -154,7 +154,7 @@ func TestScenarioJSONExport_ImportedIntoAnotherOrg_ExportsIdentically(t *testing
 func TestScenarioJSONExport_CarriesNoSecretOrOwnership(t *testing.T) {
 	db := freshTestDB(t)
 	orgA := uuid.New()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author-a", &orgA)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author-a", nil, &orgA)
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", seeded.ID).
 		Updates(map[string]any{"flag_secret": "s3cr3t-value", "is_public": true}).Error)
@@ -177,7 +177,7 @@ func TestScenarioJSONExport_CarriesNoSecretOrOwnership(t *testing.T) {
 func TestScenarioJSONImport_StampsStepTranslationsAsCurrent(t *testing.T) {
 	db := freshTestDB(t)
 	org := uuid.New()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author", &org)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(fullyPopulatedScenarioInput(), "author", nil, &org)
 	require.NoError(t, err)
 
 	var step models.ScenarioStep
@@ -192,12 +192,12 @@ func TestScenarioJSONImport_AppliesHostname(t *testing.T) {
 	input := fullyPopulatedScenarioInput()
 	input.Hostname = "dungeon"
 
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author", nil, nil)
 	require.NoError(t, err)
 
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", seeded.ID).Error)
-	assert.Equal(t, "dungeon", stored.Hostname)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", seeded.ID).Error)
+	assert.Equal(t, "dungeon", stored.MainTemplate().Hostname)
 }
 
 // Re-seeding with a file that predates a field must not wipe what the editor
@@ -207,7 +207,7 @@ func TestScenarioJSONReimport_WithoutOptionalFields_KeepsThem(t *testing.T) {
 	seeder := services.NewScenarioSeedService(db)
 	org := uuid.New()
 	full := fullyPopulatedScenarioInput()
-	seeded, _, err := seeder.SeedScenario(full, "author", &org)
+	seeded, _, err := seeder.SeedScenario(full, "author", nil, &org)
 	require.NoError(t, err)
 
 	bare := full
@@ -217,7 +217,7 @@ func TestScenarioJSONReimport_WithoutOptionalFields_KeepsThem(t *testing.T) {
 	bare.ShellPrompt, bare.MachineNetwork = nil, nil
 	bare.Steps = append([]dto.SeedStepInput(nil), full.Steps...)
 	bare.Steps[0].Translations = nil
-	_, isUpdate, err := seeder.SeedScenario(bare, "author", &org)
+	_, isUpdate, err := seeder.SeedScenario(bare, "author", nil, &org)
 	require.NoError(t, err)
 	require.True(t, isUpdate)
 
@@ -231,14 +231,14 @@ func TestScenarioArchiveExport_ImportedIntoAnotherOrg_KeepsWhatTheArchiveCarries
 	db := freshTestDB(t)
 	orgA, orgB := uuid.New(), uuid.New()
 	original := fullyPopulatedScenarioInput()
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(original, "author-a", &orgA)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(original, "author-a", nil, &orgA)
 	require.NoError(t, err)
 
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
 	require.NoError(t, err)
 	archiveDir := extractArchiveForTest(t, zipBytes)
 
-	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(archiveDir, "author-b", &orgB, "upload")
+	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(archiveDir, "author-b", nil, &orgB, "upload")
 	require.NoError(t, err)
 
 	want := withoutJSONOnlyFields(original)
@@ -254,15 +254,15 @@ func TestScenarioArchiveExport_KeepsANoneDisplay(t *testing.T) {
 	input := fullyPopulatedScenarioInput()
 	none := models.ScenarioMachineDisplayNone
 	input.MachineDisplay = &none
-	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author-a", &org)
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "author-a", nil, &org)
 	require.NoError(t, err)
 
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(seeded.ID)
 	require.NoError(t, err)
-	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author-b", &org, "upload")
+	imported, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "author-b", nil, &org, "upload")
 	require.NoError(t, err)
 
-	assert.Equal(t, models.ScenarioMachineDisplayNone, imported.MachineDisplay)
+	assert.Equal(t, models.ScenarioMachineDisplayNone, imported.MainTemplate().MachineDisplay)
 }
 
 func withoutJSONOnlyFields(in dto.SeedScenarioInput) dto.SeedScenarioInput {
@@ -298,10 +298,10 @@ func TestPlatformImport_SameTitleAsAnOrgScenario_CreatesASeparateOne(t *testing.
 	db := freshTestDB(t)
 	org := uuid.New()
 	input := fullyPopulatedScenarioInput()
-	orgScenario, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "org-author", &org)
+	orgScenario, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "org-author", nil, &org)
 	require.NoError(t, err)
 
-	platformJSON, isUpdate, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin", nil)
+	platformJSON, isUpdate, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin", nil, nil)
 	require.NoError(t, err)
 	assert.False(t, isUpdate)
 	assert.NotEqual(t, orgScenario.ID, platformJSON.ID)
@@ -309,12 +309,12 @@ func TestPlatformImport_SameTitleAsAnOrgScenario_CreatesASeparateOne(t *testing.
 	zipBytes, _, err := services.NewScenarioExportService(db).ExportAsArchive(orgScenario.ID)
 	require.NoError(t, err)
 	db.Unscoped().Delete(&models.Scenario{}, "id = ?", platformJSON.ID)
-	platformArchive, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin", nil, "upload")
+	platformArchive, err := services.NewScenarioImporterService(db).ImportFromDirectory(extractArchiveForTest(t, zipBytes), "admin", nil, nil, "upload")
 	require.NoError(t, err)
 	assert.NotEqual(t, orgScenario.ID, platformArchive.ID)
 
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", orgScenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", orgScenario.ID).Error)
 	assert.Equal(t, &org, stored.OrganizationID)
 	assert.Equal(t, "org-author", stored.CreatedByID)
 	assert.Nil(t, platformArchive.OrganizationID)
@@ -327,10 +327,9 @@ func TestScenarioArchiveReimport_WithoutSessionUserOrExposure_KeepsThem(t *testi
 	db := freshTestDB(t)
 	org := uuid.New()
 	sessionUser := 1000
-	existing := models.Scenario{Name: "keeps-console-settings", Title: "Keeps Console Settings", InstanceType: "debian",
-		CreatedByID: "author", OrganizationID: &org, SessionUser: &sessionUser, PortExposureAllowed: true,
-		Machine: models.ScenarioMachineByAccount, MachineApps: `["nvim"]`,
-		MachineDisplay: models.ScenarioMachineDisplayDesktop, MachineBoot: `{"sound":false}`}
+	existing := models.Scenario{Name: "keeps-console-settings", Title: "Keeps Console Settings", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", SessionUser: &sessionUser, MachineApps: `["nvim"]`, MachineDisplay: models.ScenarioMachineDisplayDesktop, MachineBoot: `{"sound":false}`}),
+		CreatedByID: "author", OrganizationID: &org, PortExposureAllowed: true,
+		Machine: models.ScenarioMachineByAccount}
 	require.NoError(t, db.Create(&existing).Error)
 
 	dir := t.TempDir()
@@ -342,17 +341,17 @@ func TestScenarioArchiveReimport_WithoutSessionUserOrExposure_KeepsThem(t *testi
 		"extensions": {"ocf": {"flags": false}}
 	}`), 0o644))
 
-	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", &org, "upload")
+	reimported, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "author", nil, &org, "upload")
 	require.NoError(t, err)
 	require.Equal(t, existing.ID, reimported.ID, "the archive replaces its namesake")
 
 	var stored models.Scenario
-	require.NoError(t, db.First(&stored, "id = ?", existing.ID).Error)
-	require.NotNil(t, stored.SessionUser)
-	assert.Equal(t, 1000, *stored.SessionUser)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&stored, "id = ?", existing.ID).Error)
+	require.NotNil(t, stored.MainTemplate().SessionUser)
+	assert.Equal(t, 1000, *stored.MainTemplate().SessionUser)
 	assert.True(t, stored.PortExposureAllowed)
 	assert.Equal(t, models.ScenarioMachineByAccount, stored.Machine)
-	assert.JSONEq(t, `["nvim"]`, stored.MachineApps)
-	assert.Equal(t, models.ScenarioMachineDisplayDesktop, stored.MachineDisplay)
-	assert.JSONEq(t, `{"sound":false}`, stored.MachineBoot)
+	assert.JSONEq(t, `["nvim"]`, stored.MainTemplate().MachineApps)
+	assert.Equal(t, models.ScenarioMachineDisplayDesktop, stored.MainTemplate().MachineDisplay)
+	assert.JSONEq(t, `{"sound":false}`, stored.MainTemplate().MachineBoot)
 }

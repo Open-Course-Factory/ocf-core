@@ -38,13 +38,11 @@ import (
 func seedSessionUserScenario(t *testing.T, db *gorm.DB, userID string, sessionUser *int) *models.Scenario {
 	t.Helper()
 	scenario := &models.Scenario{
-		Name:         "session-user-test-" + uuid.New().String(),
-		Title:        "Session User Test",
-		InstanceType: "M",
-		OsType:       "deb",
-		IsPublic:     true,
-		CreatedByID:  userID,
-		SessionUser:  sessionUser,
+		Name:        "session-user-test-" + uuid.New().String(),
+		Title:       "Session User Test",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb", SessionUser: sessionUser}),
+		IsPublic:    true,
+		CreatedByID: userID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{

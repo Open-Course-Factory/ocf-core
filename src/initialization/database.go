@@ -184,7 +184,20 @@ func AutoMigrateAll(db *gorm.DB) {
 
 	// Scenario entities
 	migrate(db, &scenarioModels.ProjectFile{})
+	// Before the model: tells the templates made before lab_owned from the
+	// ones made after. A failure only keeps old lab templates past their lab's
+	// deletion, so it is logged and startup goes on.
+	if err := MarkExistingTemplatesLabOwned(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] mark existing templates lab-owned: %v", err)
+	}
+	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.Scenario{})
+	if err := KeepLegacyScenarioTemplateColumn(db); err != nil {
+		log.Fatalf("[LAB-MACHINE-MIGRATION] keep scenarios.machine_template_id: %v", err)
+	}
+	migrate(db, &scenarioModels.ScenarioMachine{})
+	migrate(db, &scenarioModels.ScenarioSwitch{})
+	migrate(db, &scenarioModels.ScenarioCable{})
 	// After the model, never before: the estimate is carried into a column that
 	// AutoMigrate has just created, and the prose one is dropped only once it
 	// has somewhere to land.
@@ -196,6 +209,7 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &scenarioModels.ScenarioStepProgress{})
 	migrate(db, &scenarioModels.ScenarioFlag{})
 	migrate(db, &scenarioModels.ScenarioAssignment{})
+	migrate(db, &scenarioModels.LabPreparation{})
 	migrate(db, &scenarioModels.ParticipationArchive{})
 	migrate(db, &scenarioModels.ScenarioInstanceType{})
 	migrate(db, &scenarioModels.Challenge{})
@@ -276,6 +290,31 @@ func AutoMigrateAll(db *gorm.DB) {
 
 	// Scripts and texts live inline only; fold the ProjectFile copies back in
 	InlineFileBackedContent(db)
+
+	// After InlineFileBackedContent, which may still write the legacy
+	// scenarios.setup_script this copies into each lab's machine template.
+	if err := MigrateScenarioMachineTemplates(db); err != nil {
+		log.Fatalf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
+	}
+	// Logged, and startup goes on, but a surviving key breaks every freeze,
+	// copy and image edit: each writes image rows that name no lab, which the
+	// key refuses. Labs keep running. (Only Postgres has the key: the SQLite
+	// tests cannot show the failure; TestDropLabImageForeignKey_Postgres pins
+	// the drop.)
+	if err := DropLabImageForeignKey(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] drop the images' lab foreign key: %v", err)
+	}
+	// After MigrateScenarioMachineTemplates, which fills the legacy column this
+	// reads.
+	if err := MigrateLabMainMachines(db); err != nil {
+		log.Fatalf("[LAB-MACHINE-MIGRATION] %v", err)
+	}
+	// After MigrateLabMainMachines: it finds a template's lab through the
+	// lab's main machine. Labs run without a template's name; only the
+	// template picker misses it, so a failure is logged and startup goes on.
+	if err := BackfillMachineTemplateIdentity(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
+	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines
 	// below: EnsureFreePlanExists keys on the current name and would otherwise
@@ -1199,6 +1238,11 @@ func forEachFileBackedColumn(fn func(table, pointer, inline string) error) error
 }
 
 func copyLiveFileContentInline(tx *gorm.DB, table, pointer, inline string) error {
+	// scenarios.setup_script exists only in databases older than machine
+	// templates; a newer one never had a pointer to copy into it.
+	if !tx.Migrator().HasColumn(table, inline) {
+		return nil
+	}
 	liveFile := "FROM project_files WHERE project_files.id = " + table + "." + pointer + " AND project_files.deleted_at IS NULL"
 	return tx.Exec("UPDATE " + table + " SET " + inline + " = (SELECT content " + liveFile + ") " +
 		"WHERE " + pointer + " IS NOT NULL AND EXISTS (SELECT 1 " + liveFile + ")").Error

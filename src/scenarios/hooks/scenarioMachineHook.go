@@ -40,9 +40,12 @@ func (h *ScenarioMachineHook) Execute(ctx *hooks.HookContext) error {
 		}
 		scenario.Kind, _ = v["kind"].(string)
 		scenario.Machine, _ = v["machine"].(string)
-		scenario.MachineApps, _ = v["machine_apps"].(string)
-		scenario.MachineDisplay, _ = v["machine_display"].(string)
-		scenario.MachineBoot, _ = v["machine_boot"].(string)
+		machine := &models.MachineTemplate{}
+		machine.MachineApps, _ = v["machine_apps"].(string)
+		machine.MachineDisplay, _ = v["machine_display"].(string)
+		machine.MachineBoot, _ = v["machine_boot"].(string)
+		machine.ShellPrompt, _ = v["shell_prompt"].(string)
+		scenario.Machines = models.MainMachineOn(machine)
 	default:
 		return nil
 	}

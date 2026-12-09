@@ -22,7 +22,7 @@ import (
 func partialQuizScenario(t *testing.T, name string) models.Scenario {
 	t.Helper()
 	scenario := models.Scenario{
-		Name: name, Title: name, InstanceType: "ubuntu:22.04", SourceType: "seed", CreatedByID: "user-1",
+		Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), SourceType: "seed", CreatedByID: "user-1",
 		Steps: []models.ScenarioStep{{
 			Order: 0, Title: "Quiz", StepType: "quiz",
 			QuizScoringMode: models.QuizScoringPartial, QuizWrongPenalty: penaltyOf(0),
@@ -66,7 +66,7 @@ func TestQuizScoring_JSONExportReseed_KeepsScoringSettings(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &reimport))
 	reimport.Title = "quiz-scoring-json-copy"
 
-	copied, _, err := services.NewScenarioSeedService(sharedTestDB).SeedScenario(reimport, "user-2", nil)
+	copied, _, err := services.NewScenarioSeedService(sharedTestDB).SeedScenario(reimport, "user-2", nil, nil)
 	require.NoError(t, err)
 	assertPartialNoPenalty(t, loadOnlyStep(t, copied.ID))
 }
@@ -91,7 +91,7 @@ func TestQuizScoring_ArchiveExportImport_KeepsScoringSettings(t *testing.T) {
 	}
 	require.NoError(t, sharedTestDB.Delete(&original).Error)
 
-	imported, err := services.NewScenarioImporterService(sharedTestDB).ImportFromDirectory(dir, "user-1", nil, "upload")
+	imported, err := services.NewScenarioImporterService(sharedTestDB).ImportFromDirectory(dir, "user-1", nil, nil, "upload")
 	require.NoError(t, err)
 	require.Len(t, imported.Steps, 1)
 	assertPartialNoPenalty(t, imported.Steps[0])

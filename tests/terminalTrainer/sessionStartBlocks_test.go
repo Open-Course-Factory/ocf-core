@@ -662,7 +662,7 @@ func TestRegenerateKey_GlobalBlock_403AndOldKeyKept(t *testing.T) {
 func pausedScenarioRunOn(t *testing.T, db *gorm.DB, userID, terminalID string, scenarioOrg *uuid.UUID, assign scenarioModels.ScenarioAssignment) {
 	t.Helper()
 	scenario := scenarioModels.Scenario{
-		Name: "blk-paused-" + uuid.NewString()[:8], Title: "Paused run", InstanceType: "S", OsType: "deb",
+		Name: "blk-paused-" + uuid.NewString()[:8], Title: "Paused run", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "S", OsType: "deb"}),
 		CreatedByID: "teacher-blk", OrganizationID: scenarioOrg,
 	}
 	require.NoError(t, db.Create(&scenario).Error)

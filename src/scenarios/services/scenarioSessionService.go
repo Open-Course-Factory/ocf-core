@@ -9,11 +9,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -144,14 +146,14 @@ func isActiveSessionUniqueViolation(err error) bool {
 // pgUniqueViolation is PostgreSQL's SQLSTATE for unique_violation.
 const pgUniqueViolation = "23505"
 
-// requireActiveSession is the single owner of "may the learner act on this
+// RequireActiveSession is the single owner of "may the learner act on this
 // session right now". Provisioning is the case that matters: step setup can now
 // run mid-scenario, so a second browser tab could otherwise submit against a
 // container being rebuilt under it.
 // in_progress is accepted alongside active: it is the historical name for a
 // running session and still appears on rows created before the rename, so
 // rejecting it would lock those learners out of verify and submit entirely.
-func requireActiveSession(session *models.ScenarioSession) error {
+func RequireActiveSession(session *models.ScenarioSession) error {
 	if session.Status == statusActive || session.Status == statusInProgress {
 		return nil
 	}
@@ -173,6 +175,11 @@ type TerminalDeleteFunc func(terminalSessionID string) error
 // controller layer, same reason as TerminalStopFunc: no import cycle).
 type TerminalBuildCompleteFunc func(terminalSessionID string) error
 
+// TerminalClockRestartFunc gives a running terminal, and every machine of its
+// lab run, its plan's whole duration again from now (injected from the
+// controller layer, same reason as TerminalStopFunc).
+type TerminalClockRestartFunc func(terminalSessionID string) error
+
 // ScenarioSessionService manages the lifecycle of a student's scenario session
 type ScenarioSessionService struct {
 	db                  *gorm.DB
@@ -181,6 +188,7 @@ type ScenarioSessionService struct {
 	stopTerminal        TerminalStopFunc
 	deleteTerminal      TerminalDeleteFunc
 	buildComplete       TerminalBuildCompleteFunc
+	restartClock        TerminalClockRestartFunc
 }
 
 // NewScenarioSessionService creates a new session service with its dependencies
@@ -209,6 +217,12 @@ func (s *ScenarioSessionService) SetTerminalBuildCompleteFunc(fn TerminalBuildCo
 	s.buildComplete = fn
 }
 
+// SetTerminalClockRestartFunc sets the callback that restarts a prepared run's
+// machines' expiry when its learner opens it (StartPreparedRunClock).
+func (s *ScenarioSessionService) SetTerminalClockRestartFunc(fn TerminalClockRestartFunc) {
+	s.restartClock = fn
+}
+
 // finishBuild closes the provisioning window, taking back any feature the
 // container was given only to be built.
 //
@@ -225,9 +239,11 @@ func (s *ScenarioSessionService) finishBuild(sessionID uuid.UUID, terminalSessio
 	if s.buildComplete == nil || terminalSessionID == "" {
 		return
 	}
-	if err := s.buildComplete(terminalSessionID); err != nil {
-		slog.Error("scenario build window left open — session still holds its build-time features",
-			"session_id", sessionID, "terminal_session_id", terminalSessionID, "err", err)
+	for _, terminal := range s.runTerminals(terminalSessionID) {
+		if err := s.buildComplete(terminal); err != nil {
+			slog.Error("scenario build window left open — session still holds its build-time features",
+				"session_id", sessionID, "terminal_session_id", terminal, "err", err)
+		}
 	}
 }
 
@@ -280,13 +296,16 @@ func (s *ScenarioSessionService) StartScenario(userID string, scenarioID uuid.UU
 // with no step to start on.
 func (s *ScenarioSessionService) loadScenarioWithSteps(scenarioID uuid.UUID) (*models.Scenario, error) {
 	var scenario models.Scenario
-	if err := s.db.Preload("Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Machines.MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
 	}
 	if len(scenario.Steps) == 0 {
 		return nil, fmt.Errorf("scenario has no steps")
+	}
+	if _, err := scenario.Template(); err != nil {
+		return nil, err
 	}
 	return &scenario, nil
 }
@@ -641,11 +660,14 @@ var errBuildAbandoned = errors.New("run no longer provisioning")
 // the run.
 func (s *ScenarioSessionService) buildWorld(job buildJob) error {
 	s.writeLocalHostname(job)
-	s.writeShellPrompt(job)
+	s.writeShellPrompt(job, job.terminalID, job.scenario.MainTemplate())
 	if err := s.runScenarioSetup(job); err != nil {
 		return err
 	}
-	s.writeQuizAnswers(job.sessionID, job.terminalID)
+	runTerminals := s.runTerminals(job.terminalID)
+	for _, terminalID := range runTerminals {
+		s.writeQuizAnswers(job.sessionID, terminalID)
+	}
 	for i := range job.scenario.Steps {
 		step := &job.scenario.Steps[i]
 		if step.Order > job.throughOrder {
@@ -658,7 +680,9 @@ func (s *ScenarioSessionService) buildWorld(job buildJob) error {
 
 	// Say so once, loudly, if this scenario wants banners on an image that
 	// cannot draw them. The symptom is otherwise just "nothing happens".
-	s.warnIfEffectsUnsupported(job.terminalID, job.scenario, job.sessionID)
+	for _, terminalID := range runTerminals {
+		s.warnIfEffectsUnsupported(terminalID, job.scenario, job.sessionID)
+	}
 	return nil
 }
 
@@ -707,7 +731,9 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
-	if job.scenario.SetupScript != "" {
+	if slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool {
+		return m.MachineTemplate != nil && m.MachineTemplate.SetupScript != ""
+	}) {
 		return true
 	}
 	for i := range job.scenario.Steps {
@@ -734,23 +760,151 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
-	setupScript := install + job.scenario.SetupScript
+	// Every machine is set up at once: the machines of a lab run are
+	// independent until its steps run, which come after.
+	var setups setupGroup
+	setups.Go(func() error {
+		if err := s.runMachineSetup(job.terminalID, job.scenario, install+job.scenario.MainTemplate().SetupScript, job); err != nil {
+			return fmt.Errorf("scenario setup script: %w", err)
+		}
+		return nil
+	})
+	setups.Go(func() error { return s.runLabMachineSetups(job, install) })
+	return setups.Wait()
+}
+
+// stepTerminal is the terminal every action of step acts on in the run whose
+// terminal is runTerminalID: the step's machine's (RunMachineTerminal). The
+// one place a step's actions find their machine.
+func (s *ScenarioSessionService) stepTerminal(runTerminalID string, step *models.ScenarioStep) (string, error) {
+	return RunMachineTerminal(s.db, runTerminalID, step.Machine)
+}
+
+// runTerminals are the terminals of every machine of the run, its own alone
+// when they cannot be read.
+func (s *ScenarioSessionService) runTerminals(runTerminalID string) []string {
+	terminals, err := terminalModels.RunSessionIDs(s.db, runTerminalID)
+	if err != nil {
+		return []string{runTerminalID}
+	}
+	return terminals
+}
+
+// stepMachineView is the lab seen from the machine of its step at stepOrder:
+// the environment of that step's scripts is its machine's. The lab itself
+// for a step on the main machine, or a machine not loaded.
+func stepMachineView(lab *models.Scenario, stepOrder int) *models.Scenario {
+	step := FindStepByOrder(lab.Steps, stepOrder)
+	if step == nil || step.Machine == "" {
+		return lab
+	}
+	for _, machine := range lab.Machines {
+		if machine.Name == step.Machine && machine.MachineTemplate != nil {
+			view := labMachineView(lab, machine)
+			return &view
+		}
+	}
+	return lab
+}
+
+// runLabMachineSetups builds each machine of a lab run but the main one, on
+// its own terminal, as the main machine is built: its template's shell
+// prompt, the vocabulary, then its template's setup script.
+func (s *ScenarioSessionService) runLabMachineSetups(job buildJob, install string) error {
+	if len(job.scenario.Machines) <= 1 {
+		return nil
+	}
+	terminals, err := RunMachineTerminals(s.db, job.terminalID)
+	if err != nil {
+		return err
+	}
+	// The machines are independent: their setups run side by side.
+	var setups setupGroup
+	setups.SetLimit(labSetupConcurrency)
+	machines := slices.SortedFunc(slices.Values(job.scenario.Machines), func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
+	for _, machine := range machines {
+		if machine.Order == models.MainMachineOrder {
+			continue
+		}
+		terminal, ok := terminals[machine.Name]
+		if !ok || machine.MachineTemplate == nil {
+			return fmt.Errorf("%w: %s", ErrRunMachineMissing, machine.Name)
+		}
+		setups.Go(func() error { return s.setUpLabMachine(job, machine, terminal, install) })
+	}
+	return setups.Wait()
+}
+
+// setupGroup runs machine setups side by side. A setup that panics is raised
+// again in the goroutine that waits, where the build recovers it as it
+// recovers its own: a panic in a setup's goroutine would end the process.
+type setupGroup struct {
+	errgroup.Group
+	once     sync.Once
+	panicked any
+}
+
+func (g *setupGroup) Go(setup func() error) {
+	g.Group.Go(func() error {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("machine setup panicked", "panic", r, "stack", string(debug.Stack()))
+				g.once.Do(func() { g.panicked = r })
+			}
+		}()
+		return setup()
+	})
+}
+
+func (g *setupGroup) Wait() error {
+	err := g.Group.Wait()
+	if g.panicked != nil {
+		panic(g.panicked)
+	}
+	return err
+}
+
+// labSetupConcurrency is how many machines of a lab run are set up at once.
+const labSetupConcurrency = 4
+
+// setUpLabMachine writes a machine's shell prompt and runs its template's
+// setup script, unless the run was abandoned meanwhile.
+func (s *ScenarioSessionService) setUpLabMachine(job buildJob, machine models.ScenarioMachine, terminal, install string) error {
+	if !s.heartbeat(job.sessionID, job.phase) {
+		return errBuildAbandoned
+	}
+	s.writeShellPrompt(job, terminal, machine.MachineTemplate)
+	view := labMachineView(job.scenario, machine)
+	if err := s.runMachineSetup(terminal, &view, install+machine.MachineTemplate.SetupScript, job); err != nil {
+		return fmt.Errorf("machine %s setup script: %w", machine.Name, err)
+	}
+	return nil
+}
+
+// labSetupsTimeout is the wait the setups of a lab's machines other than the
+// main one add to a build: labSetupConcurrency at a time, each under the
+// setup script's timeout.
+func (s *ScenarioSessionService) labSetupsTimeout(scenarioID uuid.UUID, steps []models.ScenarioStep) int {
+	var machines int64
+	if err := s.db.Model(&models.ScenarioMachine{}).Where("scenario_id = ?", scenarioID).Count(&machines).Error; err != nil || machines <= 1 {
+		return 0
+	}
+	batches := (int(machines) - 1 + labSetupConcurrency - 1) / labSetupConcurrency
+	return batches * effectiveTimeout(steps, &models.ScenarioStep{Order: scenarioSetupOrder})
+}
+
+// runMachineSetup runs a machine's setup script on its terminal, with the
+// environment its template gives (lab is the lab seen from that machine).
+func (s *ScenarioSessionService) runMachineSetup(terminalID string, lab *models.Scenario, setupScript string, job buildJob) error {
 	if setupScript == "" {
 		return nil
 	}
-
 	slog.Info("executing scenario setup script", "session_id", job.sessionID, "script_len", len(setupScript))
-	// Create a temporary step-like structure for executeBackgroundScript
-	setupStep := &models.ScenarioStep{
-		Order:            scenarioSetupOrder,
-		BackgroundScript: setupScript,
-	}
 	// The scenario-level setup script is not a step and has no "current"
 	// flag; crash_traps scenarios hand it the whole set through config.json.
-	if _, err := s.executeBackgroundScript(job.terminalID, job.scenario, setupStep, provisioningEnv(job.scenario, job.locale)); err != nil {
-		return fmt.Errorf("scenario setup script: %w", err)
-	}
-	return nil
+	setupStep := &models.ScenarioStep{Order: scenarioSetupOrder, BackgroundScript: setupScript}
+	_, err := s.executeBackgroundScript(terminalID, lab, setupStep, provisioningEnv(lab, job.locale))
+	return err
 }
 
 // buildStep runs one step's background script and plants its flag.
@@ -760,12 +914,16 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 // is the one the learner submitted.
 func (s *ScenarioSessionService) buildStep(job buildJob, step *models.ScenarioStep) error {
 	current := step.Order == job.throughOrder
+	terminalID, err := s.stepTerminal(job.terminalID, step)
+	if err != nil {
+		return err
+	}
 
 	if step.BackgroundScript != "" {
 		if !s.heartbeat(job.sessionID, job.phase) {
 			return errBuildAbandoned
 		}
-		stdout, err := s.executeBackgroundScript(job.terminalID, job.scenario, step, stepProvisioningEnv(job.scenario, job.flags, step.Order, job.locale))
+		stdout, err := s.executeBackgroundScript(terminalID, job.scenario, step, stepProvisioningEnv(job.scenario, job.flags, step.Order, job.locale))
 		if err != nil {
 			return fmt.Errorf("step %d setup: %w", step.Order, err)
 		}
@@ -778,13 +936,13 @@ func (s *ScenarioSessionService) buildStep(job buildJob, step *models.ScenarioSt
 	// escalated to setup_failed: that would stop the terminal over a flag the
 	// learner can get back with reprovision-step.
 	if len(job.flags) > 0 {
-		_ = s.deploySingleFlagToContainer(job.terminalID, job.scenario, job.flags, step.Order)
+		_ = s.deploySingleFlagToContainer(terminalID, job.scenario, job.flags, step.Order)
 	}
 
 	if current {
 		// The intro cannot be drawn now — no console has attached yet — so it
 		// is staged as the MOTD and rendered when the learner's shell starts.
-		s.stageIntroForLogin(job.terminalID, step, job.sessionID)
+		s.stageIntroForLogin(terminalID, step, job.sessionID)
 		// The foreground script cannot be typed now either: it waits for the
 		// learner's own console (DeliverPendingForeground). A console already
 		// open may be a supervisor's, who must never be typed at.
@@ -928,10 +1086,7 @@ const ocfSessionUserEnv = "OCF_SESSION_USER"
 // Returns nil when there is nothing to pass, so a scenario without flags sends
 // exactly the request it sends today rather than an empty, confusing variable.
 func stepProvisioningEnv(scenario *models.Scenario, flags []models.ScenarioFlag, stepOrder int, locale string) map[string]string {
-	env := provisioningEnv(scenario, locale)
-	if scenario == nil {
-		return env
-	}
+	env := provisioningEnv(stepMachineView(scenario, stepOrder), locale)
 	flag := findFlagByStepOrder(flags, stepOrder)
 	if flag == nil || flag.ExpectedFlag == "" {
 		return env
@@ -991,8 +1146,10 @@ func provisioningEnv(scenario *models.Scenario, locale string) map[string]string
 	// rather than written a second time in a setup script: two copies of one
 	// uid disagree eventually, and the day they do the learner owns nothing in
 	// their own world and every mission fails on a permission error.
-	if scenario != nil && scenario.SessionUser != nil {
-		env[ocfSessionUserEnv] = strconv.Itoa(*scenario.SessionUser)
+	// The caller checked scenario.Template(): a template missing here is a
+	// bug to surface, not a root build to run quietly.
+	if sessionUser := scenario.MainTemplate().SessionUser; sessionUser != nil {
+		env[ocfSessionUserEnv] = strconv.Itoa(*sessionUser)
 	}
 	if len(env) == 0 {
 		return nil
@@ -1072,6 +1229,15 @@ func (s *ScenarioSessionService) adoptScriptChosenAnswer(stdout string, flags []
 //
 // The foreground script runs last, after the environment it acts on exists.
 func (s *ScenarioSessionService) runStepProvisioning(sessionID uuid.UUID, terminalSessionID string, scenario *models.Scenario, flags []models.ScenarioFlag, step *models.ScenarioStep, locale string) error {
+	// The step's script runs as the template's session user: a run loaded
+	// without its template would run it as root, so it does not run at all.
+	if _, err := scenario.Template(); err != nil {
+		return err
+	}
+	terminalSessionID, err := s.stepTerminal(terminalSessionID, step)
+	if err != nil {
+		return err
+	}
 	s.writeQuizAnswers(sessionID, terminalSessionID)
 	stdout, scriptErr := s.executeBackgroundScript(terminalSessionID, scenario, step, stepProvisioningEnv(scenario, flags, step.Order, locale))
 	s.adoptScriptChosenAnswer(stdout, flags, step)
@@ -1112,7 +1278,6 @@ func (s *ScenarioSessionService) runForegroundScript(sessionID uuid.UUID, termin
 	if script == "" {
 		return
 	}
-
 	err := s.verificationService.WriteToConsole(terminalSessionID, script)
 	switch {
 	case err == nil:
@@ -1122,6 +1287,45 @@ func (s *ScenarioSessionService) runForegroundScript(sessionID uuid.UUID, termin
 		s.leaveForegroundPending(sessionID, step)
 	default:
 		slog.Warn("failed to send foreground script to console", "step_order", step.Order, "err", err)
+	}
+}
+
+// LearnerConsoleAttached is the console-attach observer: the learner's own
+// console has opened on terminalSessionID.
+func (s *ScenarioSessionService) LearnerConsoleAttached(terminalSessionID string) {
+	s.StartPreparedRunClock(terminalSessionID)
+	s.MarkRunReady(terminalSessionID)
+	s.DeliverPendingForeground(terminalSessionID)
+}
+
+// StartPreparedRunClock starts the clock of a run a trainer prepared
+// (ClockStartsOnOpen) on its learner's first console attach: the run's
+// StartedAt becomes now and its machines get the plan's whole duration again.
+// The run held its budget from the preparation; only its time moves.
+//
+// The mark is claimed before tt-backend is asked, so of two attaches racing
+// (a reload, a second tab, a second machine's console) exactly one restarts
+// the clock. Should tt-backend refuse, the claim is put back and the next
+// attach tries again.
+func (s *ScenarioSessionService) StartPreparedRunClock(terminalSessionID string) {
+	if terminalSessionID == "" || s.restartClock == nil {
+		return
+	}
+	run, err := s.FindSessionByTerminal(terminalSessionID)
+	if err != nil || !run.ClockStartsOnOpen || run.TerminalSessionID == nil {
+		return // no run, or not a prepared one waiting for its learner
+	}
+	claim := s.db.Model(&models.ScenarioSession{}).Where("id = ? AND clock_starts_on_open = ?", run.ID, true).
+		Updates(map[string]any{"clock_starts_on_open": false, "started_at": time.Now()})
+	if claim.Error != nil || claim.RowsAffected != 1 {
+		return // another attach started it
+	}
+	if err := s.restartClock(*run.TerminalSessionID); err != nil {
+		slog.Warn("could not restart a prepared run's clock; the next attach tries again", "session_id", run.ID, "err", err)
+		if restoreErr := s.db.Model(&models.ScenarioSession{}).Where("id = ?", run.ID).
+			Updates(map[string]any{"clock_starts_on_open": true, "started_at": run.StartedAt}).Error; restoreErr != nil {
+			slog.Error("could not put a prepared run's clock back to wait for its learner", "session_id", run.ID, "err", restoreErr)
+		}
 	}
 }
 
@@ -1147,6 +1351,20 @@ func (s *ScenarioSessionService) DeliverPendingForeground(terminalSessionID stri
 	}
 	order := *session.PendingForegroundOrder
 
+	var step models.ScenarioStep
+	if err := s.db.Where("scenario_id = ? AND \"order\" = ?", session.ScenarioID, order).First(&step).Error; err != nil {
+		slog.Error("could not load the step of a pending foreground script", "session_id", session.ID, "step_order", order, "err", err)
+		return
+	}
+	// The script waits for its own machine's console, in a lab run.
+	if session.TerminalSessionID == nil {
+		return
+	}
+	stepTerminal, err := s.stepTerminal(*session.TerminalSessionID, &step)
+	if err != nil || stepTerminal != terminalSessionID {
+		return
+	}
+
 	claim := s.db.Model(&models.ScenarioSession{}).
 		Where("id = ? AND pending_foreground_order = ? AND current_step = ? AND status IN ?",
 			session.ID, order, order, []string{statusActive, statusInProgress, statusProvisioning}).
@@ -1159,11 +1377,6 @@ func (s *ScenarioSessionService) DeliverPendingForeground(terminalSessionID stri
 		return // another attach typed it, or the run has moved on
 	}
 
-	var step models.ScenarioStep
-	if err := s.db.Where("scenario_id = ? AND \"order\" = ?", session.ScenarioID, order).First(&step).Error; err != nil {
-		slog.Error("could not load the step of a pending foreground script", "session_id", session.ID, "step_order", order, "err", err)
-		return
-	}
 	script := step.ForegroundScript
 	if err := s.verificationService.WriteToConsole(terminalSessionID, script); err != nil {
 		// Put it back, guarded the same way, so the learner's next attach
@@ -1243,7 +1456,9 @@ func (s *ScenarioSessionService) runAsyncStepProvisioning(sessionID uuid.UUID, t
 		slog.Error("step provisioning failed", "session_id", sessionID, "step_order", step.Order, "err", err)
 		s.failStepProvisioning(sessionID)
 		if _, hasIntro := introBanner(step); hasIntro {
-			s.releaseHeldScreen(&terminalSessionID)
+			if stepTerminal, err := s.stepTerminal(terminalSessionID, step); err == nil {
+				s.releaseHeldScreen(&stepTerminal)
+			}
 		}
 		return
 	}
@@ -1269,7 +1484,9 @@ func (s *ScenarioSessionService) runAsyncStepProvisioning(sessionID uuid.UUID, t
 	// the outro held stays up for the whole wait instead of being taken down at
 	// the moment the wait begins.
 	if banner, ok := introBanner(step); ok {
-		s.drawBanner(terminalSessionID, banner, sessionID, step.Order, "--resume")
+		if stepTerminal, err := s.stepTerminal(terminalSessionID, step); err == nil {
+			s.drawBanner(stepTerminal, banner, sessionID, step.Order, "--resume")
+		}
 	}
 }
 
@@ -1364,7 +1581,7 @@ func (s *ScenarioSessionService) setSessionRunState(sessionID uuid.UUID, status 
 // a goroutine on the job; a completed or abandoned one has no run to repair.
 func (s *ScenarioSessionService) loadReprovisionableSession(sessionID uuid.UUID) (*models.ScenarioSession, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1419,7 +1636,10 @@ func (s *ScenarioSessionService) CurrentStepProvisioningTimeout(session *models.
 	}
 	replaysEarlierSteps := session.IsPreview && !isInitialSetup(steps, step)
 	if session.ProvisioningPhase == provisioningPhaseReplay || replaysEarlierSteps {
-		return replayProvisioningTimeout(steps, session.CurrentStep)
+		return replayProvisioningTimeout(steps, session.CurrentStep) + s.labSetupsTimeout(session.ScenarioID, steps)
+	}
+	if isInitialSetup(steps, step) {
+		return effectiveTimeout(steps, step) + s.labSetupsTimeout(session.ScenarioID, steps)
 	}
 	return effectiveTimeout(steps, step)
 }
@@ -1441,9 +1661,9 @@ func (s *ScenarioSessionService) GetCurrentStep(sessionID uuid.UUID) (*dto.Curre
 		// No content yet, but the kind of step being prepared: the page lays
 		// out a quiz differently from a terminal step and should open on the
 		// right one.
-		stepType := ""
+		stepType, machine := "", ""
 		if i := slices.IndexFunc(session.Scenario.Steps, func(st models.ScenarioStep) bool { return st.Order == session.CurrentStep }); i >= 0 {
-			stepType = session.Scenario.Steps[i].StepType
+			stepType, machine = session.Scenario.Steps[i].StepType, session.Scenario.Steps[i].Machine
 		}
 		return &dto.CurrentStepResponse{
 			StepOrder:  session.CurrentStep,
@@ -1451,6 +1671,7 @@ func (s *ScenarioSessionService) GetCurrentStep(sessionID uuid.UUID) (*dto.Curre
 			Title:      "Setting up environment...",
 			Status:     "provisioning",
 			StepType:   stepType,
+			Machine:    machine,
 		}, nil
 	}
 
@@ -1645,6 +1866,7 @@ func (s *ScenarioSessionService) buildStepResponse(session *models.ScenarioSessi
 		HasFlag:               step.HasFlag,
 		StepType:              step.StepType,
 		Resettable:            step.CanReset(),
+		Machine:               step.Machine,
 		TextContent:           textContent,
 		ShowImmediateFeedback: step.ShowImmediateFeedback,
 		QuizScoringMode:       step.ScoringMode(),
@@ -1677,13 +1899,13 @@ func (s *ScenarioSessionService) buildStepResponse(session *models.ScenarioSessi
 // VerifyCurrentStep runs the verify script for the current step.
 func (s *ScenarioSessionService) VerifyCurrentStep(sessionID uuid.UUID) (*dto.VerifyStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
 	}
 
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	if currentStepCompleted(&session) {
@@ -1727,8 +1949,11 @@ func (s *ScenarioSessionService) VerifyCurrentStep(sessionID uuid.UUID) (*dto.Ve
 	if currentStep.VerifyScript == "" {
 		passed = true
 	} else {
-		var err error
-		passed, output, err = s.verificationService.VerifyStep(*session.TerminalSessionID, currentStep)
+		terminalSessionID, err := s.stepTerminal(*session.TerminalSessionID, currentStep)
+		if err != nil {
+			return nil, fmt.Errorf("verification failed: %w", err)
+		}
+		passed, output, err = s.verificationService.VerifyStep(terminalSessionID, currentStep)
 		if err != nil {
 			return nil, fmt.Errorf("verification failed: %w", err)
 		}
@@ -1790,12 +2015,12 @@ var ErrSkipRaced = errors.New("the session moved to another step meanwhile, relo
 // in — the same contract pause/resume already relies on.
 func (s *ScenarioSessionService) SkipToStep(sessionID uuid.UUID, targetOrder int) (*dto.SkipToStepResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
 	}
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	DropForeignTerminal(s.db, &session)
@@ -1855,15 +2080,24 @@ const testVerifyOutputLimit = 16 * 1024
 // completed — so an author can try a check on their preview as often as they
 // like without moving it.
 func (s *ScenarioSessionService) TestVerifyScript(session *models.ScenarioSession, script string) (*dto.TestVerifyScriptResponse, error) {
-	if err := requireActiveSession(session); err != nil {
+	if err := RequireActiveSession(session); err != nil {
 		return nil, err
 	}
 	if session.TerminalSessionID == nil {
 		return nil, fmt.Errorf("%w: no terminal session attached", ErrSessionNotActive)
 	}
 
+	var current models.ScenarioStep
+	if err := s.db.Where("scenario_id = ? AND \"order\" = ?", session.ScenarioID, session.CurrentStep).First(&current).Error; err != nil {
+		return nil, fmt.Errorf("load the current step: %w", err)
+	}
+	terminalSessionID, err := s.stepTerminal(*session.TerminalSessionID, &current)
+	if err != nil {
+		return nil, err
+	}
+
 	started := time.Now()
-	exitCode, output, err := RunVerifyScript(s.verificationService, *session.TerminalSessionID, script)
+	exitCode, output, err := RunVerifyScript(s.verificationService, terminalSessionID, script)
 	if err != nil {
 		return nil, err
 	}
@@ -1922,7 +2156,7 @@ func (s *ScenarioSessionService) passCurrentStep(session *models.ScenarioSession
 // answers with no score, and the response never carries a correction.
 func (s *ScenarioSessionService) SubmitQuiz(sessionID uuid.UUID, input dto.SubmitQuizInput) (*dto.SubmitQuizResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -1933,7 +2167,7 @@ func (s *ScenarioSessionService) SubmitQuiz(sessionID uuid.UUID, input dto.Submi
 		return nil, err
 	}
 
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	if currentStepCompleted(&session) {
@@ -2126,7 +2360,7 @@ func quizQuestionResults(questions []models.ScenarioStepQuestion, graded QuizGra
 // SubmitFlag validates a flag submission for the current step.
 func (s *ScenarioSessionService) SubmitFlag(sessionID uuid.UUID, submittedFlag string) (*dto.SubmitFlagResponse, error) {
 	var session models.ScenarioSession
-	if err := s.db.Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
+	if err := s.db.Preload("Scenario.Machines.MachineTemplate").Preload("Scenario.Steps", func(db *gorm.DB) *gorm.DB {
 		return db.Order("\"order\" ASC")
 	}).Preload("StepProgress").Preload("Flags").First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
@@ -2137,7 +2371,7 @@ func (s *ScenarioSessionService) SubmitFlag(sessionID uuid.UUID, submittedFlag s
 		return nil, err
 	}
 
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 	if currentStepCompleted(&session) {
@@ -2272,6 +2506,7 @@ func (s *ScenarioSessionService) GetMySessions(userID string) ([]dto.MySessionRe
 			TerminalSessionID: session.TerminalSessionID,
 			IsPreview:         session.IsPreview,
 			Resumable:         mode != ResumeModeNone,
+			EndsOnStop:        EndsOnStop(&session, terminal, session.Scenario.CrashTraps),
 			ResumeMode:        string(mode),
 			OrganizationID:    RunOrganization(terminal, &session.Scenario),
 			Locale:            session.Locale,
@@ -2305,9 +2540,13 @@ func (s *ScenarioSessionService) AbandonOwnRun(session *models.ScenarioSession) 
 }
 
 // CleanUpDeletedScenario abandons every open run of a scenario and deletes its
-// assignments, so no learner keeps a run or a class card on a deleted lab.
-// It takes the db so callers can run it inside their delete transaction, and
-// returns the abandoned runs for ReleaseTerminals after the commit.
+// assignments, so no learner keeps a run or a class card on a deleted lab,
+// and deletes its machines, switches and cables. The lab's machine templates
+// stay: deleting a lab never deletes a template, its own one becomes unused
+// for its managers to keep, promote or delete. It takes the db so callers can
+// run it inside their delete transaction, before or after the scenario row is
+// deleted, and returns the abandoned runs for
+// ReleaseTerminals after the commit.
 func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.ScenarioSession, error) {
 	runs, err := AbandonOpenRuns(db, "scenario_id = ?", scenarioID)
 	if err != nil {
@@ -2316,7 +2555,21 @@ func CleanUpDeletedScenario(db *gorm.DB, scenarioID uuid.UUID) ([]models.Scenari
 	if err := db.Where("scenario_id = ?", scenarioID).Delete(&models.ScenarioAssignment{}).Error; err != nil {
 		return nil, fmt.Errorf("delete assignments: %w", err)
 	}
+	if err := deleteLabNetwork(db, scenarioID); err != nil {
+		return nil, err
+	}
 	return runs, nil
+}
+
+// deleteLabNetwork soft-deletes the deleted lab's cables, switches and
+// machines: they go with it, as nothing runs them any more.
+func deleteLabNetwork(db *gorm.DB, scenarioID uuid.UUID) error {
+	for _, part := range []any{&models.ScenarioCable{}, &models.ScenarioSwitch{}, &models.ScenarioMachine{}} {
+		if err := db.Where("scenario_id = ?", scenarioID).Delete(part).Error; err != nil {
+			return fmt.Errorf("delete the lab's %T rows: %w", part, err)
+		}
+	}
+	return nil
 }
 
 // AbandonOpenRuns abandons the open runs matching query/args and returns them
@@ -2432,8 +2685,13 @@ func (s *ScenarioSessionService) AbandonSession(sessionID uuid.UUID) error {
 // must never disagree about which run a reused terminal belongs to.
 func (s *ScenarioSessionService) FindSessionByTerminal(terminalSessionID string) (*models.ScenarioSession, error) {
 	var session models.ScenarioSession
+	// A lab run's machine leads to the run, which names its main machine.
+	terminals, err := terminalModels.RunSessionIDs(s.db, terminalSessionID)
+	if err != nil {
+		return nil, err
+	}
 	// A run whose user is not the terminal's owner never shadows the owner's run.
-	err := s.db.Where("terminal_session_id = ?", terminalSessionID).
+	err = s.db.Where("terminal_session_id IN ?", terminals).
 		Where("NOT EXISTS (SELECT 1 FROM terminals t WHERE t.session_id = ? AND t.user_id <> scenario_sessions.user_id)", terminalSessionID).
 		Order("created_at DESC").
 		First(&session).Error
@@ -2530,7 +2788,7 @@ func (s *ScenarioSessionService) RevealHint(sessionID uuid.UUID, stepOrder int, 
 	if err := s.db.First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
 	}
-	if err := requireActiveSession(&session); err != nil {
+	if err := RequireActiveSession(&session); err != nil {
 		return nil, err
 	}
 
@@ -2807,7 +3065,7 @@ func (s *ScenarioSessionService) deploySingleFlagToContainer(terminalSessionID s
 	return nil
 }
 
-// deployChallengeConfig pushes /etc/challenge/config.json to the container.
+// deployChallengeConfig pushes /etc/challenge/config.json to the run's containers.
 // This is required for crash_traps scenarios where setup.sh reads flags from this file.
 // The config contains the student ID, all flags (keyed by step order), and the initial password.
 func (s *ScenarioSessionService) deployChallengeConfig(terminalSessionID string, scenario *models.Scenario, session *models.ScenarioSession, userID string) error {
@@ -2833,9 +3091,12 @@ func (s *ScenarioSessionService) deployChallengeConfig(terminalSessionID string,
 		return fmt.Errorf("failed to marshal challenge config: %w", err)
 	}
 
-	// Push to /tmp/ (tt-backend restricts paths), setup.sh will move it
-	if err := s.verificationService.PushFile(terminalSessionID, "/tmp/challenge_config.json", string(configJSON), "0600"); err != nil {
-		return fmt.Errorf("failed to push challenge config: %w", err)
+	// Push to /tmp/ (tt-backend restricts paths), setup.sh will move it. Every
+	// machine of a lab run gets it: any of them may run the setup that reads it.
+	for _, terminalID := range s.runTerminals(terminalSessionID) {
+		if err := s.verificationService.PushFile(terminalID, "/tmp/challenge_config.json", string(configJSON), "0600"); err != nil {
+			return fmt.Errorf("failed to push challenge config: %w", err)
+		}
 	}
 
 	slog.Info("deployed challenge config", "session_id", session.ID, "flags_count", len(flagsMap))
@@ -2913,18 +3174,8 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 	if s.verificationService == nil {
 		return "", fmt.Errorf("verification service not available")
 	}
-
 	timeout := effectiveTimeout(scenario.Steps, step)
-
-	interpreter := parseShebang(bgScript)
-
-	// Inject "set -e" so any failing command stops the script immediately.
-	// Without this, scripts without explicit error handling silently continue
-	// after failures (e.g., failed downloads) and exit 0.
-	bgScript = injectSetE(bgScript)
-
-	tmpPath := fmt.Sprintf("/root/.ocf_bg_%d.sh", step.Order)
-	exitCode, stdout, stderr, err := runScriptInContainer(s.verificationService, terminalSessionID, interpreter, bgScript, tmpPath, env, timeout)
+	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, bgScript, step.Order, env, timeout)
 
 	if err != nil {
 		slog.Error("background script failed to execute", "step_order", step.Order, "err", err, "stdout", truncateLog(stdout), "stderr", truncateLog(stderr))
@@ -2936,6 +3187,34 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 	}
 	slog.Info("background script completed", "step_order", step.Order, "exit_code", 0)
 	return stdout, nil
+}
+
+// runBuildScript runs a script that builds a run's machine — the machine's
+// setup script or a step's background script — as every run does: through
+// its shebang's interpreter, with set -e injected so any failing command
+// stops it rather than leave a broken environment behind, pushed to a file
+// under /root/ when too long to pass inline.
+func (s *ScenarioSessionService) runBuildScript(terminalSessionID, script string, order int, env map[string]string, timeout int) (int, string, string, error) {
+	tmpPath := fmt.Sprintf("/root/.ocf_bg_%d.sh", order)
+	return runScriptInContainer(s.verificationService, terminalSessionID, parseShebang(script), injectSetE(script), tmpPath, env, timeout)
+}
+
+// MachineSetupResult is what the machine's setup script did on a test boot:
+// what it printed and its exit status.
+type MachineSetupResult struct {
+	Output   string
+	ExitCode int
+}
+
+// RunMachineSetup runs the setup script of run's machine on terminalSessionID
+// as a lab run's setup runs it (runBuildScript, the run's environment and its
+// initial-setup timeout), then closes the build window whatever the script
+// did. For a test boot: a run of no lab, so no lexicon and no flags.
+func (s *ScenarioSessionService) RunMachineSetup(terminalSessionID string, run *models.Scenario) (MachineSetupResult, error) {
+	defer s.finishBuild(uuid.Nil, terminalSessionID)
+	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, run.MainTemplate().SetupScript, scenarioSetupOrder,
+		provisioningEnv(run, ""), bgScriptTimeoutInitial)
+	return MachineSetupResult{Output: combinedOutput(stdout, stderr), ExitCode: exitCode}, err
 }
 
 // findExistingSession reports the session that stands between this learner and a
@@ -3086,6 +3365,25 @@ func RunResumeMode(session *models.ScenarioSession, terminal *terminalModels.Ter
 		return ResumeModeRebuild
 	}
 	return ResumeModeNone
+}
+
+// EndsOnStop says stopping the run's terminal now ends the run: the run can
+// be resumed today, and RunResumeMode, judging the terminal as the stop
+// leaves it (Terminal.StateAfterStop), says it no longer can. A run with
+// nothing to stop is not ended by a stop.
+func EndsOnStop(session *models.ScenarioSession, terminal *terminalModels.Terminal, crashTraps bool) bool {
+	if terminal == nil || RunResumeMode(session, terminal, crashTraps) == ResumeModeNone {
+		return false
+	}
+	stopped := *terminal
+	stopped.State = terminal.StateAfterStop()
+	return RunResumeMode(session, &stopped, crashTraps) == ResumeModeNone
+}
+
+// ExistingRun is the learner's open run of the scenario and how it can be
+// resumed (findExistingSession); nil when they have none.
+func (s *ScenarioSessionService) ExistingRun(userID string, scenarioID uuid.UUID) (*models.ScenarioSession, ResumeMode, error) {
+	return findExistingSession(s.db, userID, scenarioID)
 }
 
 // HasResumableRun reports whether the learner has a run of this scenario they

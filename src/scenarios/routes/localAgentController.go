@@ -168,7 +168,7 @@ func (c *LocalAgentController) scenarioRunOn(terminalID string) models.Scenario 
 	var scenario models.Scenario
 	run, err := services.NewScenarioSessionService(c.db, nil, nil).FindSessionByTerminal(terminalID)
 	if err == nil {
-		c.db.First(&scenario, "id = ?", run.ScenarioID)
+		c.db.Preload("Machines.MachineTemplate").First(&scenario, "id = ?", run.ScenarioID)
 	}
 	return scenario
 }

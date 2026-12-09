@@ -1,0 +1,148 @@
+package dto
+
+import (
+	"time"
+
+	"soli/formations/src/scenarios/models"
+
+	"github.com/google/uuid"
+)
+
+// CreateMachineTemplateInput is a new machine template. Binding tags are
+// inert on entity routes: the template hooks validate it.
+type CreateMachineTemplateInput struct {
+	Name             string               `json:"name" mapstructure:"name"`
+	Title            string               `json:"title" mapstructure:"title"`
+	Description      string               `json:"description" mapstructure:"description"`
+	OrganizationID   *uuid.UUID           `json:"organization_id" mapstructure:"organization_id"`
+	IsPublic         bool                 `json:"is_public" mapstructure:"is_public"`
+	Kind             string               `json:"kind" mapstructure:"kind"`
+	Ports            []models.MachinePort `json:"ports" mapstructure:"ports"`
+	InstanceKind     string               `json:"instance_kind" mapstructure:"instance_kind"`
+	BrowserReady     bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Disks            []models.MachineDisk `json:"disks" mapstructure:"disks"`
+	InstanceType     string               `json:"instance_type" mapstructure:"instance_type"`
+	OsType           string               `json:"os_type" mapstructure:"os_type"`
+	Hostname         string               `json:"hostname" mapstructure:"hostname"`
+	ShellPrompt      string               `json:"shell_prompt" mapstructure:"shell_prompt"`
+	SessionUser      *int                 `json:"session_user" mapstructure:"session_user"`
+	RequiredFeatures string               `json:"required_features" mapstructure:"required_features"`
+	BuildFeatures    string               `json:"build_features" mapstructure:"build_features"`
+	SetupScript      string               `json:"setup_script" mapstructure:"setup_script"`
+	MachineApps      string               `json:"machine_apps" mapstructure:"machine_apps"`
+	MachineDisplay   string               `json:"machine_display" mapstructure:"machine_display"`
+	MachineBoot      string               `json:"machine_boot" mapstructure:"machine_boot"`
+	// CompatibleInstanceTypes are the distributions the machine boots, first
+	// choice first, as on a lab.
+	CompatibleInstanceTypes []MachineImageInput `json:"compatible_instance_types" mapstructure:"compatible_instance_types"`
+}
+
+// MachineImageInput is one distribution a template boots.
+type MachineImageInput struct {
+	InstanceType string `json:"instance_type" mapstructure:"instance_type"`
+	OsType       string `json:"os_type" mapstructure:"os_type"`
+	Priority     int    `json:"priority" mapstructure:"priority"`
+}
+
+// EditMachineTemplateInput changes a machine template. The organization and
+// the author are not editable. Mode says what happens to the labs running on
+// the template (MachineTemplateEditMode*); a template no lab uses needs none.
+type EditMachineTemplateInput struct {
+	Name             *string               `json:"name" mapstructure:"name"`
+	Title            *string               `json:"title" mapstructure:"title"`
+	Description      *string               `json:"description" mapstructure:"description"`
+	IsPublic         *bool                 `json:"is_public" mapstructure:"is_public"`
+	Kind             *string               `json:"kind" mapstructure:"kind"`
+	Ports            *[]models.MachinePort `json:"ports" mapstructure:"ports"`
+	InstanceKind     *string               `json:"instance_kind" mapstructure:"instance_kind"`
+	BrowserReady     *bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Disks            *[]models.MachineDisk `json:"disks" mapstructure:"disks"`
+	InstanceType     *string               `json:"instance_type" mapstructure:"instance_type"`
+	OsType           *string               `json:"os_type" mapstructure:"os_type"`
+	Hostname         *string               `json:"hostname" mapstructure:"hostname"`
+	ShellPrompt      *string               `json:"shell_prompt" mapstructure:"shell_prompt"`
+	SessionUser      *int                  `json:"session_user" mapstructure:"session_user"`
+	RequiredFeatures *string               `json:"required_features" mapstructure:"required_features"`
+	BuildFeatures    *string               `json:"build_features" mapstructure:"build_features"`
+	SetupScript      *string               `json:"setup_script" mapstructure:"setup_script"`
+	MachineApps      *string               `json:"machine_apps" mapstructure:"machine_apps"`
+	MachineDisplay   *string               `json:"machine_display" mapstructure:"machine_display"`
+	MachineBoot      *string               `json:"machine_boot" mapstructure:"machine_boot"`
+	// CompatibleInstanceTypes, when sent, replaces the template's images.
+	CompatibleInstanceTypes *[]MachineImageInput `json:"compatible_instance_types" mapstructure:"compatible_instance_types"`
+	Mode                    *string              `json:"mode" mapstructure:"mode"`
+}
+
+// MachineTemplateOutput - DTO for machine template responses
+type MachineTemplateOutput struct {
+	ID             uuid.UUID            `json:"id"`
+	Name           string               `json:"name"`
+	Title          string               `json:"title"`
+	Description    string               `json:"description,omitempty"`
+	OrganizationID *uuid.UUID           `json:"organization_id,omitempty"`
+	CreatedByID    string               `json:"created_by_id"`
+	IsPublic       bool                 `json:"is_public"`
+	Kind           string               `json:"kind"`
+	Ports          []models.MachinePort `json:"ports"`
+	InstanceKind   string               `json:"instance_kind"`
+	BrowserReady   bool                 `json:"browser_ready"`
+	Disks          []models.MachineDisk `json:"disks"`
+	FrozenAt       *time.Time           `json:"frozen_at,omitempty"`
+	LabOwned       bool                 `json:"lab_owned"`
+	// CanManage is scenarioHooks.CanManageMachineTemplate for the caller:
+	// whether an edit or a delete would pass (a public template is
+	// administrators' only). A frozen template still refuses edits.
+	CanManage bool `json:"can_manage"`
+	// CanApplyToAll is scenarioHooks.CanApplyEditToAllLabs for the caller:
+	// whether an edit in mode "all" would pass. A front greys that choice
+	// when false.
+	CanApplyToAll bool `json:"can_apply_to_all"`
+	// UsedByLabs is how many live labs run on the template (the usage route's
+	// count, archived labs included); 0 is an unused template.
+	UsedByLabs int `json:"used_by_labs"`
+	// LastUsedAt is when the latest run of a lab on it started, deleted labs'
+	// runs included; null when none ran.
+	LastUsedAt              *time.Time                   `json:"last_used_at"`
+	InstanceType            string                       `json:"instance_type"`
+	OsType                  string                       `json:"os_type,omitempty"`
+	Hostname                string                       `json:"hostname,omitempty"`
+	ShellPrompt             string                       `json:"shell_prompt,omitempty"`
+	SessionUser             *int                         `json:"session_user,omitempty"`
+	RequiredFeatures        string                       `json:"required_features,omitempty"`
+	BuildFeatures           string                       `json:"build_features,omitempty"`
+	SetupScript             string                       `json:"setup_script,omitempty"`
+	MachineApps             string                       `json:"machine_apps,omitempty"`
+	MachineDisplay          string                       `json:"machine_display,omitempty"`
+	MachineBoot             string                       `json:"machine_boot,omitempty"`
+	CompatibleInstanceTypes []ScenarioInstanceTypeOutput `json:"compatible_instance_types"`
+	CreatedAt               time.Time                    `json:"created_at"`
+	UpdatedAt               time.Time                    `json:"updated_at"`
+
+	// Distribution is the catalogue distribution a launch of the template
+	// would get now (services.TemplateDistribution); absent when the
+	// catalogue cannot tell. A lab's own template names only a size and an
+	// os type: this is where its distribution shows.
+	Distribution string `json:"distribution,omitempty"`
+}
+
+// CreateOrgMachineTemplateInput is a new template of the organization the
+// path names. CopyOf, when set and the input names no images, is a template
+// whose images the new one takes.
+type CreateOrgMachineTemplateInput struct {
+	CreateMachineTemplateInput
+	CopyOf *uuid.UUID `json:"copy_of"`
+}
+
+// MachineTemplateTestBootOutput is the terminal a test boot started; the
+// front opens it by its session id, and shows what the setup script printed
+// beside it.
+type MachineTemplateTestBootOutput struct {
+	TerminalSessionID string    `json:"terminal_session_id"`
+	ExpiresAt         time.Time `json:"expires_at"`
+	Backend           string    `json:"backend,omitempty"`
+	// SetupOutput is what the setup script printed, stdout then stderr.
+	SetupOutput string `json:"setup_output"`
+	// SetupExitCode is the setup script's exit status: null when the
+	// template has no setup script, -1 when it could not be run.
+	SetupExitCode *int `json:"setup_exit_code"`
+}

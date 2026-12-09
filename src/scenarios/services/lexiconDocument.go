@@ -183,7 +183,11 @@ var machineryPrefixes = []string{"/etc", "/opt", "/usr", "/var", "/tmp", "/root"
 // wrong — there is nothing yet to say what its world is called.
 func findScriptLiterals(db *gorm.DB, scenarioID uuid.UUID) ([]string, error) {
 	var scenario models.Scenario
-	if err := db.First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := db.Preload("Machines.MachineTemplate").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+		return nil, err
+	}
+	machine, err := scenario.Template()
+	if err != nil {
 		return nil, err
 	}
 	locale := scenario.DefaultLocale
@@ -239,7 +243,7 @@ func findScriptLiterals(db *gorm.DB, scenarioID uuid.UUID) ([]string, error) {
 		}
 	}
 
-	report("the setup script", scenario.SetupScript)
+	report("the setup script", machine.SetupScript)
 	for _, step := range steps {
 		label := fmt.Sprintf("step %d (%s)", step.Order, step.Title)
 		report(label+" verify", step.VerifyScript)

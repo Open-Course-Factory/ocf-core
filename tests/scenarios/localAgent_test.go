@@ -484,7 +484,7 @@ func TestSweepLocalMachines_EndsAnExpiredMachine(t *testing.T) {
 func TestLocalBuild_StartsOverOnTheMachineOfAReloadedTab(t *testing.T) {
 	f := newAgentFixture(t)
 	scenario := models.Scenario{Name: "rebuilt-" + uuid.NewString(), Title: "Rebuilt", CreatedByID: "author",
-		Machine: models.ScenarioMachineLocal, SetupScript: "echo setting-up"}
+		Machine: models.ScenarioMachineLocal, Machines: models.MainMachineOn(&models.MachineTemplate{SetupScript: "echo setting-up"})}
 	require.NoError(t, f.db.Create(&scenario).Error)
 	require.NoError(t, f.db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Do", StepType: "terminal"}).Error)
 	require.NoError(t, f.db.Unscoped().Delete(&f.run).Error) // this run binds its own terminal
@@ -640,7 +640,10 @@ func TestMirrorAccess_ALabOfferingAppsKeepsTheMirror(t *testing.T) {
 		return f.db.Where("session_id = ?", f.terminal).First(&row).Error == nil && services.MirrorKeyMatches(&row, key)
 	}, time.Second, 10*time.Millisecond)
 	setMachineApps := func(apps string) {
-		require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.run.ScenarioID).Update("machine_apps", apps).Error)
+		require.NoError(t, f.db.Model(&models.MachineTemplate{}).
+			Where("id = (?)", f.db.Model(&models.ScenarioMachine{}).Select("machine_template_id").
+				Where("scenario_id = ? AND \"order\" = ?", f.run.ScenarioID, models.MainMachineOrder)).
+			Update("machine_apps", apps).Error)
 	}
 
 	setMachineApps(`["nvim"]`)

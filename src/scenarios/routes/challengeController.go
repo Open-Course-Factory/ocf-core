@@ -260,12 +260,13 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 
 	guestID := casdoor.GuestUserIDPrefix + uuid.NewString()
-	input, err := services.LocalProvisioning(*scenario).ComposedSessionInput(c.db, guestID, scenario, "", nil, nil, "challenge-")
+	input, err := services.LocalProvisioning(*scenario).ComposedSessionInput(c.db, guestID, scenario, "", nil, nil)
 	if err != nil {
 		slog.Error("failed to compose a guest machine", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
+	input.Name = "challenge-" + input.Name
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
 		if !preview {
@@ -633,7 +634,7 @@ func (c *challengeController) challengeOfNumber(ctx *gin.Context, scopes ...func
 // the browser. On failure it has answered the request, and reports false.
 func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.UUID) (*models.Scenario, bool) {
 	var scenario models.Scenario
-	if err := c.db.First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(c.db).First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")
 		return nil, false
 	}

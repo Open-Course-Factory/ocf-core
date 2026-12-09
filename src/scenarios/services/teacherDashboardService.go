@@ -403,6 +403,10 @@ func (s *TeacherDashboardService) CalculateGrade(sessionID uuid.UUID) float64 {
 	return grade
 }
 
+// ErrBulkStartLabRun refuses a class start of a lab of several machines: each
+// learner launches it, as one lab run.
+var ErrBulkStartLabRun = errors.New("a lab of several machines is launched by each learner, not started for the class")
+
 // BulkStartScenario creates terminal sessions and scenario sessions for the
 // LEARNERS of a group. Auto-provisions terminal keys for those who lack one.
 //
@@ -431,18 +435,21 @@ func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioI
 	// is the single definition of who counts as an apprenant; the class card's
 	// own learner_count is computed from it, which is why a class of three
 	// showed three learners and produced five sessions.
-	var learnerIDs []string
-	if err := s.db.Model(&groupModels.GroupMember{}).
-		Where("group_id = ? AND is_active = ?", groupID, true).
-		Scopes(groupModels.LearnerRoleScope("group_members")).
-		Pluck("user_id", &learnerIDs).Error; err != nil {
+	learnerIDs, err := ClassLearnerIDs(s.db, groupID)
+	if err != nil {
 		return nil, fmt.Errorf("failed to load group members: %w", err)
 	}
 
 	// Verify scenario exists and has steps
 	var scenario models.Scenario
-	if err := s.db.Preload("Steps").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := s.db.Preload("Machines.MachineTemplate").Preload("Switches").Preload("Steps").First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
+	}
+	if _, err := scenario.Template(); err != nil {
+		return nil, err
+	}
+	if IsLabRun(&scenario) {
+		return nil, ErrBulkStartLabRun
 	}
 
 	// A retired scenario cannot be started for a whole class either. Sessions
@@ -516,6 +523,17 @@ func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioI
 		result.Created, result.Skipped, result.NoKey, len(result.Errors))
 
 	return result, nil
+}
+
+// ClassLearnerIDs are the active learners of a class (groupModels.LearnerRoles):
+// whom a class start or a class preparation is for.
+func ClassLearnerIDs(db *gorm.DB, groupID uuid.UUID) ([]string, error) {
+	var learnerIDs []string
+	err := db.Model(&groupModels.GroupMember{}).
+		Where("group_id = ? AND is_active = ?", groupID, true).
+		Scopes(groupModels.LearnerRoleScope("group_members")).
+		Pluck("user_id", &learnerIDs).Error
+	return learnerIDs, err
 }
 
 // bulkStartRun is what every learner in one bulk start shares: the scenario,
@@ -632,7 +650,7 @@ func (s *TeacherDashboardService) memberMachine(run bulkStartRun, userID string)
 	// class start of one behaves exactly as before local machines existed.
 	// A desktop scenario goes on to RunMachine, which refuses it while the
 	// desktop is off.
-	if !run.scenario.NeedsDesktop() && !models.MachineMayRunLocally(run.scenario.Machine) {
+	if !run.scenario.MainTemplate().NeedsDesktop() && !models.MachineMayRunLocally(run.scenario.Machine) {
 		return models.ScenarioMachineIncus, nil
 	}
 	planResult, err := paymentServices.NewEffectivePlanService(s.db).GetUserEffectivePlan(userID, run.orgID)
@@ -756,7 +774,7 @@ func (s *TeacherDashboardService) createRunContainer(run bulkStartRun, userID st
 		return "", "failed to resolve subscription plan"
 	}
 
-	composedInput, inputErr := run.provisioning.ComposedSessionInput(s.db, userID, &run.scenario, run.terms, run.orgID, planResult.Plan, "scenario-")
+	composedInput, inputErr := run.provisioning.ComposedSessionInput(s.db, userID, &run.scenario, run.terms, run.orgID, planResult.Plan)
 	if inputErr != nil {
 		utils.Warn("BulkStartScenario - Failed to compose the terminal for user %s: %v", userID, inputErr)
 		return "", "failed to create terminal session"
@@ -896,11 +914,15 @@ type SessionDetailResponse struct {
 	// trip through the list endpoint.
 	CorrectCount int64 `json:"correct_count"`
 	// TotalCorrectPossible mirrors ScenarioResultItem.TotalCorrectPossible.
-	TotalCorrectPossible int64               `json:"total_correct_possible"`
-	StartedAt            time.Time           `json:"started_at"`
-	CompletedAt          *time.Time          `json:"completed_at,omitempty"`
-	TerminalSessionID    *string             `json:"terminal_session_id,omitempty"`
-	Steps                []SessionStepDetail `json:"steps"`
+	TotalCorrectPossible int64      `json:"total_correct_possible"`
+	StartedAt            time.Time  `json:"started_at"`
+	CompletedAt          *time.Time `json:"completed_at,omitempty"`
+	TerminalSessionID    *string    `json:"terminal_session_id,omitempty"`
+	// Machines are a lab run's machines and their terminals, the main one
+	// first, for the command history and the live view of each; absent for
+	// a run of one machine.
+	Machines []LabRunMachine     `json:"machines,omitempty"`
+	Steps    []SessionStepDetail `json:"steps"`
 }
 
 // GetSessionDetail returns full session details with step-by-step progress for a specific session.
@@ -1034,7 +1056,30 @@ func (s *TeacherDashboardService) GetSessionDetails(groupID uuid.UUID, sessionID
 	}
 	userMap := fetchUserMap(userIDs)
 
-	return assembleBulkSessionDetails(sessionIDs, sessions, graph, tracking, userMap), nil
+	details := assembleBulkSessionDetails(sessionIDs, sessions, graph, tracking, userMap)
+	s.attachRunMachines(details)
+	return details, nil
+}
+
+// attachRunMachines lists each lab run's machines on its detail. They are
+// extra: a failure to read them is logged, and the details go without.
+func (s *TeacherDashboardService) attachRunMachines(details []*SessionDetailResponse) {
+	terminals := make([]string, 0, len(details))
+	for _, detail := range details {
+		if detail.TerminalSessionID != nil {
+			terminals = append(terminals, *detail.TerminalSessionID)
+		}
+	}
+	machines, err := RunMachinesOf(s.db, terminals)
+	if err != nil {
+		slog.Warn("could not read the machines of the runs; details served without them", "err", err)
+		return
+	}
+	for _, detail := range details {
+		if detail.TerminalSessionID != nil {
+			detail.Machines = machines[*detail.TerminalSessionID]
+		}
+	}
 }
 
 // distinctIDsFromSessions extracts the unique user_ids and scenario_ids from
@@ -1389,10 +1434,13 @@ func surveyQuestionDetails(questions []models.ScenarioStepQuestion, answers map[
 // invariant as GetSessionDetail (the session's user must belong to the group) so
 // trainers cannot read commands from sessions outside their group.
 //
+// machine names the machine of a lab run to read, "" for the main one; a
+// name the run does not have is ErrRunMachineMissing.
+//
 // Returns sentinel errors (ErrSessionNotFound, ErrSessionNotInGroup,
 // ErrSessionHasNoTerminal) so the controller can map them to 404 responses
 // without leaking session existence.
-func (s *TeacherDashboardService) GetSessionCommands(groupID, sessionID uuid.UUID, limit, offset int) ([]byte, string, error) {
+func (s *TeacherDashboardService) GetSessionCommands(groupID, sessionID uuid.UUID, machine string, limit, offset int) ([]byte, string, error) {
 	var session models.ScenarioSession
 	if err := s.db.First(&session, "id = ?", sessionID).Error; err != nil {
 		return nil, "", ErrSessionNotFound
@@ -1424,7 +1472,11 @@ func (s *TeacherDashboardService) GetSessionCommands(groupID, sessionID uuid.UUI
 		return nil, "", ErrScenarioNotAssignedToGroup
 	}
 
-	body, contentType, err := s.terminalService.GetSessionCommandHistoryAdmin(*session.TerminalSessionID, limit, offset)
+	terminalID, err := RunMachineTerminal(s.db, *session.TerminalSessionID, machine)
+	if err != nil {
+		return nil, "", err
+	}
+	body, contentType, err := s.terminalService.GetSessionCommandHistoryAdmin(terminalID, limit, offset)
 	if err != nil {
 		return nil, "", err
 	}

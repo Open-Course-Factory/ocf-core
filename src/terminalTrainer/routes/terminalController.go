@@ -651,7 +651,7 @@ func (tc *terminalController) listGroupMemberSessions(ctx *gin.Context, groupID 
 		errors.Respond(ctx, http.StatusForbidden, GroupManagerRefusal(tc.db, groupID, ctx.GetString("userId")))
 		return
 	}
-	ctx.JSON(http.StatusOK, toTerminalOutputs(terminals))
+	ctx.JSON(http.StatusOK, toTerminalOutputs(tc.db, terminals))
 }
 
 // listOwnSessions serves the self-scoped GET /terminals/user-sessions: the
@@ -699,16 +699,22 @@ func (tc *terminalController) listOwnSessions(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusOK, toTerminalOutputs(*terminals))
+	ctx.JSON(http.StatusOK, toTerminalOutputs(tc.db, *terminals))
 }
 
 // toTerminalOutputs maps terminal rows onto the session-list wire shape shared by
 // every GET /terminals/user-sessions variant, so the self-scoped and group-scoped
 // listings can never expose different fields.
-func toTerminalOutputs(terminals []models.Terminal) []dto.TerminalOutput {
+func toTerminalOutputs(db *gorm.DB, terminals []models.Terminal) []dto.TerminalOutput {
+	titles, err := models.LabRunTitles(db, terminals)
+	if err != nil {
+		slog.Warn("could not read the titles of the lab runs listed", "err", err)
+	}
 	var outputs []dto.TerminalOutput
 	for i := range terminals {
-		outputs = append(outputs, dto.TerminalModelToTerminalOutput(&terminals[i]))
+		output := dto.TerminalModelToTerminalOutput(&terminals[i])
+		output.LabTitle = titles[terminals[i].LabRunID]
+		outputs = append(outputs, output)
 	}
 	return outputs
 }
@@ -1495,9 +1501,30 @@ func (tc *terminalController) GetOrganizationTerminalSessions(ctx *gin.Context) 
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{
-		"sessions": sessions,
+		"sessions": withLabTitles(tc.db, *sessions),
 		"count":    len(*sessions),
 	})
+}
+
+// labTitledTerminal is a terminal row as the organization's list sends it,
+// with the title of the lab a machine of a lab run plays.
+type labTitledTerminal struct {
+	models.Terminal
+	LabTitle string `json:"lab_title,omitempty"`
+}
+
+// withLabTitles gives each terminal the title of its lab run's lab
+// (models.LabRunTitles), "" for a session of no lab run.
+func withLabTitles(db *gorm.DB, terminals []models.Terminal) []labTitledTerminal {
+	titles, err := models.LabRunTitles(db, terminals)
+	if err != nil {
+		slog.Warn("could not read the titles of the lab runs listed", "err", err)
+	}
+	titled := make([]labTitledTerminal, 0, len(terminals))
+	for _, terminal := range terminals {
+		titled = append(titled, labTitledTerminal{Terminal: terminal, LabTitle: titles[terminal.LabRunID]})
+	}
+	return titled
 }
 
 // GetOrgTerminalUsage returns org-wide active terminal usage for managers/owners.

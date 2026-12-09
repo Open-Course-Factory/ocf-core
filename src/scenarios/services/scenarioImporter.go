@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/utils"
 )
@@ -87,6 +88,9 @@ type KillerCodaStep struct {
 	BackgroundAsync          bool `json:"background_async,omitempty"`
 	// OCF extension: leave this step out of the grade, whatever its type.
 	Ungraded bool `json:"ungraded,omitempty"`
+	// OCF extension: the lab machine the step's scripts run on (a topology
+	// machine's name); absent is the main machine.
+	Machine string `json:"machine,omitempty"`
 }
 
 // KillerCodaBackend describes the backend image to use
@@ -140,6 +144,9 @@ type KillerCodaOCF struct {
 	// Kind is course or challenge (models.ScenarioKind*). Absent keeps on
 	// re-import, and means course on a new scenario.
 	Kind *string `json:"kind,omitempty"`
+	// AllowRewiring lets the learner of a lab run cut and restore its cables.
+	// Absent keeps on re-import, as for PortExposureAllowed.
+	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
 	// Machine is where runs of the scenario run. Absent keeps on re-import,
 	// and means Incus on a new scenario.
 	Machine *string `json:"machine,omitempty"`
@@ -156,19 +163,20 @@ type KillerCodaOCF struct {
 	// MachineNetwork gives that machine the internet through the relays
 	// (models.Scenario.MachineNetwork). Absent keeps on re-import.
 	MachineNetwork *bool `json:"machine_network,omitempty"`
+	// Ports are the main machine's network interfaces, as in the JSON file
+	// (dto.SeedScenarioInput.Ports). Absent keeps on re-import.
+	Ports []models.MachinePort `json:"ports,omitempty"`
+	// Topology is the lab's network, as in the JSON file
+	// (dto.SeedScenarioInput.Topology). Absent keeps on re-import.
+	Topology *dto.SeedTopologyInput `json:"topology,omitempty"`
 }
 
-// hostnamePattern is an RFC 1123 host label: lowercase letters, digits and
-// hyphens, not starting or ending with a hyphen, at most 63 characters (the
-// column size and the DNS limit).
-var hostnamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
-// ValidateScenarioHostname checks a scenario's terminal hostname.
-func ValidateScenarioHostname(hostname string) error {
-	if !hostnamePattern.MatchString(hostname) {
-		return fmt.Errorf("hostname %q is invalid: use 1 to 63 lowercase letters, digits or hyphens, not starting or ending with a hyphen", hostname)
+// topology is the index's topology block, nil when it has none.
+func (index KillerCodaIndex) topology() *dto.SeedTopologyInput {
+	if index.Extensions == nil || index.Extensions.OCF == nil {
+		return nil
 	}
-	return nil
+	return index.Extensions.OCF.Topology
 }
 
 // KillerCodaAssets describes files to copy into the environment
@@ -197,7 +205,7 @@ func NewScenarioImporterService(db *gorm.DB) *ScenarioImporterService {
 // It reads index.json and all referenced files, creating a Scenario with Steps in the database.
 // sourceType indicates the origin of the scenario (e.g. "builtin", "upload", "seed").
 // If empty, it defaults to "builtin".
-func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByID string, orgID *uuid.UUID, sourceType string) (*models.Scenario, error) {
+func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByID string, roles []string, orgID *uuid.UUID, sourceType string) (*models.Scenario, error) {
 	if sourceType == "" {
 		sourceType = "builtin"
 	}
@@ -216,11 +224,15 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 	if err != nil {
 		return nil, fmt.Errorf("failed to build scenario: %w", err)
 	}
+	if err := requireTopologyAllowed(s.db, createdByID, roles, orgID, index.topology()); err != nil {
+		return nil, err
+	}
 
 	// Upsert: an import replaces the namesake it owns, and only that one.
 	if existing, err := FindScenarioToReplace(s.db, scenario.Title, orgID); err == nil {
 		// Update existing scenario
 		scenario.FlagSecret = existing.FlagSecret // preserve flag secret
+		machine := scenario.MainTemplate()
 
 		err = s.db.Transaction(func(tx *gorm.DB) error {
 			updates := map[string]any{
@@ -228,29 +240,29 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				"description":     scenario.Description,
 				"difficulty":      scenario.Difficulty,
 				"estimated_time_minutes": scenario.EstimatedTimeMinutes,
-				"instance_type":   scenario.InstanceType,
-				"required_features":  scenario.RequiredFeatures,
-				"flags_enabled":      scenario.FlagsEnabled,
-				"allowed_flag_paths": scenario.AllowedFlagPaths,
-				"flag_secret":        scenario.FlagSecret,
-				"crash_traps":     scenario.CrashTraps,
-				"build_features":  scenario.BuildFeatures,
-				"intro_text":      scenario.IntroText,
-				"finish_text":     scenario.FinishText,
-				"setup_script":    scenario.SetupScript,
+				"instance_type":          machine.InstanceType,
+				"required_features":      machine.RequiredFeatures,
+				"flags_enabled":          scenario.FlagsEnabled,
+				"allowed_flag_paths":     scenario.AllowedFlagPaths,
+				"flag_secret":            scenario.FlagSecret,
+				"crash_traps":            scenario.CrashTraps,
+				"build_features":         machine.BuildFeatures,
+				"intro_text":             scenario.IntroText,
+				"finish_text":            scenario.FinishText,
+				"setup_script":           machine.SetupScript,
 			}
 			// Only a declared hostname replaces the current one (see KillerCodaOCF.Hostname).
-			if scenario.Hostname != "" {
-				updates["hostname"] = scenario.Hostname
+			if machine.Hostname != "" {
+				updates["hostname"] = machine.Hostname
 			}
 			// Absent keeps, as for the hostname: an archive from KillerCoda, or
 			// exported before these existed, does not reset the console settings.
 			if ocf := index.Extensions; ocf != nil && ocf.OCF != nil {
 				if ocf.OCF.SessionUser != nil {
-					updates["session_user"] = scenario.SessionUser
+					updates["session_user"] = machine.SessionUser
 				}
 				if ocf.OCF.ShellPrompt != nil {
-					updates["shell_prompt"] = scenario.ShellPrompt
+					updates["shell_prompt"] = machine.ShellPrompt
 				}
 				if ocf.OCF.PortExposureAllowed != nil {
 					updates["port_exposure_allowed"] = scenario.PortExposureAllowed
@@ -258,21 +270,33 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				if ocf.OCF.Kind != nil {
 					updates["kind"] = scenario.Kind
 				}
+				if ocf.OCF.AllowRewiring != nil {
+					updates["allow_rewiring"] = scenario.AllowRewiring
+				}
 				if ocf.OCF.Machine != nil {
 					updates["machine"] = scenario.Machine
 				}
 				if ocf.OCF.MachineApps != nil {
-					updates["machine_apps"] = scenario.MachineApps
+					updates["machine_apps"] = machine.MachineApps
 				}
 				if ocf.OCF.MachineDisplay != nil {
-					updates["machine_display"] = scenario.MachineDisplay
+					updates["machine_display"] = machine.MachineDisplay
 				}
 				if ocf.OCF.MachineBoot != nil {
-					updates["machine_boot"] = scenario.MachineBoot
+					updates["machine_boot"] = machine.MachineBoot
 				}
 				if ocf.OCF.MachineNetwork != nil {
 					updates["machine_network"] = scenario.MachineNetwork
 				}
+				if ocf.OCF.Ports != nil {
+					updates["ports"] = machine.Ports
+				}
+			}
+			// The declared images go with the machine: the scenario-level
+			// Updates below cannot carry them (they are rows, not columns).
+			if err := models.RewriteLabMachine(tx, &existing, models.TakeMachineTemplateUpdates(updates),
+				machine.CompatibleInstanceTypes); err != nil {
+				return fmt.Errorf("failed to update scenario machine: %w", err)
 			}
 			if err := tx.Model(&existing).Updates(updates).Error; err != nil {
 				return fmt.Errorf("failed to update scenario: %w", err)
@@ -297,22 +321,6 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				return err
 			}
 
-			// Replace the declared images. The scenario-level Updates above
-			// cannot carry them (they are rows, not columns), so a re-import
-			// used to leave the previous list in place — or, for a scenario
-			// first imported before the field existed, no list at all. The
-			// resolver then fell back to matching on os_type and picked
-			// whichever image the backend happened to offer first.
-			if err := tx.Where("scenario_id = ?", existing.ID).Delete(&models.ScenarioInstanceType{}).Error; err != nil {
-				return fmt.Errorf("failed to delete old compatible instance types: %w", err)
-			}
-			for i := range scenario.CompatibleInstanceTypes {
-				scenario.CompatibleInstanceTypes[i].ScenarioID = existing.ID
-				if err := tx.Create(&scenario.CompatibleInstanceTypes[i]).Error; err != nil {
-					return fmt.Errorf("failed to create compatible instance type: %w", err)
-				}
-			}
-
 			// Create new steps
 			for i := range scenario.Steps {
 				scenario.Steps[i].ScenarioID = existing.ID
@@ -326,14 +334,14 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				return err
 			}
 
-			return nil
+			return applyFileTopology(tx, &existing, index.topology())
 		})
 		if err != nil {
 			return nil, err
 		}
 
 		// Reload
-		if err := s.db.Preload("Steps", func(db *gorm.DB) *gorm.DB {
+		if err := s.db.Preload("Machines.MachineTemplate").Preload("Steps", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).Preload("Steps.Hints", func(db *gorm.DB) *gorm.DB {
 			return db.Order("level ASC")
@@ -354,7 +362,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 			return err
 		}
 
-		return nil
+		return applyFileTopology(tx, scenario, index.topology())
 	})
 	if err != nil {
 		return nil, err
@@ -382,6 +390,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	portExposureAllowed := false
 	machineNetwork := false
 	kind := models.ScenarioKindCourse
+	allowRewiring := false
 	machine := models.ScenarioMachineIncus
 	machineDisplay := models.ScenarioMachineDisplayTerminal
 	var sessionUser *int
@@ -390,13 +399,15 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	buildFeatures := ""
 	machineApps := ""
 	machineBoot := ""
+	var ports []models.MachinePort
 	hostname := ""
 	shellPrompt := ""
 	if index.Extensions != nil && index.Extensions.OCF != nil {
 		shellPrompt = orDefault(index.Extensions.OCF.ShellPrompt, "")
+		ports = index.Extensions.OCF.Ports
 		if index.Extensions.OCF.Hostname != nil {
 			hostname = *index.Extensions.OCF.Hostname
-			if err := ValidateScenarioHostname(hostname); err != nil {
+			if err := models.ValidateScenarioHostname(hostname); err != nil {
 				return nil, &ScenarioContentError{Problems: []string{"extensions.ocf.hostname: " + err.Error()}}
 			}
 		}
@@ -405,6 +416,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		portExposureAllowed = index.Extensions.OCF.PortExposureAllowed != nil && *index.Extensions.OCF.PortExposureAllowed
 		machineNetwork = index.Extensions.OCF.MachineNetwork != nil && *index.Extensions.OCF.MachineNetwork
 		kind = orDefault(index.Extensions.OCF.Kind, kind)
+		allowRewiring = index.Extensions.OCF.AllowRewiring != nil && *index.Extensions.OCF.AllowRewiring
 		if index.Extensions.OCF.Machine != nil {
 			machine = *index.Extensions.OCF.Machine
 		}
@@ -455,33 +467,37 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	}
 
 	scenario := &models.Scenario{
-		Name:           utils.GenerateSlug(index.Title),
-		Title:          index.Title,
-		Description:    index.Description,
-		Difficulty:     index.Difficulty,
-		EstimatedTimeMinutes:  index.estimatedMinutes(),
-		InstanceType:   index.Backend.ImageID,
-		RequiredFeatures: requiredFeatures,
-		BuildFeatures:    buildFeatures,
-		SourceType:     sourceType,
-		FlagsEnabled:   flagsEnabled,
-		CrashTraps:     crashTraps,
-		PortExposureAllowed: portExposureAllowed,
-		Kind:           kind,
-		Machine:        machine,
-		MachineApps:    machineApps,
-		MachineDisplay: machineDisplay,
-		MachineBoot:    machineBoot,
-		MachineNetwork: machineNetwork,
-		SessionUser:    sessionUser,
-		Hostname:       hostname,
-		ShellPrompt:    shellPrompt,
-		IntroText:      introText,
-		FinishText:     finishText,
-		SetupScript:    setupScript,
-		CreatedByID:    createdByID,
-		OrganizationID: orgID,
-		CompatibleInstanceTypes: compatibleInstanceTypes,
+		Name:                 utils.GenerateSlug(index.Title),
+		Title:                index.Title,
+		Description:          index.Description,
+		Difficulty:           index.Difficulty,
+		EstimatedTimeMinutes: index.estimatedMinutes(),
+		SourceType:           sourceType,
+		FlagsEnabled:         flagsEnabled,
+		CrashTraps:           crashTraps,
+		PortExposureAllowed:  portExposureAllowed,
+		AllowRewiring:        allowRewiring,
+		Machine:              machine,
+		Kind:                 kind,
+		MachineNetwork:       machineNetwork,
+		IntroText:            introText,
+		FinishText:           finishText,
+		CreatedByID:          createdByID,
+		OrganizationID:       orgID,
+		Machines: models.MainMachineOn(&models.MachineTemplate{
+			InstanceType:            index.Backend.ImageID,
+			RequiredFeatures:        requiredFeatures,
+			BuildFeatures:           buildFeatures,
+			MachineApps:             machineApps,
+			MachineDisplay:          machineDisplay,
+			MachineBoot:             machineBoot,
+			Ports:                   ports,
+			SessionUser:             sessionUser,
+			Hostname:                hostname,
+			ShellPrompt:             shellPrompt,
+			SetupScript:             setupScript,
+			CompatibleInstanceTypes: compatibleInstanceTypes,
+		}),
 	}
 
 	// Build steps
@@ -494,22 +510,23 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		}
 
 		step := models.ScenarioStep{
-			Order:            i,
-			Title:            kcStep.Title,
-			TextContent:      readFileContent(dirPath, kcStep.Text),
-			HintContent:      readFileContent(dirPath, kcStep.Hint),
-			VerifyScript:     readFileContent(dirPath, kcStep.Verify),
-			BackgroundScript: readFileContent(dirPath, kcStep.Background),
-			ForegroundScript: readFileContent(dirPath, kcStep.Foreground),
-			IntroEffect:      kcStep.IntroEffect,
-			IntroText:        kcStep.IntroText,
-			OutroEffect:      kcStep.OutroEffect,
-			OutroText:        kcStep.OutroText,
+			Order:                    i,
+			Title:                    kcStep.Title,
+			TextContent:              readFileContent(dirPath, kcStep.Text),
+			HintContent:              readFileContent(dirPath, kcStep.Hint),
+			VerifyScript:             readFileContent(dirPath, kcStep.Verify),
+			BackgroundScript:         readFileContent(dirPath, kcStep.Background),
+			ForegroundScript:         readFileContent(dirPath, kcStep.Foreground),
+			IntroEffect:              kcStep.IntroEffect,
+			IntroText:                kcStep.IntroText,
+			OutroEffect:              kcStep.OutroEffect,
+			OutroText:                kcStep.OutroText,
 			BackgroundTimeoutSeconds: kcStep.BackgroundTimeoutSeconds,
-			BackgroundAsync:  kcStep.BackgroundAsync,
-			Ungraded:         kcStep.Ungraded,
-			HasFlag:          stepHasFlag,
-			FlagPath:         kcStep.FlagPath,
+			BackgroundAsync:          kcStep.BackgroundAsync,
+			Ungraded:                 kcStep.Ungraded,
+			HasFlag:                  stepHasFlag,
+			FlagPath:                 kcStep.FlagPath,
+			Machine:                  kcStep.Machine,
 		}
 
 		step.Hints = BuildStepHints(step.HintContent)
@@ -557,7 +574,8 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 
 	scenario.Steps = steps
 
-	if err := contentErrorOrNil(ScenarioContentProblems(scenario)); err != nil {
+	problems := append(ScenarioContentProblems(scenario), topologyContentProblems(index.topology())...)
+	if err := contentErrorOrNil(problems); err != nil {
 		return nil, err
 	}
 	return scenario, nil

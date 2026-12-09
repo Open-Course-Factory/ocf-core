@@ -40,8 +40,10 @@ import (
 	"soli/formations/src/auth/casdoor"
 	authMocks "soli/formations/src/auth/mocks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 )
 
@@ -56,6 +58,11 @@ func setupScenarioPatchRouter(t *testing.T, db *gorm.DB, userID string, roles []
 	t.Cleanup(func() {
 		ems.GlobalEntityRegistrationService = originalSvc
 	})
+	// The machine fields of a PATCH go to the scenario's template, through
+	// this hook, as in production (InitScenarioHooks).
+	machineTemplateHook := scenarioHooks.NewScenarioMachineTemplateHook(db)
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(machineTemplateHook))
+	t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook(machineTemplateHook.GetName()) })
 
 	mockEnforcer := authMocks.NewMockEnforcer()
 	mockEnforcer.EnforceFunc = func(params ...any) (bool, error) { return true, nil }
@@ -91,12 +98,12 @@ func TestPATCHScenario_DescriptionExplicitEmptyIsApplied(t *testing.T) {
 
 	creatorID := "creator-user-2"
 	scenario := &models.Scenario{
-		Name:         "test-scenario-empty",
-		Title:        "Test Empty",
-		InstanceType: "S",
-		SourceType:   "builtin",
-		CreatedByID:  creatorID,
-		Description:  "old description that should be cleared",
+		Name:        "test-scenario-empty",
+		Title:       "Test Empty",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: creatorID,
+		Description: "old description that should be cleared",
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -112,7 +119,7 @@ func TestPATCHScenario_DescriptionExplicitEmptyIsApplied(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "PATCH should return 204; body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
 
 	// PATCH with explicit "" must clear an optional text field. Pre-fix
 	// the cleanup at editEntity.go silently dropped the key.
@@ -129,11 +136,11 @@ func TestPATCHScenario_InstanceTypePersists(t *testing.T) {
 
 	creatorID := "creator-user-1"
 	scenario := &models.Scenario{
-		Name:         "test-scenario-patch",
-		Title:        "Test Scenario PATCH",
-		InstanceType: "S",
-		SourceType:   "builtin",
-		CreatedByID:  creatorID,
+		Name:        "test-scenario-patch",
+		Title:       "Test Scenario PATCH",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: creatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -170,10 +177,10 @@ func TestPATCHScenario_InstanceTypePersists(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "PATCH should return 204; body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
 
 	assert.Equal(t, "Updated Title", reloaded.Title, "title should update")
-	assert.Equal(t, "m", reloaded.InstanceType, "instance_type should persist after PATCH")
+	assert.Equal(t, "m", reloaded.MainTemplate().InstanceType, "instance_type should persist after PATCH")
 }
 
 // TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped asserts that the
@@ -185,11 +192,11 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 
 	creatorID := "creator-user-3"
 	scenario := &models.Scenario{
-		Name:         "test-scenario-non-string",
-		Title:        "Test Non-String",
-		InstanceType: "S",
-		SourceType:   "builtin",
-		CreatedByID:  creatorID,
+		Name:        "test-scenario-non-string",
+		Title:       "Test Non-String",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: creatorID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
 
@@ -212,7 +219,7 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "PATCH should return 204; body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
 	assert.Equal(t, "Updated Non-String", reloaded.Title)
 	assert.Nil(t, reloaded.OrganizationID, "empty string for *uuid.UUID field should not corrupt the column")
 }
@@ -221,7 +228,7 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 func TestPATCHScenario_MachineNetworkPersists(t *testing.T) {
 	db := freshTestDB(t)
 	creatorID := "creator-user-network"
-	scenario := &models.Scenario{Name: "test-scenario-network", Title: "Network", InstanceType: "s", SourceType: "builtin", CreatedByID: creatorID}
+	scenario := &models.Scenario{Name: "test-scenario-network", Title: "Network", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), SourceType: "builtin", CreatedByID: creatorID}
 	require.NoError(t, db.Create(scenario).Error)
 
 	r := setupScenarioPatchRouter(t, db, creatorID, []string{"administrator"})
@@ -232,7 +239,31 @@ func TestPATCHScenario_MachineNetworkPersists(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&reloaded, "id = ?", scenario.ID).Error)
 	assert.True(t, reloaded.MachineNetwork)
-	assert.True(t, scenarioRegistration.ScenarioToOutput(&reloaded).MachineNetwork, "the editor reads it back")
+	output, err := scenarioRegistration.ScenarioToOutput(&reloaded)
+	require.NoError(t, err)
+	assert.True(t, output.MachineNetwork, "the editor reads it back")
+}
+
+// A column update on a scenario model that still names a machine column, as
+// the seed and importer Updates could, would land in the scenarios table's
+// old, unread copy, and the edit would vanish. It is refused instead.
+func TestScenarioColumnUpdate_MachineColumn_IsRefused(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := &models.Scenario{
+		Name:        "test-scenario-no-hook",
+		Title:       "No Hook",
+		Machines:    models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		SourceType:  "builtin",
+		CreatedByID: "creator-user-4",
+	}
+	require.NoError(t, db.Create(scenario).Error)
+
+	err := db.Model(&models.Scenario{}).Where("id = ?", scenario.ID).Update("hostname", "lost").Error
+
+	require.ErrorIs(t, err, models.ErrMachineColumnOnScenario)
+	var reloaded models.Scenario
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&reloaded, "id = ?", scenario.ID).Error)
+	assert.Empty(t, reloaded.MainTemplate().Hostname)
 }

@@ -61,7 +61,7 @@ func TestImportScenario_CarriesCompatibleInstanceTypes(t *testing.T) {
 		}
 	}`), 0o644))
 
-	scenario, err := importer.ImportFromDirectory(dir, "cit-import-user", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "cit-import-user", nil, nil, "")
 	require.NoError(t, err)
 
 	types := loadInstanceTypes(t, scenario.ID)
@@ -95,7 +95,7 @@ func TestImportScenario_WithoutDeclarationLeavesTheListEmpty(t *testing.T) {
 		"backend": {"imageid": "debian:12"}
 	}`), 0o644))
 
-	scenario, err := importer.ImportFromDirectory(dir, "cit-import-plain", nil, "")
+	scenario, err := importer.ImportFromDirectory(dir, "cit-import-plain", nil, nil, "")
 	require.NoError(t, err)
 
 	assert.Empty(t, loadInstanceTypes(t, scenario.ID),
@@ -133,10 +133,10 @@ func TestImportScenario_ReplacesCompatibleInstanceTypesOnReimport(t *testing.T) 
 		return dir
 	}
 
-	first, err := importer.ImportFromDirectory(writeScenarioDir(`"debian"`), "cit-reimport-user", nil, "")
+	first, err := importer.ImportFromDirectory(writeScenarioDir(`"debian"`), "cit-reimport-user", nil, nil, "")
 	require.NoError(t, err)
 
-	second, err := importer.ImportFromDirectory(writeScenarioDir(`"rogueLite"`), "cit-reimport-user", nil, "")
+	second, err := importer.ImportFromDirectory(writeScenarioDir(`"rogueLite"`), "cit-reimport-user", nil, nil, "")
 	require.NoError(t, err)
 	require.Equal(t, first.ID, second.ID, "the second import must upsert the same scenario")
 
@@ -175,10 +175,10 @@ func TestImportScenario_ReimportDropsRemovedDeclaration(t *testing.T) {
 
 	_, err := importer.ImportFromDirectory(
 		writeScenarioDir(`, "extensions": {"ocf": {"compatible_instance_types": ["rogueLite"]}}`),
-		"cit-withdraw-user", nil, "")
+		"cit-withdraw-user", nil, nil, "")
 	require.NoError(t, err)
 
-	second, err := importer.ImportFromDirectory(writeScenarioDir(""), "cit-withdraw-user", nil, "")
+	second, err := importer.ImportFromDirectory(writeScenarioDir(""), "cit-withdraw-user", nil, nil, "")
 	require.NoError(t, err)
 
 	assert.Empty(t, loadInstanceTypes(t, second.ID),
@@ -195,7 +195,7 @@ func TestSeedScenario_CarriesCompatibleInstanceTypes(t *testing.T) {
 		OsType:                  "deb",
 		CompatibleInstanceTypes: []string{"rogueLite"},
 		Steps:                   []dto.SeedStepInput{{Title: "Level 0"}},
-	}, "cit-seed-user", nil)
+	}, "cit-seed-user", nil, nil)
 	require.NoError(t, err)
 
 	types := loadInstanceTypes(t, scenario.ID)
@@ -216,11 +216,11 @@ func TestSeedScenario_ReplacesCompatibleInstanceTypesOnReseed(t *testing.T) {
 		CompatibleInstanceTypes: []string{"debian"},
 		Steps:                   []dto.SeedStepInput{{Title: "Level 0"}},
 	}
-	_, _, err := seeder.SeedScenario(input, "cit-reseed-user", nil)
+	_, _, err := seeder.SeedScenario(input, "cit-reseed-user", nil, nil)
 	require.NoError(t, err)
 
 	input.CompatibleInstanceTypes = []string{"rogueLite"}
-	scenario, isUpdate, err := seeder.SeedScenario(input, "cit-reseed-user", nil)
+	scenario, isUpdate, err := seeder.SeedScenario(input, "cit-reseed-user", nil, nil)
 	require.NoError(t, err)
 	require.True(t, isUpdate, "the second seed must update the same scenario")
 

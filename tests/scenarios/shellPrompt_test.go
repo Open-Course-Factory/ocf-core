@@ -2,6 +2,7 @@ package scenarios_test
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -23,8 +24,7 @@ func startShellPromptScenario(t *testing.T, verifySvc services.VerificationServi
 	t.Helper()
 	db := freshTestDB(t)
 	scenario := models.Scenario{
-		Name: "shell-prompt", Title: "Shell Prompt", InstanceType: "debian", CreatedByID: "creator-1",
-		ShellPrompt: prompt, SetupScript: "touch /tmp/ready",
+		Name: "shell-prompt", Title: "Shell Prompt", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", ShellPrompt: prompt, SetupScript: "touch /tmp/ready"}), CreatedByID: "creator-1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "First"}).Error)
@@ -67,6 +67,49 @@ func TestShellPrompt_ValueWithSingleQuote_LoginShellGetsItVerbatim(t *testing.T)
 	assert.Equal(t, debianPrompt, string(out))
 }
 
+// runPromptWrite runs the run's prompt write against files in a temp dir in
+// place of the container's.
+func runPromptWrite(t *testing.T, write, profile, bashrc string) {
+	t.Helper()
+	command := strings.ReplaceAll(write, services.ShellPromptProfilePath, profile)
+	command = strings.ReplaceAll(command, services.ShellPromptBashrcPath, bashrc)
+	require.NoError(t, exec.Command("/bin/sh", "-c", command).Run())
+}
+
+func TestShellPrompt_BashrcSetsItsOwnPrompt_TemplatePromptWinsOnce(t *testing.T) {
+	verifySvc := &bgTrackingVerificationService{}
+	startShellPromptScenario(t, verifySvc, debianPrompt)
+	writes := promptWrites(verifySvc.execCalls)
+	require.Len(t, writes, 1)
+
+	dir := t.TempDir()
+	profile, bashrc := filepath.Join(dir, "zz-ocf-prompt.sh"), filepath.Join(dir, ".bashrc")
+	require.NoError(t, os.WriteFile(bashrc, []byte("PS1='\\u@\\h:\\w\\$ '\n"), 0o644))
+	runPromptWrite(t, writes[0], profile, bashrc)
+	runPromptWrite(t, writes[0], profile, bashrc) // a rebuild writes it again
+
+	out, err := exec.Command("bash", "-c", `. "$1"; printf %s "$PS1"`, "_", bashrc).Output()
+	require.NoError(t, err)
+	assert.Equal(t, debianPrompt, string(out), "an image whose ~/.bashrc sets PS1 (Ubuntu) must still show the template's prompt")
+	content, err := os.ReadFile(bashrc)
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(content), ". "+profile), "the bashrc sources the prompt once, however many times it is written")
+}
+
+func TestShellPrompt_NoBashrc_WritesThePromptAndCreatesNone(t *testing.T) {
+	verifySvc := &bgTrackingVerificationService{}
+	startShellPromptScenario(t, verifySvc, debianPrompt)
+	writes := promptWrites(verifySvc.execCalls)
+	require.Len(t, writes, 1)
+
+	dir := t.TempDir()
+	profile, bashrc := filepath.Join(dir, "zz-ocf-prompt.sh"), filepath.Join(dir, ".bashrc")
+	runPromptWrite(t, writes[0], profile, bashrc)
+
+	assert.FileExists(t, profile)
+	assert.NoFileExists(t, bashrc, "an image without bash (Alpine) gets no bashrc")
+}
+
 func TestShellPrompt_EmptyValue_WritesNothing(t *testing.T) {
 	verifySvc := &bgTrackingVerificationService{}
 	startShellPromptScenario(t, verifySvc, "")
@@ -101,12 +144,12 @@ func TestImportScenario_SetsShellPromptFromIndex(t *testing.T) {
 	db := freshTestDB(t)
 	dir := writeHostnameScenarioDir(t, `"shell_prompt": "\\u@\\h:\\w\\$ "`)
 
-	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "prompt-user", nil, "")
+	scenario, err := services.NewScenarioImporterService(db).ImportFromDirectory(dir, "prompt-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", scenario.ID).Error)
-	assert.Equal(t, `\u@\h:\w\$ `, reloaded.ShellPrompt)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", scenario.ID).Error)
+	assert.Equal(t, `\u@\h:\w\$ `, reloaded.MainTemplate().ShellPrompt)
 }
 
 // Absent keeps, as for the hostname: an older index.json must not clear a
@@ -114,13 +157,13 @@ func TestImportScenario_SetsShellPromptFromIndex(t *testing.T) {
 func TestImportScenario_ReimportWithoutShellPrompt_KeepsCurrentOne(t *testing.T) {
 	db := freshTestDB(t)
 	importer := services.NewScenarioImporterService(db)
-	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"shell_prompt": "old$ "`), "prompt-user", nil, "")
+	first, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"shell_prompt": "old$ "`), "prompt-user", nil, nil, "")
 	require.NoError(t, err)
 
-	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "prompt-user", nil, "")
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "prompt-user", nil, nil, "")
 	require.NoError(t, err)
 
 	var reloaded models.Scenario
-	require.NoError(t, db.First(&reloaded, "id = ?", first.ID).Error)
-	assert.Equal(t, "old$ ", reloaded.ShellPrompt)
+	require.NoError(t, db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&reloaded, "id = ?", first.ID).Error)
+	assert.Equal(t, "old$ ", reloaded.MainTemplate().ShellPrompt)
 }

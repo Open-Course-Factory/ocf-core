@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -23,8 +24,11 @@ func NewScenarioDuplicateService(db *gorm.DB) *ScenarioDuplicateService {
 }
 
 // DuplicateScenario creates a deep copy of the source scenario including Steps,
-// Hints, quiz Questions, CompatibleInstanceTypes, and the ProjectFiles linked
-// to it (its images).
+// Hints, quiz Questions, CompatibleInstanceTypes, the ProjectFiles linked to it
+// (its images), and its network: machines, switches and cables. The network
+// is held to the import's rules for the duplicating user in the target
+// organization (requireNetworkAllowed): roles let an administrator past the
+// plan's cap, never past the platform switch.
 //
 // Translations (scenario and step, with their source hashes) and the lexicon
 // are copied too: a duplicate of a bilingual scenario stays bilingual.
@@ -36,7 +40,7 @@ func NewScenarioDuplicateService(db *gorm.DB) *ScenarioDuplicateService {
 // adding it to copyStepInto too; TestDuplicateScenario_StepsAreFieldCompleteAgainstSource
 // compares every field by reflection so a forgotten one fails a test instead of
 // shipping.
-func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID string, orgID *uuid.UUID) (*models.Scenario, error) {
+func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID string, roles []string, orgID *uuid.UUID) (*models.Scenario, error) {
 	// Load source scenario with all relations
 	var source models.Scenario
 	if err := s.db.
@@ -49,9 +53,17 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		Preload("Steps.Questions", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).
-		Preload("CompatibleInstanceTypes").
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
+		Preload("Switches").Preload("Cables").
 		First(&source, "id = ?", sourceID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
+	}
+	sourceMachine, err := source.Template()
+	if err != nil {
+		return nil, err
+	}
+	if err := requireNetworkAllowed(s.db, userID, roles, orgID, len(source.Machines), len(source.Switches), len(source.Cables)); err != nil {
+		return nil, err
 	}
 
 	var sourceFiles []models.ProjectFile
@@ -60,7 +72,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 	}
 
 	var newScenario *models.Scenario
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
 		// 1. Create new scenario (copy fields, new ID)
 		// Generate a short random suffix to ensure unique slug on repeated duplication
 		suffixBytes := make([]byte, 3)
@@ -68,50 +80,41 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		slugSuffix := hex.EncodeToString(suffixBytes) // 6 hex chars
 
 		newScenario = &models.Scenario{
-			Name:           utils.GenerateSlug(source.Title+" Copy") + "-" + slugSuffix,
-			Title:          source.Title + " (Copy)",
-			Description:    source.Description,
-			Difficulty:     source.Difficulty,
-			EstimatedTimeMinutes:  source.EstimatedTimeMinutes,
-			InstanceType:   source.InstanceType,
-			Hostname:       source.Hostname,
-			ShellPrompt:    source.ShellPrompt,
-			OsType:         source.OsType,
-			SourceType:     source.SourceType,
-			GitRepository:  source.GitRepository,
-			GitBranch:      source.GitBranch,
-			SourcePath:     source.SourcePath,
-			FlagsEnabled:     source.FlagsEnabled,
-			AllowedFlagPaths: source.AllowedFlagPaths,
+			Name:                 utils.GenerateSlug(source.Title+" Copy") + "-" + slugSuffix,
+			Title:                source.Title + " (Copy)",
+			Description:          source.Description,
+			Difficulty:           source.Difficulty,
+			EstimatedTimeMinutes: source.EstimatedTimeMinutes,
+			SourceType:           source.SourceType,
+			GitRepository:        source.GitRepository,
+			GitBranch:            source.GitBranch,
+			SourcePath:           source.SourcePath,
+			FlagsEnabled:         source.FlagsEnabled,
+			AllowedFlagPaths:     source.AllowedFlagPaths,
 			// No FlagSecret: the copy must not share the source's flags; it
 			// gets its own at its first run (ensureFlagSecret).
 			CrashTraps:     source.CrashTraps,
 			PortExposureAllowed: source.PortExposureAllowed,
-
-			Kind: source.Kind,
-
-			Machine:        source.Machine,
-			MachineApps:    source.MachineApps,
-			MachineDisplay: source.MachineDisplay,
-			MachineBoot:    source.MachineBoot,
-			MachineNetwork: source.MachineNetwork,
-			Objectives:     source.Objectives,
-			Prerequisites:  source.Prerequisites,
-			IntroText:      source.IntroText,
-			FinishText:     source.FinishText,
-			SetupScript:    source.SetupScript,
-			RequiredFeatures: source.RequiredFeatures,
-			BuildFeatures:    source.BuildFeatures,
-			SessionUser:      source.SessionUser,
-			DefaultLocale:    source.DefaultLocale,
-			Locales:          source.Locales,
-			CreatedByID:    userID,
-			OrganizationID: orgID,
-			IsPublic:       source.IsPublic,
+			Machine:             source.Machine,
+			Kind:                source.Kind,
+			MachineNetwork:      source.MachineNetwork,
+			Objectives:          source.Objectives,
+			Prerequisites:       source.Prerequisites,
+			IntroText:           source.IntroText,
+			FinishText:          source.FinishText,
+			DefaultLocale:       source.DefaultLocale,
+			Locales:             source.Locales,
+			CreatedByID:         userID,
+			OrganizationID:      orgID,
+			IsPublic:            source.IsPublic,
 		}
+		newScenario.Machines = copyLabMachines(newScenario, source.Machines, sourceMachine)
 
 		if err := tx.Create(newScenario).Error; err != nil {
 			return fmt.Errorf("failed to create duplicate scenario: %w", err)
+		}
+		if err := copyLabNetwork(tx, &source, newScenario); err != nil {
+			return err
 		}
 
 		// 2. Copy ProjectFiles
@@ -148,19 +151,6 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			return err
 		}
 
-		// 6. Copy CompatibleInstanceTypes
-		for _, srcIT := range source.CompatibleInstanceTypes {
-			newIT := models.ScenarioInstanceType{
-				ScenarioID:   newScenario.ID,
-				InstanceType: srcIT.InstanceType,
-				OsType:       srcIT.OsType,
-				Priority:     srcIT.Priority,
-			}
-			if err := tx.Create(&newIT).Error; err != nil {
-				return fmt.Errorf("failed to create instance type copy: %w", err)
-			}
-		}
-
 		return nil
 	})
 	if err != nil {
@@ -179,12 +169,85 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		Preload("Steps.Questions", func(db *gorm.DB) *gorm.DB {
 			return db.Order("\"order\" ASC")
 		}).
-		Preload("CompatibleInstanceTypes").
+		Preload("Machines.MachineTemplate.CompatibleInstanceTypes").
 		First(&result, "id = ?", newScenario.ID).Error; err != nil {
 		return nil, fmt.Errorf("failed to reload duplicated scenario: %w", err)
 	}
 
 	return &result, nil
+}
+
+// copyLabMachines are the source lab's machines for its copy. The main one
+// runs on a copy of the source's template, images included
+// (duplicateMachine), and so does every machine on a template of the source
+// lab's own (LabOwned), or one the copy's organization may not run on
+// (UsableIn), named after the copy: editing one lab's machine leaves the
+// other's alone. The others run on the templates they were picked from.
+func copyLabMachines(copied *models.Scenario, machines []models.ScenarioMachine, mainTemplate *models.MachineTemplate) []models.ScenarioMachine {
+	copies := make([]models.ScenarioMachine, 0, len(machines))
+	for _, machine := range machines {
+		machineCopy := models.ScenarioMachine{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y,
+			MachineTemplateID: machine.MachineTemplateID}
+		switch {
+		case machine.Order == models.MainMachineOrder:
+			machineCopy.MachineTemplateID = uuid.Nil
+			machineCopy.MachineTemplate = duplicateMachine(mainTemplate)
+		case machine.Order != models.MainMachineOrder && machine.MachineTemplate != nil &&
+			(machine.MachineTemplate.LabOwned || !machine.MachineTemplate.UsableIn(copied.OrganizationID)):
+			machineCopy.MachineTemplateID = uuid.Nil
+			machineCopy.MachineTemplate = duplicateMachine(machine.MachineTemplate)
+			machineCopy.MachineTemplate.TakeLabMachineIdentity(copied, machine.Name)
+		}
+		copies = append(copies, machineCopy)
+	}
+	return copies
+}
+
+// copyLabNetwork copies the source lab's switches and cables into its copy,
+// each cable plugging the copy's machine (matched by its order) into the
+// copy's switch.
+func copyLabNetwork(tx *gorm.DB, source, copied *models.Scenario) error {
+	copiedSwitch, err := copyLabSwitches(tx, source.Switches, copied.ID)
+	if err != nil {
+		return err
+	}
+	copiedMachine := copiedMachineIDs(source.Machines, copied.Machines)
+	for _, cable := range source.Cables {
+		cableCopy := models.ScenarioCable{ScenarioID: copied.ID, MachineID: copiedMachine[cable.MachineID], Port: cable.Port,
+			SwitchID: copiedSwitch[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: slices.Clone(cable.TaggedVlans)}
+		if err := tx.Create(&cableCopy).Error; err != nil {
+			return fmt.Errorf("failed to copy cable: %w", err)
+		}
+	}
+	return nil
+}
+
+// copyLabSwitches creates copies of switches in the lab labID and maps each
+// source switch to its copy.
+func copyLabSwitches(tx *gorm.DB, switches []models.ScenarioSwitch, labID uuid.UUID) (map[uuid.UUID]uuid.UUID, error) {
+	copies := make(map[uuid.UUID]uuid.UUID, len(switches))
+	for _, sw := range switches {
+		switchCopy := models.ScenarioSwitch{ScenarioID: labID, Name: sw.Name, Kind: sw.Kind, X: sw.X, Y: sw.Y}
+		if err := tx.Create(&switchCopy).Error; err != nil {
+			return nil, fmt.Errorf("failed to copy switch %s: %w", sw.Name, err)
+		}
+		copies[sw.ID] = switchCopy.ID
+	}
+	return copies, nil
+}
+
+// copiedMachineIDs maps each source machine to its copy, the machine of the
+// same order: order is unique in a lab.
+func copiedMachineIDs(sources, copies []models.ScenarioMachine) map[uuid.UUID]uuid.UUID {
+	copyByOrder := make(map[int]uuid.UUID, len(copies))
+	for _, machine := range copies {
+		copyByOrder[machine.Order] = machine.ID
+	}
+	ids := make(map[uuid.UUID]uuid.UUID, len(sources))
+	for _, machine := range sources {
+		ids[machine.ID] = copyByOrder[machine.Order]
+	}
+	return ids
 }
 
 // copyStepInto writes a copy of src, with its hint rows and quiz questions
@@ -197,6 +260,7 @@ func copyStepInto(tx *gorm.DB, src models.ScenarioStep, scenarioID uuid.UUID, or
 		Order:                    order,
 		Title:                    src.Title,
 		StepType:                 src.StepType,
+		Machine:                  src.Machine,
 		ShowImmediateFeedback:    src.ShowImmediateFeedback,
 		QuizScoringMode:          src.QuizScoringMode,
 		QuizWrongPenalty:         src.QuizWrongPenalty,
@@ -319,4 +383,13 @@ func copyLexicon(tx *gorm.DB, sourceID, targetID uuid.UUID) error {
 		}
 	}
 	return nil
+}
+
+// duplicateMachine is the source's machine with copies of its images, which
+// the duplicate's creation marks as added by the duplicate
+// (Scenario.BeforeCreate).
+func duplicateMachine(source *models.MachineTemplate) *models.MachineTemplate {
+	machine := source.MachineCopy()
+	machine.CompatibleInstanceTypes = models.PreferenceOrderedImages(source.CompatibleInstanceTypes)
+	return machine
 }

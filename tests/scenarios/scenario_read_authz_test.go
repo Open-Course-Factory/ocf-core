@@ -121,7 +121,7 @@ func buildLeakyScenario(t *testing.T, db *gorm.DB, name, creatorID string, orgID
 	scenario := &models.Scenario{
 		Name:           name,
 		Title:          "Leaky: " + name,
-		InstanceType:   "ubuntu:22.04",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		SourceType:     "seed",
 		CreatedByID:    creatorID,
 		OrganizationID: orgID,

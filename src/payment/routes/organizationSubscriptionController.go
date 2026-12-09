@@ -9,6 +9,7 @@ import (
 	"soli/formations/src/payment/dto"
 	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/services"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 	"soli/formations/src/utils"
 
 	"github.com/gin-gonic/gin"
@@ -279,6 +280,9 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 			HasPersonalSubscription: result.Source == services.PlanSourcePersonal,
 			CanRunClassrooms:        verdict.Allowed,
 			ClassroomDeniedReason:   verdict.Reason,
+			CanAuthorMachineTemplates: terminalServices.CanAuthorMachineTemplates(
+				osc.db, userID, ctx.GetStringSlice("userRoles"), &orgID),
+			MaxMachinesPerLab: terminalServices.LabMachinesCap(osc.db),
 		}
 		ctx.JSON(http.StatusOK, output)
 		return

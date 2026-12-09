@@ -414,6 +414,7 @@ func TestSetupScenarioPermissions_MemberRoutes(t *testing.T) {
 		{"/api/v1/scenario-sessions/:id/submit-flag", "POST"},
 		{"/api/v1/scenario-sessions/:id/abandon", "POST"},
 		{"/api/v1/scenario-sessions/:id/reprovision-step", "POST"},
+		{"/api/v1/scenario-sessions/:id/machines/:name/ports/:port", "POST"},
 		{"/api/v1/scenario-sessions/:id/skip-to-step", "POST"},
 		{"/api/v1/scenario-sessions/:id/resume", "POST"},
 		{"/api/v1/scenario-sessions/:id/agent", "GET"},
@@ -428,6 +429,10 @@ func TestSetupScenarioPermissions_MemberRoutes(t *testing.T) {
 		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/analytics", "GET"},
 		{"/api/v1/teacher/groups/:groupId/sessions/:sessionId/detail", "GET"},
 		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/bulk-start", "POST"},
+		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/launch-check", "GET"},
+		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", "POST"},
+		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", "GET"},
+		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", "DELETE"},
 		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/reset-sessions", "POST"},
 		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/results/publish", "POST"},
 		{"/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/results/publish", "DELETE"},
@@ -788,6 +793,17 @@ func TestSetupScenarioPermissions_ScenarioHealthForManagers(t *testing.T) {
 
 	assertPolicy(t, ps, "member", "/api/v1/scenarios/:id/health", "GET")
 	assertPolicy(t, ps, "administrator", "/api/v1/scenarios/:id/health", "GET")
+}
+
+// A trainer checks whether a learner of theirs can launch a lab they manage;
+// the controller checks both. Operators keep the gateway too.
+func TestSetupScenarioPermissions_LaunchCheckForTrainers(t *testing.T) {
+	mock := mocks.NewMockEnforcer()
+	scenarioController.RegisterScenarioPermissions(mock)
+	ps := collectPolicies(mock)
+
+	assertPolicy(t, ps, "member", "/api/v1/scenarios/:id/launch-check", "GET")
+	assertPolicy(t, ps, "administrator", "/api/v1/scenarios/:id/launch-check", "GET")
 }
 
 // Authors read other scenarios' steps and copy them into their own; the

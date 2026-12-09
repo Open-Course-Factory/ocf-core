@@ -33,6 +33,7 @@ type ScenarioProgressController interface {
 	ReprovisionStep(ctx *gin.Context)
 	SkipToStep(ctx *gin.Context)
 	GetSessionFlags(ctx *gin.Context)
+	SetLabPort(ctx *gin.Context)
 }
 
 type scenarioProgressController struct {
@@ -440,7 +441,7 @@ func (pc *scenarioProgressController) RevealHint(ctx *gin.Context) {
 
 // AbandonSession godoc
 // @Summary Abandon a session
-// @Description Abandon the scenario session and discard progress
+// @Description Abandon the scenario session and discard progress. A completed run is only ended: its machines stop and its result is kept.
 // @Tags scenario-sessions
 // @Produce json
 // @Param id path string true "Session ID"
@@ -454,6 +455,13 @@ func (pc *scenarioProgressController) RevealHint(ctx *gin.Context) {
 func (pc *scenarioProgressController) AbandonSession(ctx *gin.Context) {
 	session, err := pc.getSessionIfOwned(ctx)
 	if err != nil {
+		return
+	}
+	// A completed run is ended, not abandoned: its machines stop, its result
+	// stays.
+	if session.Status == "completed" {
+		services.ReleaseTerminals(pc.db, pc.terminalService.DeleteSession, []models.ScenarioSession{*session})
+		ctx.JSON(http.StatusOK, dto.MessageResponse{Message: "Lab ended; its result is kept"})
 		return
 	}
 
@@ -616,4 +624,69 @@ func (pc *scenarioProgressController) GetSessionFlags(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, result)
+}
+
+// SetLabPort godoc
+// @Summary Unplug or plug back a cable of one's lab run
+// @Description Cuts (connected=false) or restores (connected=true) the cable on a port of a machine of the caller's lab run, when the lab allows rewiring. The machine keeps its MAC; its IP comes back as the machine configures it.
+// @Tags scenario-sessions
+// @Accept json
+// @Produce json
+// @Param id path string true "Scenario session ID"
+// @Param name path string true "Machine name"
+// @Param port path string true "Port"
+// @Param input body dto.SetLabPortInput true "connected"
+// @Success 200 {object} dto.SetLabPortInput
+// @Failure 403 {object} errors.APIError "The lab does not allow rewiring"
+// @Failure 404 {object} errors.APIError "No such cable in the lab"
+// @Failure 409 {object} errors.APIError "The run is not a lab run, or not running"
+// @Router /scenario-sessions/{id}/machines/{name}/ports/{port} [post]
+// @Security BearerAuth
+func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
+	var input dto.SetLabPortInput
+	if err := ctx.ShouldBindJSON(&input); err != nil || input.Connected == nil {
+		errors.Respond(ctx, http.StatusBadRequest, `body must be {"connected": true|false}`)
+		return
+	}
+	session, err := pc.getSessionIfOwned(ctx)
+	if err != nil {
+		return
+	}
+	machine, port := ctx.Param("name"), ctx.Param("port")
+	rewiring, switchKind, err := services.LabPortCable(pc.db, session.ScenarioID, machine, port)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the lab")
+		return
+	}
+	if !rewiring {
+		errors.Respond(ctx, http.StatusForbidden, "This lab does not let you rewire its cables")
+		return
+	}
+	if switchKind == "" {
+		errors.Respond(ctx, http.StatusNotFound, "This lab has no cable on that port")
+		return
+	}
+	if switchKind == models.SwitchKindInternet {
+		errors.Respond(ctx, http.StatusForbidden, "The internet cable is not yours to rewire: only your trainer cuts the internet")
+		return
+	}
+	if session.TerminalSessionID == nil || services.RequireActiveSession(session) != nil {
+		errors.Respond(ctx, http.StatusConflict, "The run is not running")
+		return
+	}
+	err = pc.terminalService.SetLabPort(*session.TerminalSessionID, machine, port, *input.Connected)
+	if stderrors.Is(err, terminalServices.ErrNotALabRun) {
+		errors.Respond(ctx, http.StatusConflict, err.Error())
+		return
+	}
+	if stderrors.Is(err, terminalServices.ErrLabGone) {
+		errors.Respond(ctx, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		slog.Error("failed to rewire a lab port", "session_id", session.ID, "machine", machine, "port", port, "err", err)
+		errors.Respond(ctx, http.StatusBadGateway, "The cable could not be changed")
+		return
+	}
+	ctx.JSON(http.StatusOK, input)
 }

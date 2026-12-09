@@ -27,6 +27,7 @@ type CreateScenarioInput struct {
 	CrashTraps     bool       `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed bool  `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           string     `json:"kind,omitempty" mapstructure:"kind"`
+	AllowRewiring       bool  `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	Machine        string     `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    string     `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay string     `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -65,6 +66,7 @@ type EditScenarioInput struct {
 	CrashTraps     *bool      `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           *string    `json:"kind,omitempty" mapstructure:"kind"`
+	AllowRewiring       *bool `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	Machine        *string    `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    *string    `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay *string    `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -79,6 +81,9 @@ type EditScenarioInput struct {
 	OrganizationID *uuid.UUID `json:"organization_id,omitempty" mapstructure:"organization_id"`
 	IsPublic       *bool      `json:"is_public,omitempty" mapstructure:"is_public"`
 	SetupScript    *string    `json:"setup_script,omitempty" mapstructure:"setup_script"`
+	// MachineTemplateID points the lab at another machine template, one its
+	// author can read.
+	MachineTemplateID *uuid.UUID `json:"machine_template_id,omitempty" mapstructure:"machine_template_id"`
 }
 
 // ScenarioOutput - DTO for scenario responses
@@ -111,6 +116,9 @@ type ScenarioOutput struct {
 	// Kind is course or challenge (models.ScenarioKind*).
 	Kind string `json:"kind"`
 
+	AllowRewiring bool `json:"allow_rewiring"`
+	// MachineCount is how many machines the lab has, its main one included.
+	MachineCount int `json:"machine_count"`
 	// No omitempty: the learner's page opens the console on the machine it names.
 	Machine        string             `json:"machine"`
 	// The apps the learner's machine offers; the page shows only those.
@@ -134,6 +142,8 @@ type ScenarioOutput struct {
 	CreatedByID    string             `json:"created_by_id"`
 	OrganizationID *uuid.UUID         `json:"organization_id,omitempty"`
 	IsPublic       bool               `json:"is_public"`
+	// MachineTemplateID is the machine template the lab runs on.
+	MachineTemplateID *uuid.UUID `json:"machine_template_id,omitempty"`
 	// CanManage is the backend's own CanManageScenario verdict for the caller —
 	// the one rule behind PATCH, archive, unarchive and delete — so clients
 	// show edit and retire controls exactly where the write would succeed

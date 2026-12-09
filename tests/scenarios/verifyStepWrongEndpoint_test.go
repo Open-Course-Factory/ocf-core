@@ -26,7 +26,7 @@ func TestVerifyStep_StepWithItsOwnSubmission_Returns400WithTheEndpoint(t *testin
 
 			scenario := models.Scenario{
 				Name: "verify-" + tc.stepType, Title: "Verify " + tc.stepType,
-				InstanceType: "ubuntu:22.04", CreatedByID: "creator-1",
+				Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "creator-1",
 			}
 			require.NoError(t, db.Create(&scenario).Error)
 			require.NoError(t, db.Create(&models.ScenarioStep{

@@ -120,12 +120,10 @@ func seedResumableRun(t *testing.T, name string, seed resumeSeed) resumeFixture 
 	scenario := &models.Scenario{
 		Name:           name + "-" + uuid.New().String(),
 		Title:          "Resume By Rebuild",
-		InstanceType:   "M",
-		OsType:         "deb",
+		Machines:       models.MainMachineOn(&models.MachineTemplate{InstanceType: "M", OsType: "deb", SetupScript: "echo scenario-setup"}),
 		IsPublic:       orgID == nil,
 		OrganizationID: orgID,
 		CreatedByID:    "resume-author",
-		SetupScript:    "echo scenario-setup",
 		CrashTraps:     seed.crashTraps,
 		FlagsEnabled:   true,
 	}

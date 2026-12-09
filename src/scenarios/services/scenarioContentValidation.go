@@ -53,9 +53,15 @@ func ScenarioContentProblems(scenario *models.Scenario) []string {
 	if strings.TrimSpace(scenario.Title) == "" {
 		problems = append(problems, "title is empty")
 	}
-	if scenario.Hostname != "" {
-		if err := ValidateScenarioHostname(scenario.Hostname); err != nil {
+	// Content without a machine (a bare draft) has no machine to check.
+	if machine := scenario.MainTemplate(); machine != nil && machine.Hostname != "" {
+		if err := models.ValidateScenarioHostname(machine.Hostname); err != nil {
 			problems = append(problems, err.Error())
+		}
+	}
+	if machine := scenario.MainTemplate(); machine != nil {
+		if problem := models.PortsProblem(machine.Ports); problem != "" {
+			problems = append(problems, problem)
 		}
 	}
 	for _, problem := range scenario.SettingProblems() {

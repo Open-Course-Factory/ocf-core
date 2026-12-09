@@ -63,6 +63,14 @@ type TerminalOutput struct {
 	// budget right now (models.Terminal.CountsTowardQuota): true while it runs
 	// or starts, false once stopped — a paused machine holds only its disk.
 	CountsTowardQuota bool `json:"counts_toward_quota"`
+	// LabRunID and LabMachine name the lab run the session is a machine of,
+	// and that machine: a lab run is never paused, ending one machine ends
+	// them all, and a list shows the run's machines as one entry.
+	LabRunID   string `json:"lab_run_id,omitempty"`
+	LabMachine string `json:"lab_machine,omitempty"`
+	// LabTitle is the title of the lab the lab run plays (models.LabRunTitles),
+	// set by the lists that carry lab runs.
+	LabTitle string `json:"lab_title,omitempty"`
 }
 
 // TerminalModelToTerminalOutput is the single Terminal wire mapping, shared by the
@@ -85,6 +93,8 @@ func TerminalModelToTerminalOutput(terminal *models.Terminal) TerminalOutput {
 		NetworkDisabled:   terminal.NetworkDisabled,
 		CreatedAt:         terminal.CreatedAt,
 		CountsTowardQuota: terminal.CountsTowardQuota(),
+		LabRunID:          terminal.LabRunID,
+		LabMachine:        terminal.LabMachine,
 	}
 }
 
@@ -422,10 +432,17 @@ type CreateComposedSessionInput struct {
 	// session runs (a scenario launch passes its own finding); never accepted
 	// from a public request body.
 	NetworkDisabled bool `json:"-"`
+	// InstanceKind and Disks come from the run's machine template ("" is
+	// tt-backend's container); never accepted from a public request body.
+	InstanceKind string        `json:"-"`
+	Disks        []SessionDisk `json:"-"`
 	// Set by service layer
 	HistoryRetentionDays   int        `json:"-"`
 	SubscriptionPlanID     *uuid.UUID `json:"-"`
 	DistributionPrefix     string     `json:"-"` // Resolved from TTDistribution.Prefix
+	// MachineTemplateID is the lab machine template the session is built
+	// from, recorded on its row (Terminal.MachineTemplateID).
+	MachineTemplateID *uuid.UUID `json:"-"`
 	// IdleWindowSeconds is the org-level idle window override forwarded to
 	// tt-backend (nil = let tt-backend use its global default for the mode).
 	// Set by the service layer based on the resolved persistence mode + org
@@ -439,6 +456,15 @@ type CreateComposedSessionInput struct {
 	// Create path.
 	SizeCPU      int `json:"-"`
 	SizeMemoryMB int `json:"-"`
+}
+
+// SessionDisk is an extra disk of a session, as tt-backend's POST
+// /1.0/sessions takes it.
+type SessionDisk struct {
+	Name   string `json:"name"`
+	SizeGB int    `json:"size_gb"`
+	Type   string `json:"type"`
+	Path   string `json:"path,omitempty"`
 }
 
 // TTDistribution mirrors tt-backend's Distribution struct

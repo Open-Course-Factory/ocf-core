@@ -14,11 +14,14 @@ import (
 // ScenarioStep represents a single step within a scenario
 type ScenarioStep struct {
 	entityManagementModels.BaseModel
-	ScenarioID            uuid.UUID `gorm:"type:uuid;not null;index" json:"scenario_id"`
-	Order                 int       `gorm:"not null" json:"order"`
-	Title                 string    `gorm:"type:varchar(500);not null" json:"title"`
-	StepType              string    `gorm:"type:varchar(50);default:'terminal'" json:"step_type"`
-	ShowImmediateFeedback bool      `gorm:"default:false" json:"show_immediate_feedback"`
+	ScenarioID uuid.UUID `gorm:"type:uuid;not null;index" json:"scenario_id"`
+	Order      int       `gorm:"not null" json:"order"`
+	Title      string    `gorm:"type:varchar(500);not null" json:"title"`
+	StepType   string    `gorm:"type:varchar(50);default:'terminal'" json:"step_type"`
+	// Machine names the lab machine the step's scripts run on (a
+	// ScenarioMachine of the lab); empty is the main machine.
+	Machine               string `gorm:"type:varchar(63)" json:"machine,omitempty" mapstructure:"machine"`
+	ShowImmediateFeedback bool   `gorm:"default:false" json:"show_immediate_feedback"`
 	// QuizScoringMode is how a quiz step turns answers into a score; empty
 	// means QuizScoringAllOrNothing. See services.ScoreQuiz.
 	QuizScoringMode string `gorm:"type:varchar(32)" json:"quiz_scoring_mode,omitempty" mapstructure:"quiz_scoring_mode"`

@@ -62,7 +62,7 @@ func TestGetSessionCommands_ScenarioAssignedToGroup_Allowed(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-assigned", Title: "Commands Assigned", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-assigned", Title: "Commands Assigned", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -85,7 +85,7 @@ func TestGetSessionCommands_ScenarioAssignedToGroup_Allowed(t *testing.T) {
 	sessionSvc := services.NewScenarioSessionService(db, &mockFlagService{}, verifySvc)
 	dashSvc := services.NewTeacherDashboardService(db, tt, sessionSvc)
 
-	gotBody, contentType, err := dashSvc.GetSessionCommands(groupID, session.ID, 0, 0)
+	gotBody, contentType, err := dashSvc.GetSessionCommands(groupID, session.ID, "", 0, 0)
 	require.NoError(t, err, "with a matching ScenarioAssignment, the request must be authorised")
 	assert.Equal(t, terminalUUID, tt.lastSessionUUID)
 	assert.Equal(t, "application/json", contentType)
@@ -106,7 +106,7 @@ func TestGetSessionCommands_ScenarioNotAssignedToGroup_404(t *testing.T) {
 	}).Error)
 
 	scenario := models.Scenario{
-		Name: "cmd-unassigned", Title: "Commands Unassigned", InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Name: "cmd-unassigned", Title: "Commands Unassigned", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	// NOTE: no ScenarioAssignment created.
@@ -121,7 +121,7 @@ func TestGetSessionCommands_ScenarioNotAssignedToGroup_404(t *testing.T) {
 	tt := newCommandsCapturingTTService(nil)
 	dashSvc := services.NewTeacherDashboardService(db, tt, nil)
 
-	body, _, err := dashSvc.GetSessionCommands(groupID, session.ID, 0, 0)
+	body, _, err := dashSvc.GetSessionCommands(groupID, session.ID, "", 0, 0)
 	expectAssignmentSentinel(t, err)
 	assert.Nil(t, body, "no commands payload must be returned when assignment check fails")
 	assert.Empty(t, tt.lastSessionUUID,
@@ -149,7 +149,7 @@ func TestGetSessionCommands_ScenarioAssignedToOtherGroup_404(t *testing.T) {
 
 	scenario := models.Scenario{
 		Name: "cmd-assigned-elsewhere", Title: "Commands Assigned Elsewhere",
-		InstanceType: "ubuntu:22.04", CreatedByID: "c1",
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: "c1",
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 
@@ -169,7 +169,7 @@ func TestGetSessionCommands_ScenarioAssignedToOtherGroup_404(t *testing.T) {
 	tt := newCommandsCapturingTTService(nil)
 	dashSvc := services.NewTeacherDashboardService(db, tt, nil)
 
-	body, _, err := dashSvc.GetSessionCommands(managedGroupID, session.ID, 0, 0)
+	body, _, err := dashSvc.GetSessionCommands(managedGroupID, session.ID, "", 0, 0)
 	expectAssignmentSentinel(t, err)
 	assert.Nil(t, body)
 	assert.Empty(t, tt.lastSessionUUID,

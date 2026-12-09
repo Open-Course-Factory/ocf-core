@@ -8,9 +8,9 @@ import (
 
 	"soli/formations/src/auth/errors"
 	"soli/formations/src/scenarios/dto"
-	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
@@ -44,6 +44,12 @@ type ScenarioController interface {
 type scenarioController struct {
 	scenarioControllerBase
 	sessionService *services.ScenarioSessionService
+	labPorts       labPortReader
+}
+
+// labPortReader reads whether each port of a lab run is connected.
+type labPortReader interface {
+	LabPortStates(sessionID string) ([]terminalDto.LabPortState, error)
 }
 
 // NewScenarioController creates a new scenario controller with its service dependencies
@@ -51,6 +57,7 @@ func NewScenarioController(db *gorm.DB) ScenarioController {
 	return &scenarioController{
 		scenarioControllerBase: newScenarioControllerBase(db),
 		sessionService:         services.NewScenarioSessionService(db, services.NewFlagService(), services.PlatformRunMachines()),
+		labPorts:               terminalServices.NewTerminalTrainerService(db),
 	}
 }
 
@@ -106,7 +113,7 @@ func (sc *scenarioController) GetSessionByTerminal(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusOK, sc.sessionResponse(session))
+	sc.respondSession(ctx, session)
 }
 
 // sessionResponse describes a session the same way wherever it is asked for.
@@ -115,7 +122,10 @@ func (sc *scenarioController) GetSessionByTerminal(ctx *gin.Context) {
 // — and the player uses both. Built in two places, a field added for one is
 // simply absent from the other, which is how the briefing came to be resolved
 // on one path and not the other.
-func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) dto.SessionResponse {
+//
+// It fails when the session's scenario has no machine template: the player
+// would open the console with no hostname, user or display.
+func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (dto.SessionResponse, error) {
 	terminalSessionID := ""
 	if session.TerminalSessionID != nil {
 		terminalSessionID = *session.TerminalSessionID
@@ -136,6 +146,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		StartedAt:                  session.StartedAt,
 		ReadyAt:                    session.ReadyAt,
 		ServerTime:                 time.Now(),
+		ClockStartsOnOpen:          session.ClockStartsOnOpen,
 	}
 	response.DurationSeconds, response.Plausible = services.ChallengeTiming(sc.db, session)
 	response.PenaltySeconds = services.ChallengePenaltySeconds(sc.db, session)
@@ -158,18 +169,32 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 		response.Grade = nil
 		response.GradeWithheld = true
 	}
+	if session.TerminalSessionID != nil {
+		lab, err := services.RunLabOf(sc.db, session.ScenarioID, *session.TerminalSessionID)
+		if err != nil {
+			slog.Warn("could not read the run's lab", "session_id", session.ID, "err", err)
+		}
+		if lab != nil {
+			sc.drawCableStates(lab, *session.TerminalSessionID)
+		}
+		response.Lab = lab
+	}
 
 	// The scenario's prose in the language this session was started in. The
 	// steps have always resolved this way; the briefing was read straight off
 	// the scenario, so a French session opened with an English welcome.
 	var scenario models.Scenario
-	if err := sc.db.First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
+	if err := sc.db.Preload("Machines.MachineTemplate").First(&scenario, "id = ?", session.ScenarioID).Error; err == nil {
+		machine, err := scenario.Template()
+		if err != nil {
+			return dto.SessionResponse{}, err
+		}
 		response.ResumeMode = string(sc.sessionService.ResumeModeGiven(session, scenario.CrashTraps))
-		response.SessionUser = scenario.SessionUser
-		response.Hostname = scenario.Hostname
+		response.SessionUser = machine.SessionUser
+		response.Hostname = machine.Hostname
 		// Unparseable reads as none: the hooks refuse it on save.
-		response.MachineApps, _ = scenario.GetMachineApps()
-		response.MachineDisplay = scenario.MachineDisplay
+		response.MachineApps, _ = machine.GetMachineApps()
+		response.MachineDisplay = machine.MachineDisplay
 		response.MachineMemoryMiB = services.LocalMachineMemoryMiB(scenario)
 		response.MachineCPUs = services.LocalMachineCPUs(scenario)
 		boot := services.LocalMachineBootFor(sc.db, scenario)
@@ -185,7 +210,23 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) d
 			FinishText:  prose.Finish,
 		}
 	}
-	return response
+	return response, nil
+}
+
+// respondSession answers with sessionResponse, or a 500 when it fails.
+func (sc *scenarioController) respondSession(ctx *gin.Context, session *models.ScenarioSession) {
+	response, err := sc.sessionResponse(session)
+	if err != nil {
+		slog.Error("cannot describe the scenario session", "session_id", session.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load the scenario session")
+		return
+	}
+	// The relay token lets its holder reach the internet in the learner's
+	// name and log: an administrator reading the run must not get one.
+	if session.UserID != ctx.GetString("userId") {
+		response.Relay = nil
+	}
+	ctx.JSON(http.StatusOK, response)
 }
 
 // GetSessionInfo godoc
@@ -206,13 +247,7 @@ func (sc *scenarioController) GetSessionInfo(ctx *gin.Context) {
 		return
 	}
 
-	response := sc.sessionResponse(session)
-	// The relay token lets its holder reach the internet in the learner's
-	// name and log: an administrator reading the run must not get one.
-	if session.UserID != ctx.GetString("userId") {
-		response.Relay = nil
-	}
-	ctx.JSON(http.StatusOK, response)
+	sc.respondSession(ctx, session)
 }
 
 // SeedScenario godoc
@@ -375,7 +410,10 @@ func (sc *scenarioController) DuplicateScenario(ctx *gin.Context) {
 
 	userID := ctx.GetString("userId")
 
-	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, nil)
+	newScenario, err := sc.duplicateService.DuplicateScenario(scenarioID, userID, ctx.GetStringSlice("userRoles"), nil)
+	if respondNetworkRefused(ctx, err) {
+		return
+	}
 	if err != nil {
 		slog.Error("failed to duplicate scenario", "err", err)
 		if strings.Contains(err.Error(), "not found") {
@@ -386,7 +424,7 @@ func (sc *scenarioController) DuplicateScenario(ctx *gin.Context) {
 		return
 	}
 
-	ctx.JSON(http.StatusCreated, scenarioRegistration.ScenarioToOutput(newScenario))
+	respondScenario(ctx, http.StatusCreated, newScenario)
 }
 
 
@@ -604,4 +642,24 @@ func (sc *scenarioController) GetOneScenarioHealth(ctx *gin.Context) {
 // @Security BearerAuth
 func (sc *scenarioController) GetLocalMachineApps(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"apps": models.LocalMachineApps})
+}
+
+// drawCableStates says on each cable of lab whether it is connected, as
+// tt-backend reads it. When tt-backend cannot tell, the cables say nothing
+// rather than a guess.
+func (sc *scenarioController) drawCableStates(lab *dto.RunLab, runTerminalID string) {
+	states, err := sc.labPorts.LabPortStates(runTerminalID)
+	if err != nil {
+		slog.Warn("could not read the lab run's port states", "terminal_session_id", runTerminalID, "err", err)
+		return
+	}
+	connected := make(map[string]bool, len(states))
+	for _, state := range states {
+		connected[state.Machine+"/"+state.Port] = state.Connected
+	}
+	for i, cable := range lab.Cables {
+		if state, known := connected[cable.Machine+"/"+cable.Port]; known {
+			lab.Cables[i].Connected = &state
+		}
+	}
 }

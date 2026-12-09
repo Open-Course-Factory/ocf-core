@@ -203,16 +203,16 @@ func RunVerifyScript(execer containerExecer, terminalSessionID string, script st
 		return -1, "", fmt.Errorf("failed to execute verify script: %w", err)
 	}
 
-	// Surface stdout AND stderr so the learner sees what actually failed when
-	// the script exits non-zero. Without this, a script like `[ -f /foo ] ||
-	// echo "missing" >&2` produces an empty output panel — Karim's UX feedback.
-	output = stdout
-	if stderr != "" {
-		if output != "" {
-			output += "\n"
-		}
-		output += stderr
-	}
+	return exitCode, combinedOutput(stdout, stderr), nil
+}
 
-	return exitCode, output, nil
+// combinedOutput is what a script printed, stdout then stderr, as a reader
+// sees it. Both, so that what failed shows when the script exits non-zero:
+// without stderr, a script like `[ -f /foo ] || echo "missing" >&2` shows an
+// empty output panel — Karim's UX feedback.
+func combinedOutput(stdout, stderr string) string {
+	if stdout == "" || stderr == "" {
+		return stdout + stderr
+	}
+	return stdout + "\n" + stderr
 }

@@ -76,7 +76,14 @@ func (s *ScenarioDuplicateService) CopySteps(targetID uuid.UUID, sourceStepIDs [
 		if err := renumberAroundInsertion(tx, existing, at, len(sources)); err != nil {
 			return err
 		}
+		targetMachines, err := models.LabMachineNames(tx, targetID)
+		if err != nil {
+			return err
+		}
 		for i, src := range sources {
+			if !targetMachines[src.Machine] {
+				src.Machine = "" // the target lacks it: its main machine runs the step
+			}
 			step, err := copyStepInto(tx, src, targetID, at+i)
 			if err != nil {
 				return err

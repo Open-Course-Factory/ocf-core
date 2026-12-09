@@ -33,6 +33,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 type userEffectiveFeaturesResponse struct {
@@ -65,22 +66,7 @@ func TestUsersMeFeatures_ContributingFeatures_ProjectsTypedEntitlements(t *testi
 	const userID = "contrib-user-1"
 	createOrgWithSubscription(t, db, "contrib-org", userID, plan)
 
-	gin.SetMode(gin.TestMode)
-	controller := paymentController.NewOrganizationSubscriptionController(db)
-	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		c.Set("userId", userID)
-		c.Next()
-	})
-	r.GET("/users/me/features", controller.GetUserEffectiveFeatures)
-
-	req := httptest.NewRequest("GET", "/users/me/features", nil)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-	require.Equal(t, http.StatusOK, w.Code, "endpoint should succeed; body=%s", w.Body.String())
-
-	var resp userEffectiveFeaturesResponse
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	resp := getUserEffectiveFeatures(t, db, userID)
 	require.Len(t, resp.SourceOrganizations, 1, "one contributing org expected")
 
 	contributing := resp.SourceOrganizations[0].ContributingFeatures
@@ -97,4 +83,44 @@ func TestUsersMeFeatures_ContributingFeatures_ProjectsTypedEntitlements(t *testi
 		assert.Contains(t, resp.EffectiveFeatures.Features, f,
 			"EffectiveFeatures.features must contain every contributing feature %q", f)
 	}
+}
+
+func getUserEffectiveFeatures(t *testing.T, db *gorm.DB, userID string) userEffectiveFeaturesResponse {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	controller := paymentController.NewOrganizationSubscriptionController(db)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Next()
+	})
+	r.GET("/users/me/features", controller.GetUserEffectiveFeatures)
+
+	req := httptest.NewRequest("GET", "/users/me/features", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, "endpoint should succeed; body=%s", w.Body.String())
+
+	var resp userEffectiveFeaturesResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	return resp
+}
+
+// The front says which organization offers machine templates on its greyed
+// menu entry: a hint only, CanAuthorMachineTemplates still decides.
+func TestUsersMeFeatures_ContributingFeatures_MachineTemplates(t *testing.T) {
+	db := freshTestDB(t)
+	plan := &models.SubscriptionPlan{
+		BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
+		Name:      "Templates Plan", Priority: 20, Currency: "eur", BillingInterval: "month",
+		IsActive: true, IsCatalog: true, MachineTemplatesEnabled: true,
+	}
+	require.NoError(t, db.Create(plan).Error)
+	const userID = "contrib-user-templates"
+	createOrgWithSubscription(t, db, "templates-org", userID, plan)
+
+	resp := getUserEffectiveFeatures(t, db, userID)
+
+	require.Len(t, resp.SourceOrganizations, 1)
+	assert.Contains(t, resp.SourceOrganizations[0].ContributingFeatures, "machine_templates")
 }

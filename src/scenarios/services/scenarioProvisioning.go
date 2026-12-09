@@ -54,6 +54,26 @@ type ScenarioProvisioning struct {
 	BuildFeatures map[string]bool
 }
 
+// sessionInstanceKind is "" for a container, tt-backend's default, so that
+// a container's request stays the one every run sent before.
+func sessionInstanceKind(kind string) string {
+	if kind == models.InstanceKindContainer {
+		return ""
+	}
+	return kind
+}
+
+func sessionDisks(disks []models.MachineDisk) []ttDto.SessionDisk {
+	if len(disks) == 0 {
+		return nil
+	}
+	out := make([]ttDto.SessionDisk, 0, len(disks))
+	for _, disk := range disks {
+		out = append(out, ttDto.SessionDisk{Name: disk.Name, SizeGB: disk.SizeGB, Type: disk.Type, Path: disk.Path})
+	}
+	return out
+}
+
 // localDistribution names what a local machine boots, for the terminal row:
 // the learner's tab picks the image itself.
 const localDistribution = "debian"
@@ -70,13 +90,13 @@ const localMachineDefaultSize = "s"
 // LocalMachineRelayFor) — no host to place it on, no build features: the
 // machine has the mirror while its world is built.
 func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
-	size := strings.ToLower(scenario.InstanceType)
+	size := strings.ToLower(scenario.MainTemplate().InstanceType)
 	if _, known := catalog.LookupSize(size); !known {
 		size = localMachineDefaultSize
 	}
 	provisioning := ScenarioProvisioning{Backend: terminalModels.LocalBackend, Distribution: localDistribution, Size: size}
 	// An unreadable declaration does not ask for the mirror.
-	features, err := scenario.GetFeaturesMap()
+	features, err := scenario.MainTemplate().GetFeaturesMap()
 	needsMirror := err == nil && features[networkFeatureKey]
 	if needsMirror || scenario.MachineNetwork {
 		provisioning.Features = map[string]bool{networkFeatureKey: true}
@@ -101,9 +121,13 @@ func (p ScenarioProvisioning) CreatesTerminal() bool {
 // the learner's own launch and the class bulk-start so the two cannot diverge
 // (the console uid and the internet cut once reached only the solo launch).
 // The caller may still set what only it knows: Expiry, or another Backend.
-func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, scenario *models.Scenario, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, namePrefix string) (ttDto.CreateComposedSessionInput, error) {
+func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, scenario *models.Scenario, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.CreateComposedSessionInput, error) {
 	// A trainer's internet cut reaches the scenario through the classes and
 	// organizations that assign it, whatever the run's organization context.
+	machine, err := scenario.Template()
+	if err != nil {
+		return ttDto.CreateComposedSessionInput{}, err
+	}
 	networkCut, err := terminalModels.ScenarioNetworkCut(db, userID, scenario.ID)
 	if err != nil {
 		return ttDto.CreateComposedSessionInput{}, fmt.Errorf("check network cuts: %w", err)
@@ -114,14 +138,19 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 		Features:      p.Features,
 		BuildFeatures: p.BuildFeatures,
 		Terms:         terms,
-		Name:          namePrefix + scenario.Title,
-		Hostname:      scenario.Hostname,
+		Name:          scenario.Title,
+		Hostname:      machine.Hostname,
 		Backend:       p.Backend,
 		// Recording is always on (RGPD Art. 6.1.f — legitimate interest).
 		RecordingEnabled: 1,
-		SessionUser:      scenario.SessionUser,
+		SessionUser:      machine.SessionUser,
 		NetworkDisabled:  networkCut,
 		PersistenceMode:  ttServices.ResolveScenarioPersistenceMode(plan),
+		InstanceKind:     sessionInstanceKind(machine.InstanceKind),
+		Disks:            sessionDisks(machine.Disks),
+	}
+	if templateID := machine.ID; templateID != uuid.Nil {
+		input.MachineTemplateID = &templateID
 	}
 	if orgID != nil {
 		input.OrganizationID = orgID.String()

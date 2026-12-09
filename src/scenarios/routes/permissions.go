@@ -87,6 +87,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Abandon a session (must own the session)",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/scenario-sessions/:id/machines/:name/ports/:port", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.EntityOwner, Entity: "ScenarioSession", Field: "UserID"},
+			Description: "Cut or restore a cable of one's lab run, when the lab allows rewiring (must own the session)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/scenario-sessions/:id/reprovision-step", Method: "POST",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.EntityOwner, Entity: "ScenarioSession", Field: "UserID"},
 			Description: "Re-run the current step's setup script (must own the session)",
@@ -215,6 +220,28 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/bulk-start", Method: "POST",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
 			Description: "Bulk-start scenario sessions for group members",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/launch-check", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Check whether each learner of a class can launch a lab assigned to it",
+		},
+		access.RoutePermission{
+			// Each learner's run is judged and paid on their own plan: the
+			// dunning gate of a session-creation route is their launch's.
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Prepare a lab's runs for every learner of a class, a few at a time per server",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Follow each learner's preparation of a lab for a class",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/prepare", Method: "DELETE",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Cancel the preparations of a class's lab still waiting",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/reset-sessions", Method: "POST",
@@ -356,6 +383,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Replace a scenario's world vocabulary (controller verifies CanManageScenario)",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/scenarios/:id/launch-check", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Check whether a learner can launch a lab (controller verifies CanManageScenario and that the caller manages a class of the learner, or the lab's organization the learner is in)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/scenarios/:id/translation-coverage", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
 			Description: "Report translation coverage per locale (controller verifies CanManageScenario: creator, org manager, or admin)",
@@ -422,6 +454,32 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		},
 	)
 
+	// Machine templates. The handlers ask CanAuthorMachineTemplates (switch,
+	// role, plan) through the template hooks, and the template reads through
+	// CanReadMachineTemplate.
+	access.RegisterEnforced(enforcer, "Machine Templates",
+		access.RoutePermission{
+			Path: "/api/v1/organizations/:id/machine-templates", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: access.RoleMinimumForClassrooms},
+			Description: "Create a machine template in an organization, or a copy of one (teacher+ whose plan allows templates)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/usage", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "List the labs running on a machine template (the handler checks the caller may read it)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/promote", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Move a lab's own machine template into the library (the handler checks the caller may manage it)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/machine-templates/:id/test-boot", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
+			Description: "Start a terminal of a machine template on the caller's own plan (the handler checks the caller may author it)",
+		},
+	)
+
 	log.Println("=== Scenario permissions setup completed ===")
 
 	// A platform operator carries `administrator` and not `member` — that is what
@@ -440,10 +498,15 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		{"/api/v1/scenarios/:id/lexicon", "GET"},
 		{"/api/v1/scenarios/:id/lexicon", "PUT"},
 		{"/api/v1/scenarios/:id/translation-coverage", "GET"},
+		{"/api/v1/scenarios/:id/launch-check", "GET"},
 		{"/api/v1/scenarios/health", "GET"},
 		{"/api/v1/scenarios/:id/health", "GET"},
 		{"/api/v1/scenarios/:id/steps/read-only", "GET"},
 		{"/api/v1/scenarios/:id/steps/copy", "POST"},
+		{"/api/v1/organizations/:id/machine-templates", "POST"},
+		{"/api/v1/machine-templates/:id/usage", "GET"},
+		{"/api/v1/machine-templates/:id/test-boot", "POST"},
+		{"/api/v1/machine-templates/:id/promote", "POST"},
 	} {
 		access.ReconcilePolicy(enforcer, access.RoleAdministrator, route.path, route.method)
 	}

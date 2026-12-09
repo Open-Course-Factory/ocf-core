@@ -48,7 +48,7 @@ func TestMigrateEstimatedTime_CarriesTheValueAcrossThenDropsTheColumn(t *testing
 	require.NoError(t, db.Exec(`ALTER TABLE scenarios ADD COLUMN estimated_time varchar(100)`).Error)
 
 	scenario := scenarioModels.Scenario{
-		Name: "legacy-estimate", Title: "Legacy", InstanceType: "ubuntu:22.04",
+		Name: "legacy-estimate", Title: "Legacy", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	require.NoError(t, db.Exec(
@@ -76,7 +76,7 @@ func TestMigrateEstimatedTime_IsSafeToRunAgain(t *testing.T) {
 	db := freshTestDB(t)
 
 	scenario := scenarioModels.Scenario{
-		Name: "already-migrated", Title: "Done", InstanceType: "ubuntu:22.04",
+		Name: "already-migrated", Title: "Done", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "ubuntu:22.04"}),
 		EstimatedTimeMinutes: 45,
 	}
 	require.NoError(t, db.Create(&scenario).Error)

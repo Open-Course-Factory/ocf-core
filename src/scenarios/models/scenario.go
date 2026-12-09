@@ -2,12 +2,14 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // Scenario represents a hands-on interactive lab scenario
@@ -20,23 +22,15 @@ type Scenario struct {
 	// Minutes, not prose. It used to hold "90 minutes", which is a sentence in
 	// one language: a French learner read it in English, and the three spellings
 	// in use ("90 minutes", "10m", "") could not be compared or summed.
-	EstimatedTimeMinutes int  `gorm:"not null;default:0" json:"estimated_time_minutes"`
-	InstanceType   string     `gorm:"type:varchar(255);not null" json:"instance_type"` // Incus image id
-	Hostname       string     `gorm:"type:varchar(63)" json:"hostname,omitempty"`
-	// ShellPrompt is the PS1 the learner's login shell gets, written to
-	// /etc/profile.d before the setup script runs. Empty leaves the image's
-	// own prompt, which on a machine in the learner's browser is not Debian's.
-	ShellPrompt    string     `gorm:"type:text" json:"shell_prompt,omitempty" mapstructure:"shell_prompt"`
-	OsType           string     `gorm:"type:varchar(50)" json:"os_type,omitempty"`  // deb, rpm, apk, pacman
-	RequiredFeatures string     `gorm:"type:text" json:"required_features,omitempty"`
-	SourceType       string     `gorm:"type:varchar(50)" json:"source_type"`       // git, upload, builtin
-	GitRepository  string     `gorm:"type:varchar(1000)" json:"git_repository,omitempty"`
-	GitBranch      string     `gorm:"type:varchar(255);default:'main'" json:"git_branch"`
-	SourcePath     string     `gorm:"type:varchar(1000)" json:"source_path,omitempty"`
-	FlagsEnabled   bool       `gorm:"default:false" json:"flags_enabled"`
-	FlagSecret       string     `gorm:"type:varchar(500)" json:"-"` // never exposed in API
-	AllowedFlagPaths string     `gorm:"type:text" json:"allowed_flag_paths,omitempty" mapstructure:"allowed_flag_paths"` // comma-separated allowed path prefixes; empty = defaults
-	CrashTraps     bool       `gorm:"default:false" json:"crash_traps"`
+	EstimatedTimeMinutes int    `gorm:"not null;default:0" json:"estimated_time_minutes"`
+	SourceType           string `gorm:"type:varchar(50)" json:"source_type"` // git, upload, builtin
+	GitRepository        string `gorm:"type:varchar(1000)" json:"git_repository,omitempty"`
+	GitBranch            string `gorm:"type:varchar(255);default:'main'" json:"git_branch"`
+	SourcePath           string `gorm:"type:varchar(1000)" json:"source_path,omitempty"`
+	FlagsEnabled         bool   `gorm:"default:false" json:"flags_enabled"`
+	FlagSecret           string `gorm:"type:varchar(500)" json:"-"`                                                      // never exposed in API
+	AllowedFlagPaths     string `gorm:"type:text" json:"allowed_flag_paths,omitempty" mapstructure:"allowed_flag_paths"` // comma-separated allowed path prefixes; empty = defaults
+	CrashTraps           bool   `gorm:"default:false" json:"crash_traps"`
 	// PortExposureAllowed lets learners of this scenario publish a port of
 	// the lab at a public URL, when their plan allows it too. Off by default:
 	// a lab is not a hosting account.
@@ -45,51 +39,25 @@ type Scenario struct {
 	// of the catalogue and of classes; ScenarioKindChallenge, a lab a public
 	// challenge runs. Where it runs is Machine's business, not this one's.
 	Kind string `gorm:"type:varchar(20);not null;default:'course'" json:"kind" mapstructure:"kind"`
+	// AllowRewiring lets the learner of a lab run unplug and plug back its
+	// machines' cables.
+	AllowRewiring bool `gorm:"default:false" json:"allow_rewiring" mapstructure:"allow_rewiring"`
 	// Machine says where a run of this scenario runs: one of the
 	// ScenarioMachine* values. The platform switch, the learner's plan and the
 	// run's assignment decide the rest at launch.
 	Machine string `gorm:"type:varchar(20);default:'incus'" json:"machine" mapstructure:"machine"`
-	// MachineApps is the JSON array of the apps a run's machine in the
-	// learner's browser offers to install, from LocalMachineApps, in the
-	// launcher of unkernel's desktop (see MachineDisplay).
-	MachineApps string `gorm:"type:text" json:"machine_apps,omitempty" mapstructure:"machine_apps"`
-	// MachineDisplay says what a run's machine in the learner's browser shows:
-	// one of the ScenarioMachineDisplay* values. MachineApps matter only on a
-	// desktop; a terminal scenario keeps them and ignores them.
-	MachineDisplay string `gorm:"type:varchar(20);default:'terminal'" json:"machine_display,omitempty" mapstructure:"machine_display"`
-	// MachineBoot is the JSON object of the LocalMachineBoot keys this
-	// scenario sets over the platform's boot defaults; empty sets none.
-	MachineBoot string `gorm:"type:text" json:"machine_boot,omitempty" mapstructure:"machine_boot"`
 	// MachineNetwork gives a run's machine in the learner's browser the open
 	// internet through the platform's relays, when the plan grants the
 	// network too (services.LocalMachineRelayFor). Off: the Debian mirror only.
 	MachineNetwork bool `gorm:"default:false" json:"machine_network" mapstructure:"machine_network"`
 
-	Objectives    string     `gorm:"type:text" json:"objectives,omitempty"`
+	Objectives     string     `gorm:"type:text" json:"objectives,omitempty"`
 	Prerequisites  string     `gorm:"type:text" json:"prerequisites,omitempty"`
 	IntroText      string     `gorm:"type:text" json:"intro_text,omitempty"`
 	FinishText     string     `gorm:"type:text" json:"finish_text,omitempty"`
 	CreatedByID    string     `gorm:"type:varchar(255)" json:"created_by_id"`
 	OrganizationID *uuid.UUID `gorm:"type:uuid;index" json:"organization_id,omitempty"`
 	IsPublic       bool       `gorm:"default:false" json:"is_public"`
-	// BuildFeatures names session features attached only while the container is
-	// provisioned, then removed. A scenario that installs packages needs the
-	// network to build and never again; asking for it in RequiredFeatures buys a
-	// whole session of egress and puts the scenario out of reach of every plan
-	// that does not grant internet access.
-	BuildFeatures  string     `gorm:"type:text" json:"build_features,omitempty" mapstructure:"build_features"`
-
-	// SessionUser is the uid the learner's console runs as, when the scenario
-	// needs one of its own. Nil means the distribution decides, which is root
-	// for every image we ship.
-	//
-	// A scenario asks for this when its subject is the kernel refusing access:
-	// root holds CAP_DAC_OVERRIDE, so it reads a mode-000 file and walks into a
-	// mode-000 directory, and a mission about `chmod` is then a mission about
-	// nothing. Pointer rather than int because 0 is a uid — a scenario that
-	// says "root" and one that says nothing are different scenarios.
-	SessionUser *int `gorm:"" json:"session_user,omitempty" mapstructure:"session_user"`
-
 	// DefaultLocale names the language the scenario's own fields are written
 	// in. Empty means the content is simply itself — which is every scenario
 	// that exists today, and stays valid.
@@ -100,7 +68,6 @@ type Scenario struct {
 	// listed here may still be half translated, which is what the coverage
 	// report is for.
 	Locales string `gorm:"type:text" json:"locales,omitempty" mapstructure:"locales"`
-	SetupScript    string     `gorm:"type:text" json:"setup_script,omitempty"`
 	// Deprecated: content lives inline only (InlineFileBackedContent empties
 	// these at startup). Kept for rollback safety; drop in the next release.
 	SetupScriptID  *uuid.UUID `gorm:"type:uuid;index" json:"setup_script_id,omitempty" mapstructure:"setup_script_id"`
@@ -111,7 +78,14 @@ type Scenario struct {
 
 	// Relations
 	Steps                  []ScenarioStep         `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"steps,omitempty"`
-	CompatibleInstanceTypes []ScenarioInstanceType `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"compatible_instance_types,omitempty"`
+
+	// Machines are the lab's machines. The main one (order 0) is the lab's
+	// machine template: a path that loads a scenario to run, render or export
+	// it checks Template(), which fails when the machines were not loaded.
+	Machines []ScenarioMachine `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
+	// Switches and Cables are the rest of the lab's network.
+	Switches []ScenarioSwitch `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
+	Cables   []ScenarioCable  `gorm:"foreignKey:ScenarioID;constraint:OnUpdate:CASCADE,OnDelete:CASCADE" json:"-"`
 }
 
 // Implement interfaces for entity management system
@@ -121,23 +95,6 @@ func (s Scenario) GetBaseModel() entityManagementModels.BaseModel {
 
 func (s Scenario) GetReferenceObject() string {
 	return "Scenario"
-}
-
-// GetRequiredFeatures parses the RequiredFeatures JSON array field
-func (s Scenario) GetRequiredFeatures() ([]string, error) {
-	if s.RequiredFeatures == "" {
-		return nil, nil
-	}
-	var features []string
-	if err := json.Unmarshal([]byte(s.RequiredFeatures), &features); err != nil {
-		return nil, fmt.Errorf("invalid required_features format (must be JSON array): %w", err)
-	}
-	return features, nil
-}
-
-// GetFeaturesMap returns required features as a map[string]bool for composed sessions
-func (s Scenario) GetFeaturesMap() (map[string]bool, error) {
-	return featureNamesToMap(s.GetRequiredFeatures())
 }
 
 // GetLocales parses the Locales JSON array. A scenario that declares none is
@@ -154,30 +111,122 @@ func (s Scenario) GetLocales() ([]string, error) {
 	return locales, nil
 }
 
+// ErrMachineTemplateNotLoaded is what reading a scenario's machine returns
+// when the scenario was loaded without it, or has none. Never read that as an
+// empty machine: an empty setup script or no features would run a broken lab.
+var ErrMachineTemplateNotLoaded = errors.New("scenario machine template missing or not loaded")
+
+// Template is the scenario's machine: its main machine's template. It fails
+// when the machines were not loaded with their templates (or the scenario has
+// no main machine) instead of answering with an empty one.
+func (s *Scenario) Template() (*MachineTemplate, error) {
+	main := s.MainMachine()
+	if main == nil || main.MachineTemplate == nil {
+		return nil, fmt.Errorf("scenario %s: %w", s.ID, ErrMachineTemplateNotLoaded)
+	}
+	return main.MachineTemplate, nil
+}
+
+// BeforeCreate gives a new scenario its main machine when it comes without
+// one, on a machine template of its own (LabOwned) when the machine names
+// none. GORM saves the machines (a has-many) after the scenario row, each
+// template (a belongs-to of the machine) before its machine.
+func (s *Scenario) BeforeCreate(tx *gorm.DB) error {
+	if err := s.BaseModel.BeforeCreate(tx); err != nil {
+		return err
+	}
+	main := s.ensureMainMachine()
+	for i := range s.Machines {
+		if template := s.Machines[i].MachineTemplate; template != nil {
+			template.markImagesAddedBy(s.ID)
+		}
+	}
+	if template := main.MachineTemplate; template != nil {
+		if template.ID == uuid.Nil {
+			template.LabOwned = true // made here, for this lab
+		}
+		template.takeLabIdentity(s)
+	}
+	return main.takeTemplateHostname(tx)
+}
+
+// ensureMainMachine returns the lab's main machine, adding one when it has
+// none, with a new template when the machine names none.
+func (s *Scenario) ensureMainMachine() *ScenarioMachine {
+	main := s.MainMachine()
+	if main == nil {
+		s.Machines = append(s.Machines, ScenarioMachine{Order: MainMachineOrder})
+		main = &s.Machines[len(s.Machines)-1]
+	}
+	if main.MachineTemplate == nil && main.MachineTemplateID == uuid.Nil {
+		main.MachineTemplate = &MachineTemplate{}
+	}
+	return main
+}
+
+// takeLabIdentity names a lab's own new template after the lab, with its
+// organization and author, so the template picker can list it. IsPublic stays
+// off: publishing a machine is an administrator's call, not the lab's.
+func (t *MachineTemplate) takeLabIdentity(lab *Scenario) {
+	if t.Name != "" {
+		return
+	}
+	t.Name = lab.Name
+	t.Title = lab.Title
+	t.Description = lab.Description
+	t.OrganizationID = lab.OrganizationID
+	t.CreatedByID = lab.CreatedByID
+}
+
+// TakeLabMachineIdentity makes t the lab's own template for its machine
+// machineName: named after both, trimmed to what the columns hold, in the
+// lab's organization.
+func (t *MachineTemplate) TakeLabMachineIdentity(lab *Scenario, machineName string) {
+	t.LabOwned = true
+	t.Name = withSuffix(lab.Name, "-"+machineName, 255)
+	t.Title = withSuffix(lab.Title, " ("+machineName+")", 500)
+	t.OrganizationID = lab.OrganizationID
+	t.CreatedByID = lab.CreatedByID
+}
+
+// ErrMachineColumnOnScenario refuses a scenario update that writes a machine
+// column: the scenarios table may still hold the old copy of that column, and
+// writing it there would lose the edit without a word.
+var ErrMachineColumnOnScenario = errors.New("machine columns are written to the scenario's machine template")
+
+// BeforeUpdate refuses a column update on a scenario model that carries a
+// machine column: it guards the seed and importer Updates and any code like
+// them, which send those columns through UpdateScenarioTemplate. GORM does not
+// run it on the generic entity PATCH (its model is typed any); that path
+// relies on ScenarioMachineTemplateHook.
+func (s *Scenario) BeforeUpdate(tx *gorm.DB) error {
+	updates, ok := tx.Statement.Dest.(map[string]any)
+	if !ok {
+		return nil
+	}
+	for _, column := range MachineTemplateColumns {
+		if _, found := updates[column]; found {
+			return fmt.Errorf("%q: %w", column, ErrMachineColumnOnScenario)
+		}
+	}
+	return nil
+}
+
+// markImagesAddedBy records scenarioID as the lab that added each of the
+// template's images that names none yet (ScenarioInstanceType.ScenarioID).
+func (t *MachineTemplate) markImagesAddedBy(scenarioID uuid.UUID) {
+	for i := range t.CompatibleInstanceTypes {
+		if t.CompatibleInstanceTypes[i].ScenarioID == uuid.Nil {
+			t.CompatibleInstanceTypes[i].ScenarioID = scenarioID
+		}
+	}
+}
+
 // HasFlagSteps reports whether any of the loaded steps is a flag step, by the
 // NormalizeFlagStep rule. Steps must be loaded: a scenario read without them
 // reports false.
 func (s Scenario) HasFlagSteps() bool {
 	return slices.ContainsFunc(s.Steps, func(st ScenarioStep) bool { return st.StepType == StepTypeFlag })
-}
-
-// GetBuildFeatures parses the BuildFeatures JSON array field
-func (s Scenario) GetBuildFeatures() ([]string, error) {
-	if s.BuildFeatures == "" {
-		return nil, nil
-	}
-	var features []string
-	if err := json.Unmarshal([]byte(s.BuildFeatures), &features); err != nil {
-		return nil, fmt.Errorf("invalid build_features format (must be JSON array): %w", err)
-	}
-	return features, nil
-}
-
-// GetBuildFeaturesMap returns build-only features as a map[string]bool for
-// composed sessions. These are attached to provision the container and taken
-// away once it is built — see the build_features field.
-func (s Scenario) GetBuildFeaturesMap() (map[string]bool, error) {
-	return featureNamesToMap(s.GetBuildFeatures())
 }
 
 // featureNamesToMap converts a feature-name list into the map shape the
@@ -240,6 +289,12 @@ func ScenarioMachineProblem(machine string) string {
 	return fmt.Sprintf("machine %q is not one of %s, %s, %s", machine, ScenarioMachineIncus, ScenarioMachineLocal, ScenarioMachineByAccount)
 }
 
+// MachineCount is how many machines the lab has, its main one included. Its
+// machines must be loaded.
+func (s Scenario) MachineCount() int {
+	return len(s.Machines)
+}
+
 // MachineSetting is the scenario's Machine value, empty read as Incus (the
 // column default).
 func (s Scenario) MachineSetting() string {
@@ -262,20 +317,28 @@ type SettingProblem struct {
 
 // SettingProblems checks the scenario's kind and its machine fields: machine,
 // machine_apps, machine_display and machine_boot. None when all are valid.
+// The last three live on the machine template, checked when the scenario
+// carries one.
 func (s Scenario) SettingProblems() []SettingProblem {
-	var problems []SettingProblem
-	for _, check := range []SettingProblem{
+	problems := collectSettingProblems([]SettingProblem{
 		{"kind", ScenarioKindProblem(s.Kind)},
 		{"machine", ScenarioMachineProblem(s.Machine)},
-		{"machine_apps", ScenarioMachineAppsProblem(s.MachineApps)},
-		{"machine_display", ScenarioMachineDisplayProblem(s.MachineDisplay)},
-		{"machine_boot", ScenarioMachineBootProblem(s.MachineBoot)},
-	} {
-		if check.Problem != "" {
-			problems = append(problems, check)
-		}
+		{"machine", LocalLabRunProblem(s.Machine, len(s.Machines), len(s.Switches))},
+	})
+	if machine, err := s.Template(); err == nil {
+		problems = append(problems, machine.MachineProblems()...)
 	}
 	return problems
+}
+
+// LocalLabRunProblem refuses a lab of machines machines and switches switches
+// the browser as its machine: a lab of several machines, or with a switch, runs
+// in containers (a lab run). "" when nothing is wrong.
+func LocalLabRunProblem(machine string, machines, switches int) string {
+	if machine == ScenarioMachineLocal && (machines > 1 || switches > 0) {
+		return "a lab with several machines or a switch runs in containers, not in the browser: set it to run in containers first"
+	}
+	return ""
 }
 
 // What a run's machine in the learner's browser shows: a terminal,
@@ -287,12 +350,6 @@ const (
 	ScenarioMachineDisplayDesktop  = "desktop"
 	ScenarioMachineDisplayNone     = "none"
 )
-
-// NeedsDesktop says a run of the scenario shows unkernel's desktop, which
-// the platform's desktop switch gates (LocalMachineDesktopEnabled).
-func (s *Scenario) NeedsDesktop() bool {
-	return s.MachineDisplay == ScenarioMachineDisplayDesktop
-}
 
 // ScenarioMachineDisplayProblem says what is wrong with a scenario's
 // machine_display value, "" when nothing is. Empty is the column default, a
@@ -314,38 +371,4 @@ var LocalMachineApps = []string{
 	"nvim", "tmux", "go", "rust", "python",
 	"nginx", "postgres", "sqlite", "valkey",
 	"htop", "mc", "thunar", "l3afpad", "galculator",
-}
-
-// GetMachineApps parses the MachineApps JSON array. None means none.
-func (s Scenario) GetMachineApps() ([]string, error) {
-	if s.MachineApps == "" {
-		return nil, nil
-	}
-	var apps []string
-	if err := json.Unmarshal([]byte(s.MachineApps), &apps); err != nil {
-		return nil, fmt.Errorf("invalid machine_apps format (must be JSON array): %w", err)
-	}
-	return apps, nil
-}
-
-// OffersMachineApps reports whether the scenario offers apps to install from
-// the launcher. An unreadable list offers none.
-func (s Scenario) OffersMachineApps() bool {
-	apps, err := s.GetMachineApps()
-	return err == nil && len(apps) > 0
-}
-
-// ScenarioMachineAppsProblem says what is wrong with a scenario's
-// machine_apps value, "" when nothing is.
-func ScenarioMachineAppsProblem(machineApps string) string {
-	apps, err := Scenario{MachineApps: machineApps}.GetMachineApps()
-	if err != nil {
-		return err.Error()
-	}
-	for _, app := range apps {
-		if !slices.Contains(LocalMachineApps, app) {
-			return fmt.Sprintf("machine_apps: %q is not an app a scenario may offer", app)
-		}
-	}
-	return ""
 }
