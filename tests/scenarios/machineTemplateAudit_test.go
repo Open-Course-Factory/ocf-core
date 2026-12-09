@@ -303,7 +303,7 @@ func TestMachineTemplateAudit_OrganizationMoveGivingTheMachineACopy_OneRow(t *te
 // The machines a lab adds, moves and removes through the machine routes
 // leave a row on the template each one ran on.
 func TestMachineTemplateAudit_LabMachineRoutes_AddMoveAndRemoveRecorded(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 4)
+	f := newLabTopologyFixture(t, true)
 	r := f.as(t, f.author)
 	code, body := f.addMachine(t, r, "client", 1)
 	require.Equal(t, http.StatusCreated, code, body)
@@ -334,7 +334,7 @@ func TestMachineTemplateAudit_LabMachineRoutes_AddMoveAndRemoveRecorded(t *testi
 
 // Renaming or moving a machine on the drawing keeps its template: no row.
 func TestMachineTemplateAudit_LabMachineEditKeepingItsTemplate_NoRow(t *testing.T) {
-	f := newLabTopologyFixture(t, true, 4)
+	f := newLabTopologyFixture(t, true)
 	r := f.as(t, f.author)
 	code, body := f.addMachine(t, r, "client", 1)
 	require.Equal(t, http.StatusCreated, code, body)

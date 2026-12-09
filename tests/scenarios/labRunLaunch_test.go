@@ -935,7 +935,7 @@ func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
 // A backend on Incus older than 6.21 cannot cut a cable the way a real one
 // is cut: the learner gets a refusal the page can name, not a gateway error.
 func TestLabRun_Rewiring_BackendTooOld_RefusedWithItsReason(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
@@ -1180,7 +1180,7 @@ func (f labRunFixture) labRewiringSupported(t *testing.T, runID uuid.UUID) *bool
 // The run page greys its cable buttons before the click on a backend too old
 // to cut a cable; when tt-backend cannot tell, /info says nothing.
 func TestLabRun_Info_SaysWhetherItsBackendCanRewire(t *testing.T) {
-	f := newLabRunFixture(t, true, 2)
+	f := newLabRunFixture(t, true)
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 	var run models.ScenarioSession
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
