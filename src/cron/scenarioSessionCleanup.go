@@ -14,7 +14,8 @@ import (
 // sessions no learner can act on any more: zombies whose terminal has
 // expired/stopped/disappeared, and sessions stalled in "provisioning" because
 // their setup goroutine died — a stalled rebuild goes back to its learner
-// instead. Runs every 5 minutes.
+// instead — and machine template boots whose setup was interrupted the same
+// way. Runs every 5 minutes, and once at boot.
 func StartScenarioSessionCleanupJob(db *gorm.DB) {
 	terminalService := terminalServices.NewTerminalTrainerService(db)
 	// Started on its own goroutine, unlike the other jobs: its first pass
@@ -28,6 +29,17 @@ func sweepScenarioSessions(db *gorm.DB, terminalService terminalServices.Termina
 	cleanupZombieScenarioSessions(db, terminalService)
 	releaseStalledReplays(db, terminalService)
 	cleanupStuckProvisioningSessions(db)
+	failStalledTemplateBoots(db)
+}
+
+func failStalledTemplateBoots(db *gorm.DB) {
+	failed, err := services.FailStalledTemplateBoots(db)
+	if err != nil {
+		log.Printf("❌ [SCENARIO CLEANUP] Failed to write off stalled machine template boots: %v", err)
+	}
+	if failed > 0 {
+		log.Printf("🧹 [SCENARIO CLEANUP] Wrote off %d machine template boots whose setup was interrupted", failed)
+	}
 }
 
 func releaseStalledReplays(db *gorm.DB, terminalService terminalServices.TerminalTrainerService) {

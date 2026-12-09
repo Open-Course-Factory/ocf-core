@@ -16,12 +16,12 @@ import (
 
 // TestBootMachineTemplate godoc
 // @Summary Test-boot a machine template
-// @Description Starts a terminal of the template for the caller, on the caller's own plan and budget, through the path every lab run takes, with no steps, and runs its setup script as a lab run's setup runs it. Answers once the script is done (up to 5 minutes), with setup_output (stdout then stderr) and setup_exit_code (null without a setup script, -1 when it could not be run). On a backend holding the template's ready build, the machine is that build's copy, its script already run: setup_from_build is true, setup_exit_code null, and setup_output what the script printed when the build ran it. The same right as editing the template (CanAuthorMachineTemplates). Optional ?backend= picks the server, as for a launch.
+// @Description Starts a terminal of the template for the caller, on the caller's own plan and budget, through the path every lab run takes, with no steps, and runs its setup script as a lab run's setup runs it, in the background. Answers 202 once the terminal is up, with the boot (boot_id) GET /machine-templates/{id}/boots/{bootId} reads until its setup is over: setup_output (stdout then stderr) and setup_exit_code (null without a setup script, -1 when it could not be run). On a backend holding the template's ready build, the machine is that build's copy, its script already run: setup_from_build is true, setup_exit_code null, and setup_output what the script printed when the build ran it. The same right as editing the template (CanAuthorMachineTemplates). Optional ?backend= picks the server, as for a launch.
 // @Tags machine-templates
 // @Produce json
 // @Param id path string true "Machine template ID"
 // @Param backend query string false "Backend to start the terminal on"
-// @Success 201 {object} dto.MachineTemplateTestBootOutput
+// @Success 202 {object} dto.MachineTemplateTestBootOutput
 // @Failure 403 {object} errors.APIError
 // @Failure 404 {object} errors.APIError
 // @Security Bearer
@@ -42,15 +42,15 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	machine, ok := sc.bootTemplateMachine(ctx, userID, template, template.Title, orgID, planResult.Plan, ctx.Query("backend"))
+	session, boot, ok := sc.bootTemplateMachine(ctx, userID, template, template.Title, orgID, planResult.Plan, ctx.Query("backend"))
 	if !ok {
 		return
 	}
-	ctx.JSON(http.StatusCreated, dto.MachineTemplateTestBootOutput{
-		TerminalSessionID:  machine.session.SessionID,
-		ExpiresAt:          machine.session.ExpiresAt,
-		Backend:            machine.session.Backend,
-		MachineSetupReport: sc.setupReport(machine),
+	ctx.JSON(http.StatusAccepted, dto.MachineTemplateTestBootOutput{
+		TerminalSessionID: session.SessionID,
+		ExpiresAt:         session.ExpiresAt,
+		Backend:           session.Backend,
+		BootID:            boot.ID,
 	})
 }
 
