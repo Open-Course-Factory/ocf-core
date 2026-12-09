@@ -42,6 +42,7 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 						IdleWindowHardCapSeconds:    org.IdleWindowHardCapSeconds,
 						RetentionDays:               org.RetentionDays,
 						ReportArchiveYears:          org.ReportArchiveYears,
+						ExtraDiskQuotaGB:            org.ExtraDiskQuotaGB,
 						Siret:                       org.Siret,
 						TrainingDeclarationNumber:   org.TrainingDeclarationNumber,
 						CreatedAt:                   org.CreatedAt,
@@ -183,6 +184,9 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 					if input.ReportArchiveYears != nil {
 						updates["report_archive_years"] = *input.ReportArchiveYears
 					}
+					if input.ExtraDiskQuotaGB != nil {
+						updates["extra_disk_quota_gb"] = extraDiskQuotaUpdate(*input.ExtraDiskQuotaGB)
+					}
 					if input.Siret != nil {
 						updates["siret"] = *input.Siret
 					}
@@ -238,4 +242,13 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
+}
+
+// extraDiskQuotaUpdate is the column value of an edited extra-disk quota:
+// ExtraDiskQuotaPlatformDefault clears it (a PATCH cannot carry a null).
+func extraDiskQuotaUpdate(quotaGB int) any {
+	if quotaGB == models.ExtraDiskQuotaPlatformDefault {
+		return nil
+	}
+	return quotaGB
 }

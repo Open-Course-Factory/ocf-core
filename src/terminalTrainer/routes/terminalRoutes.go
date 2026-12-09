@@ -180,6 +180,7 @@ func TerminalRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	orgRoutes := router.Group("/organizations")
 	orgRoutes.GET("/:id/terminal-sessions", middleware.AuthManagement(), terminalController.GetOrganizationTerminalSessions)
 	orgRoutes.GET("/:id/terminal-usage", middleware.AuthManagement(), terminalController.GetOrgTerminalUsage)
+	orgRoutes.GET("/:id/disk-quota", middleware.AuthManagement(), terminalController.GetOrgDiskQuota)
 	orgRoutes.GET("/:id/usage-export", middleware.AuthManagement(), terminalController.GetOrgUsageExport)
 
 	// Incus UI reverse proxy (admin + org owner/manager only)

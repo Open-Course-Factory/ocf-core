@@ -45,6 +45,11 @@ type EditOrganizationInput struct {
 	// nil/omitted = platform default.
 	ReportArchiveYears *int `json:"report_archive_years,omitempty" mapstructure:"report_archive_years"`
 
+	// GB of extra disks the organization's runs may hold at once. Platform
+	// administrators only (OrganizationAdminOnlyFieldsHook); 0 = none, -1 puts
+	// it back to the platform default.
+	ExtraDiskQuotaGB *int `json:"extra_disk_quota_gb,omitempty" mapstructure:"extra_disk_quota_gb"`
+
 	// Printed on participation reports. An empty string clears them.
 	Siret                     *string `json:"siret,omitempty" mapstructure:"siret"`
 	TrainingDeclarationNumber *string `json:"training_declaration_number,omitempty" mapstructure:"training_declaration_number"`
@@ -78,6 +83,9 @@ type OrganizationOutput struct {
 
 	// Years a participation report's copy is kept (nil = platform default)
 	ReportArchiveYears *int `json:"report_archive_years,omitempty"`
+
+	// GB of extra disks the organization's runs may hold at once (nil = platform default)
+	ExtraDiskQuotaGB *int `json:"extra_disk_quota_gb,omitempty"`
 
 	// Printed on participation reports
 	Siret                     string `json:"siret,omitempty"`
