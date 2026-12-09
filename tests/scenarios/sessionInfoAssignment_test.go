@@ -161,7 +161,7 @@ func TestGetSessionInfo_ScenarioHostname_ReturnedWhenSet(t *testing.T) {
 func TestGetSessionInfo_GuestRun_NoClassButHostname(t *testing.T) {
 	db := freshTestDB(t)
 	scenario := sessionInfoScenario(t, db)
-	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MachineTemplateID).Update("hostname", "srv-inventaire").Error)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).Update("hostname", "srv-inventaire").Error)
 	group := newGroupWithMember(t, db, "someone-elses", "another-learner")
 	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
 	session := runOf(t, db, scenario.ID, casdoor.GuestUserIDPrefix+uuid.NewString())

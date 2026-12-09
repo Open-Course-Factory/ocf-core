@@ -208,7 +208,7 @@ func openGuestChallenges(t *testing.T, db *gorm.DB, enabled bool, settings strin
 func seedChallenge(t *testing.T, db *gorm.DB, number int, machine string, publishAt time.Time) uuid.UUID {
 	t.Helper()
 	scenario := scenarioModels.Scenario{
-		Name: "challenge-" + uuid.NewString(), Title: "Défi", MachineTemplate: &scenarioModels.MachineTemplate{InstanceType: "s"}, SourceType: "seed", CreatedByID: mxAdmin,
+		Name: "challenge-" + uuid.NewString(), Title: "Défi", Machines: scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "s"}), SourceType: "seed", CreatedByID: mxAdmin,
 		Machine: machine, IsPublic: true, Steps: []scenarioModels.ScenarioStep{{Order: 0, Title: "Step 1", TextContent: "Repair it"}},
 	}
 	require.NoError(t, db.Create(&scenario).Error)

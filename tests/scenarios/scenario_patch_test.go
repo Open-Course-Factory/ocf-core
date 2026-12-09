@@ -228,7 +228,7 @@ func TestPATCHScenario_NonStringEmptyValuesStillSafelyDropped(t *testing.T) {
 func TestPATCHScenario_MachineNetworkPersists(t *testing.T) {
 	db := freshTestDB(t)
 	creatorID := "creator-user-network"
-	scenario := &models.Scenario{Name: "test-scenario-network", Title: "Network", MachineTemplate: &models.MachineTemplate{InstanceType: "s"}, SourceType: "builtin", CreatedByID: creatorID}
+	scenario := &models.Scenario{Name: "test-scenario-network", Title: "Network", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), SourceType: "builtin", CreatedByID: creatorID}
 	require.NoError(t, db.Create(scenario).Error)
 
 	r := setupScenarioPatchRouter(t, db, creatorID, []string{"administrator"})
@@ -239,7 +239,7 @@ func TestPATCHScenario_MachineNetworkPersists(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, "body=%s", w.Body.String())
 
 	var reloaded models.Scenario
-	require.NoError(t, db.Preload("MachineTemplate").First(&reloaded, "id = ?", scenario.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&reloaded, "id = ?", scenario.ID).Error)
 	assert.True(t, reloaded.MachineNetwork)
 	output, err := scenarioRegistration.ScenarioToOutput(&reloaded)
 	require.NoError(t, err)

@@ -641,7 +641,8 @@ func TestMirrorAccess_ALabOfferingAppsKeepsTheMirror(t *testing.T) {
 	}, time.Second, 10*time.Millisecond)
 	setMachineApps := func(apps string) {
 		require.NoError(t, f.db.Model(&models.MachineTemplate{}).
-			Where("id = (?)", f.db.Model(&models.Scenario{}).Select("machine_template_id").Where("id = ?", f.run.ScenarioID)).
+			Where("id = (?)", f.db.Model(&models.ScenarioMachine{}).Select("machine_template_id").
+				Where("scenario_id = ? AND \"order\" = ?", f.run.ScenarioID, models.MainMachineOrder)).
 			Update("machine_apps", apps).Error)
 	}
 
