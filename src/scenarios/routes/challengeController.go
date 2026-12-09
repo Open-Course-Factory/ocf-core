@@ -634,7 +634,7 @@ func (c *challengeController) challengeOfNumber(ctx *gin.Context, scopes ...func
 // the browser. On failure it has answered the request, and reports false.
 func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.UUID) (*models.Scenario, bool) {
 	var scenario models.Scenario
-	if err := c.db.Preload("Machines.MachineTemplate.CompatibleInstanceTypes").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+	if err := services.LabTopologyPreload(c.db).First(&scenario, "id = ?", scenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Challenge not found")
 		return nil, false
 	}
