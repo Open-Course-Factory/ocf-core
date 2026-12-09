@@ -135,6 +135,29 @@ func TestChallengeResultShare_OpenGraph_DrawsAChallengeWithoutItsOwnPicture(t *t
 	assert.Contains(t, og(), `<meta property="og:image" content="https://cdn.example.com/7.png">`, "a challenge's own picture wins")
 }
 
+func TestChallengeResultShare_OpenGraph_ListPageShowsTheLatestChallenge(t *testing.T) {
+	stack := subscriberStack(t)
+	completedGuestRun(t, stack.db, 7)
+	og := func(query string) string {
+		rec := getPublic(t, stack, "/api/v1/public/og?path=/challenges"+query)
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+
+	tags := og("")
+	assert.Contains(t, tags, `<meta property="og:title" content="Les défis Labinux · Un défi Linux chaque mardi">`)
+	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/challenges/7/card.png">`)
+	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges">`)
+
+	tags = og("&lang=en")
+	assert.Contains(t, tags, `<meta property="og:title" content="Labinux challenges · A Linux challenge every Tuesday">`)
+	assert.Contains(t, tags, `<meta property="og:image" content="https://app.example.com/challenges/7/card.png?lang=en">`)
+	assert.Contains(t, tags, `<meta property="og:url" content="https://app.example.com/challenges?lang=en">`)
+
+	require.NoError(t, stack.db.Model(&scenarioModels.Challenge{}).Where("number = 7").Update("og_image_url", "https://cdn.example.com/7.png").Error)
+	assert.Contains(t, og(""), `<meta property="og:image" content="https://cdn.example.com/7.png">`, "the latest challenge's own picture wins")
+}
+
 func TestChallengeResultShare_Card_DrawsAPublishedChallenge(t *testing.T) {
 	stack := subscriberStack(t)
 	completedGuestRun(t, stack.db, 7)
