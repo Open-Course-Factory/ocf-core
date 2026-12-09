@@ -87,7 +87,9 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			// gets its own at its first run (ensureFlagSecret).
 			CrashTraps:     source.CrashTraps,
 			PortExposureAllowed: source.PortExposureAllowed,
-			Kind:           source.Kind,
+
+			Kind: source.Kind,
+
 			Machine:        source.Machine,
 			MachineApps:    source.MachineApps,
 			MachineDisplay: source.MachineDisplay,

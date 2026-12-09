@@ -17,8 +17,8 @@ import (
 // signs its token itself; it names one run, and Layer 2 lets it reach that
 // run's routes only (access.RoutePermission.AllowGuest).
 const (
-	GuestIssuer       = "ocf-guest"
-	GuestAudience     = "ocf"
+	GuestIssuer   = "ocf-guest"
+	GuestAudience = "ocf"
 	// GuestRole is the Casbin subject of every guest; a name no Casdoor
 	// role mapping uses.
 	GuestRole         = "ocf-guest-run"
@@ -27,7 +27,7 @@ const (
 	guestTokenKeyEnv = "GUEST_TOKEN_KEY"
 	// guestTokenMinKeyBytes: a shorter HMAC key could be guessed offline from one token.
 	guestTokenMinKeyBytes = 32
-	guestRunCtxKey   = "guestRun"
+	guestRunCtxKey        = "guestRun"
 )
 
 // ErrGuestTokensDisabled: without a key no guest token is issued or accepted.

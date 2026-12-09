@@ -107,8 +107,10 @@ type ScenarioOutput struct {
 	// No omitempty: the learner view reads this to decide whether to show
 	// the exposed-ports panel, and a missing key must not read as "unknown".
 	PortExposureAllowed bool          `json:"port_exposure_allowed"`
+
 	// Kind is course or challenge (models.ScenarioKind*).
-	Kind           string             `json:"kind"`
+	Kind string `json:"kind"`
+
 	// No omitempty: the learner's page opens the console on the machine it names.
 	Machine        string             `json:"machine"`
 	// The apps the learner's machine offers; the page shows only those.

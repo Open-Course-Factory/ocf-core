@@ -99,7 +99,7 @@ func DrawChallengeCard(challenge *models.Challenge, words ShareWords) ([]byte, e
 // last one holds the rest, which drawText cuts with an ellipsis.
 func wrapLines(f *opentype.Font, size float64, text string, width, maxLines int) []string {
 	face := resultCardFace(f, size)
-	defer face.Close()
+	defer func() { _ = face.Close() }()
 	drawer := font.Drawer{Face: face}
 	var lines []string
 	line := ""
@@ -189,7 +189,7 @@ func blend(from, to color.RGBA, at float64) color.RGBA {
 // it would run under the corner disc: a long title stays on its line.
 func drawText(card *image.RGBA, f *opentype.Font, size float64, ink color.Color, baseline int, text string) {
 	face := resultCardFace(f, size)
-	defer face.Close()
+	defer func() { _ = face.Close() }()
 	drawer := font.Drawer{Dst: card, Src: image.NewUniform(ink), Face: face, Dot: fixed.P(resultCardMargin, baseline)}
 	drawer.DrawString(fitLine(&drawer, text, resultCardTextWidth))
 }

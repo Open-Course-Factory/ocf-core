@@ -49,7 +49,7 @@ func StartGuestLocalSession(db *gorm.DB, guestID string, input dto.CreateCompose
 	err = db.Transaction(func(tx *gorm.DB) error {
 		// Serialises concurrent starts on PostgreSQL so the cap holds; SQLite
 		// serialises writers itself.
-		if tx.Dialector.Name() == "postgres" {
+		if tx.Name() == "postgres" {
 			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "guest_machines").Error; err != nil {
 				return fmt.Errorf("lock guest machines: %w", err)
 			}

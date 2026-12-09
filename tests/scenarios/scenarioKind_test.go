@@ -116,7 +116,7 @@ func indexJSONOf(t *testing.T, archive []byte) []byte {
 		if f.Name == "index.json" {
 			rc, err := f.Open()
 			require.NoError(t, err)
-			defer rc.Close()
+			defer func() { _ = rc.Close() }()
 			data, err := io.ReadAll(rc)
 			require.NoError(t, err)
 			return data

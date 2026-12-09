@@ -59,6 +59,7 @@ type ScenarioSession struct {
 	// the device sent at start. Nil on every other run. Purged with the run.
 	ChallengeNumber *int   `gorm:"index" json:"-"`
 	ChallengeDevice string `gorm:"type:varchar(10);default:''" json:"-"`
+
 	Grade             *float64   `gorm:"type:decimal(5,2)" json:"grade,omitempty"`
 	TrainerID         *string    `gorm:"type:varchar(255)" json:"trainer_id,omitempty" mapstructure:"trainer_id"`
 	IsPreview         bool       `gorm:"default:false" json:"is_preview,omitempty" mapstructure:"is_preview"`

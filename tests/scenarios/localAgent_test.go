@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"soli/formations/src/auth/casdoor"
 	configModels "soli/formations/src/configuration/models"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	paymentModels "soli/formations/src/payment/models"
-	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
 	"soli/formations/src/scenarios/services"

@@ -162,14 +162,14 @@ func TestGuestToken_ForgedTokens_Unauthorized(t *testing.T) {
 	expired, err := casdoor.IssueGuestToken(guest.guestID, guest.id.String(), time.Now().Add(-time.Minute))
 	require.NoError(t, err)
 	forged := map[string]string{
-		"wrong key":       signGuestClaims(t, jwt.SigningMethodHS256, []byte("another-key"), claims(func(jwt.MapClaims) {})),
-		"expired":         expired,
-		"alg none":        signGuestClaims(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, claims(func(jwt.MapClaims) {})),
-		"wrong issuer":    signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { c["iss"] = "ocf-guests" })),
-		"wrong audience":  signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { c["aud"] = "elsewhere" })),
-		"no expiry":       signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { delete(c, "exp") })),
-		"member subject":  signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { c["sub"] = mxLearner })),
-		"no run":          signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { delete(c, "run") })),
+		"wrong key":      signGuestClaims(t, jwt.SigningMethodHS256, []byte("another-key"), claims(func(jwt.MapClaims) {})),
+		"expired":        expired,
+		"alg none":       signGuestClaims(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, claims(func(jwt.MapClaims) {})),
+		"wrong issuer":   signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { c["iss"] = "ocf-guests" })),
+		"wrong audience": signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { c["aud"] = "elsewhere" })),
+		"no expiry":      signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { delete(c, "exp") })),
+		"member subject": signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { c["sub"] = mxLearner })),
+		"no run":         signGuestClaims(t, jwt.SigningMethodHS256, key, claims(func(c jwt.MapClaims) { delete(c, "run") })),
 	}
 	path := "/api/v1/scenario-sessions/" + guest.id.String() + "/info"
 	for name, token := range forged {
