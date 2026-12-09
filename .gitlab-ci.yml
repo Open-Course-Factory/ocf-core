@@ -244,7 +244,7 @@ test:auth:
     - job: build:casdoor-test-image
       optional: true  # Absent when no Casdoor input changed: latest is used
   services:
-    - name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/postgres:16
+    - name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/postgres:19
       alias: postgres-test
     # latest moves; an if-not-present runner would keep a stale copy.
     - name: ${CI_REGISTRY_IMAGE}/casdoor-db-test:${CASDOOR_TEST_TAG}
