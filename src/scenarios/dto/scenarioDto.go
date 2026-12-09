@@ -116,7 +116,7 @@ type ScenarioOutput struct {
 	// Kind is course or challenge (models.ScenarioKind*).
 	Kind string `json:"kind"`
 
-	AllowRewiring       bool          `json:"allow_rewiring"`
+	AllowRewiring bool `json:"allow_rewiring"`
 	// MachineCount is how many machines the lab has, its main one included.
 	MachineCount int `json:"machine_count"`
 	// No omitempty: the learner's page opens the console on the machine it names.
