@@ -720,8 +720,8 @@ func TestFreezeForItsLabs_NoLabLeft_KeepsNoCopy(t *testing.T) {
 	lab := makeScenario(t, db, "lab", "a", nil, false)
 	pointLabAt(t, db, lab, template.ID)
 
-	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
-	assert.ErrorIs(t, models.FreezeForItsLabs(db, &template, time.Now()), models.ErrNoLabToFreezeFor)
+	require.NoError(t, freezeErr(models.FreezeForItsLabs(db, &template, time.Now())))
+	assert.ErrorIs(t, freezeErr(models.FreezeForItsLabs(db, &template, time.Now())), models.ErrNoLabToFreezeFor)
 	var frozen int64
 	db.Model(&models.MachineTemplate{}).Where("frozen_at IS NOT NULL").Count(&frozen)
 	assert.Equal(t, int64(1), frozen)
@@ -795,7 +795,7 @@ func TestFreezeForItsLabs_LongestNameAndTitle_StillFit(t *testing.T) {
 	lab := makeScenario(t, db, "lab", "a", nil, false)
 	pointLabAt(t, db, lab, template.ID)
 
-	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	require.NoError(t, freezeErr(models.FreezeForItsLabs(db, &template, time.Now())))
 	frozen := reloadTemplate(t, db, labTemplateID(t, db, lab.ID))
 	assert.LessOrEqual(t, utf8.RuneCountInString(frozen.Name), 255)
 	assert.LessOrEqual(t, utf8.RuneCountInString(frozen.Title), 500)
@@ -1099,7 +1099,7 @@ func TestMachineTemplatePromote_FrozenCopy_Conflict(t *testing.T) {
 	template := makeTemplate(t, db, "router", &orgID, false)
 	lab := makeScenario(t, db, "lab", manager, &orgID, false)
 	pointLabAt(t, db, lab, template.ID)
-	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	require.NoError(t, freezeErr(models.FreezeForItsLabs(db, &template, time.Now())))
 	frozenID := labTemplateID(t, db, lab.ID)
 
 	w := callTemplates(t, promoteRouter(t, db, manager), http.MethodPost, "/machine-templates/"+frozenID.String()+"/promote", nil)

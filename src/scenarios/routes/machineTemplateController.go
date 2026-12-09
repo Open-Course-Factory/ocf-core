@@ -1,6 +1,7 @@
 package scenarioController
 
 import (
+	"log/slog"
 	"net/http"
 
 	"soli/formations/src/auth/errors"
@@ -58,15 +59,19 @@ func (c *machineTemplateController) OrgCreate(ctx *gin.Context) {
 }
 
 // createTemplate runs the create hooks (who may author it, its shape, its
-// author), saves the template and answers 201 with it.
+// author), saves the template, runs the after-create hooks (its audit row)
+// and answers 201 with it.
 func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *models.MachineTemplate) {
-	if err := runMachineTemplateBeforeCreateHooks(ctx, template); err != nil {
+	if err := runMachineTemplateCreateHooks(ctx, hooks.BeforeCreate, template); err != nil {
 		entityManagementController.HandleEntityError(ctx, err)
 		return
 	}
 	if err := c.db.Create(template).Error; err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to create the machine template")
 		return
+	}
+	if err := runMachineTemplateCreateHooks(ctx, hooks.AfterCreate, template); err != nil {
+		slog.Warn("after_create hooks failed for a machine template", "template_id", template.ID, "err", err) // as the generic POST
 	}
 	output := scenarioRegistration.MachineTemplateToOutput(template)
 	output.CanManage = true // the hooks just checked the caller authors it
@@ -134,12 +139,12 @@ func (c *machineTemplateController) requireReadable(ctx *gin.Context, templateID
 	return true
 }
 
-// runMachineTemplateBeforeCreateHooks runs the checks the generic POST runs,
+// runMachineTemplateCreateHooks runs the create hooks the generic POST runs,
 // so a create route of its own cannot skip them.
-func runMachineTemplateBeforeCreateHooks(ctx *gin.Context, template *models.MachineTemplate) error {
+func runMachineTemplateCreateHooks(ctx *gin.Context, hookType hooks.HookType, template *models.MachineTemplate) error {
 	return hooks.GlobalHookRegistry.ExecuteHooks(&hooks.HookContext{
 		EntityName: "MachineTemplate",
-		HookType:   hooks.BeforeCreate,
+		HookType:   hookType,
 		NewEntity:  template,
 		UserID:     ctx.GetString("userId"),
 		UserRoles:  ctx.GetStringSlice("userRoles"),
@@ -172,6 +177,37 @@ func (c *machineTemplateController) Promote(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+// History godoc
+// @Summary A machine template's change history
+// @Description The template's audit rows, newest first: who created, edited, froze or deleted it, and which labs each change reached (the labs the caller can see, and how many others), or which lab moved onto it. For those who may manage the template, as an edit is.
+// @Tags machine-templates
+// @Produce json
+// @Param id path string true "Machine template ID"
+// @Param page query int false "Page number (default 1)"
+// @Param size query int false "Page size (default 20, max 100)"
+// @Success 200 {object} entityManagementController.PaginationResponse
+// @Failure 403 {object} errors.APIError
+// @Failure 404 {object} errors.APIError
+// @Security Bearer
+// @Router /machine-templates/{id}/history [get]
+func (c *machineTemplateController) History(ctx *gin.Context) {
+	template, ok := c.loadManageableTemplate(ctx)
+	if !ok {
+		return
+	}
+	page, pageSize := entityManagementController.OffsetPageParams(ctx)
+	entries, total, err := scenarioHooks.MachineTemplateHistoryFor(c.db, template.ID, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), page, pageSize)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the machine template's history")
+		return
+	}
+	data := make([]any, len(entries))
+	for i := range entries {
+		data[i] = entries[i]
+	}
+	ctx.JSON(http.StatusOK, entityManagementController.NewPaginationResponse(data, total, page, pageSize))
 }
 
 // loadManageableTemplate answers 404 for a template the caller may not read

@@ -26,6 +26,8 @@ func NewLabTopologyHooks(db *gorm.DB) []hooks.Hook {
 		&labCableHook{guard, labPartBaseHook("lab_cable_write", "ScenarioCable")},
 		&labMachinePolicyHook{guard, hooks.BaseHook{Name: "lab_machine_policy", EntityName: "Scenario", Enabled: true,
 			Priority: 20, HookTypes: []hooks.HookType{hooks.BeforeUpdate}}},
+		&labMachineAuditHook{db: db, BaseHook: hooks.BaseHook{Name: "lab_machine_audit", EntityName: "ScenarioMachine", Enabled: true,
+			Priority: 10, HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterUpdate, hooks.AfterDelete}}},
 	}
 }
 

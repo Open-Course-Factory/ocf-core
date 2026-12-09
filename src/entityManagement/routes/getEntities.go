@@ -190,16 +190,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 	}
 
 	// Traditional offset pagination (backward compatible)
-	page, _ := strconv.Atoi(ctx.DefaultQuery("page", "1"))
-	pageSize, _ := strconv.Atoi(ctx.DefaultQuery("size", strconv.Itoa(DefaultPageSize)))
-
-	// Validate parameters
-	if page < 1 {
-		page = 1
-	}
-	if pageSize < 1 || pageSize > MaxPageSize {
-		pageSize = DefaultPageSize
-	}
+	page, pageSize := OffsetPageParams(ctx)
 
 	entitiesDto, total, getEntityError := genericController.getEntities(ctx, page, pageSize, filters, includes)
 
@@ -213,11 +204,29 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		return
 	}
 
-	// Calculate total pages
-	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	ctx.JSON(http.StatusOK, NewPaginationResponse(entitiesDto, total, page, pageSize))
+}
 
-	response := PaginationResponse{
-		Data:            entitiesDto,
+// OffsetPageParams reads the page and size query parameters of an offset
+// page: page 1 and DefaultPageSize when missing or out of range.
+func OffsetPageParams(ctx *gin.Context) (page, pageSize int) {
+	page, _ = strconv.Atoi(ctx.DefaultQuery("page", "1"))
+	pageSize, _ = strconv.Atoi(ctx.DefaultQuery("size", strconv.Itoa(DefaultPageSize)))
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > MaxPageSize {
+		pageSize = DefaultPageSize
+	}
+	return page, pageSize
+}
+
+// NewPaginationResponse is the offset page holding data, page of a list of
+// total items in pages of pageSize.
+func NewPaginationResponse(data []any, total int64, page, pageSize int) PaginationResponse {
+	totalPages := int(math.Ceil(float64(total) / float64(pageSize)))
+	return PaginationResponse{
+		Data:            data,
 		Total:           total,
 		TotalPages:      totalPages,
 		CurrentPage:     page,
@@ -225,8 +234,6 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		HasNextPage:     page < totalPages,
 		HasPreviousPage: page > 1,
 	}
-
-	ctx.JSON(http.StatusOK, response)
 }
 
 // respondEmptyPage writes a zero-row page in whichever pagination shape the

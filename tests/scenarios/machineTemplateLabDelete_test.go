@@ -86,7 +86,7 @@ func TestLabDelete_LastLabOnAFrozenCopy_CopyKept(t *testing.T) {
 	labB := makeScenario(t, db, "lab-b", "b", nil, false)
 	pointLabAt(t, db, labA, template.ID)
 	pointLabAt(t, db, labB, template.ID)
-	require.NoError(t, models.FreezeForItsLabs(db, &template, time.Now()))
+	require.NoError(t, freezeErr(models.FreezeForItsLabs(db, &template, time.Now())))
 	frozenID := labTemplateID(t, db, labA.ID)
 
 	deleteLab(t, db, labA)

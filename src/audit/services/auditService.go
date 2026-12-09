@@ -91,8 +91,16 @@ func newAuditLog(entry models.AuditLogCreate) *models.AuditLog {
 		RequestID:      entry.RequestID,
 		SessionID:      entry.SessionID,
 		CreatedAt:      time.Now(),
-		ExpiresAt:      time.Now().AddDate(1, 0, 0), // Default: 1 year retention
+		ExpiresAt:      time.Now().AddDate(retentionYears(entry), 0, 0),
 	}
+}
+
+// retentionYears is the entry's own retention, or the default of one year.
+func retentionYears(entry models.AuditLogCreate) int {
+	if entry.RetentionYears > 0 {
+		return entry.RetentionYears
+	}
+	return 1
 }
 
 // LogAll writes entries with tx in one statement: all of them or none. An

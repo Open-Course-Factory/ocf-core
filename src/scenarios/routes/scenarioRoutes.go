@@ -141,6 +141,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	router.GET("/machine-templates/:id/usage", middleware.AuthManagement(), templateCtrl.Usage)
 	router.POST("/machine-templates/:id/test-boot", middleware.AuthManagement(), launchController.TestBootMachineTemplate)
 	router.POST("/machine-templates/:id/promote", middleware.AuthManagement(), templateCtrl.Promote)
+	router.GET("/machine-templates/:id/history", middleware.AuthManagement(), templateCtrl.History)
 
 	// ProjectFile custom routes
 	projectFileCtrl := NewProjectFileController(db)
