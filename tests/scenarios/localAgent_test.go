@@ -640,7 +640,9 @@ func TestMirrorAccess_ALabOfferingAppsKeepsTheMirror(t *testing.T) {
 		return f.db.Where("session_id = ?", f.terminal).First(&row).Error == nil && services.MirrorKeyMatches(&row, key)
 	}, time.Second, 10*time.Millisecond)
 	setMachineApps := func(apps string) {
-		require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.run.ScenarioID).Update("machine_apps", apps).Error)
+		require.NoError(t, f.db.Model(&models.MachineTemplate{}).
+			Where("id = (?)", f.db.Model(&models.Scenario{}).Select("machine_template_id").Where("id = ?", f.run.ScenarioID)).
+			Update("machine_apps", apps).Error)
 	}
 
 	setMachineApps(`["nvim"]`)
