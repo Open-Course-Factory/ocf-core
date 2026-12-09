@@ -2,6 +2,7 @@ package scenarios_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,9 @@ import (
 // so we can assert on the fields sent to the terminal trainer.
 
 type capturingTTService struct {
+	// Bulk start runs learners in parallel: every method its workers call
+	// holds mu.
+	mu              sync.Mutex
 	keys            map[string]*ttModels.UserTerminalKey
 	capturedInputs  []ttDto.CreateComposedSessionInput
 	capturedUserIDs []string
@@ -45,12 +49,16 @@ func newCapturingTTService() *capturingTTService {
 }
 
 func (m *capturingTTService) addKey(userID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.keys[userID] = &ttModels.UserTerminalKey{UserID: userID, APIKey: "key-" + userID, KeyName: "test", IsActive: true}
 }
 
 // --- Methods actually called by BulkStartScenario ---
 
 func (m *capturingTTService) GetUserKey(userID string) (*ttModels.UserTerminalKey, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if k, ok := m.keys[userID]; ok {
 		return k, nil
 	}
@@ -174,6 +182,8 @@ func (m *capturingTTService) StartLocalSession(string, ttDto.CreateComposedSessi
 }
 
 func (m *capturingTTService) StartComposedSession(userID string, input ttDto.CreateComposedSessionInput, _ any) (*ttDto.TerminalSessionResponse, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.capturedUserIDs = append(m.capturedUserIDs, userID)
 	m.capturedInputs = append(m.capturedInputs, input)
 	return &ttDto.TerminalSessionResponse{SessionID: "terminal-" + userID, Status: "running"}, nil
@@ -291,6 +301,8 @@ func TestBulkStartScenario_PassesOrganizationID(t *testing.T) {
 
 // BuildComplete records that the provisioning window was closed for a session.
 func (m *capturingTTService) BuildComplete(sessionID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.buildCompleted = append(m.buildCompleted, sessionID)
 	return nil
 }
