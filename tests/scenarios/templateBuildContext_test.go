@@ -131,7 +131,7 @@ func TestMachineTemplate_PrebuildOnAMachineRunsCannotCopy_Refused(t *testing.T) 
 
 func TestRunNeedsUncachedSetup_LexiconForTheRunsLanguage(t *testing.T) {
 	db, lab := lexiconScenario(t)
-	require.NoError(t, db.Preload("MachineTemplate").First(&lab, "id = ?", lab.ID).Error)
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&lab, "id = ?", lab.ID).Error)
 
 	assert.True(t, services.RunNeedsUncachedSetup(db, &lab, "fr"))
 	assert.True(t, services.RunNeedsUncachedSetup(db, &lab, ""), "no language picked: the lab's default, which has a lexicon")
