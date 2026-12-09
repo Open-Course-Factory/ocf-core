@@ -305,11 +305,8 @@ func (h *LocalAgents) waitFor(terminalID string, wait time.Duration, orReturn bo
 	}
 	deadline := time.Now().Add(wait)
 	for {
-		h.mu.Lock()
-		agent := h.agents[terminalID]
-		h.mu.Unlock()
-		if agent != nil {
-			return agent.call, nil
+		if call := h.attachedCall(terminalID); call != nil {
+			return call, nil
 		}
 		var terminal terminalModels.Terminal
 		if err := h.db.Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || !terminal.IsLive() {
@@ -319,10 +316,27 @@ func (h *LocalAgents) waitFor(terminalID string, wait time.Duration, orReturn bo
 			return h.relayTo(holder, terminalID), nil
 		}
 		if (terminal.LocalBoot != "" && !orReturn) || time.Now().After(deadline) {
+			// A tab may have attached since the check above: attach claims the
+			// row and records its socket under one lock, so asking again now
+			// tells a tab that just arrived from one that left.
+			if call := h.attachedCall(terminalID); call != nil {
+				return call, nil
+			}
 			return nil, ErrNoMachineAgent
 		}
 		time.Sleep(agentPollEvery)
 	}
+}
+
+// attachedCall is how to call terminalID's agent attached to this replica,
+// nil when none is.
+func (h *LocalAgents) attachedCall(terminalID string) agentCall {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if agent := h.agents[terminalID]; agent != nil {
+		return agent.call
+	}
+	return nil
 }
 
 // replacedReason is what a socket replaced by its own machine's new one is told.
