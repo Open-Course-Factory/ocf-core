@@ -216,11 +216,11 @@ func TestChallengeResultShare_ExpertLevel_NamedWhereverTheResultShows(t *testing
 	assert.Nil(t, sharedResult(8, share), "an expert result of another challenge")
 
 	og := getPublic(t, stack, "/api/v1/public/og?path=/challenges/7&r="+url.QueryEscape(share)).Body.String()
-	assert.Contains(t, og, `<meta property="og:title" content="Défi #7 · Expert — Le serveur — 2 min 25, 2 indices">`)
+	assert.Contains(t, og, `<meta property="og:title" content="Défi #7 · Expert · Le serveur · 2 min 25, 2 indices">`)
 	og = getPublic(t, stack, "/api/v1/public/og?path=/challenges/7&lang=en&r="+url.QueryEscape(share)).Body.String()
-	assert.Contains(t, og, `<meta property="og:title" content="Challenge #7 · Expert — The server — 2 min 25, 2 hints">`)
+	assert.Contains(t, og, `<meta property="og:title" content="Challenge #7 · Expert · The server · 2 min 25, 2 hints">`)
 	og = getPublic(t, stack, "/api/v1/public/og?path=/challenges/8&r="+url.QueryEscape(discoveryShare)).Body.String()
-	assert.Contains(t, og, `<meta property="og:title" content="Défi #8 — Le serveur — 2 min 25, 2 indices">`, "discovery stays unnamed")
+	assert.Contains(t, og, `<meta property="og:title" content="Défi #8 · Le serveur · 2 min 25, 2 indices">`, "discovery stays unnamed")
 
 	expertCard := getPublic(t, stack, "/api/v1/public/challenges/7/result.png?r="+url.QueryEscape(share))
 	require.Equal(t, http.StatusOK, expertCard.Code, expertCard.Body.String())
