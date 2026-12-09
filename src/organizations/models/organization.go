@@ -92,7 +92,7 @@ type Organization struct {
 	// organization's runs may hold at once. nil means the platform default
 	// (config.DefaultExtraDiskQuotaGB); 0 means no extra disks at all, not
 	// unlimited. Read it through EffectiveExtraDiskQuotaGB. Platform admins
-	// set it (OrganizationDiskQuotaAuthorizationHook).
+	// set it (OrganizationAdminOnlyFieldsHook).
 	ExtraDiskQuotaGB *int `json:"extra_disk_quota_gb,omitempty"`
 
 	// Printed on participation reports, for an auditor to identify who delivered
