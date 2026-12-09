@@ -190,11 +190,6 @@ func FilterListedDistributions(distributions []dto.TTDistribution, unlisted map[
 	return listed
 }
 
-// NormalizeSizeKey uppercases and trims a size key for comparison
-func NormalizeSizeKey(key string) string {
-	return strings.ToUpper(strings.TrimSpace(key))
-}
-
 // GetCatalogSizes fetches sizes from tt-backend with a 60s TTL cache.
 //
 // Each entry is enriched with CPUMcpu from ocf-core's payment catalog so
@@ -273,13 +268,13 @@ func ComputeSessionOptions(
 	// Build a lookup of size sort orders by normalized key
 	sizeSortOrder := make(map[string]int, len(allSizes))
 	for _, s := range allSizes {
-		sizeSortOrder[NormalizeSizeKey(s.Key)] = s.SortOrder
+		sizeSortOrder[catalog.NormalizeSizeKey(s.Key)] = s.SortOrder
 	}
 
 	// Determine the minimum size sort order for this distribution
 	minSortOrder := 0
 	if distro.MinSizeKey != "" {
-		if so, ok := sizeSortOrder[NormalizeSizeKey(distro.MinSizeKey)]; ok {
+		if so, ok := sizeSortOrder[catalog.NormalizeSizeKey(distro.MinSizeKey)]; ok {
 			minSortOrder = so
 		}
 	}
@@ -335,7 +330,7 @@ func ComputeSessionOptions(
 		} else if f.MinSizeKey != "" {
 			// Check if at least one allowed size meets the feature's minimum
 			featureMinSortOrder := 0
-			if so, ok := sizeSortOrder[NormalizeSizeKey(f.MinSizeKey)]; ok {
+			if so, ok := sizeSortOrder[catalog.NormalizeSizeKey(f.MinSizeKey)]; ok {
 				featureMinSortOrder = so
 			}
 			if maxAllowedSortOrder < featureMinSortOrder {

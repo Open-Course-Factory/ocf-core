@@ -603,7 +603,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 	plan := planResult.Plan
 	decision := placement.Decision
 
-	terminalResp, ok := sc.provisionScenarioTerminal(ctx, userID, &scenario, placement.Provisioning, orgID, plan)
+	terminalResp, ok := sc.provisionScenarioTerminal(ctx, userID, &scenario, input.Locale, placement.Provisioning, orgID, plan)
 	if !ok {
 		return
 	}
@@ -643,7 +643,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 // capacity, the learner's terminal key, the terms, the composed session — so
 // the three cannot drift apart on any of it. On failure it has answered the
 // request, and reports false.
-func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
+func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, locale string, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
 	if !sc.ensureTerminalKey(ctx, userID) {
 		return nil, false
 	}
@@ -671,7 +671,7 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 
 	// Budget enforcement is performed by StartComposedSession via
 	// QuotaService.CheckBudget.
-	terminalResp, termErr := sc.terminalService.StartComposedSession(userID, composedInput, plan)
+	terminalResp, termErr := services.StartMachineSession(sc.db, sc.terminalService, userID, scenario, locale, composedInput, plan)
 	if termErr != nil {
 		respondTerminalStartFailure(ctx, userID, scenario.Name, termErr)
 		return nil, false
@@ -1207,7 +1207,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 		}
 	}
 
-	terminalResp, provisioned := sc.provisionScenarioTerminal(ctx, userID, &scenario, provisioning, previewOrgID, planResult.Plan)
+	terminalResp, provisioned := sc.provisionScenarioTerminal(ctx, userID, &scenario, "", provisioning, previewOrgID, planResult.Plan)
 	if !provisioned {
 		return
 	}
@@ -1427,7 +1427,7 @@ func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.Sce
 		return
 	}
 	sc.endRestOfLabRun(*run.TerminalSessionID)
-	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, &scenario, provisioning, orgID, planResult.Plan)
+	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, &scenario, run.Locale, provisioning, orgID, planResult.Plan)
 	if !ok {
 		return
 	}

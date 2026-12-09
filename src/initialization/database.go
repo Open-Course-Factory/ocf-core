@@ -190,7 +190,9 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := MarkExistingTemplatesLabOwned(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] mark existing templates lab-owned: %v", err)
 	}
+	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
 	migrate(db, &scenarioModels.MachineTemplate{})
+	migrate(db, &scenarioModels.TemplateBuild{})
 	migrate(db, &scenarioModels.Scenario{})
 	if err := KeepLegacyScenarioTemplateColumn(db); err != nil {
 		log.Fatalf("[LAB-MACHINE-MIGRATION] keep scenarios.machine_template_id: %v", err)
@@ -296,6 +298,11 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := MigrateScenarioMachineTemplates(db); err != nil {
 		log.Fatalf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
 	}
+	// Logged, and startup goes on: labs keep running, and a template left on
+	// its old hash keeps copying its old build until the next start.
+	if err := RefreshRecipeHashes(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-MIGRATION] refresh the recipe hashes: %v", err)
+	}
 	// Logged, and startup goes on, but a surviving key breaks every freeze,
 	// copy and image edit: each writes image rows that name no lab, which the
 	// key refuses. Labs keep running. (Only Postgres has the key: the SQLite
@@ -314,6 +321,10 @@ func AutoMigrateAll(db *gorm.DB) {
 	// template picker misses it, so a failure is logged and startup goes on.
 	if err := BackfillMachineTemplateIdentity(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] %v", err)
+	}
+	// Without them the library lists its templates unfiled; startup goes on.
+	if err := SeedMachineTemplateCategories(db); err != nil {
+		log.Printf("[MACHINE-TEMPLATE-CATEGORIES] seed the default categories: %v", err)
 	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines

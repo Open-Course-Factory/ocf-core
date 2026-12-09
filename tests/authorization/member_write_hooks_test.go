@@ -1,6 +1,8 @@
 package authorization_tests
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +13,7 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
+	authModels "soli/formations/src/auth/models"
 	courseHooks "soli/formations/src/courses/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
@@ -152,4 +155,20 @@ func TestMemberWritesWithoutBeforeHook_CreateNotOpenToMember_ReportsNone(t *test
 	bootCreatorGrantThing(t, "(GET)", true)
 
 	assert.Empty(t, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
+}
+
+// Template builds are platform operations: administrators read them, no
+// Member route exists.
+func TestTemplateBuildRoutes_RealRegistry_AdministratorsOnly(t *testing.T) {
+	bootProductionEntitiesAndHooks(t)
+	enforcer := casdoor.Enforcer.(*mocks.MockEnforcer)
+
+	var roles []string
+	for _, policy := range enforcer.AddPolicyCalls {
+		if len(policy) >= 2 && strings.HasPrefix(fmt.Sprint(policy[1]), "/api/v1/template-builds") {
+			roles = append(roles, fmt.Sprint(policy[0]))
+		}
+	}
+	require.NotEmpty(t, roles, "the registry grants the template-build routes")
+	assert.NotContains(t, roles, string(authModels.Member), "a Member gets 403 on every template-build route")
 }

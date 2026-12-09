@@ -194,6 +194,7 @@ func (r *terminalRepository) FinalizeReservation(terminal *models.Terminal) erro
 		"network_disabled":      terminal.NetworkDisabled,
 		"lab_run_id":            terminal.LabRunID,
 		"lab_machine":           terminal.LabMachine,
+		"template_build":        terminal.TemplateBuild,
 	}
 
 	return r.db.Transaction(func(tx *gorm.DB) error {
@@ -503,5 +504,3 @@ func (tr *terminalRepository) GetSyncStatistics(userID string) (map[string]int, 
 
 	return stats, nil
 }
-
-

@@ -1,7 +1,6 @@
 package scenarioController
 
 import (
-	"log/slog"
 	"net/http"
 
 	"soli/formations/src/auth/access"
@@ -17,7 +16,7 @@ import (
 
 // TestBootMachineTemplate godoc
 // @Summary Test-boot a machine template
-// @Description Starts a terminal of the template for the caller, on the caller's own plan and budget, through the path every lab run takes, with no steps, and runs its setup script as a lab run's setup runs it. Answers once the script is done (up to 5 minutes), with setup_output (stdout then stderr) and setup_exit_code (null without a setup script, -1 when it could not be run). The same right as editing the template (CanAuthorMachineTemplates). Optional ?backend= picks the server, as for a launch.
+// @Description Starts a terminal of the template for the caller, on the caller's own plan and budget, through the path every lab run takes, with no steps, and runs its setup script as a lab run's setup runs it. Answers once the script is done (up to 5 minutes), with setup_output (stdout then stderr) and setup_exit_code (null without a setup script, -1 when it could not be run). On a backend holding the template's ready build, the machine is that build's copy, its script already run: setup_from_build is true, setup_exit_code null, and setup_output what the script printed when the build ran it. The same right as editing the template (CanAuthorMachineTemplates). Optional ?backend= picks the server, as for a launch.
 // @Tags machine-templates
 // @Produce json
 // @Param id path string true "Machine template ID"
@@ -43,39 +42,16 @@ func (sc *scenarioLaunchController) TestBootMachineTemplate(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	// A run of no lab: the template's machine under the template's name.
-	run := models.Scenario{Name: template.Name, Title: template.Title, OrganizationID: orgID, Machines: models.MainMachineOn(template)}
-	provisioning, ok := sc.resolveProvisioning(ctx, run, models.ScenarioMachineIncus, orgID, planResult.Plan, ctx.Query("backend"))
+	machine, ok := sc.bootTemplateMachine(ctx, userID, template, template.Title, orgID, planResult.Plan, ctx.Query("backend"))
 	if !ok {
 		return
 	}
-	runsSetup := template.SetupScript != ""
-	if !runsSetup {
-		provisioning.BuildFeatures = nil // no script, so nothing would ever take them back
-	}
-	session, ok := sc.provisionScenarioTerminal(ctx, userID, &run, provisioning, orgID, planResult.Plan)
-	if !ok {
-		return
-	}
-	out := dto.MachineTemplateTestBootOutput{TerminalSessionID: session.SessionID, ExpiresAt: session.ExpiresAt, Backend: session.Backend}
-	if runsSetup {
-		out.SetupOutput, out.SetupExitCode = sc.runTestBootSetup(session.SessionID, &run)
-	}
-	ctx.JSON(http.StatusCreated, out)
-}
-
-// runTestBootSetup runs the setup script on the test boot's terminal and
-// says what it printed and how it ended. A script that could not be run
-// leaves the terminal up for the author to look, with exit -1 and no detail:
-// the error may name the terminal server.
-func (sc *scenarioLaunchController) runTestBootSetup(terminalSessionID string, run *models.Scenario) (string, *int) {
-	result, err := sc.sessionService.RunMachineSetup(terminalSessionID, run)
-	if err != nil {
-		slog.Error("test boot: cannot run the setup script", "terminal_session_id", terminalSessionID, "err", err)
-		couldNotRun := -1
-		return "The setup script could not be run", &couldNotRun
-	}
-	return result.Output, &result.ExitCode
+	ctx.JSON(http.StatusCreated, dto.MachineTemplateTestBootOutput{
+		TerminalSessionID:  machine.session.SessionID,
+		ExpiresAt:          machine.session.ExpiresAt,
+		Backend:            machine.session.Backend,
+		MachineSetupReport: sc.setupReport(machine),
+	})
 }
 
 // loadAuthorableTemplate answers 404 for a template the caller may not read

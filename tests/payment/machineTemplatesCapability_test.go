@@ -7,6 +7,7 @@ package payment_tests
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	configModels "soli/formations/src/configuration/models"
@@ -54,4 +55,34 @@ func TestUsersMeFeatures_OrgContext_GivesTheLabMachinesCap(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, want, resp.MaxMachinesPerLab, "switch on: %v", switchOn)
 	}
+}
+
+// The menu entry for machine templates follows whether the user may author
+// them in any of their organizations, asked with or without one.
+func TestUsersMeFeatures_SaysWhetherTheUserAuthorsMachineTemplatesSomewhere(t *testing.T) {
+	db := freshTestDB(t)
+	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "x", Enabled: true}).Error)
+	const author, learner = "template-author", "template-learner"
+	plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", Priority: 20, IsCatalog: true, MachineTemplatesEnabled: true})
+	createUserSubscription(t, db, author, plan)
+	createUserSubscription(t, db, learner, plan)
+	authored := createTeamOrgWithoutSubscription(t, db, "templates-org", author)
+	addOrgMemberWithRole(t, db, authored.ID, learner, "member")
+	elsewhere := createTeamOrgWithoutSubscription(t, db, "other-org", "someone")
+	addOrgMemberWithRole(t, db, elsewhere.ID, author, "member")
+
+	authorsSomewhere := func(w *httptest.ResponseRecorder) bool {
+		t.Helper()
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var resp struct {
+			AuthorsSomewhere *bool `json:"authors_machine_templates_somewhere"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		require.NotNil(t, resp.AuthorsSomewhere)
+		return *resp.AuthorsSomewhere
+	}
+	assert.True(t, authorsSomewhere(getFeatures(t, db, author, "")))
+	assert.True(t, authorsSomewhere(getFeaturesInOrg(t, db, author, elsewhere.ID)), "in an organization where they only learn")
+	assert.False(t, authorsSomewhere(getFeatures(t, db, learner, "")))
+	assert.False(t, authorsSomewhere(getFeaturesInOrg(t, db, learner, authored.ID)))
 }

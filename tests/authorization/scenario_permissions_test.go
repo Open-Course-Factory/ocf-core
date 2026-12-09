@@ -96,3 +96,30 @@ func TestSetupScenarioPermissions_GroupLevelRoutes(t *testing.T) {
 		})
 	}
 }
+
+// A template session is a member's terminal like a composed session: the
+// handler checks the template may run in the organization, the plan chain
+// the rest. Without the declaration the route gets no Layer 2 rule at all.
+func TestSetupScenarioPermissions_TemplateStartSession_DeclaredSelfScopedForMembers(t *testing.T) {
+	access.RouteRegistry.Reset()
+	t.Cleanup(access.RouteRegistry.Reset)
+
+	scenarioController.RegisterScenarioPermissions(mocks.NewMockEnforcer())
+
+	perm, found := access.RouteRegistry.Lookup("POST", "/api/v1/machine-templates/:id/start-session")
+	require.True(t, found)
+	assert.Equal(t, access.SelfScoped, perm.Access.Type)
+	assert.Equal(t, access.RoleMember, perm.Role)
+}
+
+func TestSetupScenarioPermissions_TemplateStartOptions_DeclaredSelfScopedForMembers(t *testing.T) {
+	access.RouteRegistry.Reset()
+	t.Cleanup(access.RouteRegistry.Reset)
+
+	scenarioController.RegisterScenarioPermissions(mocks.NewMockEnforcer())
+
+	perm, found := access.RouteRegistry.Lookup("GET", "/api/v1/machine-templates/start-options")
+	require.True(t, found)
+	assert.Equal(t, access.SelfScoped, perm.Access.Type)
+	assert.Equal(t, access.RoleMember, perm.Role)
+}

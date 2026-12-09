@@ -184,6 +184,12 @@ type TerminalTrainerSessionResponse struct {
 	CreatedAt   int64       `json:"created_at,omitempty"`
 	MachineSize string      `json:"machine_size,omitempty"` // XS, S, M, L, XL
 	Backend     string      `json:"backend,omitempty"`
+	// AppliedConfig is what tt-backend actually built.
+	AppliedConfig struct {
+		// TemplateBuild is the template build the container was copied
+		// from; empty when it was built from its distribution.
+		TemplateBuild string `json:"template_build,omitempty"`
+	} `json:"applied_config"`
 }
 
 // TerminalTrainerSession représente une session retournée par l'endpoint /1.0/sessions
@@ -436,6 +442,10 @@ type CreateComposedSessionInput struct {
 	// tt-backend's container); never accepted from a public request body.
 	InstanceKind string        `json:"-"`
 	Disks        []SessionDisk `json:"-"`
+	// TemplateBuild is the template build to copy the container from (its
+	// recipe hash); empty builds it from the distribution. Set by the
+	// service layer, never accepted from a public request body.
+	TemplateBuild string `json:"-"`
 	// Set by service layer
 	HistoryRetentionDays   int        `json:"-"`
 	SubscriptionPlanID     *uuid.UUID `json:"-"`
@@ -443,6 +453,9 @@ type CreateComposedSessionInput struct {
 	// MachineTemplateID is the lab machine template the session is built
 	// from, recorded on its row (Terminal.MachineTemplateID).
 	MachineTemplateID *uuid.UUID `json:"-"`
+	// MachineTemplateRecipeHash is that template's recipe hash, recorded
+	// beside it (Terminal.MachineTemplateRecipeHash).
+	MachineTemplateRecipeHash string `json:"-"`
 	// IdleWindowSeconds is the org-level idle window override forwarded to
 	// tt-backend (nil = let tt-backend use its global default for the mode).
 	// Set by the service layer based on the resolved persistence mode + org

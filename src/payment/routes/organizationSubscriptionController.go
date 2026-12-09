@@ -283,6 +283,8 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 			CanAuthorMachineTemplates: terminalServices.CanAuthorMachineTemplates(
 				osc.db, userID, ctx.GetStringSlice("userRoles"), &orgID),
 			MaxMachinesPerLab: terminalServices.LabMachinesCap(osc.db),
+			AuthorsMachineTemplatesSomewhere: terminalServices.AuthorsMachineTemplatesSomewhere(
+				osc.db, userID, ctx.GetStringSlice("userRoles")),
 		}
 		ctx.JSON(http.StatusOK, output)
 		return
@@ -339,6 +341,8 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 		HasPersonalSubscription: features.HasPersonalSubscription,
 		CanRunClassrooms:        verdict.Allowed,
 		ClassroomDeniedReason:   verdict.Reason,
+		AuthorsMachineTemplatesSomewhere: terminalServices.AuthorsMachineTemplatesSomewhere(
+			osc.db, userID, ctx.GetStringSlice("userRoles")),
 	}
 
 	ctx.JSON(http.StatusOK, output)

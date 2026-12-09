@@ -63,7 +63,7 @@ func TestSkipToStep_MovesForwardAndRunsOnlyTheTargetSetup(t *testing.T) {
 		"skipped, not completed: the grade must not credit steps nobody did")
 
 	require.Len(t, verifySvc.execCalls, 1, "the step skipped over must not run its setup")
-	assert.Equal(t, []string{"/bin/sh", "-c", "set -e\necho step two setup"}, verifySvc.execCalls[0].command)
+	assert.Equal(t, []string{"/bin/sh", "-c", asRun("echo step two setup")}, verifySvc.execCalls[0].command)
 }
 
 func TestSkipToStep_RejectsTheCurrentOrAnEarlierStep(t *testing.T) {

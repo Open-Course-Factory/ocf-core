@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"soli/formations/src/scenarios/models"
+	terminalDto "soli/formations/src/terminalTrainer/dto"
 
 	"github.com/google/uuid"
 )
@@ -14,12 +15,14 @@ type CreateMachineTemplateInput struct {
 	Name             string               `json:"name" mapstructure:"name"`
 	Title            string               `json:"title" mapstructure:"title"`
 	Description      string               `json:"description" mapstructure:"description"`
+	CategoryID       *uuid.UUID           `json:"category_id" mapstructure:"category_id"`
 	OrganizationID   *uuid.UUID           `json:"organization_id" mapstructure:"organization_id"`
 	IsPublic         bool                 `json:"is_public" mapstructure:"is_public"`
 	Kind             string               `json:"kind" mapstructure:"kind"`
 	Ports            []models.MachinePort `json:"ports" mapstructure:"ports"`
 	InstanceKind     string               `json:"instance_kind" mapstructure:"instance_kind"`
 	BrowserReady     bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Prebuild         bool                 `json:"prebuild" mapstructure:"prebuild"`
 	Disks            []models.MachineDisk `json:"disks" mapstructure:"disks"`
 	InstanceType     string               `json:"instance_type" mapstructure:"instance_type"`
 	OsType           string               `json:"os_type" mapstructure:"os_type"`
@@ -47,15 +50,18 @@ type MachineImageInput struct {
 // EditMachineTemplateInput changes a machine template. The organization and
 // the author are not editable. Mode says what happens to the labs running on
 // the template (MachineTemplateEditMode*); a template no lab uses needs none.
+// EditMachineTemplateInput: a category_id of "" or null takes the category off.
 type EditMachineTemplateInput struct {
 	Name             *string               `json:"name" mapstructure:"name"`
 	Title            *string               `json:"title" mapstructure:"title"`
 	Description      *string               `json:"description" mapstructure:"description"`
+	CategoryID       *string               `json:"category_id" mapstructure:"category_id"`
 	IsPublic         *bool                 `json:"is_public" mapstructure:"is_public"`
 	Kind             *string               `json:"kind" mapstructure:"kind"`
 	Ports            *[]models.MachinePort `json:"ports" mapstructure:"ports"`
 	InstanceKind     *string               `json:"instance_kind" mapstructure:"instance_kind"`
 	BrowserReady     *bool                 `json:"browser_ready" mapstructure:"browser_ready"`
+	Prebuild         *bool                 `json:"prebuild" mapstructure:"prebuild"`
 	Disks            *[]models.MachineDisk `json:"disks" mapstructure:"disks"`
 	InstanceType     *string               `json:"instance_type" mapstructure:"instance_type"`
 	OsType           *string               `json:"os_type" mapstructure:"os_type"`
@@ -75,20 +81,22 @@ type EditMachineTemplateInput struct {
 
 // MachineTemplateOutput - DTO for machine template responses
 type MachineTemplateOutput struct {
-	ID             uuid.UUID            `json:"id"`
-	Name           string               `json:"name"`
-	Title          string               `json:"title"`
-	Description    string               `json:"description,omitempty"`
-	OrganizationID *uuid.UUID           `json:"organization_id,omitempty"`
-	CreatedByID    string               `json:"created_by_id"`
-	IsPublic       bool                 `json:"is_public"`
-	Kind           string               `json:"kind"`
-	Ports          []models.MachinePort `json:"ports"`
-	InstanceKind   string               `json:"instance_kind"`
-	BrowserReady   bool                 `json:"browser_ready"`
-	Disks          []models.MachineDisk `json:"disks"`
-	FrozenAt       *time.Time           `json:"frozen_at,omitempty"`
-	LabOwned       bool                 `json:"lab_owned"`
+	ID             uuid.UUID                   `json:"id"`
+	Name           string                      `json:"name"`
+	Title          string                      `json:"title"`
+	Description    string                      `json:"description,omitempty"`
+	Category       *MachineTemplateCategoryRef `json:"category"`
+	OrganizationID *uuid.UUID                  `json:"organization_id,omitempty"`
+	CreatedByID    string                      `json:"created_by_id"`
+	IsPublic       bool                        `json:"is_public"`
+	Kind           string                      `json:"kind"`
+	Ports          []models.MachinePort        `json:"ports"`
+	InstanceKind   string                      `json:"instance_kind"`
+	BrowserReady   bool                        `json:"browser_ready"`
+	Prebuild       bool                        `json:"prebuild"`
+	Disks          []models.MachineDisk        `json:"disks"`
+	FrozenAt       *time.Time                  `json:"frozen_at,omitempty"`
+	LabOwned       bool                        `json:"lab_owned"`
 	// CanManage is scenarioHooks.CanManageMachineTemplate for the caller:
 	// whether an edit or a delete would pass (a public template is
 	// administrators' only). A frozen template still refuses edits.
@@ -102,7 +110,12 @@ type MachineTemplateOutput struct {
 	UsedByLabs int `json:"used_by_labs"`
 	// LastUsedAt is when the latest run of a lab on it started, deleted labs'
 	// runs included; null when none ran.
-	LastUsedAt              *time.Time                   `json:"last_used_at"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	// Builds are the backends' builds of the template's recipe, when it asks
+	// for them (Prebuild).
+	Builds []TemplateBuildOutput `json:"builds"`
+	// RecipeHash is what the builds are found by; never sent.
+	RecipeHash              string                       `json:"-"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`
 	Hostname                string                       `json:"hostname,omitempty"`
@@ -140,9 +153,106 @@ type MachineTemplateTestBootOutput struct {
 	TerminalSessionID string    `json:"terminal_session_id"`
 	ExpiresAt         time.Time `json:"expires_at"`
 	Backend           string    `json:"backend,omitempty"`
+	MachineSetupReport
+}
+
+// MachineTemplateSessionOutput is the session a template session started,
+// as start-composed-session answers it, and how the machine's setup went:
+// the machine is up even when its setup failed.
+type MachineTemplateSessionOutput struct {
+	terminalDto.TerminalSessionResponse
+	MachineSetupReport
+}
+
+// MachineTemplateStartOption is what a start of the template would be: the
+// size it resolves and whether it would be allowed, with the reason it would
+// be refused.
+type MachineTemplateStartOption struct {
+	TemplateID uuid.UUID                     `json:"template_id"`
+	SizeKey    string                        `json:"size_key"`
+	Size       MachineTemplateStartSize      `json:"size"`
+	Allowed    bool                          `json:"allowed"`
+	Reason     string                        `json:"reason,omitempty"`
+	Features   []MachineTemplateStartFeature `json:"features"`
+}
+
+type MachineTemplateStartSize struct {
+	Name    string `json:"name"`
+	CPUMcpu int    `json:"cpu_mcpu"`
+	Memory  string `json:"memory"`
+}
+
+type MachineTemplateStartFeature struct {
+	Key     string `json:"key"`
+	Allowed bool   `json:"allowed"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// MachineSetupReport is how a template machine's setup script went.
+type MachineSetupReport struct {
 	// SetupOutput is what the setup script printed, stdout then stderr.
 	SetupOutput string `json:"setup_output"`
 	// SetupExitCode is the setup script's exit status: null when the
-	// template has no setup script, -1 when it could not be run.
+	// template has no setup script or the machine was copied from its build,
+	// -1 when it could not be run.
 	SetupExitCode *int `json:"setup_exit_code"`
+	// SetupFromBuild says the machine was copied from the template's ready
+	// build, its setup script already run: SetupOutput is then what the
+	// script printed when the build ran it.
+	SetupFromBuild bool `json:"setup_from_build"`
+}
+
+// TemplateBuildOutput is one backend's build of a template: building, ready,
+// error, or unsupported (a terminal server that does not build templates).
+// MachineTemplateCategoryRef names a template's category.
+type MachineTemplateCategoryRef struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	NameEn *string   `json:"name_en,omitempty"`
+}
+
+type CreateMachineTemplateCategoryInput struct {
+	Name          string  `json:"name" mapstructure:"name"`
+	Description   string  `json:"description" mapstructure:"description"`
+	NameEn        *string `json:"name_en" mapstructure:"name_en"`
+	DescriptionEn *string `json:"description_en" mapstructure:"description_en"`
+	DisplayOrder  int     `json:"display_order" mapstructure:"display_order"`
+}
+
+type EditMachineTemplateCategoryInput struct {
+	Name          *string `json:"name" mapstructure:"name"`
+	Description   *string `json:"description" mapstructure:"description"`
+	NameEn        *string `json:"name_en" mapstructure:"name_en"`
+	DescriptionEn *string `json:"description_en" mapstructure:"description_en"`
+	DisplayOrder  *int    `json:"display_order" mapstructure:"display_order"`
+}
+
+type MachineTemplateCategoryOutput struct {
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	Description   string    `json:"description,omitempty"`
+	NameEn        *string   `json:"name_en,omitempty"`
+	DescriptionEn *string   `json:"description_en,omitempty"`
+	DisplayOrder  int       `json:"display_order"`
+}
+
+// StartMachineTemplateSessionInput names the terminal (the template's title
+// when empty) and the organization it is started in.
+type StartMachineTemplateSessionInput struct {
+	Name           string `json:"name"`
+	OrganizationID string `json:"organization_id"`
+}
+
+type TemplateBuildOutput struct {
+	Backend string `json:"backend"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+	// Output is the end of what the setup script printed, only from GET
+	// /machine-templates/:id/builds, for those who may manage the template.
+	Output string `json:"output,omitempty"`
+}
+
+// MachineTemplateBuildsOutput answers GET /machine-templates/:id/builds.
+type MachineTemplateBuildsOutput struct {
+	Builds []TemplateBuildOutput `json:"builds"`
 }
