@@ -15,8 +15,9 @@ docker run -d --name casdoor-db-test --network "$NET" \
 docker run -d --name casdoor-test --network "$NET" "$CASDOOR_IMAGE" > /dev/null
 
 # Casdoor imports init_data before it starts serving.
-if ! timeout 300 sh -c 'until docker exec casdoor-test wget -q --spider http://localhost:8000/api/get-account 2>/dev/null; do sleep 2; done'; then
-  echo "Casdoor not ready after 300 s"; docker logs --tail 50 casdoor-test; docker logs --tail 50 casdoor-db-test; exit 1
+# 600 s: on a busy DinD runner, MySQL's first init alone has taken four minutes (job 38929).
+if ! timeout 600 sh -c 'until docker exec casdoor-test wget -q --spider http://localhost:8000/api/get-account 2>/dev/null; do sleep 2; done'; then
+  echo "Casdoor not ready after 600 s"; docker logs --tail 50 casdoor-test; docker logs --tail 50 casdoor-db-test; exit 1
 fi
 
 docker rm -f casdoor-test > /dev/null
