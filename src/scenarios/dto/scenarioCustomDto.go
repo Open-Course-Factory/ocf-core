@@ -767,8 +767,8 @@ type RunLab struct {
 	// cable_cut_unsupported. Absent when tt-backend could not tell.
 	RewiringSupported *bool           `json:"rewiring_supported,omitempty"`
 	Machines          []RunLabMachine `json:"machines"`
-	Switches      []RunLabSwitch  `json:"switches"`
-	Cables        []RunLabCable   `json:"cables"`
+	Switches          []RunLabSwitch  `json:"switches"`
+	Cables            []RunLabCable   `json:"cables"`
 }
 
 // RunLabMachine is one machine of a lab run, in order (0 is the main one).
