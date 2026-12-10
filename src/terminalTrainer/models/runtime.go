@@ -89,9 +89,10 @@ const (
 	ConsoleInPage  ConsoleKind = "in_page"
 )
 
-// Holds is whether a lab of machines and switches fits one run.
-func (c Capabilities) Holds(machines, switches int) bool {
-	return machines <= c.MaxMachines && switches <= c.MaxSwitches
+// Holds is whether a lab of machines and switches, with at most
+// portsPerMachine cables on one machine, fits one run.
+func (c Capabilities) Holds(machines, switches, portsPerMachine int) bool {
+	return machines <= c.MaxMachines && switches <= c.MaxSwitches && portsPerMachine <= c.MaxPortsPerMachine
 }
 
 // RunsLabRuns is whether the runtime runs labs of several machines or with a
@@ -146,14 +147,18 @@ func keepsDiskAcrossStop(labRun bool) bool {
 	return probe.StateAfterStop() == StateStopped
 }
 
-// BrowserCapabilities is what the learner's browser does for a run: one
-// machine with one port, no switch, kept nowhere, the internet through the
-// relays; it must fit the learner's device, and the tab holds one at a time.
+// BrowserCapabilities is what the learner's browser does for a run: a few
+// machines on the page's own switch, which cuts cables, carries VLANs and sees
+// every frame; kept nowhere, the internet through the relays; it must fit the
+// learner's device, and the tab holds one run at a time.
 func BrowserCapabilities() Capabilities {
 	return Capabilities{
-		MaxMachines:          1,
-		MaxSwitches:          0,
-		MaxPortsPerMachine:   1,
+		MaxMachines:          4,
+		MaxSwitches:          8,
+		MaxPortsPerMachine:   4,
+		Rewiring:             true,
+		VLANs:                true,
+		PacketCapture:        true,
 		Internet:             true,
 		InternetRelay:        true,
 		OneLiveRunPerLearner: true,

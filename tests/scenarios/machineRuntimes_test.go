@@ -159,8 +159,8 @@ func TestLocalRun_SessionInfo_DescribesTheBrowserRuntime(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
 	assert.Equal(t, "local", info.Runtime)
-	assert.Equal(t, map[string]bool{"supervision": false, "command_history": false, "exposed_ports": false, "rewiring": false,
-		"packet_capture": false, "persistence": false, "needs_device_fit": true}, info.Capabilities)
+	assert.Equal(t, map[string]bool{"supervision": false, "command_history": false, "exposed_ports": false, "rewiring": true,
+		"packet_capture": true, "persistence": false, "needs_device_fit": true}, info.Capabilities)
 	assert.Equal(t, map[string]string{"kind": "in_page"}, info.Console)
 }
 

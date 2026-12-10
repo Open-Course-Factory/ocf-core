@@ -339,7 +339,7 @@ func (s Scenario) SettingProblems() []SettingProblem {
 	problems := collectSettingProblems([]SettingProblem{
 		{"kind", ScenarioKindProblem(s.Kind)},
 		{"machine", ScenarioMachineProblem(s.Machine)},
-		{"machine", LocalLabRunProblem(s.Machine, len(s.Machines), len(s.Switches))},
+		{"machine", LocalLabRunProblem(s.Machine, LabNetwork{Machines: s.Machines, Switches: s.Switches, Cables: s.Cables})},
 	})
 	if machine, err := s.Template(); err == nil {
 		problems = append(problems, machine.MachineProblems()...)
@@ -347,12 +347,14 @@ func (s Scenario) SettingProblems() []SettingProblem {
 	return problems
 }
 
-// LocalLabRunProblem refuses a lab of machines machines and switches switches
-// the browser as its machine when a browser run cannot hold them: such a lab
-// runs in containers (a lab run). "" when nothing is wrong.
-func LocalLabRunProblem(machine string, machines, switches int) string {
-	if machine == ScenarioMachineLocal && !terminalModels.BrowserCapabilities().Holds(machines, switches) {
-		return "a lab with several machines or a switch runs in containers, not in the browser: set it to run in containers first"
+// LocalLabRunProblem refuses a lab whose network a browser run cannot hold
+// the browser as its machine: such a lab runs in containers. "" when nothing
+// is wrong.
+func LocalLabRunProblem(machine string, network LabNetwork) string {
+	browser := terminalModels.BrowserCapabilities()
+	if machine == ScenarioMachineLocal && !network.FitsIn(browser) {
+		return fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
+			browser.MaxMachines, browser.MaxSwitches, browser.MaxPortsPerMachine)
 	}
 	return ""
 }

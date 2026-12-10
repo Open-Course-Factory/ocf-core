@@ -36,6 +36,22 @@ func LoadLabNetwork(db *gorm.DB, labID uuid.UUID) (LabNetwork, error) {
 	return network, nil
 }
 
+// MostCablesOnAMachine is the most cables plugged into one machine.
+func (n LabNetwork) MostCablesOnAMachine() int {
+	cables := map[uuid.UUID]int{}
+	most := 0
+	for _, cable := range n.Cables {
+		cables[cable.MachineID]++
+		most = max(most, cables[cable.MachineID])
+	}
+	return most
+}
+
+// FitsIn is whether the network fits one run of a runtime that can do capabilities.
+func (n LabNetwork) FitsIn(capabilities terminalModels.Capabilities) bool {
+	return capabilities.Holds(len(n.Machines), len(n.Switches), n.MostCablesOnAMachine())
+}
+
 // Problems are the network's problems (NetworkProblems).
 func (n LabNetwork) Problems() []NetworkProblem {
 	return NetworkProblems(n.Machines, n.Switches, n.Cables)
