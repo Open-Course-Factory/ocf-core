@@ -232,10 +232,15 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 	var sessions []map[string]any
 	tt.mu.Lock()
 	for _, m := range body["machines"].([]any) {
-		name := m.(map[string]any)["name"].(string)
+		machine := m.(map[string]any)
+		name := machine["name"].(string)
 		id := "sess-" + name + "-" + uuid.NewString()[:8]
 		tt.machineOf[id] = name
-		sessions = append(sessions, map[string]any{"id": id, "name": name,
+		applied := map[string]any{}
+		if build, ok := machine["template_build"]; ok {
+			applied["template_build"] = build
+		}
+		sessions = append(sessions, map[string]any{"id": id, "name": name, "applied_config": applied,
 			"instance_name": "inst-" + name, "status": 0, "expires_at": time.Now().Add(time.Hour).Unix(), "backend": "local"})
 	}
 	tt.mu.Unlock()

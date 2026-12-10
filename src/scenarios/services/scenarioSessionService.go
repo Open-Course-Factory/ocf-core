@@ -897,14 +897,15 @@ func (g *setupGroup) Wait() error {
 const labSetupConcurrency = 4
 
 // setUpLabMachine writes a machine's shell prompt and runs its template's
-// setup script, unless the run was abandoned meanwhile.
+// setup script (none on a machine copied from a template build,
+// machineSetupScript), unless the run was abandoned meanwhile.
 func (s *ScenarioSessionService) setUpLabMachine(job buildJob, machine models.ScenarioMachine, terminal, install string) error {
 	if !s.heartbeat(job.sessionID, job.phase) {
 		return errBuildAbandoned
 	}
 	s.writeShellPrompt(job, terminal, machine.MachineTemplate)
 	view := labMachineView(job.scenario, machine)
-	if err := s.runMachineSetup(terminal, &view, install+machine.MachineTemplate.SetupScript, job); err != nil {
+	if err := s.runMachineSetup(terminal, &view, install+s.machineSetupScript(terminal, &view), job); err != nil {
 		return fmt.Errorf("machine %s setup script: %w", machine.Name, err)
 	}
 	return nil
