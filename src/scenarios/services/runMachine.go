@@ -25,6 +25,10 @@ var ErrScenarioNeedsContainer = errors.New("this scenario must run in a containe
 // learner's browser, which holds one machine.
 var ErrLabRunNeedsContainers = errors.New("this lab has several machines: it runs in containers only, not in your browser")
 
+// ErrMachineNeedsServer refuses a run in the learner's browser of a machine
+// the browser cannot build: a virtual machine, or one with extra disks.
+var ErrMachineNeedsServer = errors.New("this lab's machine is a virtual machine or has extra disks: it runs on a server only, not in your browser")
+
 // ErrScenarioNeedsDesktop refuses a new run of a desktop scenario while the
 // platform's desktop switch is off.
 var ErrScenarioNeedsDesktop = errors.New("this scenario shows a desktop in your browser, which is not available yet")
@@ -85,6 +89,9 @@ type MachineContext struct {
 	Exam, CrashTraps bool
 	// Machines and Switches are the lab's, which a browser run must hold.
 	Machines, Switches int
+	// VM and ExtraDisks: the main machine is a virtual machine, or has extra
+	// disks, which a browser run must be able to build.
+	VM, ExtraDisks bool
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
 	LocalMachineUnavailable string
@@ -126,8 +133,12 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 
 // localRefusal says why a run that would go local cannot, nil when it can.
 func localRefusal(ctx MachineContext) error {
-	if !terminalModels.BrowserCapabilities().Holds(ctx.Machines, ctx.Switches) {
+	browser := terminalModels.BrowserCapabilities()
+	if !browser.Holds(ctx.Machines, ctx.Switches) {
 		return ErrLabRunNeedsContainers
+	}
+	if (ctx.VM && !browser.VMs) || (ctx.ExtraDisks && !browser.ExtraDisks) {
+		return ErrMachineNeedsServer
 	}
 	if ctx.Exam || ctx.CrashTraps {
 		return ErrScenarioNeedsContainer
@@ -195,6 +206,8 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		CrashTraps:      scenario.CrashTraps,
 		Machines:        len(scenario.Machines),
 		Switches:        len(scenario.Switches),
+		VM:              machine.InstanceKind == models.InstanceKindVM,
+		ExtraDisks:      len(machine.Disks) > 0,
 
 		LocalMachineUnavailable: req.LocalUnavailable,
 	}
