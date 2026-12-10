@@ -736,7 +736,9 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 		return true
 	}
 	// The main machine's script is settled with the job (none on a container
-	// copied from a template build); every other machine runs its own.
+	// copied from a template build); every other machine's counts even when
+	// copied from one (setUpLabMachine skips it): at worst a build that runs
+	// nothing is taken off the request.
 	if job.setupScript != "" || slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool {
 		return m.Order != models.MainMachineOrder && m.MachineTemplate != nil && m.MachineTemplate.SetupScript != ""
 	}) {
