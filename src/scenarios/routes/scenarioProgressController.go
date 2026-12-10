@@ -670,7 +670,7 @@ func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusForbidden, "The internet cable is not yours to rewire: only your trainer cuts the internet")
 		return
 	}
-	if session.TerminalSessionID == nil || services.RequireActiveSession(session) != nil {
+	if session.TerminalSessionID == nil || services.RequireRunningMachines(session) != nil {
 		errors.Respond(ctx, http.StatusConflict, "The run is not running")
 		return
 	}
