@@ -74,3 +74,20 @@ func TestRunMachine_ADesktopLabGoingToAServer_Refused(t *testing.T) {
 
 	require.ErrorIs(t, err, services.ErrScenarioNeedsDesktop)
 }
+
+// A lab of one machine keeps running on a server as it always has, whatever
+// its display: the learner gets its terminal.
+func TestRunMachine_ALoneDesktopMachineGoingToAServer_StillRuns(t *testing.T) {
+	for _, machine := range []string{models.ScenarioMachineIncus, models.ScenarioMachineByAccount} {
+		db := freshTestDB(t)
+		setDesktopSwitches(t, db, true, true)
+		desktop, _ := seedDesktopAndTerminalScenarios(t, db)
+		desktop.Machine = machine
+
+		got, err := services.ReadMachineSwitches(db).RunMachine(db, &desktop, services.RunRequest{Assigned: true,
+			Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesAllowed}})
+
+		require.NoError(t, err, machine)
+		assert.Equal(t, models.ScenarioMachineIncus, got.Machine, machine)
+	}
+}
