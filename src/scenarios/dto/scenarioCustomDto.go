@@ -805,6 +805,9 @@ type RunLabMachine struct {
 	Internet  bool        `json:"internet,omitempty"`
 	Layers    []string    `json:"layers,omitempty"`
 	MemoryMiB int         `json:"memory_mib,omitempty"`
+	// SessionUser is the uid the machine's console runs as, its template's;
+	// absent, root, on every runtime.
+	SessionUser *int `json:"session_user,omitempty"`
 	// The equipment the machine was started with: its distribution's
 	// catalogue name, its size, and that size's vCPUs and memory.
 	Distribution string  `json:"distribution,omitempty"`

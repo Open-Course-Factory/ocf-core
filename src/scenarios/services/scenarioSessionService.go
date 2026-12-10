@@ -663,7 +663,7 @@ var errBuildAbandoned = errors.New("run no longer provisioning")
 // first script that failed, or errBuildAbandoned, and changes nothing else on
 // the run.
 func (s *ScenarioSessionService) buildWorld(job buildJob) error {
-	s.writeLocalHostname(job)
+	s.writeLocalHostname(job, job.terminalID, runHostname(job.scenario))
 	s.writeShellPrompt(job, job.terminalID, job.scenario.MainTemplate())
 	if err := s.runScenarioSetup(job); err != nil {
 		return err
@@ -905,6 +905,7 @@ func (s *ScenarioSessionService) setUpLabMachine(job buildJob, machine models.Sc
 	if !s.heartbeat(job.sessionID, job.phase) {
 		return errBuildAbandoned
 	}
+	s.writeLocalHostname(job, terminal, machine.Name)
 	s.writeShellPrompt(job, terminal, machine.MachineTemplate)
 	view := labMachineView(job.scenario, machine)
 	if err := s.runMachineSetup(terminal, &view, install+s.machineSetupScript(terminal, &view), job); err != nil {
