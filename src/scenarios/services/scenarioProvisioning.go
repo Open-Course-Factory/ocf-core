@@ -111,6 +111,14 @@ func (p ScenarioProvisioning) IsLocal() bool {
 	return p.Backend == terminalModels.LocalBackend
 }
 
+// Runtime is the runtime this provisioning's machine runs on.
+func (p ScenarioProvisioning) Runtime() string {
+	if p.IsLocal() {
+		return ttServices.BrowserRuntime
+	}
+	return ttServices.ServerRuntime
+}
+
 // CreatesTerminal reports whether this provisioning asks for a container.
 func (p ScenarioProvisioning) CreatesTerminal() bool {
 	return p.Distribution != ""
