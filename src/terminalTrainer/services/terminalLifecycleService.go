@@ -38,7 +38,7 @@ import (
 // auto-abandon updates.
 type terminalLifecycleService struct {
 	proxy        *terminalProxyClient
-	host         sessionHost
+	hosts        ByRuntime[MachineHost]
 	sync         *terminalSyncService
 	repository   repositories.TerminalRepository
 	quotaService paymentServices.QuotaService
@@ -53,7 +53,7 @@ type terminalLifecycleService struct {
 func newTerminalLifecycleService(proxy *terminalProxyClient, sync *terminalSyncService, repository repositories.TerminalRepository, quotaService paymentServices.QuotaService, db *gorm.DB) *terminalLifecycleService {
 	return &terminalLifecycleService{
 		proxy:        proxy,
-		host:         newSessionHosts(proxy),
+		hosts:        newMachineHosts(proxy),
 		sync:         sync,
 		repository:   repository,
 		quotaService: quotaService,
@@ -118,7 +118,7 @@ func (l *terminalLifecycleService) StopSession(sessionID string) error {
 		sessionID, terminal.State, terminal.PersistenceMode)
 
 	// 1. Appeler le nouvel endpoint /sessions/{id}/stop de tt-backend.
-	idleUntil, err := l.host.stopSession(sessionID, terminal.UserTerminalKey.APIKey)
+	idleUntil, err := l.hosts.ForSession(sessionID).StopRun(RunRefOf(terminal))
 	if err != nil {
 		// Log mais on continue : la ligne locale doit refléter l'intention
 		// même si tt-backend est temporairement injoignable. Pour une session
@@ -225,7 +225,8 @@ func (l *terminalLifecycleService) RestartClock(sessionID string) error {
 	}
 	expirySeconds := l.terminalPlanExpirySeconds(terminal)
 	for _, machine := range machines {
-		expiresAt, err := l.proxy.restartSessionExpiry(machine.SessionID, terminal.UserTerminalKey.APIKey, expirySeconds)
+		run := RunRef{SessionID: machine.SessionID, UserAPIKey: terminal.UserTerminalKey.APIKey}
+		expiresAt, err := l.hosts.ForSession(machine.SessionID).ExtendExpiry(run, expirySeconds)
 		if err != nil {
 			return fmt.Errorf("restart the expiry of session %s: %w", machine.SessionID, err)
 		}
@@ -286,7 +287,7 @@ func (l *terminalLifecycleService) StartSession(sessionID string, plan *paymentM
 		return err
 	}
 
-	expiresAtUnix, err := l.host.startSession(sessionID, terminal.UserTerminalKey.APIKey, l.terminalPlanExpirySeconds(terminal))
+	expiresAtUnix, err := l.hosts.ForSession(sessionID).ResumeRun(RunRefOf(terminal), l.terminalPlanExpirySeconds(terminal))
 	if err != nil {
 		// Released first, even for a lost container: should the deleted
 		// write below fail, the row must read paused again, not live.
@@ -388,7 +389,7 @@ func (l *terminalLifecycleService) DeleteSession(sessionID string) error {
 		return l.deleteLabRun(terminal)
 	}
 
-	if err := l.host.deleteSession(sessionID, terminal.UserTerminalKey.APIKey); err != nil {
+	if err := l.hosts.ForSession(sessionID).DeleteRun(RunRefOf(terminal)); err != nil {
 		// Log mais on continue : la session locale doit être marquée StateDeleted
 		// même si tt-backend est injoignable, sinon l'utilisateur reste bloqué
 		// avec un slot consommé.
@@ -413,7 +414,7 @@ func (l *terminalLifecycleService) DeleteSession(sessionID string) error {
 // As for a lone session, the rows are marked even when tt-backend cannot be
 // reached: a machine left counting would hold its budget.
 func (l *terminalLifecycleService) deleteLabRun(terminal *models.Terminal) error {
-	if err := l.proxy.deleteLab(terminal.LabRunID, terminal.UserTerminalKey.APIKey); err != nil {
+	if err := l.hosts.ForSession(terminal.SessionID).DeleteRun(RunRefOf(terminal)); err != nil {
 		utils.Warn("failed to delete lab run %s in Terminal Trainer API: %v", terminal.LabRunID, err)
 	}
 	var sessionIDs []string
@@ -442,7 +443,7 @@ func (l *terminalLifecycleService) SetLabPort(sessionID, machine, port string, c
 	if terminal.LabRunID == "" {
 		return ErrNotALabRun
 	}
-	return l.proxy.setLabPort(terminal.LabRunID, machine, port, connected, terminal.UserTerminalKey.APIKey)
+	return l.hosts.ForSession(sessionID).SetPort(RunRefOf(terminal), machine, port, connected)
 }
 
 // LabState is, for the lab run terminal is a machine of, whether each port
@@ -457,7 +458,7 @@ func (l *terminalLifecycleService) LabState(sessionID string) (*dto.LabState, er
 	if terminal.LabRunID == "" {
 		return nil, ErrNotALabRun
 	}
-	return l.proxy.labState(terminal.LabRunID, terminal.UserTerminalKey.APIKey)
+	return l.hosts.ForSession(sessionID).PortStates(RunRefOf(terminal))
 }
 
 // ErrNotALabRun is a lab operation on a session that is no lab run's machine.
@@ -667,21 +668,18 @@ func (l *terminalLifecycleService) ValidateSessionAccess(sessionID string, check
 // than a broken session, so the error is returned for the caller to log and
 // retry, never swallowed.
 func (l *terminalLifecycleService) BuildComplete(sessionID string) error {
-	// A machine in the browser was given no build features to take back.
-	if models.IsLocalSessionID(sessionID) {
+	host := l.hosts.ForSession(sessionID)
+	// A runtime that gives no build features has none to take back.
+	if !host.Capabilities(false).BuildFeatures {
 		return nil
 	}
 	terminal, err := l.repository.GetTerminalSessionByID(sessionID)
 	if err != nil {
 		return fmt.Errorf("session not found: %w", err)
 	}
-
-	dropped, err := l.proxy.buildCompleteInAPI(sessionID, terminal.UserTerminalKey.APIKey)
-	if err != nil {
+	if err := host.BuildComplete(RunRefOf(terminal)); err != nil {
 		return fmt.Errorf("build-complete failed for session %s: %w", sessionID, err)
 	}
-
-	utils.Debug("BuildComplete for session %s removed profiles %v", sessionID, dropped)
 	return nil
 }
 

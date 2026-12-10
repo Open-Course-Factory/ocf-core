@@ -20,9 +20,9 @@ var portRoles = []string{"", "wan", "lan", "mgmt"}
 // digits, starting with a letter.
 var portNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,14}$`)
 
-// maxMachinePorts is the most ports tt-backend gives one lab machine
+// MaxMachinePorts is the most ports tt-backend gives one lab machine
 // (backend/lab_runs.go maxLabPortsPerMachine, line 34).
-const maxMachinePorts = 8
+const MaxMachinePorts = 8
 
 // reservedPortNames are the instance devices a port may not be named after,
 // as tt-backend refuses them (backend/lab_runs.go lines 150 and 577-578): the
@@ -124,8 +124,8 @@ func oneOfProblem(field, value string, allowed []string) string {
 // runs, names that are no interface name or name a device, a name given
 // twice, an unknown role.
 func PortsProblem(ports []MachinePort) string {
-	if len(ports) > maxMachinePorts {
-		return fmt.Sprintf("ports: at most %d", maxMachinePorts)
+	if len(ports) > MaxMachinePorts {
+		return fmt.Sprintf("ports: at most %d", MaxMachinePorts)
 	}
 	seen := map[string]bool{}
 	for _, port := range ports {

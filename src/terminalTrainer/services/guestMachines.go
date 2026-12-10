@@ -40,7 +40,7 @@ func StartGuestLocalSession(db *gorm.DB, guestID string, input dto.CreateCompose
 	input.PersistenceMode = PersistenceModeEphemeral
 	input.Features, input.BuildFeatures, input.Packages = nil, nil, nil
 	input.Expiry = int(ttl.Seconds())
-	created, err := localHost{}.createSession(input.Backend, map[string]any{"expiry": input.Expiry}, "")
+	created, err := browserHost{}.createSession(input.Backend, map[string]any{"expiry": input.Expiry}, "")
 	if err != nil {
 		return nil, err
 	}

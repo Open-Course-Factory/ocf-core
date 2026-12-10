@@ -49,7 +49,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	}
 	body := labRunBody(run, inputs, plan)
 	created, err := withKeyBudgetRetry(c.syncKeyBudget, userID, func() (*dto.TTLabResponse, error) {
-		return c.proxy.createLab(inputs[0].Backend, body, userKey.APIKey, sessionCreateTimeout+extraLabCreateTime(len(inputs)))
+		return c.server.createLab(inputs[0].Backend, body, userKey.APIKey, sessionCreateTimeout+extraLabCreateTime(len(inputs)))
 	})
 	if err != nil {
 		c.releaseReservations(reservations)
@@ -57,7 +57,7 @@ func (c *terminalComposer) StartLabRun(userID string, run dto.LabRunInput, plan 
 	}
 	if err := c.finalizeLabRun(reservations, run, created); err != nil {
 		c.releaseReservations(reservations)
-		if delErr := c.proxy.deleteLab(created.LabID, userKey.APIKey); delErr != nil {
+		if delErr := c.server.DeleteRun(RunRef{LabRunID: created.LabID, UserAPIKey: userKey.APIKey}); delErr != nil {
 			utils.Warn("failed to delete lab run %s after its rows could not be written: %v", created.LabID, delErr)
 		}
 		return nil, err
