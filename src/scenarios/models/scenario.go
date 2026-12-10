@@ -358,6 +358,9 @@ func LocalLabRunProblem(machine string, network LabNetwork) string {
 	if !network.BootsOn(browser.Images) {
 		return "a machine of this lab needs a distribution the browser does not have (Debian only): set it to run in containers first"
 	}
+	if network.Desktops() > browser.MaxDesktopsPerRun {
+		return fmt.Sprintf("a lab shows at most %d desktop in the browser: give its other machines a terminal", browser.MaxDesktopsPerRun)
+	}
 	if !network.FitsIn(browser) {
 		return fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
 			browser.MaxMachines, browser.MaxSwitches, browser.MaxPortsPerMachine)
@@ -386,17 +389,9 @@ func ScenarioMachineDisplayProblem(display string) string {
 	return fmt.Sprintf("machine_display %q is not one of %s, %s, %s", display, ScenarioMachineDisplayTerminal, ScenarioMachineDisplayDesktop, ScenarioMachineDisplayNone)
 }
 
-// Desktops is how many machines of the lab show a desktop
-// (MachineTemplate.NeedsDesktop); a machine whose template is not loaded
-// counts as none.
+// Desktops is how many machines of the lab show a desktop (LabNetwork.Desktops).
 func (s Scenario) Desktops() int {
-	desktops := 0
-	for _, machine := range s.Machines {
-		if machine.MachineTemplate != nil && machine.MachineTemplate.NeedsDesktop() {
-			desktops++
-		}
-	}
-	return desktops
+	return LabNetwork{Machines: s.Machines}.Desktops()
 }
 
 // LocalMachineApps is every app a scenario may offer on a machine in the

@@ -91,3 +91,12 @@ func TestRunMachine_ALoneDesktopMachineGoingToAServer_StillRuns(t *testing.T) {
 		assert.Equal(t, models.ScenarioMachineIncus, got.Machine, machine)
 	}
 }
+
+// The author is told when a Local lab asks for more desktops than the page
+// shows.
+func TestLocalLabRunProblem_MoreDesktopsThanThePageShows(t *testing.T) {
+	two := labWithDesktops(2)
+	assert.Contains(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, models.LabNetwork{Machines: two.Machines}), "desktop")
+	one := labWithDesktops(1)
+	assert.Empty(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, models.LabNetwork{Machines: one.Machines}))
+}
