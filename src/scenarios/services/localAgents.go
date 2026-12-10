@@ -23,13 +23,19 @@ import (
 )
 
 // The agent of a local machine is the learner's tab, connected over a
-// WebSocket: it runs in the machine it booted what the engine asks, and
-// answers. The protocol is two requests, each answered by its id:
+// WebSocket: it runs in the machines it booted what the engine asks, and
+// answers. The protocol is three requests, each answered by its id:
 //
 //	{"id":1,"op":"exec","command":[...],"env":{...},"timeout":10}
 //	  -> {"id":1,"exit_code":0,"stdout":"...","stderr":"..."}
 //	{"id":2,"op":"console","data":"text\n"}
 //	  -> {"id":2} or {"id":2,"error":"no_console"}
+//	{"id":3,"op":"set_port","machine":"router","port":"eth1","connected":false}
+//	  -> {"id":3} or {"id":3,"error":"..."}
+//
+// One tab runs every machine of a lab run in the browser. A request for
+// another machine than the run's terminal's own names it ("machine"); one for
+// the run's own machine names none, as before lab runs.
 //
 // and two events from the tab: when the learner's shell opens, and the key
 // its machine asks the Debian mirror with (nginx.conf /local-machine/apt):
@@ -88,6 +94,10 @@ type agentRequest struct {
 	Env     map[string]string `json:"env,omitempty"`
 	Timeout int               `json:"timeout,omitempty"`
 	Data    string            `json:"data,omitempty"`
+	Machine string            `json:"machine,omitempty"`
+	Port    string            `json:"port,omitempty"`
+	// Connected is set on set_port only, so it is a pointer: false is a cut.
+	Connected *bool `json:"connected,omitempty"`
 }
 
 type agentReply struct {
@@ -165,7 +175,10 @@ var platformAgents struct {
 // database. Built at first use, once main has opened it; without one (tests
 // building the platform's controllers) the hub has no machine.
 func Agents() *LocalAgents {
-	platformAgents.once.Do(func() { platformAgents.hub = NewLocalAgents(sqldb.DB, localAgentsConfigFromEnv()) })
+	platformAgents.once.Do(func() {
+		platformAgents.hub = NewLocalAgents(sqldb.DB, localAgentsConfigFromEnv())
+		terminalServices.SetLabPortObserver(platformAgents.hub.TellLabPort)
+	})
 	return platformAgents.hub
 }
 
