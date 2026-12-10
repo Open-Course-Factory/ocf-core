@@ -49,6 +49,7 @@ type scenarioLaunchController struct {
 	sessionService      *services.ScenarioSessionService
 	terminalService     terminalServices.TerminalTrainerService
 	provisioningService *services.ScenarioProvisioningService
+	runtimes            terminalServices.ByRuntime[services.MachineRuntime]
 	preparations        *labPreparationQueue
 }
 
@@ -74,9 +75,11 @@ func NewScenarioLaunchController(db *gorm.DB) *scenarioLaunchController {
 	// run's ReadyAt is recorded, and when a prepared run's clock starts.
 	terminalServices.SetConsoleAttachedObserver(sessionService.LearnerConsoleAttached)
 
+	provisioningService := services.NewScenarioProvisioningService(db, terminalService)
 	controller := &scenarioLaunchController{
 		scenarioControllerBase: newScenarioControllerBase(db),
-		provisioningService:    services.NewScenarioProvisioningService(db, terminalService),
+		provisioningService:    provisioningService,
+		runtimes:               services.NewMachineRuntimes(db, terminalService, provisioningService, verificationService),
 		sessionService:         sessionService,
 		terminalService:        terminalService,
 	}
@@ -638,91 +641,66 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 
 // provisionScenarioTerminal creates the terminal a scenario run is built on:
 // the machine provisioning resolved, owned by userID, paid for by plan and
-// filed under orgID. It is everything a launch, a preview and a rebuild share
-// between knowing what to build and having a terminal to build it on — host
-// capacity, the learner's terminal key, the terms, the composed session — so
-// the three cannot drift apart on any of it. On failure it has answered the
-// request, and reports false.
+// filed under orgID, started by the runtime provisioning names
+// (MachineRuntime.StartRun). It is everything a launch, a preview and a
+// rebuild share between knowing what to build and having a terminal to build
+// it on, so the three cannot drift apart on any of it. A lab of several
+// machines must be allowed as a lab run (labRunRefusal); every runtime that
+// can run one is a server. On failure it has answered the request, and
+// reports false.
 func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, locale string, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
 	if !sc.ensureTerminalKey(ctx, userID) {
 		return nil, false
 	}
-	if provisioning.IsLocal() {
-		return sc.provisionLocalTerminal(ctx, userID, scenario, provisioning, orgID, plan)
-	}
 	if services.IsLabRun(scenario) {
-		return sc.provisionLabRun(ctx, userID, scenario, locale, provisioning, orgID, plan)
+		if reason, message := labRunRefusal(sc.db, scenario); reason != "" {
+			ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
+			return nil, false
+		}
 	}
-
-	// Fetch terms from tt-backend
-	terms, termsErr := sc.terminalService.GetTerms()
-	if termsErr != nil {
-		slog.Error("failed to fetch terminal terms", "err", termsErr)
-		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
-		return nil, false
-	}
-
-	composedInput, inputErr := provisioning.ComposedSessionInput(sc.db, userID, scenario, terms, orgID, plan)
-	if inputErr != nil {
-		slog.Error("failed to compose the scenario terminal", "scenario", scenario.Name, "userID", userID, "err", inputErr)
-		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
-		return nil, false
-	}
-
-	// Budget enforcement is performed by StartComposedSession via
-	// QuotaService.CheckBudget.
-	terminalResp, termErr := services.StartMachineSession(sc.db, sc.terminalService, userID, scenario, locale, composedInput, plan)
-	if termErr != nil {
-		respondTerminalStartFailure(ctx, userID, scenario.Name, termErr)
-		return nil, false
-	}
-	return terminalResp, true
-}
-
-// provisionLabRun starts every machine of a lab of several machines as one
-// lab run in locale, each copied from its template's build when it may be
-// (services.StartLabRun), and answers the main machine's terminal, which the
-// run is built on. The platform switch must allow that many machines (MayHaveLabMachines),
-// and their summed size must fit the learner's budget (StartLabRun). On failure
-// it has answered the request, and reports false.
-func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, locale string, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
-	if reason, message := labRunRefusal(sc.db, scenario); reason != "" {
-		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
-		return nil, false
-	}
-	// Before every machine is resolved on the host: a blocked learner costs
-	// no lookup per machine.
-	if err := terminalModels.SessionStartRefusal(sc.db, userID, orgID); err != nil {
-		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
-		return nil, false
-	}
-	terms, err := sc.terminalService.GetTerms()
+	started, err := sc.runtimes.For(provisioning.Runtime()).StartRun(services.RunSpec{
+		UserID: userID, Lab: scenario, Locale: locale, Main: provisioning, OrgID: orgID, Plan: plan,
+	})
 	if err != nil {
-		slog.Error("failed to fetch terminal terms", "err", err)
-		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
-		return nil, false
-	}
-	run, err := sc.provisioningService.LabRunInput(scenario, main, userID, terms, orgID, plan)
-	if err != nil {
-		respondProvisioningFailure(ctx, scenario.Name, err)
-		return nil, false
-	}
-	started, err := services.StartLabRun(sc.db, sc.terminalService, userID, scenario, locale, run, plan)
-	if stderrors.Is(err, terminalServices.ErrLabRunStarting) {
-		ctx.JSON(http.StatusTooManyRequests, gin.H{"error_code": http.StatusTooManyRequests,
-			"error_message": err.Error(), "reason": blockReasonLabRunInProgress})
-		return nil, false
-	}
-	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {
-		slog.Warn("tt-backend refused a lab run", "scenario", scenario.Name, "reason", refused.Reason)
-		errors.Respond(ctx, http.StatusUnprocessableEntity, "This lab's network cannot be built: "+refused.Reason)
-		return nil, false
-	}
-	if err != nil {
-		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
+		respondRunStartFailure(ctx, userID, scenario.Name, err)
 		return nil, false
 	}
 	return started, true
+}
+
+// respondRunStartFailure answers a run that did not start, by what stopped
+// it: its preparation, a lab run already starting, tt-backend refusing the
+// lab's network, or the start itself.
+func respondRunStartFailure(ctx *gin.Context, userID, scenarioName string, err error) {
+	if notPrepared, ok := stderrors.AsType[*services.RunNotPrepared](err); ok {
+		respondRunNotPrepared(ctx, userID, scenarioName, notPrepared)
+		return
+	}
+	if stderrors.Is(err, terminalServices.ErrLabRunStarting) {
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error_code": http.StatusTooManyRequests,
+			"error_message": err.Error(), "reason": blockReasonLabRunInProgress})
+		return
+	}
+	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {
+		slog.Warn("tt-backend refused a lab run", "scenario", scenarioName, "reason", refused.Reason)
+		errors.Respond(ctx, http.StatusUnprocessableEntity, "This lab's network cannot be built: "+refused.Reason)
+		return
+	}
+	respondTerminalStartFailure(ctx, userID, scenarioName, err)
+}
+
+// respondRunNotPrepared answers a run whose preparation failed, by stage.
+func respondRunNotPrepared(ctx *gin.Context, userID, scenarioName string, failure *services.RunNotPrepared) {
+	switch failure.Stage {
+	case services.RunStageTerms:
+		slog.Error("failed to fetch terminal terms", "err", failure.Err)
+		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
+	case services.RunStageProvisioning:
+		respondProvisioningFailure(ctx, scenarioName, failure.Err)
+	default:
+		slog.Error("failed to compose the scenario terminal", "scenario", scenarioName, "userID", userID, "err", failure.Err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
+	}
 }
 
 // labRunRefusal is why lab may not be launched as a lab run, as a block
@@ -737,24 +715,6 @@ func labRunRefusal(db *gorm.DB, lab *models.Scenario) (string, string) {
 		return blockReasonTooManyMachines, fmt.Sprintf("A lab may not have more than %d machines.", terminalServices.LabMachinesCeiling)
 	}
 	return "", ""
-}
-
-// provisionLocalTerminal starts the session of a machine in the learner's
-// browser: the same request as a container's, less the terms, which only
-// tt-backend asks for. On failure it has answered the request, and reports false.
-func (sc *scenarioLaunchController) provisionLocalTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
-	input, err := provisioning.ComposedSessionInput(sc.db, userID, scenario, "", orgID, plan)
-	if err != nil {
-		slog.Error("failed to compose the scenario terminal", "scenario", scenario.Name, "userID", userID, "err", err)
-		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start terminal session. Please try again or contact support.")
-		return nil, false
-	}
-	terminalResp, err := sc.terminalService.StartLocalSession(userID, input, plan)
-	if err != nil {
-		respondTerminalStartFailure(ctx, userID, scenario.Name, err)
-		return nil, false
-	}
-	return terminalResp, true
 }
 
 // decideMachine asks services.RunMachine where a new run goes (machineFor).
