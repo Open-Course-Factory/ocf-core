@@ -277,7 +277,8 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 // recipe is ready; "" otherwise. Runs use a ready build whatever the platform
 // switch says. A build is the machine with its setup script run as a run
 // runs it, without the run's lab context: a run that carries such context
-// never copies one (RunNeedsUncachedSetup, checked by StartMachineSession).
+// never copies one (RunNeedsUncachedSetup, checked by StartMachineSession and
+// StartLabRun).
 // One owner for every run: a lab's machine, or each machine of a lab run.
 func templateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
 	if template == nil || !template.WantsBuilds() || backend == "" {
