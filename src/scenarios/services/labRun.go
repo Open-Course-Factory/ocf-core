@@ -40,15 +40,19 @@ func labMachineView(lab *models.Scenario, machine models.ScenarioMachine) models
 	return view
 }
 
+// machineProvisioner is how a runtime builds a lab machine, seen as the main
+// machine of its view (labMachineView).
+type machineProvisioner func(view models.Scenario) (ScenarioProvisioning, error)
+
 // LabRunInput is the lab run of lab for userID: each machine composed as the
-// main machine's session is (main is its provisioning), on main's host, named
+// main machine's session is (main is its provisioning, provision the others'), named
 // after the machine, with its cables as ports. The internet switch is kept
 // only when the plan grants network access: the machines plugged into it then
 // hold the network feature, which tt-backend requires. A trainer's cut is
 // applied when each machine is prepared (StartLabRun), where it is known.
 // The lab's machines (with their templates), switches and cables must be loaded.
-func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main ScenarioProvisioning, userID, terms string,
-	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.LabRunInput, error) {
+func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main ScenarioProvisioning, provision machineProvisioner,
+	userID, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.LabRunInput, error) {
 	internetAllowed := plan != nil && plan.NetworkAccessEnabled
 	switchNames := map[uuid.UUID]models.ScenarioSwitch{}
 	internetSwitches := map[string]bool{}
@@ -63,7 +67,7 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 	machines := slices.Clone(lab.Machines)
 	slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
 	for _, machine := range machines {
-		input, err := s.labMachineSession(lab, machine, main, userID, terms, orgID, plan)
+		input, err := s.labMachineSession(lab, machine, main, provision, userID, terms, orgID, plan)
 		if err != nil {
 			return ttDto.LabRunInput{}, err
 		}
@@ -81,12 +85,11 @@ func (s *ScenarioProvisioningService) LabRunInput(lab *models.Scenario, main Sce
 }
 
 // labMachineSession is one machine's session request: the main machine's
-// provisioning for the main one, the machine's own resolution on main's host
-// for the others.
+// provisioning for the main one, provision's for the others.
 func (s *ScenarioProvisioningService) labMachineSession(lab *models.Scenario, machine models.ScenarioMachine, main ScenarioProvisioning,
-	userID, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.CreateComposedSessionInput, error) {
+	provision machineProvisioner, userID, terms string, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.CreateComposedSessionInput, error) {
 	view := labMachineView(lab, machine)
-	provisioning, err := s.labMachineProvisioning(lab, machine, main, orgID, plan)
+	provisioning, err := labMachineProvisioning(lab, machine, main, provision)
 	if err != nil {
 		return ttDto.CreateComposedSessionInput{}, err
 	}
@@ -100,13 +103,21 @@ func (s *ScenarioProvisioningService) labMachineSession(lab *models.Scenario, ma
 }
 
 // labMachineProvisioning is how machine is built: main for the main machine,
-// the machine's own resolution on main's host for the others.
-func (s *ScenarioProvisioningService) labMachineProvisioning(lab *models.Scenario, machine models.ScenarioMachine, main ScenarioProvisioning,
-	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ScenarioProvisioning, error) {
+// provision's for the others.
+func labMachineProvisioning(lab *models.Scenario, machine models.ScenarioMachine, main ScenarioProvisioning,
+	provision machineProvisioner) (ScenarioProvisioning, error) {
 	if machine.Order == models.MainMachineOrder {
 		return main, nil
 	}
-	return s.Resolve(labMachineView(lab, machine), orgID, plan, main.Backend)
+	return provision(labMachineView(lab, machine))
+}
+
+// onMainsServer provisions a lab machine on main's server, as a server run's
+// machines all are.
+func (s *ScenarioProvisioningService) onMainsServer(main ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) machineProvisioner {
+	return func(view models.Scenario) (ScenarioProvisioning, error) {
+		return s.Resolve(view, orgID, plan, main.Backend)
+	}
 }
 
 // RunSizes are the sizes of every machine a run of lab starts, main being its
@@ -118,7 +129,7 @@ func (s *ScenarioProvisioningService) RunSizes(lab *models.Scenario, main Scenar
 	}
 	sizes := make([]string, 0, len(lab.Machines))
 	for _, machine := range lab.Machines {
-		provisioning, err := s.labMachineProvisioning(lab, machine, main, orgID, plan)
+		provisioning, err := labMachineProvisioning(lab, machine, main, s.onMainsServer(main, orgID, plan))
 		if err != nil {
 			return nil, err
 		}

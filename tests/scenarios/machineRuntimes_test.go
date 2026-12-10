@@ -53,6 +53,11 @@ func (s *termsDownStarter) StartLocalSession(string, ttDto.CreateComposedSession
 	return nil, nil
 }
 
+func (s *termsDownStarter) StartLocalLabRun(string, ttDto.LabRunInput, *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
+	s.started = true
+	return nil, nil
+}
+
 func TestServerRuntime_StartRun_TermsDown_RefusesBeforeAnyMachine(t *testing.T) {
 	starter := &termsDownStarter{}
 	runtimes := services.NewMachineRuntimes(nil, starter, nil, services.NewRunMachines(&mockVerificationService{}, &mockVerificationService{}))
@@ -157,4 +162,44 @@ func TestLocalRun_SessionInfo_DescribesTheBrowserRuntime(t *testing.T) {
 	assert.Equal(t, map[string]bool{"supervision": false, "command_history": false, "exposed_ports": false, "rewiring": false,
 		"packet_capture": false, "persistence": false, "needs_device_fit": true}, info.Capabilities)
 	assert.Equal(t, map[string]string{"kind": "in_page"}, info.Console)
+}
+
+// labRunRecorder is a terminal service that records the lab runs started in
+// the browser.
+type labRunRecorder struct {
+	termsDownStarter
+	localLabRuns []ttDto.LabRunInput
+}
+
+func (r *labRunRecorder) StartLocalLabRun(_ string, run ttDto.LabRunInput, _ *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
+	r.localLabRuns = append(r.localLabRuns, run)
+	return &ttDto.TerminalSessionResponse{SessionID: "local-main"}, nil
+}
+
+// The browser runtime starts a lab of several machines as one lab run in the
+// tab: every machine provisioned for the browser, each with its cables.
+func TestBrowserRuntime_StartRun_ALabStartsEveryMachineInTheTab(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	var lab models.Scenario
+	require.NoError(t, services.LabTopologyPreload(f.db).First(&lab, "id = ?", f.lab.ID).Error)
+	recorder := &labRunRecorder{}
+	runtimes := services.NewMachineRuntimes(f.db, recorder, services.NewScenarioProvisioningService(f.db, nil),
+		services.NewRunMachines(&mockVerificationService{}, &mockVerificationService{}))
+	browser := runtimes.For(terminalServices.BrowserRuntime)
+	main, err := browser.Provision(lab, nil, nil, "")
+	require.NoError(t, err)
+
+	started, err := browser.StartRun(services.RunSpec{UserID: f.learner, Lab: &lab, Main: main,
+		Plan: &paymentModels.SubscriptionPlan{NetworkAccessEnabled: true}})
+
+	require.NoError(t, err)
+	assert.Equal(t, "local-main", started.SessionID)
+	require.Len(t, recorder.localLabRuns, 1)
+	run := recorder.localLabRuns[0]
+	require.Len(t, run.Machines, 2)
+	assert.Equal(t, "router", run.Machines[1].Name)
+	for _, machine := range run.Machines {
+		assert.Equal(t, terminalModels.LocalBackend, machine.Session.Backend, machine.Name)
+		assert.Equal(t, []ttDto.LabRunNIC{{Port: "eth0", Switch: "lan", Vlan: 10}}, machine.NICs, machine.Name)
+	}
 }
