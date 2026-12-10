@@ -80,3 +80,28 @@ func TestBrowserLabRun_SetPort_IsRecordedAndToldToThePage(t *testing.T) {
 
 	assert.ErrorIs(t, svc.SetLabPort(started.SessionID, "router", "eth7", false), services.ErrNoSuchLabPort)
 }
+
+// One run in the browser at a time, whatever its number of machines; and the
+// run lives or ends as a whole, with no server asked anything.
+func TestBrowserLabRun_IsTheLearnersOneRunAndEndsAsAWhole(t *testing.T) {
+	svc, rec, userID, plan, db := localSessionFixtureWithDB(t)
+	started, err := svc.StartLocalLabRun(userID, browserLabRunInput(), plan)
+	require.NoError(t, err)
+
+	_, err = svc.StartLocalLabRun(userID, browserLabRunInput(), plan)
+	assert.ErrorIs(t, err, services.ErrLocalMachineBusy)
+	_, err = svc.StartLocalSession(userID, dto.CreateComposedSessionInput{Size: "s"}, plan)
+	assert.ErrorIs(t, err, services.ErrLocalMachineBusy)
+
+	var router models.Terminal
+	require.NoError(t, db.First(&router, "user_id = ? AND lab_machine = ?", userID, "router").Error)
+	require.NoError(t, svc.StopSession(router.SessionID))
+
+	var live int64
+	require.NoError(t, db.Model(&models.Terminal{}).Where("user_id = ? AND state <> ?", userID, models.StateDeleted).Count(&live).Error)
+	assert.Zero(t, live, "stopping one machine ends the run")
+	assert.Empty(t, sessionCalls(rec))
+	_, err = svc.StartLocalSession(userID, dto.CreateComposedSessionInput{Size: "s"}, plan)
+	assert.NoError(t, err, "the learner may start another once it has ended")
+	assert.NotEmpty(t, started.SessionID)
+}
