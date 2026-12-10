@@ -14,6 +14,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	ttDto "soli/formations/src/terminalTrainer/dto"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
@@ -112,4 +113,48 @@ func TestLabRun_SessionInfo_DescribesItsRuntime(t *testing.T) {
 		assert.Equal(t, "proxied", machine.Console.Kind)
 		assert.Equal(t, "/api/v1/terminals/"+machine.TerminalSessionID+"/console", machine.Console.URL)
 	}
+}
+
+// Bug 2, through the launch: a Local lab whose machine is a virtual machine
+// is refused, not started in the browser without it.
+func TestLaunchScenario_RefusesALocalVirtualMachine(t *testing.T) {
+	db, userID, scenario, rec := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).
+		Where("id IN (?)", db.Model(&models.ScenarioMachine{}).Select("machine_template_id").Where("scenario_id = ?", scenario.ID)).
+		Update("instance_kind", models.InstanceKindVM).Error)
+
+	w := launchScenarioForTest(t, setupPersistenceRouter(t, db, userID), scenario.ID)
+
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code, "body=%s", w.Body.String())
+	assert.Contains(t, w.Body.String(), "virtual machine")
+	assert.Equal(t, 0, rec.calls)
+	var terminals int64
+	require.NoError(t, db.Model(&terminalModels.Terminal{}).Where("user_id = ?", userID).Count(&terminals).Error)
+	assert.Zero(t, terminals)
+}
+
+// The front reads a browser run's runtime from its info: no supervision, no
+// history, no pause, and a device that must have room for it; its console is
+// in the page.
+func TestLocalRun_SessionInfo_DescribesTheBrowserRuntime(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
+	w := launchScenarioForTest(t, setupPersistenceRouter(t, db, userID), scenario.ID)
+	require.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
+	launched := decodeLaunch(t, w.Body.Bytes())
+
+	w = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+launched.ScenarioSessionID+"/info", nil)
+	setupTestRouterWithUser(db, userID).ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Runtime      string            `json:"runtime"`
+		Capabilities map[string]bool   `json:"capabilities"`
+		Console      map[string]string `json:"console"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	assert.Equal(t, "local", info.Runtime)
+	assert.Equal(t, map[string]bool{"supervision": false, "command_history": false, "exposed_ports": false, "rewiring": false,
+		"packet_capture": false, "persistence": false, "needs_device_fit": true}, info.Capabilities)
+	assert.Equal(t, map[string]string{"kind": "in_page"}, info.Console)
 }
