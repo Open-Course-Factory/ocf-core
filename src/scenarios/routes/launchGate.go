@@ -220,7 +220,7 @@ func (sc *scenarioLaunchController) placeLaunch(req launchRequest) (launchPlacem
 // learner's browser has no extra disk.
 func (sc *scenarioLaunchController) diskQuotaRefusal(req launchRequest, provisioning services.ScenarioProvisioning) (*launchRefusal, error) {
 	requestedGB := req.Scenario.ExtraDiskGB()
-	if provisioning.IsLocal() || requestedGB == 0 {
+	if !provisioning.Capabilities().ExtraDisks || requestedGB == 0 {
 		return nil, nil
 	}
 	quotaGB, usedGB, err := terminalModels.ExtraDiskUsage(sc.db, req.UserID, req.OrgID)
@@ -271,7 +271,7 @@ func (sc *scenarioLaunchController) sizeFits(req launchRequest) func(sizeKey str
 // building anything: a lab run the platform does not allow (labRunRefusal),
 // and a trainer's block in the organization (SessionStartRefusal).
 func (sc *scenarioLaunchController) sessionStartRefusal(req launchRequest, provisioning services.ScenarioProvisioning) (*launchRefusal, error) {
-	if services.IsLabRun(req.Scenario) && !provisioning.IsLocal() {
+	if services.IsLabRun(req.Scenario) && provisioning.Capabilities().RunsLabRuns() {
 		if reason, message := labRunRefusal(sc.db, req.Scenario); reason != "" {
 			return refuseWithBody(http.StatusForbidden, reason, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message}), nil
 		}
@@ -289,7 +289,7 @@ func (sc *scenarioLaunchController) sessionStartRefusal(req launchRequest, provi
 // start refuses there — a key the catalog lacks, options it cannot read — is
 // left to the start.
 func (sc *scenarioLaunchController) compositionRefusal(plan *paymentModels.SubscriptionPlan, provisioning services.ScenarioProvisioning) *launchRefusal {
-	if provisioning.IsLocal() {
+	if !provisioning.Capabilities().ServerBudget {
 		return nil
 	}
 	options, err := sc.terminalService.GetSessionOptions(plan, provisioning.Distribution, provisioning.Backend)
@@ -329,10 +329,7 @@ func (sc *scenarioLaunchController) provisioningFor(scenario models.Scenario, ma
 	if _, err := scenario.Template(); err != nil {
 		return services.ScenarioProvisioning{}, nil, fmt.Errorf("load the scenario's machine: %w", err)
 	}
-	if machine == models.ScenarioMachineLocal {
-		return services.LocalProvisioning(scenario), nil, nil
-	}
-	provisioning, err := sc.provisioningService.Resolve(scenario, orgID, plan, backend)
+	provisioning, err := sc.runtimes.For(machine).Provision(scenario, orgID, plan, backend)
 	if err != nil {
 		return provisioning, provisioningRefusal(scenario.Name, err), nil
 	}

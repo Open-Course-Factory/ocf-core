@@ -11,6 +11,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalDto "soli/formations/src/terminalTrainer/dto"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
@@ -199,7 +200,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		response.MachineCPUs = services.LocalMachineCPUs(scenario)
 		boot := services.LocalMachineBootFor(sc.db, scenario)
 		response.MachineBoot = &boot
-		if scenario.MachineNetwork && session.Machine == models.ScenarioMachineLocal {
+		if scenario.MachineNetwork && terminalModels.RuntimeCapabilities(session.Machine, false).InternetRelay {
 			response.Relay = terminalServices.LocalMachineRelayFor(sc.db, terminalSessionID)
 		}
 		prose := services.ResolveScenarioText(sc.db, scenario, session.Locale)

@@ -249,7 +249,7 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 	req := launchRequest{UserID: p.UserID, Scenario: &lab, OrgID: p.OrganizationID, Plan: plan, Horizon: launchNow}
 	placement, refusal, err := sc.judgeLaunch(req)
 	if err == nil && refusal == nil {
-		if placement.Provisioning.IsLocal() {
+		if !placement.Provisioning.Capabilities().StartsAhead {
 			// As a class start leaves it: nothing can be built ahead in a browser.
 			return launchOutcome{status: models.LabPreparationRefused, reason: services.LocalMachineReason}
 		}

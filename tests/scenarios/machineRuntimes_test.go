@@ -60,3 +60,15 @@ func TestServerRuntime_StartRun_TermsDown_RefusesBeforeAnyMachine(t *testing.T) 
 	assert.Equal(t, services.RunStageTerms, notPrepared.Stage)
 	assert.False(t, starter.started)
 }
+
+func TestBrowserRuntime_Provision_BuildsTheMainMachineInTheBrowser(t *testing.T) {
+	lab := models.Scenario{Machines: []models.ScenarioMachine{{Order: models.MainMachineOrder, MachineTemplate: &models.MachineTemplate{InstanceType: "s"}}}}
+	runtimes := services.NewMachineRuntimes(nil, nil, nil, services.NewRunMachines(&mockVerificationService{}, &mockVerificationService{}))
+
+	provisioning, err := runtimes.For(terminalServices.BrowserRuntime).Provision(lab, nil, nil, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, terminalServices.BrowserRuntime, provisioning.Runtime())
+	assert.True(t, provisioning.Capabilities().NeedsDeviceFit)
+	assert.False(t, provisioning.Capabilities().ServerBudget, "a browser run reserves no server budget")
+}

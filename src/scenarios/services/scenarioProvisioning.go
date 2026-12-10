@@ -106,17 +106,19 @@ func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
 // networkFeatureKey is tt-backend's catalog key for internet access.
 const networkFeatureKey = "network"
 
-// IsLocal reports whether this provisioning is a machine in the learner's browser.
-func (p ScenarioProvisioning) IsLocal() bool {
-	return p.Backend == terminalModels.LocalBackend
+// Runtime is the runtime this provisioning's machine runs on: the browser's
+// provisioning names the browser as its backend (LocalProvisioning).
+func (p ScenarioProvisioning) Runtime() string {
+	if p.Backend == terminalModels.LocalBackend {
+		return terminalModels.RuntimeBrowser
+	}
+	return terminalModels.RuntimeServer
 }
 
-// Runtime is the runtime this provisioning's machine runs on.
-func (p ScenarioProvisioning) Runtime() string {
-	if p.IsLocal() {
-		return ttServices.BrowserRuntime
-	}
-	return ttServices.ServerRuntime
+// Capabilities is what this provisioning's runtime does for a lone machine;
+// none of the launch's reads depends on the run's shape.
+func (p ScenarioProvisioning) Capabilities() terminalModels.Capabilities {
+	return terminalModels.RuntimeCapabilities(p.Runtime(), false)
 }
 
 // CreatesTerminal reports whether this provisioning asks for a container.

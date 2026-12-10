@@ -32,7 +32,7 @@ func localHostnameInstall(hostname string) string {
 // Every build sets it again, because the machine comes back from a reload
 // with the image's name. Best effort, like the prompt.
 func (s *ScenarioSessionService) writeLocalHostname(job buildJob) {
-	if !terminalModels.IsLocalSessionID(job.terminalID) || s.verificationService == nil {
+	if terminalModels.SessionCapabilities(job.terminalID).HostnameAtCreate || s.verificationService == nil {
 		return
 	}
 	install := localHostnameInstall(job.scenario.MainTemplate().Hostname)
