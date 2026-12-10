@@ -1,6 +1,7 @@
 package models
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -605,4 +606,27 @@ func ScenarioMachineAppsProblem(machineApps string) string {
 		}
 	}
 	return ""
+}
+
+// AcceptsOsType is whether the template runs on a distribution of package
+// family osType: any, when it names none.
+func (t *MachineTemplate) AcceptsOsType(osType string) bool {
+	return t.OsType == "" || t.OsType == osType
+}
+
+// RunsOnImage is whether the template runs on image. A template that names
+// images (CompatibleInstanceTypes) runs on one of them, or on any image of
+// one's package family (its own os_type, else the template's): a server's
+// image names are its own, but its family tells what the machine needs. A
+// name whose family nobody declared is taken as compatible: the template says
+// nothing the image contradicts. A template naming no image runs on any image
+// of its family (AcceptsOsType).
+func (t *MachineTemplate) RunsOnImage(image terminalModels.RuntimeImage) bool {
+	if len(t.CompatibleInstanceTypes) == 0 {
+		return t.AcceptsOsType(image.OsType)
+	}
+	return slices.ContainsFunc(t.CompatibleInstanceTypes, func(c ScenarioInstanceType) bool {
+		family := cmp.Or(c.OsType, t.OsType)
+		return strings.EqualFold(c.InstanceType, image.Name) || family == "" || family == image.OsType
+	})
 }

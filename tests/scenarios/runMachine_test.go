@@ -306,3 +306,47 @@ func TestScenarioMachine_RefusesAMachineTheBrowserCannotBuild(t *testing.T) {
 		})
 	}
 }
+
+// The browser has the Debian image only: a lab one of whose machines names
+// another distribution, by image or by package family, cannot run there. Set
+// to Local it is refused as having no compatible environment; set to By
+// account it goes to a server.
+func TestRunMachine_AMachineOnAnotherDistribution_NeverLocal(t *testing.T) {
+	for name, router := range map[string]*models.MachineTemplate{
+		"named image":    {InstanceType: "s", Name: "router", CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "alpine", OsType: "apk"}}},
+		"package family": {InstanceType: "s", Name: "router", OsType: "apk"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := freshTestDB(t)
+			require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
+			lab := localLabOf(t, db, 1)
+			lab.Machines = append(lab.Machines, models.ScenarioMachine{Name: "router", Order: 1, MachineTemplate: router})
+			plan := &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesByAccountDefault}
+
+			_, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
+			require.ErrorIs(t, err, services.ErrNoBrowserImage)
+
+			lab.Machine = models.ScenarioMachineByAccount
+			got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
+			require.NoError(t, err)
+			assert.Equal(t, incus, got.Machine)
+		})
+	}
+}
+
+// A machine that names Debian, or the Debian package family, or nothing at
+// all, runs on the browser's image.
+func TestRunMachine_DebianMachines_MayRunLocally(t *testing.T) {
+	db := freshTestDB(t)
+	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
+	lab := localLabOf(t, db, 1)
+	lab.Machines = append(lab.Machines,
+		models.ScenarioMachine{Name: "a", Order: 1, MachineTemplate: &models.MachineTemplate{InstanceType: "s", CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "Debian"}}}},
+		models.ScenarioMachine{Name: "b", Order: 2, MachineTemplate: &models.MachineTemplate{InstanceType: "s", OsType: "deb"}})
+	plan := &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesByAccountDefault}
+
+	got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
+
+	require.NoError(t, err)
+	assert.Equal(t, local, got.Machine)
+}

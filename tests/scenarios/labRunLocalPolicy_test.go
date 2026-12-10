@@ -61,3 +61,19 @@ func TestLabRunLocalPolicy_ALabBeyondTheBrowserCannotBeSetToIt(t *testing.T) {
 	assert.Error(t, f.setLabMachinePolicy(t, models.ScenarioMachineLocal))
 	assert.NoError(t, f.setLabMachinePolicy(t, models.ScenarioMachineIncus))
 }
+
+// A Local lab takes no machine on a distribution the browser does not boot,
+// and a lab with one cannot be set to the browser.
+func TestLabRunLocalPolicy_NoMachineOnAnotherDistribution(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Create(&models.ScenarioInstanceType{ScenarioID: f.lab.ID, MachineTemplateID: &f.template.ID, InstanceType: "alpine", OsType: "apk"}).Error)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)
+
+	code, body := f.addMachine(t, f.as(t, f.author), "poste", 1)
+	assert.Equal(t, http.StatusBadRequest, code, body)
+
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineIncus).Error)
+	code, body = f.addMachine(t, f.as(t, f.author), "poste", 1)
+	require.Equal(t, http.StatusCreated, code, body)
+	assert.Error(t, f.setLabMachinePolicy(t, models.ScenarioMachineLocal))
+}

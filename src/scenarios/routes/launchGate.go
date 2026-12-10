@@ -314,6 +314,10 @@ func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req se
 			"reason":        blockReasonLocalMachineUnavailable,
 		}), nil
 	}
+	// No image for the lab is answered as the servers answer it.
+	if stderrors.Is(err, services.ErrNoBrowserImage) {
+		return decision, provisioningRefusal(scenario.Name, err), nil
+	}
 	if reason := machineBlockReason(err); reason != "" {
 		return decision, refuse(http.StatusUnprocessableEntity, reason, err.Error()), nil
 	}

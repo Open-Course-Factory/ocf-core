@@ -415,6 +415,9 @@ func machineBlockReason(err error) string {
 	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
 		return blockReasonDesktopUnavailable
 	}
+	if stderrors.Is(err, services.ErrNoBrowserImage) {
+		return blockReasonNoDistribution
+	}
 	return ""
 }
 

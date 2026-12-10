@@ -81,6 +81,15 @@ type Capabilities struct {
 	ImageLayers bool
 	// Console is how the learner's page reaches a machine's console.
 	Console ConsoleKind
+	// Images are the distributions the runtime boots; none means the
+	// backend's own catalogue decides, as for tt-backend's servers.
+	Images []RuntimeImage
+}
+
+// RuntimeImage is a distribution a runtime boots: its catalogue name and its
+// package family (deb, apk, ...).
+type RuntimeImage struct {
+	Name, OsType string
 }
 
 // ConsoleKind is how the learner's page reaches a machine's console: through
@@ -168,6 +177,7 @@ func BrowserCapabilities() Capabilities {
 		NeedsDeviceFit:       true,
 		ImageLayers:          true,
 		Console:              ConsoleInPage,
+		Images:               []RuntimeImage{{Name: "debian", OsType: "deb"}},
 	}
 }
 

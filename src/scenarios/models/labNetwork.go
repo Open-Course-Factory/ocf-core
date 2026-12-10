@@ -24,7 +24,7 @@ type LabNetwork struct {
 // LoadLabNetwork is the lab's stored network, the machines' templates loaded.
 func LoadLabNetwork(db *gorm.DB, labID uuid.UUID) (LabNetwork, error) {
 	var network LabNetwork
-	if err := db.Preload("MachineTemplate").Where("scenario_id = ?", labID).Find(&network.Machines).Error; err != nil {
+	if err := db.Preload("MachineTemplate.CompatibleInstanceTypes").Where("scenario_id = ?", labID).Find(&network.Machines).Error; err != nil {
 		return network, fmt.Errorf("load the lab's machines: %w", err)
 	}
 	if err := db.Where("scenario_id = ?", labID).Find(&network.Switches).Error; err != nil {
@@ -50,6 +50,19 @@ func (n LabNetwork) MostCablesOnAMachine() int {
 // FitsIn is whether the network fits one run of a runtime that can do capabilities.
 func (n LabNetwork) FitsIn(capabilities terminalModels.Capabilities) bool {
 	return capabilities.Holds(len(n.Machines), len(n.Switches), n.MostCablesOnAMachine())
+}
+
+// BootsOn is whether every machine of the network runs on one of images
+// (MachineTemplate.RunsOnImage); a runtime with no images of its own leaves
+// that to its backend's catalogue. A machine whose template is not loaded is
+// not judged.
+func (n LabNetwork) BootsOn(images []terminalModels.RuntimeImage) bool {
+	if len(images) == 0 {
+		return true
+	}
+	return !slices.ContainsFunc(n.Machines, func(m ScenarioMachine) bool {
+		return m.MachineTemplate != nil && !slices.ContainsFunc(images, m.MachineTemplate.RunsOnImage)
+	})
 }
 
 // Problems are the network's problems (NetworkProblems).

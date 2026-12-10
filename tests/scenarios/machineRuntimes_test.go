@@ -227,3 +227,22 @@ func TestBrowserRuntime_StartRun_ALabBeyondTheBrowserIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, services.ErrLabRunNeedsContainers)
 	assert.Empty(t, recorder.localLabRuns)
 }
+
+// A run placed in the browser and rebuilt after one of its lab's machines
+// moved to another distribution is refused, not started on Debian.
+func TestBrowserRuntime_StartRun_AMachineOnAnotherDistributionIsRefused(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("os_type", "apk").Error)
+	var lab models.Scenario
+	require.NoError(t, services.LabTopologyPreload(f.db).First(&lab, "id = ?", f.lab.ID).Error)
+	recorder := &labRunRecorder{}
+	browser := services.NewMachineRuntimes(f.db, recorder, services.NewScenarioProvisioningService(f.db, nil),
+		services.NewRunMachines(&mockVerificationService{}, &mockVerificationService{})).For(terminalServices.BrowserRuntime)
+	main, err := browser.Provision(lab, nil, nil, "")
+	require.NoError(t, err)
+
+	_, err = browser.StartRun(services.RunSpec{UserID: f.learner, Lab: &lab, Main: main, Plan: &paymentModels.SubscriptionPlan{}})
+
+	require.ErrorIs(t, err, services.ErrNoBrowserImage)
+	assert.Empty(t, recorder.localLabRuns)
+}
