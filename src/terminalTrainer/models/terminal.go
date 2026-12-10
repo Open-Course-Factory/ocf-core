@@ -452,6 +452,11 @@ type Terminal struct {
 	// lone session.
 	LabRunID   string `gorm:"type:varchar(64);default:'';index" json:"lab_run_id,omitempty"`
 	LabMachine string `gorm:"type:varchar(63);default:''" json:"lab_machine,omitempty"`
+	// LabPorts are the ports of a machine of a lab run that no server keeps
+	// (one in the learner's browser), each with whether its cable is plugged
+	// in: core is their only record. Empty for a server's machine, whose
+	// ports tt-backend keeps.
+	LabPorts []LabPort `gorm:"type:text;serializer:json" json:"-"`
 	// MachineTemplateID is the machine template a lab's or a template's
 	// session was built from, nil for a session composed by hand: the record
 	// of which machine the learner had, kept with the row after the session
