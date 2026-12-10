@@ -6,6 +6,7 @@ import (
 
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
@@ -82,9 +83,8 @@ type MachineContext struct {
 	Assigned bool
 	// What the learner could fake if they owned the machine.
 	Exam, CrashTraps bool
-	// LabRun: the lab has several machines (IsLabRun), which a browser
-	// cannot hold.
-	LabRun bool
+	// Machines and Switches are the lab's, which a browser run must hold.
+	Machines, Switches int
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
 	LocalMachineUnavailable string
@@ -126,7 +126,7 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 
 // localRefusal says why a run that would go local cannot, nil when it can.
 func localRefusal(ctx MachineContext) error {
-	if ctx.LabRun {
+	if !terminalModels.BrowserCapabilities().Holds(ctx.Machines, ctx.Switches) {
 		return ErrLabRunNeedsContainers
 	}
 	if ctx.Exam || ctx.CrashTraps {
@@ -193,7 +193,8 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		ScenarioMachine: scenario.Machine,
 		Assigned:        req.Assigned,
 		CrashTraps:      scenario.CrashTraps,
-		LabRun:          IsLabRun(scenario),
+		Machines:        len(scenario.Machines),
+		Switches:        len(scenario.Switches),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
 	}

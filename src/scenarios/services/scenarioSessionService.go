@@ -3004,7 +3004,7 @@ func (s *ScenarioSessionService) finishAdvance(session *models.ScenarioSession, 
 // (plan rule 8). The sweep then closes the tab and forgets it. A container
 // is kept: the learner may still look around in it until it expires.
 func (s *ScenarioSessionService) endLocalMachine(session *models.ScenarioSession) {
-	if session.TerminalSessionID == nil || !terminalModels.IsLocalSessionID(*session.TerminalSessionID) ||
+	if session.TerminalSessionID == nil || !terminalModels.SessionCapabilities(*session.TerminalSessionID).OneLiveRunPerLearner ||
 		TerminalOfAnotherUser(s.db, session) {
 		return
 	}

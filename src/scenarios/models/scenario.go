@@ -348,10 +348,10 @@ func (s Scenario) SettingProblems() []SettingProblem {
 }
 
 // LocalLabRunProblem refuses a lab of machines machines and switches switches
-// the browser as its machine: a lab of several machines, or with a switch, runs
-// in containers (a lab run). "" when nothing is wrong.
+// the browser as its machine when a browser run cannot hold them: such a lab
+// runs in containers (a lab run). "" when nothing is wrong.
 func LocalLabRunProblem(machine string, machines, switches int) string {
-	if machine == ScenarioMachineLocal && (machines > 1 || switches > 0) {
+	if machine == ScenarioMachineLocal && !terminalModels.BrowserCapabilities().Holds(machines, switches) {
 		return "a lab with several machines or a switch runs in containers, not in the browser: set it to run in containers first"
 	}
 	return ""

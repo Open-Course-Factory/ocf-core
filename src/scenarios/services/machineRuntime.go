@@ -21,6 +21,9 @@ import (
 type MachineRuntime interface {
 	terminalServices.MachineHost
 	VerificationServiceInterface
+	// Provision is how lab's main machine is built on this runtime, on
+	// backend ("" lets the system place it).
+	Provision(lab models.Scenario, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (ScenarioProvisioning, error)
 	// StartRun starts spec's run and answers its main machine's session. A
 	// run that could not be prepared before any machine was asked for comes
 	// back as a *RunNotPrepared.
@@ -84,6 +87,10 @@ type serverRuntime struct {
 	provisioning *ScenarioProvisioningService
 }
 
+func (r serverRuntime) Provision(lab models.Scenario, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan, backend string) (ScenarioProvisioning, error) {
+	return r.provisioning.Resolve(lab, orgID, plan, backend)
+}
+
 func (r serverRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
 	if IsLabRun(spec.Lab) {
 		return r.startLabRun(spec)
@@ -129,6 +136,10 @@ type browserRuntime struct {
 	VerificationServiceInterface
 	db        *gorm.DB
 	terminals runStarter
+}
+
+func (browserRuntime) Provision(lab models.Scenario, _ *uuid.UUID, _ *paymentModels.SubscriptionPlan, _ string) (ScenarioProvisioning, error) {
+	return LocalProvisioning(lab), nil
 }
 
 func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {

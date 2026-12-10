@@ -318,13 +318,13 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		item.Machine, item.MachineReason = decision.Machine, decision.Reason
 		item.ResolvedDistribution = provisioning.Distribution
 		item.ResolvedSize = provisioning.Size
-		if provisioning.IsLocal() {
+		if provisioning.Capabilities().NeedsDeviceFit {
 			item.LocalMachineMemoryMiB = services.LocalMachineMemoryMiB(s)
 		}
 
 		// Budget gate: the run's machines must fit in the user's remaining
 		// CPU/RAM budget together. A machine in the browser reserves none.
-		if budgetGateActive && item.Launchable && !provisioning.IsLocal() && provisioning.Size != "" {
+		if budgetGateActive && item.Launchable && provisioning.Capabilities().ServerBudget && provisioning.Size != "" {
 			if reason, fitErr := judge.budgetMiss(s, provisioning); fitErr != nil {
 				slog.Warn("budget fit check failed for scenario", "scenario", s.Name, "err", fitErr)
 			} else if reason != "" {
@@ -395,10 +395,7 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 		slog.Warn("could not decide where a run of the scenario goes; judged as a container", "scenario", s.Name, "err", err)
 		decision = services.MachineDecision{Machine: models.ScenarioMachineIncus}
 	}
-	if decision.Machine == models.ScenarioMachineLocal {
-		return services.LocalProvisioning(s), decision, ""
-	}
-	provisioning, err := j.sc.provisioningService.Resolve(s, j.orgID, j.plan, backend)
+	provisioning, err := j.sc.runtimes.For(decision.Machine).Provision(s, j.orgID, j.plan, backend)
 	if err != nil {
 		// Separate reasons because they need different fixes: a missing
 		// declared image is "install it on this backend", while
@@ -654,7 +651,7 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 		return nil, false
 	}
 	runtime := sc.runtimes.For(provisioning.Runtime())
-	if services.IsLabRun(scenario) && runtime.Capabilities(true).MaxMachines > 1 {
+	if services.IsLabRun(scenario) && runtime.Capabilities(true).RunsLabRuns() {
 		if reason, message := labRunRefusal(sc.db, scenario); reason != "" {
 			ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
 			return nil, false

@@ -224,7 +224,7 @@ func (sc *scenarioLaunchController) launchVerdict(req launchRequest) (*launchRef
 // budgetVerdict is the budget half of launchVerdict, for a launch judgeLaunch
 // accepted with placement.
 func (sc *scenarioLaunchController) budgetVerdict(req launchRequest, placement launchPlacement) (*launchRefusal, *dto.LaunchFootprint, error) {
-	if placement.Provisioning.IsLocal() || placement.Provisioning.Size == "" {
+	if !placement.Provisioning.Capabilities().ServerBudget || placement.Provisioning.Size == "" {
 		return nil, nil, nil
 	}
 	footprint, err := sc.footprintOf(req.Scenario, placement.Provisioning, req.OrgID, req.Plan.Plan)

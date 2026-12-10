@@ -599,7 +599,7 @@ func (s *TeacherDashboardService) startScenarioForMember(run bulkStartRun, userI
 		out.failure = err.Error()
 		return out
 	}
-	if machine == models.ScenarioMachineLocal {
+	if !terminalModels.RuntimeCapabilities(machine, false).StartsAhead {
 		out.local = true
 		return out
 	}

@@ -23,6 +23,7 @@ import (
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
@@ -664,7 +665,8 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 		return nil, false
 	}
 	decision, err := services.ReadMachineSwitches(c.db).RunMachine(c.db, &scenario, services.RunRequest{Plan: &guestPlan})
-	if err != nil || decision.Machine != models.ScenarioMachineLocal || scenario.IsArchived() {
+	// A guest has no budget on a server.
+	if err != nil || terminalModels.RuntimeCapabilities(decision.Machine, false).ServerBudget || scenario.IsArchived() {
 		errors.Respond(ctx, http.StatusConflict, "This challenge cannot run in the browser")
 		return nil, false
 	}
