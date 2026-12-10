@@ -1,7 +1,10 @@
 package scenarios_test
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -71,4 +74,42 @@ func TestBrowserRuntime_Provision_BuildsTheMainMachineInTheBrowser(t *testing.T)
 	assert.Equal(t, terminalServices.BrowserRuntime, provisioning.Runtime())
 	assert.True(t, provisioning.Capabilities().NeedsDeviceFit)
 	assert.False(t, provisioning.Capabilities().ServerBudget, "a browser run reserves no server budget")
+}
+
+// The run page reads what the run's runtime can do from the run's info,
+// never from the terminal id: a lab run on the servers is supervised and has
+// a history, cannot be paused, and each machine's console goes through core.
+func TestLabRun_SessionInfo_DescribesItsRuntime(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.ID.String()+"/info", nil)
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Runtime      string          `json:"runtime"`
+		Capabilities map[string]bool `json:"capabilities"`
+		Lab          struct {
+			Machines []struct {
+				TerminalSessionID string `json:"terminal_session_id"`
+				Console           struct {
+					Kind string `json:"kind"`
+					URL  string `json:"url"`
+				} `json:"console"`
+			} `json:"machines"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	assert.Equal(t, "incus", info.Runtime)
+	assert.Equal(t, map[string]bool{"supervision": true, "command_history": true, "exposed_ports": true, "rewiring": true,
+		"packet_capture": false, "persistence": false, "needs_device_fit": false}, info.Capabilities)
+	require.Len(t, info.Lab.Machines, 2)
+	for _, machine := range info.Lab.Machines {
+		assert.Equal(t, "proxied", machine.Console.Kind)
+		assert.Equal(t, "/api/v1/terminals/"+machine.TerminalSessionID+"/console", machine.Console.URL)
+	}
 }

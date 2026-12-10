@@ -11,6 +11,7 @@ import (
 
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	ttDto "soli/formations/src/terminalTrainer/dto"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -119,7 +120,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 			kind = m.MachineTemplate.Kind
 		}
 		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
-			TerminalSessionID: terminals[m.Name]}
+			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name])}
 		if row, ok := equipment[terminals[m.Name]]; ok {
 			machine.Distribution, machine.Size = row.ComposedDistribution, row.MachineSize
 			machine.VCPU, machine.MemoryMB = float64(row.SizeCPU)/1000, row.SizeMemoryMB

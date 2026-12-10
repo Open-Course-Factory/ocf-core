@@ -23,8 +23,6 @@ func (browserHost) Name() string { return BrowserRuntime }
 
 func (browserHost) Capabilities(bool) Capabilities { return models.BrowserCapabilities() }
 
-func (browserHost) Console() ConsoleKind { return ConsoleInPage }
-
 func (browserHost) createSession(_ string, body map[string]any, _ string) (*dto.TerminalTrainerSessionResponse, error) {
 	expiry := defaultLocalExpiry
 	if seconds, ok := body["expiry"].(int); ok && seconds > 0 {
