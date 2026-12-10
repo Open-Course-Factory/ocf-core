@@ -191,6 +191,7 @@ func (c *terminalComposer) finalizeLabRun(reservations []*models.Terminal, run d
 		reservation.Backend = session.Backend
 		reservation.LabRunID = created.LabID
 		reservation.LabMachine = name
+		reservation.TemplateBuild = session.AppliedConfig.TemplateBuild
 		if err := c.repository.FinalizeReservation(reservation); err != nil {
 			return fmt.Errorf("failed to finalize machine %s: %w", name, err)
 		}

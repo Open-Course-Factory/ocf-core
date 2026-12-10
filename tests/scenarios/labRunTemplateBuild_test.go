@@ -6,6 +6,7 @@ package scenarios_test
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -71,5 +72,22 @@ func TestLaunchLab_ReadyTemplateBuilds_EachMachineAsksForItsBuild(t *testing.T) 
 		if name != "router" {
 			assert.Equal(t, hashes["main"], build, "the main machine")
 		}
+	}
+}
+
+func TestLaunchLab_EveryMachineCopiedFromItsBuild_NoSetupScriptRuns(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	hashes := prebuildLabMachines(t, f, "main", "router")
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	terminals := f.labTerminals(t)
+	require.Len(t, terminals, 2)
+	assert.Equal(t, hashes["router"], terminals["router"].TemplateBuild)
+	for _, terminal := range terminals {
+		scripts := strings.Join(f.tt.scriptsOn(terminal.SessionID), "\n")
+		assert.NotContains(t, scripts, "router-setup", terminal.LabMachine)
+		assert.NotContains(t, scripts, "main-setup", terminal.LabMachine)
 	}
 }
