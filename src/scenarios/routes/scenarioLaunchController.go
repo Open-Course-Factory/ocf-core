@@ -408,7 +408,8 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 // machineBlockReason is the block reason of a run services.RunMachine
 // refuses, "" for an error that is no refusal.
 func machineBlockReason(err error) string {
-	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrLabRunNeedsContainers) {
+	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrLabRunNeedsContainers) ||
+		stderrors.Is(err, services.ErrMachineNeedsServer) {
 		return blockReasonNeedsContainer
 	}
 	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {

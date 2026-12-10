@@ -258,3 +258,26 @@ func TestRunMachine_LabOfSeveralMachines_NeverLocal(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, incus, got.Machine)
 }
+
+// Bug 2 of the runtimes design: a machine the browser cannot build, a virtual
+// machine or one with extra disks, is refused there with a reason rather than
+// started without them; set to By account, it goes to Incus.
+func TestScenarioMachine_RefusesAMachineTheBrowserCannotBuild(t *testing.T) {
+	for name, ctx := range map[string]services.MachineContext{
+		"virtual machine": {VM: true},
+		"extra disks":     {ExtraDisks: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx.SwitchOn, ctx.PlanSetting = true, paymentModels.LocalMachinesByAccountDefault
+
+			ctx.ScenarioMachine = models.ScenarioMachineLocal
+			_, err := services.ScenarioMachine(ctx)
+			require.ErrorIs(t, err, services.ErrMachineNeedsServer)
+
+			ctx.ScenarioMachine = models.ScenarioMachineByAccount
+			got, err := services.ScenarioMachine(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, incus, got.Machine)
+		})
+	}
+}
