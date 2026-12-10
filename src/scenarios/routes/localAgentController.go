@@ -193,11 +193,14 @@ func (c *LocalAgentController) scenarioRunOn(terminalID string) models.Scenario 
 func (c *LocalAgentController) MirrorAccess(ctx *gin.Context) {
 	terminalID := ctx.GetHeader("X-Local-Machine")
 	key := ctx.GetHeader("X-Local-Machine-Key")
-	terminal := c.liveTerminal(terminalID)
-	allowed := terminalModels.IsLocalSessionID(terminalID) &&
+	// Every machine of a browser lab run goes out through its run's tab,
+	// whose terminal holds the key and the build.
+	tabTerminalID := services.TabTerminalOf(c.db, terminalID)
+	tab := c.liveTerminal(tabTerminalID)
+	allowed := terminalModels.IsLocalSessionID(terminalID) && c.liveTerminal(terminalID) != nil &&
 		terminalServices.LocalMachinesEnabled(c.db) &&
-		services.MirrorKeyMatches(terminal, key) &&
-		services.MirrorOpen(terminal, c.scenarioRunOn(terminalID))
+		services.MirrorKeyMatches(tab, key) &&
+		services.MirrorOpen(tab, c.scenarioRunOn(tabTerminalID))
 	if !allowed {
 		ctx.Status(http.StatusForbidden)
 		return

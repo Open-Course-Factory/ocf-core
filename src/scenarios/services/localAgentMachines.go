@@ -22,6 +22,12 @@ func (h *LocalAgents) agentOf(terminalID string) (agentTerminal, machine string)
 	return agentOf(h.db, terminalID)
 }
 
+// TabTerminalOf is the terminal whose tab runs terminalID's machine (agentOf).
+func TabTerminalOf(db *gorm.DB, terminalID string) string {
+	tabTerminal, _ := agentOf(db, terminalID)
+	return tabTerminal
+}
+
 func agentOf(db *gorm.DB, terminalID string) (agentTerminal, machine string) {
 	var row terminalModels.Terminal
 	if err := db.Select("lab_run_id", "lab_machine").Where("session_id = ?", terminalID).First(&row).Error; err != nil || row.LabRunID == "" {

@@ -1,6 +1,8 @@
 package scenarios_test
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -177,4 +180,86 @@ func (r *concurrentExecRecorder) PushFile(string, string, string, string) error 
 func (r *concurrentExecRecorder) WriteToConsole(string, string) error           { return nil }
 func (r *concurrentExecRecorder) VerifyStep(string, *models.ScenarioStep) (bool, string, error) {
 	return true, "", nil
+}
+
+// addInternetGateway gives the browser lab a third machine plugged only into
+// an internet switch, as its eth1.
+func addInternetGateway(t *testing.T, f labRunFixture) {
+	t.Helper()
+	wan := models.ScenarioSwitch{ScenarioID: f.lab.ID, Name: "wan", Kind: models.SwitchKindInternet}
+	require.NoError(t, f.db.Create(&wan).Error)
+	gateway := models.MachineTemplate{Name: "gw", InstanceType: "S", OsType: "deb", IsPublic: true}
+	require.NoError(t, f.db.Create(&gateway).Error)
+	machine := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "gw", Order: 2, MachineTemplateID: gateway.ID}
+	require.NoError(t, f.db.Create(&machine).Error)
+	require.NoError(t, f.db.Create(&models.ScenarioCable{ScenarioID: f.lab.ID, MachineID: machine.ID, Port: "eth1", SwitchID: wan.ID}).Error)
+}
+
+type bootedMachine struct {
+	Name     string           `json:"name"`
+	Internet bool             `json:"internet"`
+	Layers   []string         `json:"layers"`
+	Relay    *json.RawMessage `json:"relay"`
+	NICs     []struct {
+		Port   string `json:"port"`
+		Switch string `json:"switch"`
+	} `json:"nics"`
+}
+
+// browserLabMachines launches f and reads its machines from the run's info.
+func browserLabMachines(t *testing.T, f labRunFixture) map[string]bootedMachine {
+	t.Helper()
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.ID.String()+"/info", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Lab struct {
+			Machines []bootedMachine `json:"machines"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	machines := map[string]bootedMachine{}
+	for _, machine := range info.Lab.Machines {
+		machines[machine.Name] = machine
+	}
+	return machines
+}
+
+// A machine on the internet switch has the internet when the plan grants it,
+// with no network layer when it has no lab cable; without the plan's network
+// its internet cable is not in the run.
+func TestLaunchLab_InTheBrowser_InternetFollowsThePlan(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	t.Setenv(terminalServices.LocalMachineRelaySigningKeyEnv, base64.StdEncoding.EncodeToString(private.Seed()))
+	f := newBrowserLabFixture(t)
+	addInternetGateway(t, f)
+	pool := terminalModels.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, f.db.Create(&pool).Error)
+	relay := terminalModels.LocalMachineRelay{PoolID: pool.ID, URL: "wss://relay-a.example.org/", Enabled: true}
+	terminalModels.NewLocalMachineRelayKey(&relay)
+	require.NoError(t, f.db.Create(&relay).Error)
+
+	machines := browserLabMachines(t, f)
+	gateway := machines["gw"]
+
+	assert.True(t, gateway.Internet)
+	assert.NotNil(t, gateway.Relay, "the machine on the internet switch reaches it through a relay")
+	assert.Nil(t, machines["router"].Relay, "a machine on lab switches only stays offline")
+	require.Len(t, gateway.NICs, 1)
+	assert.Equal(t, "wan", gateway.NICs[0].Switch)
+	assert.Empty(t, gateway.Layers, "an internet cable needs no page switch")
+
+	offline := newBrowserLabFixture(t)
+	addInternetGateway(t, offline)
+	require.NoError(t, offline.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+offline.learner).
+		Update("network_access_enabled", false).Error)
+
+	gateway = browserLabMachines(t, offline)["gw"]
+
+	assert.False(t, gateway.Internet)
+	assert.Empty(t, gateway.NICs)
 }
