@@ -221,14 +221,7 @@ func (h *labMachineHook) validateNewMachine(ctx *hooks.HookContext, lab *models.
 	if err != nil {
 		return err
 	}
-	added := *machine
-	if added.MachineTemplate == nil {
-		var template models.MachineTemplate
-		if err := h.db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", added.MachineTemplateID).Error; err == nil {
-			added.MachineTemplate = &template
-		}
-	}
-	if err := refuseLocalLabRun(lab.Machine, network.WithMachine(added)); err != nil {
+	if err := h.refuseLocalLabRunWith(lab, network, *machine); err != nil {
 		return err
 	}
 	if err := h.requireRoomForMachines(len(network.Machines) + 1); err != nil {
@@ -255,8 +248,22 @@ func (h *labMachineHook) validateMachineEdit(ctx *hooks.HookContext, lab *models
 		machine.MachineTemplate = network.MachineTemplateOf(machine.ID)
 	} else if err := h.takeTemplateTheLabMayRunOn(ctx, lab, machine); err != nil {
 		return err
+	} else if err := h.refuseLocalLabRunWith(lab, network, *machine); err != nil {
+		return err
 	}
 	return requireSoundNetwork(network.WithMachine(*machine), machine.ID)
+}
+
+// refuseLocalLabRunWith refuses machine, added or moved to the template it
+// names, in a Local lab whose browser run could not hold it
+// (refuseLocalLabRun). A template that does not exist is left to
+// takeTemplateTheLabMayRunOn.
+func (h *labMachineHook) refuseLocalLabRunWith(lab *models.Scenario, network models.LabNetwork, machine models.ScenarioMachine) error {
+	var template models.MachineTemplate
+	if err := h.db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", machine.MachineTemplateID).Error; err == nil {
+		machine.MachineTemplate = &template
+	}
+	return refuseLocalLabRun(lab.Machine, network.WithMachine(machine))
 }
 
 // takeTemplateTheLabMayRunOn requires a template the lab may run on, the rule
