@@ -15,7 +15,7 @@ import (
 )
 
 // A browser machine keeps the Debian mirror while its lab offers apps
-// (MirrorOpen), and it reads them from the lab's main machine template. A
+// (MirrorOpen), and it reads them from its machines' templates. A
 // creation path that left them anywhere else would close the mirror without a
 // word, so every way a lab is made is checked here.
 func TestMirrorOpen_LabOfferingApps_MadeByEveryCreationPath(t *testing.T) {
@@ -48,4 +48,17 @@ func TestMirrorOpen_LabOfferingApps_MadeByEveryCreationPath(t *testing.T) {
 		require.NoError(t, db.Preload("Machines.MachineTemplate").First(&lab, "id = ?", labID).Error, path)
 		assert.True(t, services.MirrorOpen(learnerMachine, lab), "%s: a lab offering apps keeps the mirror", path)
 	}
+}
+
+// A desktop workstation installs the apps its launcher offers from the mirror,
+// whichever machine of the lab it is: a run goes out through one tab.
+func TestMirrorOpen_AnotherMachineOfTheLabOffersApps(t *testing.T) {
+	main := models.ScenarioMachine{MachineTemplate: &models.MachineTemplate{}}
+	desk := models.ScenarioMachine{Order: 1, MachineTemplate: &models.MachineTemplate{
+		MachineDisplay: models.ScenarioMachineDisplayDesktop, MachineApps: `["htop"]`}}
+	learnerMachine := &terminalModels.Terminal{UserID: "learner-1"}
+
+	assert.True(t, services.MirrorOpen(learnerMachine, models.Scenario{Machines: []models.ScenarioMachine{main, desk}}))
+	assert.False(t, services.MirrorOpen(learnerMachine, models.Scenario{Machines: []models.ScenarioMachine{main}}), "no machine offers apps")
+	assert.False(t, services.MirrorOpen(learnerMachine, models.Scenario{}), "the run's lab is gone")
 }
