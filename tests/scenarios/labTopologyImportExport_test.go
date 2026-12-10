@@ -36,6 +36,7 @@ var administrator = []string{"administrator"}
 // template, an inline client with two ports, a LAN switch with VLANs, the
 // internet switch, and a step on the router.
 func networkLabInput() dto.SeedScenarioInput {
+	desktop := models.ScenarioMachineDisplayDesktop
 	return dto.SeedScenarioInput{
 		Title: "Router lab", InstanceType: "s", Hostname: "admin",
 		Topology: &dto.SeedTopologyInput{
@@ -44,8 +45,8 @@ func networkLabInput() dto.SeedScenarioInput {
 				{Name: "router", Order: 1, X: 100, Template: "public-router"},
 				{Name: "client", Order: 2, X: 200, Y: 50, Machine: &dto.SeedMachineInput{
 					InstanceType: "m", SetupScript: "echo client", RequiredFeatures: []string{"network"},
-					CompatibleInstanceTypes: []string{"debian-13"},
-					Ports:                   []models.MachinePort{{Name: "eth0"}, {Name: "eth1", Role: "lan"}},
+					CompatibleInstanceTypes: []string{"debian-13"}, MachineDisplay: &desktop, MachineApps: []string{"htop"},
+					Ports: []models.MachinePort{{Name: "eth0"}, {Name: "eth1", Role: "lan"}},
 				}},
 			},
 			Switches: []dto.SeedLabSwitchInput{
@@ -112,6 +113,8 @@ func runLabTopologyRoundTripContract(t *testing.T, db *gorm.DB) {
 	assert.Equal(t, "echo client", got.Machines[2].Machine.SetupScript)
 	assert.Equal(t, []string{"network"}, got.Machines[2].Machine.RequiredFeatures)
 	assert.Equal(t, []string{"debian-13"}, got.Machines[2].Machine.CompatibleInstanceTypes)
+	assert.Equal(t, want.Machines[2].Machine.MachineDisplay, got.Machines[2].Machine.MachineDisplay, "what each machine shows travels")
+	assert.Equal(t, []string{"htop"}, got.Machines[2].Machine.MachineApps)
 	assert.Equal(t, want.Machines[2].Machine.Ports, got.Machines[2].Machine.Ports)
 	assert.ElementsMatch(t, want.Switches, got.Switches)
 	assert.ElementsMatch(t, want.Cables, got.Cables)
