@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	configModels "soli/formations/src/configuration/models"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
@@ -195,10 +196,13 @@ func addInternetGateway(t *testing.T, f labRunFixture) {
 }
 
 type bootedMachine struct {
-	Name     string           `json:"name"`
-	Internet bool             `json:"internet"`
-	Layers   []string         `json:"layers"`
-	Relay    *json.RawMessage `json:"relay"`
+	Name     string            `json:"name"`
+	Internet bool              `json:"internet"`
+	Layers   []string          `json:"layers"`
+	Relay    *json.RawMessage  `json:"relay"`
+	Display  string            `json:"display"`
+	Apps     []string          `json:"apps"`
+	Console  map[string]string `json:"console"`
 	NICs     []struct {
 		Port   string `json:"port"`
 		Switch string `json:"switch"`
@@ -287,4 +291,51 @@ func TestLocalLabRunProblem_AMachineOnAnotherDistribution(t *testing.T) {
 
 	assert.NotEmpty(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, network))
 	assert.Empty(t, models.LocalLabRunProblem(models.ScenarioMachineIncus, network))
+}
+
+// makeRouterADesktop has the lab's other machine show a desktop offering htop,
+// with the platform's desktop on.
+func makeRouterADesktop(t *testing.T, f labRunFixture) {
+	t.Helper()
+	require.NoError(t, f.db.Create(&configModels.Feature{Key: terminalServices.LocalMachineDesktopFeatureKey, Name: "y", Enabled: true}).Error)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").
+		Updates(map[string]any{"machine_display": models.ScenarioMachineDisplayDesktop, "machine_apps": `["htop"]`}).Error)
+}
+
+// The page shows each machine of a browser lab run as it asks: a desktop
+// workstation as a desktop in the page, with its apps, the others as
+// terminals.
+func TestLaunchLab_InTheBrowser_InfoShowsEachMachinesDisplay(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	makeRouterADesktop(t, f)
+
+	machines := browserLabMachines(t, f)
+
+	main, router := machines[f.lab.MainMachine().Name], machines["router"]
+	assert.Equal(t, "terminal", main.Display)
+	assert.Equal(t, map[string]string{"kind": "in_page"}, main.Console)
+	assert.Empty(t, main.Apps)
+	assert.Equal(t, "desktop", router.Display)
+	assert.Equal(t, map[string]string{"kind": "in_page_desktop"}, router.Console)
+	assert.Equal(t, []string{"htop"}, router.Apps)
+}
+
+// A run draws its lab's current design. One whose machine became a desktop
+// after it started on a server, which shows none, keeps its terminal and its
+// console.
+func TestRunLab_OnAServer_AMachineMadeADesktopKeepsItsConsole(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	makeRouterADesktop(t, f)
+	terminals := f.labTerminals(t)
+
+	lab, err := services.RunLabOf(f.db, f.lab.ID, terminals[f.lab.MainMachine().Name].SessionID)
+
+	require.NoError(t, err)
+	require.Len(t, lab.Machines, 2)
+	router := lab.Machines[1]
+	assert.Equal(t, "terminal", router.Display)
+	assert.Empty(t, router.Apps)
+	require.NotNil(t, router.Console)
+	assert.Equal(t, terminalModels.ConsoleProxied, router.Console.Kind)
 }

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -124,6 +125,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
 			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name]), NICs: []dto.RunLabNIC{},
 			SessionUser: sessionUser}
+		showMachine(&machine, m.MachineTemplate)
 		if terminalModels.SessionCapabilities(terminals[m.Name]).NeedsDeviceFit {
 			machine.MemoryMiB = LocalMachineMemoryMiB(labMachineView(&lab, m))
 		}
@@ -245,4 +247,25 @@ func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
 // hasLabCable is whether one of nics plugs into a lab switch, not the internet.
 func hasLabCable(nics []dto.RunLabNIC, internet map[string]bool) bool {
 	return slices.ContainsFunc(nics, func(nic dto.RunLabNIC) bool { return !internet[nic.Switch] })
+}
+
+// showMachine says how the page shows machine, as its template asks: its
+// display, a terminal by default, and for a desktop its apps and the desktop's
+// console route. A runtime that shows no desktop shows it as a terminal.
+func showMachine(machine *dto.RunLabMachine, template *models.MachineTemplate) {
+	machine.Display = models.ScenarioMachineDisplayTerminal
+	if template == nil {
+		return
+	}
+	if !template.NeedsDesktop() {
+		machine.Display = cmp.Or(template.MachineDisplay, machine.Display)
+		return
+	}
+	route := ttDto.DesktopRouteOf(machine.TerminalSessionID)
+	if route == nil {
+		return
+	}
+	machine.Display, machine.Console = template.MachineDisplay, route
+	// Unparseable reads as none: the hooks refuse it on save.
+	machine.Apps, _ = template.GetMachineApps()
 }
