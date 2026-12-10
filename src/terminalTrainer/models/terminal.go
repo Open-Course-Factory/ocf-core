@@ -151,9 +151,7 @@ func IsLocalSessionID(sessionID string) bool {
 //	db.Table("terminals").Scopes(models.OccupiesSlotScope).
 //	    Where("terminals.user_id = ?", userID).Count(&count)
 func OccupiesSlotScope(tx *gorm.DB) *gorm.DB {
-	return liveInStates(tx, TerminalStatesOccupyingSlot).
-		// COALESCE: a NULL id would make NOT LIKE NULL and drop the row.
-		Where("COALESCE(terminals.session_id, '') NOT LIKE ?", LocalSessionIDPrefix+"%")
+	return liveInStates(tx, TerminalStatesOccupyingSlot).Scopes(OnRuntimesWith(chargesServerBudget))
 }
 
 // UsageListScope filters the sessions the usage panel lists: the ones
@@ -180,7 +178,7 @@ func (t *Terminal) CountsTowardQuota() bool {
 		return false
 	}
 	return slices.Contains(TerminalStatesOccupyingSlot, t.State) && t.ExpiresAt.After(time.Now()) &&
-		!IsLocalSessionID(t.SessionID)
+		chargesServerBudget(SessionCapabilities(t.SessionID))
 }
 
 // RunningDisplayScope is a GORM scope that filters terminals currently

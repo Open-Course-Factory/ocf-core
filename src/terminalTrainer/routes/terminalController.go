@@ -919,7 +919,7 @@ func (tc *terminalController) GetSessionStatus(ctx *gin.Context) {
 
 	// A machine in the learner's browser is not tt-backend's: its row is all
 	// there is, and nothing to sync.
-	if models.IsLocalSessionID(sessionID) {
+	if !models.SessionCapabilities(sessionID).ServerRecord {
 		ctx.JSON(http.StatusOK, dto.ExtendedSessionStatusResponse{
 			SessionID: sessionID, Status: string(terminal.State), ExpiresAt: terminal.ExpiresAt,
 			LastChecked: time.Now(), LocalStatus: string(terminal.State), ExistsLocally: true,

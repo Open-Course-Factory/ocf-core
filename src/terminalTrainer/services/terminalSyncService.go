@@ -153,7 +153,7 @@ func (s *terminalSyncService) SyncUserSessions(userID string) (*dto.SyncAllSessi
 		session := &(*localSessions)[i]
 		// tt-backend lists only its containers: a machine in the learner's
 		// browser missing from that list has not vanished.
-		if models.IsLocalSessionID(session.SessionID) {
+		if !models.SessionCapabilities(session.SessionID).ServerRecord {
 			continue
 		}
 		localSessionsMap[session.SessionID] = session

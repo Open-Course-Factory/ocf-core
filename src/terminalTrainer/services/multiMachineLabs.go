@@ -2,6 +2,7 @@ package services
 
 import (
 	configRepositories "soli/formations/src/configuration/repositories"
+	"soli/formations/src/terminalTrainer/models"
 
 	"gorm.io/gorm"
 )
@@ -23,7 +24,7 @@ func MultiMachineLabsEnabled(db *gorm.DB) bool {
 
 // LabMachinesCeiling is the most machines tt-backend runs in one lab (its
 // switches: models.LabSwitchesCeiling, a network rule).
-const LabMachinesCeiling = 16
+const LabMachinesCeiling = models.MaxLabMachines
 
 // MayHaveLabMachines says whether a lab may have count machines. Adding a
 // machine asks it with the count after the addition; launching a lab asks it

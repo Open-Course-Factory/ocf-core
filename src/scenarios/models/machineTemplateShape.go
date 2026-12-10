@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
 var machineKinds = []string{MachineKindServer, MachineKindClient, MachineKindRouter, MachineKindSwitch, MachineKindStorage, MachineKindFirewall}
@@ -22,7 +24,7 @@ var portNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,14}$`)
 
 // MaxMachinePorts is the most ports tt-backend gives one lab machine
 // (backend/lab_runs.go maxLabPortsPerMachine, line 34).
-const MaxMachinePorts = 8
+const MaxMachinePorts = terminalModels.MaxMachinePorts
 
 // reservedPortNames are the instance devices a port may not be named after,
 // as tt-backend refuses them (backend/lab_runs.go lines 150 and 577-578): the

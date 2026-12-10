@@ -43,7 +43,9 @@ func NewCommandActivityReader() *CommandActivityReader {
 // CommandTimes returns when each session's commands ran within [from, to). A
 // machine in the learner's browser records none: tt-backend is not asked.
 func (r *CommandActivityReader) CommandTimes(sessionUUIDs []string, from, to time.Time) (map[string][]time.Time, error) {
-	sessionUUIDs = slices.DeleteFunc(slices.Clone(sessionUUIDs), models.IsLocalSessionID)
+	sessionUUIDs = slices.DeleteFunc(slices.Clone(sessionUUIDs), func(sessionID string) bool {
+		return !models.SessionCapabilities(sessionID).CommandHistory
+	})
 	times := make(map[string][]time.Time, len(sessionUUIDs))
 	for sessions := range slices.Chunk(sessionUUIDs, maxSessionsPerHistoryRequest) {
 		if err := r.collectCommandTimes(sessions, from, to, times); err != nil {

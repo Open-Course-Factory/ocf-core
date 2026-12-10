@@ -3,7 +3,6 @@ package services
 import (
 	"time"
 
-	scenarioModels "soli/formations/src/scenarios/models"
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/utils"
@@ -18,37 +17,7 @@ type serverHost struct {
 
 func (serverHost) Name() string { return ServerRuntime }
 
-func (serverHost) Capabilities(labRun bool) Capabilities {
-	return Capabilities{
-		MaxMachines:        LabMachinesCeiling,
-		MaxSwitches:        scenarioModels.LabSwitchesCeiling,
-		MaxPortsPerMachine: scenarioModels.MaxMachinePorts,
-		VMs:                true,
-		ExtraDisks:         true,
-		BlockDisks:         true,
-		Persistence:        keepsDiskAcrossStop(labRun),
-		Rewiring:           true,
-		VLANs:              true,
-		Internet:           true,
-		Supervision:        true,
-		CommandHistory:     true,
-		ExposedPorts:       true,
-		TemplateBuilds:     true,
-		BuildFeatures:      true,
-		ServerBudget:       true,
-	}
-}
-
-// keepsDiskAcrossStop is whether a persistent machine of a run of this shape
-// is kept by a stop: the stop's own rule (Terminal.StateAfterStop), which
-// leaves a lab run's machines ephemeral.
-func keepsDiskAcrossStop(labRun bool) bool {
-	probe := models.Terminal{PersistenceMode: models.PersistenceModePersistent}
-	if labRun {
-		probe.LabRunID = "lab-run"
-	}
-	return probe.StateAfterStop() == models.StateStopped
-}
+func (serverHost) Capabilities(labRun bool) Capabilities { return models.ServerCapabilities(labRun) }
 
 func (serverHost) Console() ConsoleKind { return ConsoleProxied }
 
