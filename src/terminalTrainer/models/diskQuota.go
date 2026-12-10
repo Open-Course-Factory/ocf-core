@@ -35,8 +35,7 @@ func (e *DiskQuotaExceededError) Error() string {
 // Stopped sessions count: a persistent session keeps its disks while paused.
 func ExtraDiskUsage(db *gorm.DB, userID string, orgID *uuid.UUID) (quotaGB, usedGB int, err error) {
 	quotaGB = config.DefaultExtraDiskQuotaGB()
-	q := db.Model(&Terminal{}).Scopes(UsageListScope).
-		Where("COALESCE(terminals.session_id, '') NOT LIKE ?", LocalSessionIDPrefix+"%")
+	q := db.Model(&Terminal{}).Scopes(UsageListScope, OnRuntimesWith(func(c Capabilities) bool { return c.ExtraDisks }))
 	if orgID == nil {
 		q = q.Where("terminals.organization_id IS NULL AND terminals.user_id = ?", userID)
 	} else {

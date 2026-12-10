@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -274,8 +275,8 @@ func ScenarioKindProblem(kind string) string {
 // learner's browser tab, for plans that allow it. ByAccount: a machine in the
 // browser for plans that make it their default, a container for the others.
 const (
-	ScenarioMachineIncus     = "incus"
-	ScenarioMachineLocal     = "local"
+	ScenarioMachineIncus     = terminalModels.RuntimeServer
+	ScenarioMachineLocal     = terminalModels.RuntimeBrowser
 	ScenarioMachineByAccount = "by_account"
 )
 

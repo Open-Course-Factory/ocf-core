@@ -3,7 +3,6 @@ package services
 import (
 	"time"
 
-	scenarioModels "soli/formations/src/scenarios/models"
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/terminalTrainer/repositories"
@@ -11,44 +10,21 @@ import (
 	"gorm.io/gorm"
 )
 
-// The runtimes a run's machines run on, by the name a run stores
-// (ScenarioSession.Machine): tt-backend's servers, or the learner's browser.
+// The runtimes and their registry live with the terminal models, where every
+// package, queries included, can read them; these names keep the service's
+// callers in their own vocabulary.
 const (
-	ServerRuntime  = scenarioModels.ScenarioMachineIncus
-	BrowserRuntime = scenarioModels.ScenarioMachineLocal
+	ServerRuntime  = models.RuntimeServer
+	BrowserRuntime = models.RuntimeBrowser
 )
 
-// ByRuntime holds one T per runtime and answers the one a run runs on, so its
-// callers ask it rather than test a runtime by name.
-type ByRuntime[T any] struct {
-	Server, Browser T
-}
+type (
+	ByRuntime[T any] = models.ByRuntime[T]
+	Capabilities     = models.Capabilities
+)
 
-// For answers the T of runtime; a run that stored none ("") predates the
-// browser and runs on the server.
-func (r ByRuntime[T]) For(runtime string) T {
-	if runtime == BrowserRuntime {
-		return r.Browser
-	}
-	return r.Server
-}
-
-// ForSession answers the T of the runtime that created sessionID
-// (RuntimeOfSession), for a caller that holds only the session id.
-func (r ByRuntime[T]) ForSession(sessionID string) T {
-	return r.For(RuntimeOfSession(sessionID))
-}
-
-// RuntimeOfSession is the runtime that created sessionID, read from the id's
-// format (models.LocalSessionIDPrefix): a terminal row stores no runtime of
-// its own. The registry reads it only here; the other readers of the format
-// are capability checks still to convert.
-func RuntimeOfSession(sessionID string) string {
-	if models.IsLocalSessionID(sessionID) {
-		return BrowserRuntime
-	}
-	return ServerRuntime
-}
+// RuntimeOfSession is models.RuntimeOfSession.
+func RuntimeOfSession(sessionID string) string { return models.RuntimeOfSession(sessionID) }
 
 // RunRef names a run to its runtime: the session of a machine and, for a
 // machine of a lab run, the run it belongs to, with the key the learner's
@@ -96,31 +72,6 @@ type MachineHost interface {
 	// PortStates is whether each port of each machine of a lab run is
 	// connected, and whether the run's backend lets the learner rewire them.
 	PortStates(run RunRef) (*dto.LabState, error)
-}
-
-// Capabilities is what a runtime can do. A difference between runtimes is
-// one of these, read by the caller, never a test of which runtime it is.
-type Capabilities struct {
-	MaxMachines, MaxSwitches, MaxPortsPerMachine int
-	VMs                                          bool
-	ExtraDisks                                   bool
-	BlockDisks                                   bool // on a VM only
-	Persistence                                  bool // stop and resume
-	// Rewiring is whether the runtime can cut and restore a cable at all;
-	// whether a given run's backend can is PortStates' RewiringSupported.
-	Rewiring       bool
-	VLANs          bool
-	Internet       bool
-	PacketCapture  bool
-	Supervision    bool
-	CommandHistory bool
-	ExposedPorts   bool
-	TemplateBuilds bool
-	// BuildFeatures is whether a machine gets features only while it is
-	// built, which BuildComplete takes back.
-	BuildFeatures  bool
-	ServerBudget   bool // counts against the plan's CPU and RAM budget
-	NeedsDeviceFit bool // the learner's device must have room for it
 }
 
 // ConsoleKind is how the learner's page reaches a machine's console: through

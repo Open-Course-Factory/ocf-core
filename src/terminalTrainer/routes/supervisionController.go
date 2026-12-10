@@ -249,7 +249,7 @@ func (tc *terminalController) prepareSupervision(ctx *gin.Context, sessionID str
 
 	// A machine in the learner's browser has no console on any server to
 	// watch: refused before anything is audited or dialled.
-	if terminalModels.IsLocalSessionID(sessionID) {
+	if !terminalModels.SessionCapabilities(sessionID).Supervision {
 		errors.Respond(ctx, http.StatusConflict, "This learner's machine runs in their browser: it cannot be watched")
 		return nil, false
 	}

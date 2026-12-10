@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"slices"
 
+	terminalModels "soli/formations/src/terminalTrainer/models"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 // LabSwitchesCeiling is the most switches tt-backend runs in one lab.
-const LabSwitchesCeiling = 8
+const LabSwitchesCeiling = terminalModels.MaxLabSwitches
 
 // LabNetwork is a lab's machines, each with its template (its ports), its
 // switches and its cables: what NetworkProblems checks as a whole.

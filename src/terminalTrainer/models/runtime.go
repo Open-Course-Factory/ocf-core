@@ -1,0 +1,190 @@
+package models
+
+import "gorm.io/gorm"
+
+// The runtimes a run's machines run on, by the name a run stores
+// (ScenarioSession.Machine): tt-backend's servers, or the learner's browser.
+const (
+	RuntimeServer  = "incus"
+	RuntimeBrowser = "local"
+)
+
+// ByRuntime holds one T per runtime and answers the one a run runs on, so its
+// callers ask it rather than test a runtime by name.
+type ByRuntime[T any] struct {
+	Server, Browser T
+}
+
+// For answers the T of runtime; a run that stored none ("") predates the
+// browser and runs on the server.
+func (r ByRuntime[T]) For(runtime string) T {
+	if runtime == RuntimeBrowser {
+		return r.Browser
+	}
+	return r.Server
+}
+
+// ForSession answers the T of the runtime that created sessionID
+// (RuntimeOfSession), for a caller that holds only the session id.
+func (r ByRuntime[T]) ForSession(sessionID string) T {
+	return r.For(RuntimeOfSession(sessionID))
+}
+
+// RuntimeOfSession is the runtime that created sessionID, read from the id's
+// format (LocalSessionIDPrefix): a terminal row stores no runtime of its own.
+func RuntimeOfSession(sessionID string) string {
+	if IsLocalSessionID(sessionID) {
+		return RuntimeBrowser
+	}
+	return RuntimeServer
+}
+
+// Capabilities is what a runtime can do. A difference between runtimes is
+// one of these, read by the caller, never a test of which runtime it is.
+type Capabilities struct {
+	MaxMachines, MaxSwitches, MaxPortsPerMachine int
+	VMs                                          bool
+	ExtraDisks                                   bool
+	BlockDisks                                   bool // on a VM only
+	Persistence                                  bool // stop and resume
+	// Rewiring is whether the runtime can cut and restore a cable at all;
+	// whether a given run's backend can is the run's port states'
+	// RewiringSupported.
+	Rewiring       bool
+	VLANs          bool
+	Internet       bool
+	InternetRelay  bool // the internet goes through core's relays
+	PacketCapture  bool
+	Supervision    bool
+	CommandHistory bool
+	ExposedPorts   bool
+	TemplateBuilds bool
+	// BuildFeatures is whether a machine gets features only while it is
+	// built, which build-complete takes back.
+	BuildFeatures bool
+	ServerBudget  bool // counts against the plan's CPU and RAM budget and its catalog
+	// ServerRecord is whether tt-backend knows the session: its state, its
+	// host's health and its list are asked there.
+	ServerRecord bool
+	// StartsAhead is whether a run can be started before its learner opens
+	// it: a class's bulk start, a prepared run.
+	StartsAhead bool
+	// HostnameAtCreate is whether the runtime names the machine when it
+	// creates it; otherwise the engine names it at each build.
+	HostnameAtCreate bool
+	// OneLiveRunPerLearner is whether a learner may have one live run only,
+	// so a finished one is ended to make room for the next.
+	OneLiveRunPerLearner bool
+	NeedsDeviceFit       bool // the learner's device must have room for it
+}
+
+// Holds is whether a lab of machines and switches fits one run.
+func (c Capabilities) Holds(machines, switches int) bool {
+	return machines <= c.MaxMachines && switches <= c.MaxSwitches
+}
+
+// RunsLabRuns is whether the runtime runs labs of several machines or with a
+// switch.
+func (c Capabilities) RunsLabRuns() bool {
+	return c.MaxMachines > 1 || c.MaxSwitches > 0
+}
+
+// The most machines, switches and ports per machine tt-backend runs in one
+// lab.
+const (
+	MaxLabMachines  = 16
+	MaxLabSwitches  = 8
+	MaxMachinePorts = 8
+)
+
+// ServerCapabilities is what tt-backend's servers do for a run, lab run or
+// lone machine.
+func ServerCapabilities(labRun bool) Capabilities {
+	return Capabilities{
+		MaxMachines:        MaxLabMachines,
+		MaxSwitches:        MaxLabSwitches,
+		MaxPortsPerMachine: MaxMachinePorts,
+		VMs:                true,
+		ExtraDisks:         true,
+		BlockDisks:         true,
+		Persistence:        keepsDiskAcrossStop(labRun),
+		Rewiring:           true,
+		VLANs:              true,
+		Internet:           true,
+		Supervision:        true,
+		CommandHistory:     true,
+		ExposedPorts:       true,
+		TemplateBuilds:     true,
+		BuildFeatures:      true,
+		ServerBudget:       true,
+		ServerRecord:       true,
+		StartsAhead:        true,
+		HostnameAtCreate:   true,
+	}
+}
+
+// keepsDiskAcrossStop is whether a persistent machine of a run of this shape
+// is kept by a stop: the stop's own rule (Terminal.StateAfterStop), which
+// leaves a lab run's machines ephemeral.
+func keepsDiskAcrossStop(labRun bool) bool {
+	probe := Terminal{PersistenceMode: PersistenceModePersistent}
+	if labRun {
+		probe.LabRunID = "lab-run"
+	}
+	return probe.StateAfterStop() == StateStopped
+}
+
+// BrowserCapabilities is what the learner's browser does for a run: one
+// machine with one port, no switch, kept nowhere, the internet through the
+// relays; it must fit the learner's device, and the tab holds one at a time.
+func BrowserCapabilities() Capabilities {
+	return Capabilities{
+		MaxMachines:          1,
+		MaxSwitches:          0,
+		MaxPortsPerMachine:   1,
+		Internet:             true,
+		InternetRelay:        true,
+		OneLiveRunPerLearner: true,
+		NeedsDeviceFit:       true,
+	}
+}
+
+// RuntimeCapabilities is what runtime does for a run of this shape.
+func RuntimeCapabilities(runtime string, labRun bool) Capabilities {
+	return ByRuntime[func(bool) Capabilities]{
+		Server:  ServerCapabilities,
+		Browser: func(bool) Capabilities { return BrowserCapabilities() },
+	}.For(runtime)(labRun)
+}
+
+// SessionCapabilities is what the runtime of sessionID does for a lone
+// machine: for a caller that holds only the id and reads none of the
+// capabilities a lab run changes (Persistence).
+func SessionCapabilities(sessionID string) Capabilities {
+	return RuntimeCapabilities(RuntimeOfSession(sessionID), false)
+}
+
+// TerminalCapabilities is what the runtime of terminal does for the run it is
+// a machine of.
+func TerminalCapabilities(terminal *Terminal) Capabilities {
+	return RuntimeCapabilities(RuntimeOfSession(terminal.SessionID), terminal.LabRunID != "")
+}
+
+func chargesServerBudget(c Capabilities) bool { return c.ServerBudget }
+
+// OnRuntimesWith keeps the terminals whose runtime has has: the query form of
+// SessionCapabilities. A session id names its runtime by its prefix only
+// (RuntimeOfSession), so the query reads that prefix.
+func OnRuntimesWith(has func(Capabilities) bool) func(*gorm.DB) *gorm.DB {
+	browserSession := "COALESCE(terminals.session_id, '') LIKE ?"
+	return func(tx *gorm.DB) *gorm.DB {
+		if !has(BrowserCapabilities()) {
+			// COALESCE: a NULL id would make NOT LIKE NULL and drop the row.
+			tx = tx.Where("NOT ("+browserSession+")", LocalSessionIDPrefix+"%")
+		}
+		if !has(ServerCapabilities(false)) {
+			tx = tx.Where(browserSession, LocalSessionIDPrefix+"%")
+		}
+		return tx
+	}
+}

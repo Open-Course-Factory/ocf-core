@@ -21,16 +21,7 @@ type browserHost struct{}
 
 func (browserHost) Name() string { return BrowserRuntime }
 
-// Capabilities: one machine with one port, no switch, kept nowhere; it has
-// the internet through the relays, and must fit the learner's device.
-func (browserHost) Capabilities(bool) Capabilities {
-	return Capabilities{
-		MaxMachines:        1,
-		MaxPortsPerMachine: 1,
-		Internet:           true,
-		NeedsDeviceFit:     true,
-	}
-}
+func (browserHost) Capabilities(bool) Capabilities { return models.BrowserCapabilities() }
 
 func (browserHost) Console() ConsoleKind { return ConsoleInPage }
 

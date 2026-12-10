@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
@@ -40,7 +41,22 @@ func TestMachineHosts_Capabilities_DeclareTodaysDifferences(t *testing.T) {
 
 	browser := hosts.For(terminalServices.BrowserRuntime)
 	assert.Equal(t, terminalServices.BrowserRuntime, browser.Name())
-	assert.Equal(t, terminalServices.Capabilities{MaxMachines: 1, MaxPortsPerMachine: 1, Internet: true, NeedsDeviceFit: true},
-		browser.Capabilities(false))
+	assert.Equal(t, terminalServices.Capabilities{MaxMachines: 1, MaxPortsPerMachine: 1, Internet: true, InternetRelay: true,
+		OneLiveRunPerLearner: true, NeedsDeviceFit: true}, browser.Capabilities(false))
 	assert.Equal(t, terminalServices.ConsoleInPage, browser.Console())
+}
+
+func TestRuntimeCapabilities_ReadsReproduceTodaysRuntimeChecks(t *testing.T) {
+	server := models.SessionCapabilities("4f1c-incus-session")
+	assert.True(t, server.ServerRecord && server.StartsAhead && server.HostnameAtCreate && server.RunsLabRuns())
+	assert.False(t, server.InternetRelay || server.OneLiveRunPerLearner)
+
+	browser := models.SessionCapabilities(models.LocalSessionIDPrefix + "1")
+	assert.False(t, browser.ServerRecord || browser.StartsAhead || browser.HostnameAtCreate || browser.RunsLabRuns())
+	assert.True(t, browser.Holds(1, 0), "a browser run holds one machine")
+	assert.False(t, browser.Holds(2, 0), "a browser run holds no second machine")
+	assert.False(t, browser.Holds(1, 1), "a browser run holds no switch")
+
+	lab := models.TerminalCapabilities(&models.Terminal{SessionID: "m1", LabRunID: "run"})
+	assert.False(t, lab.Persistence, "a machine of a lab run is ephemeral")
 }
