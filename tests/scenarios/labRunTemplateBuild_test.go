@@ -133,3 +133,40 @@ func (tt *labTTBackend) callsTo(call string) int {
 	}
 	return count
 }
+
+// Only the main machine's template asks for builds: the router is built from
+// its distribution and runs its setup script, as before builds existed.
+func TestLaunchLab_OneMachineWithoutABuild_ThatMachineRunsItsSetup(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	hashes := prebuildLabMachines(t, f, "main")
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Nil(t, f.tt.labMachineBuilds()["router"])
+	terminals := f.labTerminals(t)
+	require.Len(t, terminals, 2)
+	assert.Empty(t, terminals["router"].TemplateBuild)
+	assert.Contains(t, strings.Join(f.tt.scriptsOn(terminals["router"].SessionID), "\n"), "router-setup")
+	for name, terminal := range terminals {
+		if name != "router" {
+			assert.Equal(t, hashes["main"], terminal.TemplateBuild, "the main machine")
+			assert.NotContains(t, strings.Join(f.tt.scriptsOn(terminal.SessionID), "\n"), "main-setup")
+		}
+	}
+}
+
+// A crash-traps lab hands its flags to each machine's setup: no build can
+// hold them, so no machine copies one (RunNeedsUncachedSetup).
+func TestLaunchLab_CrashTraps_NoMachineCopiesABuild(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	prebuildLabMachines(t, f, "main", "router")
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).UpdateColumn("crash_traps", true).Error)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	for name, build := range f.tt.labMachineBuilds() {
+		assert.Nil(t, build, name)
+	}
+}
