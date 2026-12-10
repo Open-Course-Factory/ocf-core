@@ -34,7 +34,8 @@ var ErrNoBrowserImage = errors.New("this lab's machines need a distribution your
 var ErrMachineNeedsServer = errors.New("this lab's machine is a virtual machine or has extra disks: it runs on a server only, not in your browser")
 
 // ErrScenarioNeedsDesktop refuses a new run of a desktop scenario while the
-// platform's desktop switch is off.
+// platform's desktop switch is off, or of a lab with more desktops than its
+// runtime shows (MaxDesktopsPerRun).
 var ErrScenarioNeedsDesktop = errors.New("this scenario shows a desktop in your browser, which is not available yet")
 
 // ErrLocalMachineUnavailable refuses a Local scenario launched from a browser
@@ -100,7 +101,8 @@ type MachineContext struct {
 	// NeedsOtherImage: a machine of the lab runs on no image the browser
 	// boots (LabNetwork.BootsOn).
 	NeedsOtherImage bool
-	// Desktops is how many machines of the lab show a desktop.
+	// Desktops is how many machines of a lab run (IsLabRun) show a desktop. A
+	// lone machine's is not counted: on a server it opens as a terminal.
 	Desktops int
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
@@ -241,9 +243,11 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		VM:              slices.ContainsFunc(scenario.Machines, isVirtualMachine),
 		ExtraDisks:      slices.ContainsFunc(scenario.Machines, hasExtraDisks),
 		NeedsOtherImage: !network.BootsOn(terminalModels.BrowserCapabilities().Images),
-		Desktops:        scenario.Desktops(),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
+	}
+	if IsLabRun(scenario) {
+		ctx.Desktops = scenario.Desktops()
 	}
 	if req.Plan != nil {
 		ctx.PlanSetting = req.Plan.LocalMachines
