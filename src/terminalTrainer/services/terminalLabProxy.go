@@ -84,6 +84,8 @@ func labRunRefusalIn(resp *utils.HTTPResponse) error {
 	}
 	_ = json.Unmarshal(resp.Body, &answer)
 	switch {
+	case labTemplateBuildMissingIn(resp):
+		return ErrTemplateBuildMissing
 	case resp.StatusCode == http.StatusTooManyRequests && answer.Error == "lab_run_in_progress":
 		return ErrLabRunStarting
 	case resp.StatusCode == http.StatusServiceUnavailable:
@@ -92,6 +94,13 @@ func labRunRefusalIn(resp *utils.HTTPResponse) error {
 		return &LabRunRefused{Reason: shownRefusal(answer.Error)}
 	}
 	return nil
+}
+
+// labTemplateBuildMissingIn reads tt-backend's 409 template_build_missing for
+// a lab run, which names the machine first: "machine \"router\":
+// template_build_missing: …" (templateBuildMissingIn reads a lone session's).
+func labTemplateBuildMissingIn(resp *utils.HTTPResponse) bool {
+	return resp.StatusCode == http.StatusConflict && strings.Contains(string(resp.Body), "template_build_missing")
 }
 
 // shownRefusal is tt-backend's refusal as the learner may read it: printable

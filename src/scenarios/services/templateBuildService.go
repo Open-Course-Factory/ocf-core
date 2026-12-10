@@ -346,16 +346,29 @@ type labRunStarter interface {
 }
 
 // StartLabRun starts run, the lab run of lab in locale, each machine copied
-// from its build as StartMachineSession copies a lone machine.
+// from its build as StartMachineSession copies a lone machine. tt-backend
+// missing any of the builds starts the whole run again without builds, and
+// forgets every build it asked for: its answer does not say which one it
+// lost, and asking a backend again for a build it holds costs little.
 func StartLabRun(db *gorm.DB, starter labRunStarter, userID string, lab *models.Scenario, locale string, run ttDto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	run.Machines = slices.Clone(run.Machines)
-	copyLabMachineBuilds(db, lab, locale, run.Machines)
+	copied := copyLabMachineBuilds(db, lab, locale, run.Machines)
+	session, err := starter.StartLabRun(userID, run, plan)
+	if len(copied) == 0 || !errors.Is(err, ttServices.ErrTemplateBuildMissing) {
+		return session, err
+	}
+	for i, template := range copied {
+		forgetLostBuild(db, template, run.Machines[i].Session.Backend)
+		run.Machines[i].Session.TemplateBuild = ""
+	}
 	return starter.StartLabRun(userID, run, plan)
 }
 
 // copyLabMachineBuilds names on each of machines the build it copies, by the
-// rules of a lone machine (RunNeedsUncachedSetup, templateBuildToUse).
-func copyLabMachineBuilds(db *gorm.DB, lab *models.Scenario, locale string, machines []ttDto.LabRunMachine) {
+// rules of a lone machine (RunNeedsUncachedSetup, templateBuildToUse), and
+// returns the template of each machine that copies one, by machine index.
+func copyLabMachineBuilds(db *gorm.DB, lab *models.Scenario, locale string, machines []ttDto.LabRunMachine) map[int]models.MachineTemplate {
+	copied := map[int]models.MachineTemplate{}
 	for i := range machines {
 		index := slices.IndexFunc(lab.Machines, func(m models.ScenarioMachine) bool { return m.Name == machines[i].Name })
 		if index < 0 {
@@ -367,7 +380,11 @@ func copyLabMachineBuilds(db *gorm.DB, lab *models.Scenario, locale string, mach
 		}
 		session := &machines[i].Session
 		session.TemplateBuild = templateBuildToUse(db, view.MainTemplate(), session.Backend)
+		if session.TemplateBuild != "" {
+			copied[i] = *view.MainTemplate()
+		}
 	}
+	return copied
 }
 
 // forgetLostBuild records that backend lost its build of template's recipe

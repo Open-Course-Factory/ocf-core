@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	stderrors "errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -63,6 +64,7 @@ type labTTBackend struct {
 	unplugged      map[string]bool     // "machine/port" the learner unplugged
 	cutMachines    map[string]bool     // machines whose internet a trainer cut
 	backends       []map[string]any    // answer GET /1.0/backends with these when set
+	missingBuilds  int                 // refuse that many lab runs naming a template build, as holding none
 }
 
 type labExec struct {
@@ -220,6 +222,10 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 		tt.labRefusals--
 		status, statusBody = http.StatusTooManyRequests, `{"error":"budget_exhausted","axis":"cpu"}`
 	}
+	if build := firstTemplateBuild(body); tt.missingBuilds > 0 && build != nil {
+		tt.missingBuilds--
+		status, statusBody = http.StatusConflict, fmt.Sprintf("machine %q: template_build_missing: no ready build %v on this backend\n", build["name"], build["template_build"])
+	}
 	tt.mu.Unlock()
 	if onLab != nil {
 		onLab()
@@ -245,6 +251,18 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 	}
 	tt.mu.Unlock()
 	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": "lab-" + uuid.NewString()[:8], "sessions": sessions})
+}
+
+// firstTemplateBuild is the first machine of a lab run body that names a
+// template build, nil when none does.
+func firstTemplateBuild(body map[string]any) map[string]any {
+	machines, _ := body["machines"].([]any)
+	for _, m := range machines {
+		if machine := m.(map[string]any); machine["template_build"] != nil {
+			return machine
+		}
+	}
+	return nil
 }
 
 // answerLabState answers GET /1.0/labs/{id} as tt-backend does, from the

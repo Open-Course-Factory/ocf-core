@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,8 +20,9 @@ import (
 // lists its backends.
 const labBuildBackend = "b1"
 
-// prebuildLabMachines makes the templates of the named machines ask for
-// builds, each built and ready on labBuildBackend, and returns each
+// prebuildLabMachines makes the templates of the named machines public ones
+// that ask for builds (no author's plan bounds their builds), each built and
+// ready on labBuildBackend, and returns each
 // machine's recipe hash.
 func prebuildLabMachines(t *testing.T, f labRunFixture, machines ...string) map[string]string {
 	t.Helper()
@@ -36,7 +38,7 @@ func prebuildLabMachines(t *testing.T, f labRunFixture, machines ...string) map[
 		if !slices.Contains(machines, name) {
 			continue
 		}
-		require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("id = ?", machine.MachineTemplateID).UpdateColumn("prebuild", true).Error)
+		require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("id = ?", machine.MachineTemplateID).UpdateColumns(map[string]any{"prebuild": true, "is_public": true}).Error)
 		template := reloadTemplate(t, f.db, machine.MachineTemplateID)
 		require.NotEmpty(t, template.RecipeHash)
 		require.NoError(t, models.RecordTemplateBuild(f.db, template.RecipeHash, labBuildBackend, models.TemplateBuildReady, ""))
@@ -90,4 +92,44 @@ func TestLaunchLab_EveryMachineCopiedFromItsBuild_NoSetupScriptRuns(t *testing.T
 		assert.NotContains(t, scripts, "router-setup", terminal.LabMachine)
 		assert.NotContains(t, scripts, "main-setup", terminal.LabMachine)
 	}
+}
+
+// tt-backend lost a build: the run starts again with no build at all, every
+// machine runs its setup script, and the builds it asked for are asked for
+// again.
+func TestLaunchLab_TemplateBuildMissingOnTheBackend_RunStartsAgainWithoutBuilds(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	hashes := prebuildLabMachines(t, f, "main", "router")
+	f.tt.missingBuilds = 1
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	for name, build := range f.tt.labMachineBuilds() {
+		assert.Nil(t, build, name)
+	}
+	terminals := f.labTerminals(t)
+	require.Len(t, terminals, 2)
+	assert.Empty(t, terminals["router"].TemplateBuild)
+	assert.Contains(t, strings.Join(f.tt.scriptsOn(terminals["router"].SessionID), "\n"), "router-setup")
+	for _, hash := range hashes {
+		builds := storedBuilds(f.db, hash)
+		require.Len(t, builds, 1)
+		assert.NotEqual(t, models.TemplateBuildReady, builds[0].Status, "the run forgets build %s", hash)
+	}
+	require.Eventually(t, func() bool { return f.tt.callsTo(http.MethodPost+" /1.0/admin/template-builds") == len(hashes) },
+		5*time.Second, 20*time.Millisecond, "each build is asked for again")
+}
+
+// callsTo counts the calls to call ("METHOD /path") that no other case answers.
+func (tt *labTTBackend) callsTo(call string) int {
+	tt.mu.Lock()
+	defer tt.mu.Unlock()
+	count := 0
+	for _, c := range tt.otherCalls {
+		if c == call {
+			count++
+		}
+	}
+	return count
 }
