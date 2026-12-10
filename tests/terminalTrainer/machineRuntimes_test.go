@@ -47,7 +47,7 @@ func TestMachineHosts_Capabilities_DeclareTodaysDifferences(t *testing.T) {
 	assert.Equal(t, terminalServices.Capabilities{MaxMachines: 4, MaxSwitches: 8, MaxPortsPerMachine: 4, Rewiring: true, VLANs: true,
 		PacketCapture: true, Internet: true, InternetRelay: true, OneLiveRunPerLearner: true, NeedsDeviceFit: true, ImageLayers: true,
 		Images:  []models.RuntimeImage{{Name: "debian", OsType: "deb"}},
-		Console: models.ConsoleInPage}, browser.Capabilities(false))
+		Console: models.ConsoleInPage, DesktopConsole: models.ConsoleInPageDesktop, MaxDesktopsPerRun: 1}, browser.Capabilities(false))
 }
 
 func TestRuntimeCapabilities_ReadsReproduceTodaysRuntimeChecks(t *testing.T) {

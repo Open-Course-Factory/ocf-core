@@ -79,8 +79,12 @@ type Capabilities struct {
 	// ImageLayers is whether a machine boots a base image plus the layers
 	// it needs, named for the page (the network layer for a cabled machine).
 	ImageLayers bool
-	// Console is how the learner's page reaches a machine's console.
-	Console ConsoleKind
+	// Console is how the learner's page reaches a machine's console, and
+	// DesktopConsole a desktop workstation's ("" where none is shown).
+	Console, DesktopConsole ConsoleKind
+	// MaxDesktopsPerRun is how many machines of a run may show a desktop;
+	// the platform's desktop switch gates them all.
+	MaxDesktopsPerRun int
 	// Images are the distributions the runtime boots; none means the
 	// backend's own catalogue decides, as for tt-backend's servers.
 	Images []RuntimeImage
@@ -97,8 +101,9 @@ type RuntimeImage struct {
 type ConsoleKind string
 
 const (
-	ConsoleProxied ConsoleKind = "proxied"
-	ConsoleInPage  ConsoleKind = "in_page"
+	ConsoleProxied       ConsoleKind = "proxied"
+	ConsoleInPage        ConsoleKind = "in_page"
+	ConsoleInPageDesktop ConsoleKind = "in_page_desktop"
 )
 
 // Holds is whether a lab of machines and switches, with at most
@@ -177,6 +182,8 @@ func BrowserCapabilities() Capabilities {
 		NeedsDeviceFit:       true,
 		ImageLayers:          true,
 		Console:              ConsoleInPage,
+		DesktopConsole:       ConsoleInPageDesktop,
+		MaxDesktopsPerRun:    1,
 		Images:               []RuntimeImage{{Name: "debian", OsType: "deb"}},
 	}
 }
