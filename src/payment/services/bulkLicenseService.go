@@ -336,7 +336,7 @@ func (s *BulkLicenseService) AssignLicense(batchID uuid.UUID, requestingUserID s
 		// locking clause as a syntax error while postgres/mysql serialize on it.
 		// The previous `gorm:query_option` was a silent no-op under GORM v2, so
 		// no lock was actually taken and the ledger could overshoot.
-		if supportsRowLock(tx) {
+		if SupportsRowLock(tx) {
 			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
 		if err := query.First(&lockedBatch).Error; err != nil {
