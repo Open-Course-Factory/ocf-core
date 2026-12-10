@@ -64,6 +64,7 @@ type runStarter interface {
 	labRunStarter
 	GetTerms() (string, error)
 	StartLocalSession(userID string, input ttDto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error)
+	StartLocalLabRun(userID string, run ttDto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error)
 }
 
 // NewMachineRuntimes is every runtime: its host, its machines from machines,
@@ -72,7 +73,7 @@ func NewMachineRuntimes(db *gorm.DB, terminals runStarter, provisioning *Scenari
 	hosts := terminalServices.NewMachineHosts(db)
 	return terminalServices.ByRuntime[MachineRuntime]{
 		Server:  serverRuntime{MachineHost: hosts.Server, VerificationServiceInterface: machines.machines.Server, db: db, terminals: terminals, provisioning: provisioning},
-		Browser: browserRuntime{MachineHost: hosts.Browser, VerificationServiceInterface: machines.machines.Browser, db: db, terminals: terminals},
+		Browser: browserRuntime{MachineHost: hosts.Browser, VerificationServiceInterface: machines.machines.Browser, db: db, terminals: terminals, provisioning: provisioning},
 	}
 }
 
@@ -122,20 +123,22 @@ func (r serverRuntime) startLabRun(spec RunSpec) (*ttDto.TerminalSessionResponse
 	if err != nil {
 		return nil, &RunNotPrepared{Stage: RunStageTerms, Err: err}
 	}
-	run, err := r.provisioning.LabRunInput(spec.Lab, spec.Main, spec.UserID, terms, spec.OrgID, spec.Plan)
+	run, err := r.provisioning.LabRunInput(spec.Lab, spec.Main, r.provisioning.onMainsServer(spec.Main, spec.OrgID, spec.Plan),
+		spec.UserID, terms, spec.OrgID, spec.Plan)
 	if err != nil {
 		return nil, &RunNotPrepared{Stage: RunStageProvisioning, Err: err}
 	}
 	return StartLabRun(r.db, r.terminals, spec.UserID, spec.Lab, spec.Locale, run, spec.Plan)
 }
 
-// browserRuntime runs a machine in the learner's browser tab: no server is
-// asked for anything, so the run needs no terms.
+// browserRuntime runs a run's machines in the learner's browser tab: no
+// server is asked for anything, so the run needs no terms.
 type browserRuntime struct {
 	terminalServices.MachineHost
 	VerificationServiceInterface
-	db        *gorm.DB
-	terminals runStarter
+	db           *gorm.DB
+	terminals    runStarter
+	provisioning *ScenarioProvisioningService
 }
 
 func (browserRuntime) Provision(lab models.Scenario, _ *uuid.UUID, _ *paymentModels.SubscriptionPlan, _ string) (ScenarioProvisioning, error) {
@@ -143,11 +146,25 @@ func (browserRuntime) Provision(lab models.Scenario, _ *uuid.UUID, _ *paymentMod
 }
 
 func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
+	if IsLabRun(spec.Lab) {
+		return r.startLabRun(spec)
+	}
 	input, err := spec.Main.ComposedSessionInput(r.db, spec.UserID, spec.Lab, "", spec.OrgID, spec.Plan)
 	if err != nil {
 		return nil, &RunNotPrepared{Stage: RunStageCompose, Err: err}
 	}
 	return r.terminals.StartLocalSession(spec.UserID, input, spec.Plan)
+}
+
+// startLabRun starts every machine of the lab in the tab, each provisioned
+// for the browser, with its cables.
+func (r browserRuntime) startLabRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
+	inTheTab := func(view models.Scenario) (ScenarioProvisioning, error) { return LocalProvisioning(view), nil }
+	run, err := r.provisioning.LabRunInput(spec.Lab, spec.Main, inTheTab, spec.UserID, "", spec.OrgID, spec.Plan)
+	if err != nil {
+		return nil, &RunNotPrepared{Stage: RunStageProvisioning, Err: err}
+	}
+	return r.terminals.StartLocalLabRun(spec.UserID, run, spec.Plan)
 }
 
 var (
