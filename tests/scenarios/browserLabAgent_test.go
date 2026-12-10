@@ -115,3 +115,23 @@ func TestSweepLocalMachines_KeepsABrowserLabRunWhoseTabIsConnected(t *testing.T)
 	require.NoError(t, f.db.First(&routerRow, "session_id = ?", router).Error)
 	assert.Equal(t, terminalModels.StateRunning, routerRow.State)
 }
+
+// A console opening on another machine of the run is that machine's: a
+// foreground script waiting for its console is typed there.
+func TestBrowserLabRun_AConsoleOpeningIsTheNamedMachines(t *testing.T) {
+	f, router := browserLabFixture(t)
+	attached := make(chan string, 2)
+	terminalServices.SetConsoleAttachedObserver(func(terminalID string) { attached <- terminalID })
+	t.Cleanup(func() { terminalServices.SetConsoleAttachedObserver(nil) })
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.NotNil(t, conn)
+
+	require.NoError(t, conn.WriteJSON(map[string]any{"event": "console_attached", "machine": "router"}))
+
+	select {
+	case got := <-attached:
+		assert.Equal(t, router, got)
+	case <-time.After(2 * time.Second):
+		t.Fatal("the console opening was not reported")
+	}
+}
