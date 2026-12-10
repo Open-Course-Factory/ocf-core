@@ -134,7 +134,6 @@ func TestBrowserLabRun_TheBuildNamesEachMachine(t *testing.T) {
 		require.NoError(t, f.db.Create(&terminalModels.Terminal{SessionID: sessionID, UserID: f.learner, State: terminalModels.StateRunning,
 			ExpiresAt: time.Now().Add(time.Hour), Backend: terminalModels.LocalBackend, LabRunID: "browser-run", LabMachine: name}).Error)
 	}
-	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("setup_script", "echo router-setup").Error)
 	machines := &concurrentExecRecorder{}
 
 	session, err := services.NewScenarioSessionService(f.db, &mockFlagService{}, machines).StartScenario(f.learner, f.lab.ID, main, "")

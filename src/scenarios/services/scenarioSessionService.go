@@ -735,6 +735,12 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if install, err := lexiconInstall(s.db, job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
+	// A runtime that names its machines only at the build (the browser)
+	// runs a command in each: inline, it would hold the request until the
+	// learner's tab, which boots after it, answers.
+	if !terminalModels.SessionCapabilities(job.terminalID).HostnameAtCreate && runHostname(job.scenario) != "" {
+		return true
+	}
 	// The main machine's script is settled with the job (none on a container
 	// copied from a template build); every other machine's counts even when
 	// copied from one (setUpLabMachine skips it): at worst a build that runs
