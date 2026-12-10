@@ -48,7 +48,7 @@ import (
 // composer duplicating the key-management concern.
 type terminalComposer struct {
 	proxy         *terminalProxyClient
-	host          sessionHost
+	server        serverHost
 	catalog       *terminalCatalogService
 	repository    repositories.TerminalRepository
 	quotaService  paymentServices.QuotaService
@@ -77,7 +77,7 @@ func newTerminalComposer(
 ) *terminalComposer {
 	return &terminalComposer{
 		proxy:         proxy,
-		host:          newSessionHosts(proxy),
+		server:        serverHost{proxy: proxy},
 		catalog:       catalog,
 		repository:    repository,
 		quotaService:  quotaService,
@@ -589,7 +589,7 @@ func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComp
 	}
 	applyPlanLimits(&input, plan)
 
-	created, err := localHost{}.createSession(input.Backend, map[string]any{"expiry": input.Expiry}, userKey.APIKey)
+	created, err := browserHost{}.createSession(input.Backend, map[string]any{"expiry": input.Expiry}, userKey.APIKey)
 	if err != nil {
 		return nil, err
 	}
@@ -907,7 +907,7 @@ func warnIfFinalizedAfterTTL(reservation *models.Terminal) {
 // budget refusal for the caller, not a server error.
 func (c *terminalComposer) createSession(userID, backend string, body map[string]any, userAPIKey string) (*dto.TerminalTrainerSessionResponse, error) {
 	return withKeyBudgetRetry(c.syncKeyBudget, userID, func() (*dto.TerminalTrainerSessionResponse, error) {
-		return c.host.createSession(backend, body, userAPIKey)
+		return c.server.createSession(backend, body, userAPIKey)
 	})
 }
 
