@@ -120,7 +120,10 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 			kind = m.MachineTemplate.Kind
 		}
 		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
-			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name])}
+			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name]), NICs: []dto.RunLabNIC{}}
+		if terminalModels.SessionCapabilities(terminals[m.Name]).NeedsDeviceFit {
+			machine.MemoryMiB = LocalMachineMemoryMiB(labMachineView(&lab, m))
+		}
 		if row, ok := equipment[terminals[m.Name]]; ok {
 			machine.Distribution, machine.Size = row.ComposedDistribution, row.MachineSize
 			machine.VCPU, machine.MemoryMB = float64(row.SizeCPU)/1000, row.SizeMemoryMB
@@ -200,4 +203,38 @@ func mainMachineFirst(machines []terminalModels.Terminal, mainTerminal string) [
 		out = append(out, entry)
 	}
 	return out
+}
+
+// networkLayer is the image layer a machine the page boots needs to plug its
+// cables into the page's switch (the ocf-nic helper, network tools).
+const networkLayer = "network"
+
+// DescribeMachineNetworks gives each machine of lab its NICs, from the run's
+// cables whose state is known (the ports the run has), whether one plugs into
+// the internet, and, on a runtime that boots image layers, the layers it needs.
+// The cables' states must be drawn first.
+func DescribeMachineNetworks(lab *dto.RunLab) {
+	internet := map[string]bool{}
+	for _, sw := range lab.Switches {
+		internet[sw.Name] = sw.Kind == models.SwitchKindInternet
+	}
+	for i := range lab.Machines {
+		machine := &lab.Machines[i]
+		for _, cable := range lab.Cables {
+			if cable.Machine != machine.Name || cable.Connected == nil {
+				continue
+			}
+			machine.NICs = append(machine.NICs, dto.RunLabNIC{Port: cable.Port, Switch: cable.Switch, Vlan: cable.Vlan,
+				TaggedVlans: cable.TaggedVlans, Connected: *cable.Connected})
+			machine.Internet = machine.Internet || internet[cable.Switch]
+		}
+		if terminalModels.SessionCapabilities(machine.TerminalSessionID).ImageLayers && hasLabCable(machine.NICs, internet) {
+			machine.Layers = []string{networkLayer}
+		}
+	}
+}
+
+// hasLabCable is whether one of nics plugs into a lab switch, not the internet.
+func hasLabCable(nics []dto.RunLabNIC, internet map[string]bool) bool {
+	return slices.ContainsFunc(nics, func(nic dto.RunLabNIC) bool { return !internet[nic.Switch] })
 }

@@ -654,8 +654,8 @@ type AvailableScenarioOutput struct {
 	// Both are empty when resolution failed; BlockReason says why.
 	ResolvedDistribution string `json:"resolved_distribution,omitempty"`
 	ResolvedSize         string `json:"resolved_size,omitempty"`
-	// LocalMachineMemoryMiB is the memory of the machine a run would get in
-	// the learner's browser (services.LocalMachineMemoryMiB); absent when a
+	// LocalMachineMemoryMiB is the memory of the machines a run would get in
+	// the learner's browser, a lab's together (services.LocalRunMemoryMiB); absent when a
 	// run would go to a container. The card warns, or refuses a computer too
 	// small, with it.
 	LocalMachineMemoryMiB int `json:"local_machine_memory_mib,omitempty"`
@@ -796,12 +796,31 @@ type RunLabMachine struct {
 	// Console is how the page reaches that terminal's console; absent while
 	// the machine has no terminal.
 	Console *terminalDto.ConsoleRoute `json:"console,omitempty"`
+	// NICs are the machine's cables in the run, each on the interface named
+	// after its port, on every runtime. Internet says one plugs into the
+	// internet switch (which the plan allowed). Layers are the image layers a
+	// machine the page boots needs; MemoryMiB its memory, for the check that
+	// the learner's device has room for the run.
+	NICs      []RunLabNIC `json:"nics"`
+	Internet  bool        `json:"internet,omitempty"`
+	Layers    []string    `json:"layers,omitempty"`
+	MemoryMiB int         `json:"memory_mib,omitempty"`
 	// The equipment the machine was started with: its distribution's
 	// catalogue name, its size, and that size's vCPUs and memory.
 	Distribution string  `json:"distribution,omitempty"`
 	Size         string  `json:"size,omitempty"`
 	VCPU         float64 `json:"vcpu,omitempty"`
 	MemoryMB     int     `json:"memory_mb,omitempty"`
+}
+
+// RunLabNIC is one cable of a machine of a lab run, on the interface named
+// Port, and whether it is plugged in.
+type RunLabNIC struct {
+	Port        string `json:"port"`
+	Switch      string `json:"switch"`
+	Vlan        int    `json:"vlan,omitempty"`
+	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
+	Connected   bool   `json:"connected"`
 }
 
 // RunLabSwitch is one switch of a lab run: kind lab or internet.

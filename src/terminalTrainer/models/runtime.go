@@ -76,6 +76,9 @@ type Capabilities struct {
 	// so a finished one is ended to make room for the next.
 	OneLiveRunPerLearner bool
 	NeedsDeviceFit       bool // the learner's device must have room for it
+	// ImageLayers is whether a machine boots a base image plus the layers
+	// it needs, named for the page (the network layer for a cabled machine).
+	ImageLayers bool
 	// Console is how the learner's page reaches a machine's console.
 	Console ConsoleKind
 }
@@ -163,6 +166,7 @@ func BrowserCapabilities() Capabilities {
 		InternetRelay:        true,
 		OneLiveRunPerLearner: true,
 		NeedsDeviceFit:       true,
+		ImageLayers:          true,
 		Console:              ConsoleInPage,
 	}
 }
