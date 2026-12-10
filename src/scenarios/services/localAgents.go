@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -249,13 +250,17 @@ func Building(terminal *terminalModels.Terminal) bool {
 // MirrorOpen reports whether terminal's machine may use the Debian mirror,
 // its only way out, on the terms a container gets the internet: while its
 // world is built (a scenario's build features), and after that only when the
-// run itself has the network, which a trainer may cut. A scenario that offers
-// apps to install from the launcher keeps it for the whole run too, since the
-// installs come from it: the mirror is not the open internet.
+// run itself has the network, which a trainer may cut. A scenario one of whose
+// machines offers apps to install from the launcher keeps it for the whole run
+// too, since the installs come from it: the mirror is not the open internet.
 func MirrorOpen(terminal *terminalModels.Terminal, scenario models.Scenario) bool {
 	// ponytail: challenges get no Debian mirror in v1; lift for guests once one needs apt.
 	return terminal != nil && !casdoor.IsGuestUserID(terminal.UserID) &&
-		(Building(terminal) || scenario.MainTemplate() != nil && scenario.MainTemplate().OffersMachineApps() || terminal.HasNetwork())
+		(Building(terminal) || slices.ContainsFunc(scenario.Machines, offersApps) || terminal.HasNetwork())
+}
+
+func offersApps(m models.ScenarioMachine) bool {
+	return m.MachineTemplate != nil && m.MachineTemplate.OffersMachineApps()
 }
 
 // ReplaceMachine makes the next machine to connect terminalID's own.
