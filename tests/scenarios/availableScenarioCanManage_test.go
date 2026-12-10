@@ -61,3 +61,30 @@ func TestGetAvailableScenarios_CanManage_TeacherTrueLearnerFalse(t *testing.T) {
 	assert.Equal(t, true, canManage(teacher))
 	assert.Equal(t, false, canManage(learner))
 }
+
+// A challenge lab is public only so that visitors play it from its challenge
+// page: an administrator sees it in the launcher because of the role, so its
+// card says so, like any other lab outside the catalogue.
+func TestGetAvailableScenarios_ChallengeLab_AdminOnlyForAdministrator(t *testing.T) {
+	db := freshTestDB(t)
+	course := models.Scenario{Name: "public-course", Title: "Public course", InstanceType: "debian",
+		CreatedByID: "author", IsPublic: true}
+	challenge := models.Scenario{Name: "challenge-lab", Title: "Challenge lab", InstanceType: "debian",
+		CreatedByID: "author", IsPublic: true, Kind: models.ScenarioKindChallenge}
+	require.NoError(t, db.Create(&course).Error)
+	require.NoError(t, db.Create(&challenge).Error)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/api/v1/scenario-sessions/available", nil)
+	setupAvailableRouter(db, "platform-admin", []string{"administrator"}).ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var cards []map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &cards))
+
+	adminOnly := map[string]bool{}
+	for _, card := range cards {
+		adminOnly[card["name"].(string)] = card["admin_only"] == true
+	}
+	assert.False(t, adminOnly["public-course"], "a catalogue lab is not admin-only")
+	assert.True(t, adminOnly["challenge-lab"], "a challenge lab is admin-only")
+}
