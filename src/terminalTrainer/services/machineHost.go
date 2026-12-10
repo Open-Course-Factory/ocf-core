@@ -74,14 +74,14 @@ type MachineHost interface {
 
 // newMachineHosts is the host of each runtime, the server's calls going out
 // through proxy.
-func newMachineHosts(proxy *terminalProxyClient) ByRuntime[MachineHost] {
-	return ByRuntime[MachineHost]{Server: serverHost{proxy: proxy}, Browser: browserHost{}}
+func newMachineHosts(proxy *terminalProxyClient, db *gorm.DB) ByRuntime[MachineHost] {
+	return ByRuntime[MachineHost]{Server: serverHost{proxy: proxy}, Browser: browserHost{db: db}}
 }
 
 // NewMachineHosts is the host of each runtime for a caller outside the
 // terminal service, the scenario engine's runtimes.
 func NewMachineHosts(db *gorm.DB) ByRuntime[MachineHost] {
-	return newMachineHosts(newTerminalProxyClient(repositories.NewTerminalRepository(db)))
+	return newMachineHosts(newTerminalProxyClient(repositories.NewTerminalRepository(db)), db)
 }
 
 var (

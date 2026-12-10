@@ -1,10 +1,12 @@
 package terminalTrainer_tests
 
 import (
+	"fmt"
 	"testing"
 
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
+	"soli/formations/src/terminalTrainer/services"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,4 +50,33 @@ func TestStartLocalLabRun_KeepsOneRowPerMachineAndAsksTTBackendNothing(t *testin
 	assert.Equal(t, rows[0].SessionID, started.SessionID, "the answer is the main machine's")
 	assert.Equal(t, []models.LabPort{{Port: "eth1", Switch: "lan", Vlan: 10, Connected: true}}, rows[0].LabPorts)
 	assert.Len(t, rows[1].LabPorts, 2)
+}
+
+// Core keeps a browser lab run's cables: a cut is recorded, read back as the
+// run's port states, and handed to the page's observer; a port the run does
+// not have is refused.
+func TestBrowserLabRun_SetPort_IsRecordedAndToldToThePage(t *testing.T) {
+	svc, _, userID, plan, _ := localSessionFixtureWithDB(t)
+	started, err := svc.StartLocalLabRun(userID, browserLabRunInput(), plan)
+	require.NoError(t, err)
+	var told []string
+	services.SetLabPortObserver(func(runSessionID, machine, port string, connected bool) {
+		told = append(told, fmt.Sprintf("%s %s/%s %v", runSessionID, machine, port, connected))
+	})
+	t.Cleanup(func() { services.SetLabPortObserver(nil) })
+
+	require.NoError(t, svc.SetLabPort(started.SessionID, "router", "eth1", false))
+
+	state, err := svc.LabState(started.SessionID)
+	require.NoError(t, err)
+	require.NotNil(t, state.RewiringSupported)
+	assert.True(t, *state.RewiringSupported)
+	assert.ElementsMatch(t, []dto.LabPortState{
+		{Machine: "pc", Port: "eth1", Connected: true},
+		{Machine: "router", Port: "eth1", Connected: false},
+		{Machine: "router", Port: "eth0", Connected: true},
+	}, state.Ports)
+	assert.Equal(t, []string{started.SessionID + " router/eth1 false"}, told)
+
+	assert.ErrorIs(t, svc.SetLabPort(started.SessionID, "router", "eth7", false), services.ErrNoSuchLabPort)
 }
