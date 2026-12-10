@@ -94,13 +94,13 @@ func TestLaunchLab_EveryMachineCopiedFromItsBuild_NoSetupScriptRuns(t *testing.T
 	}
 }
 
-// tt-backend lost a build: the run starts again with no build at all, every
-// machine runs its setup script, and the builds it asked for are asked for
-// again.
+// tt-backend lost the router's build: the run starts again with no build at
+// all, every machine runs its setup script, and the router's build alone is
+// forgotten and asked for again.
 func TestLaunchLab_TemplateBuildMissingOnTheBackend_RunStartsAgainWithoutBuilds(t *testing.T) {
 	f := newLabRunFixture(t, true)
 	hashes := prebuildLabMachines(t, f, "main", "router")
-	f.tt.missingBuilds = 1
+	f.tt.lostBuildOf = "router"
 
 	w := f.launch(t)
 
@@ -110,15 +110,18 @@ func TestLaunchLab_TemplateBuildMissingOnTheBackend_RunStartsAgainWithoutBuilds(
 	}
 	terminals := f.labTerminals(t)
 	require.Len(t, terminals, 2)
-	assert.Empty(t, terminals["router"].TemplateBuild)
-	assert.Contains(t, strings.Join(f.tt.scriptsOn(terminals["router"].SessionID), "\n"), "router-setup")
-	for _, hash := range hashes {
-		builds := storedBuilds(f.db, hash)
-		require.Len(t, builds, 1)
-		assert.NotEqual(t, models.TemplateBuildReady, builds[0].Status, "the run forgets build %s", hash)
+	for name, terminal := range terminals {
+		assert.Empty(t, terminal.TemplateBuild, name)
 	}
-	require.Eventually(t, func() bool { return f.tt.callsTo(http.MethodPost+" /1.0/admin/template-builds") == len(hashes) },
-		5*time.Second, 20*time.Millisecond, "each build is asked for again")
+	assert.Contains(t, strings.Join(f.tt.scriptsOn(terminals["router"].SessionID), "\n"), "router-setup")
+	require.Eventually(t, func() bool {
+		builds := storedBuilds(f.db, hashes["router"])
+		return len(builds) == 1 && builds[0].Status == models.TemplateBuildBuilding
+	}, 5*time.Second, 20*time.Millisecond, "the router's build is asked for again, and its answer kept")
+	assert.Equal(t, 1, f.tt.callsTo(http.MethodPost+" /1.0/admin/template-builds"))
+	mainBuilds := storedBuilds(f.db, hashes["main"])
+	require.Len(t, mainBuilds, 1)
+	assert.Equal(t, models.TemplateBuildReady, mainBuilds[0].Status, "the main machine's build is kept")
 }
 
 // callsTo counts the calls to call ("METHOD /path") that no other case answers.

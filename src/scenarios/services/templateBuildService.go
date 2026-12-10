@@ -348,9 +348,8 @@ type labRunStarter interface {
 
 // StartLabRun starts run, the lab run of lab in locale, each machine copied
 // from its build as StartMachineSession copies a lone machine. tt-backend
-// missing any of the builds starts the whole run again without builds, and
-// forgets every build it asked for: its answer does not say which one it
-// lost, and asking a backend again for a build it holds costs little.
+// missing a build starts the whole run again without builds, and forgets the
+// build its refusal names (forgetBuildsNamedIn).
 func StartLabRun(db *gorm.DB, starter labRunStarter, userID string, lab *models.Scenario, locale string, run ttDto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
 	run.Machines = slices.Clone(run.Machines)
 	copied := copyLabMachineBuilds(db, lab, locale, run.Machines)
@@ -358,11 +357,26 @@ func StartLabRun(db *gorm.DB, starter labRunStarter, userID string, lab *models.
 	if len(copied) == 0 || !errors.Is(err, ttServices.ErrTemplateBuildMissing) {
 		return session, err
 	}
-	for i, template := range copied {
-		forgetLostBuild(db, template, run.Machines[i].Session.Backend)
+	forgetBuildsNamedIn(db, err, copied, run.Machines)
+	for i := range copied {
 		run.Machines[i].Session.TemplateBuild = ""
 	}
 	return starter.StartLabRun(userID, run, plan)
+}
+
+// forgetBuildsNamedIn forgets, once each, the builds of copied that
+// tt-backend's refusal names as lost. Its other builds stay ready: they serve
+// lone runs too, and nothing asks for them again while the platform switch is
+// off (forgetLostBuild).
+func forgetBuildsNamedIn(db *gorm.DB, refusal error, copied map[int]models.MachineTemplate, machines []ttDto.LabRunMachine) {
+	forgotten := map[string]bool{}
+	for i, template := range copied {
+		if forgotten[template.RecipeHash] || !strings.Contains(refusal.Error(), template.RecipeHash) {
+			continue
+		}
+		forgotten[template.RecipeHash] = true
+		forgetLostBuild(db, template, machines[i].Session.Backend)
+	}
 }
 
 // copyLabMachineBuilds names on each of machines the build it copies, by the
