@@ -32,11 +32,12 @@ func NewLocalMachineService(agents *LocalAgents, bootWait, replyGrace time.Durat
 }
 
 func (s *LocalMachineService) ExecInContainer(sessionID string, command []string, env map[string]string, timeout int) (int, string, string, error) {
-	call, err := s.agents.await(sessionID, s.bootWait)
+	agentTerminal, machine := s.agents.agentOf(sessionID)
+	call, err := s.agents.await(agentTerminal, s.bootWait)
 	if err != nil {
 		return -1, "", "", err
 	}
-	reply, err := call(agentRequest{Op: "exec", Command: command, Env: env, Timeout: timeout},
+	reply, err := call(agentRequest{Op: "exec", Machine: machine, Command: command, Env: env, Timeout: timeout},
 		time.Duration(timeout)*time.Second+s.replyGrace)
 	if err != nil {
 		return -1, "", "", err
@@ -68,11 +69,12 @@ func (s *LocalMachineService) PushFile(sessionID string, targetPath string, cont
 
 // WriteToConsole types text into the learner's shell, as one line.
 func (s *LocalMachineService) WriteToConsole(sessionID string, text string) error {
-	call, err := s.agents.await(sessionID, s.bootWait)
+	agentTerminal, machine := s.agents.agentOf(sessionID)
+	call, err := s.agents.await(agentTerminal, s.bootWait)
 	if err != nil {
 		return err
 	}
-	reply, err := call(agentRequest{Op: "console", Data: text + "\n"}, s.replyGrace)
+	reply, err := call(agentRequest{Op: "console", Machine: machine, Data: text + "\n"}, s.replyGrace)
 	if err != nil {
 		return err
 	}
