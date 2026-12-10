@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -176,6 +177,31 @@ func TestLocalAgent_VerifyPassesOnlyOnExitZero(t *testing.T) {
 	passed, _, err = f.machines().VerifyStep(f.terminal, step)
 	require.NoError(t, err)
 	assert.True(t, passed)
+}
+
+// A tab that attaches while the engine checks for it is found, not taken for
+// one that connected and left: its claim on the terminal row and its socket
+// are recorded together, so a claim read after an empty socket check means
+// the socket is there now. The tab attaches here inside the engine's read of
+// the terminal row, the moment that read used to misjudge.
+func TestLocalAgent_ATabAttachingDuringTheCheckIsFound(t *testing.T) {
+	f := newAgentFixture(t)
+	var armed atomic.Bool
+	require.NoError(t, f.db.Callback().Query().Before("gorm:query").Register("attach_during_check", func(tx *gorm.DB) {
+		if tx.Statement.Table != "terminals" || !armed.CompareAndSwap(true, false) {
+			return
+		}
+		conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+		serveAgent(conn, func(req agentRequest) any { return map[string]any{"id": req.ID, "exit_code": 0} })
+		require.Eventually(t, func() bool { return f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
+	}))
+	// The database is the package's shared one.
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove("attach_during_check") })
+
+	armed.Store(true)
+	code, _, _, err := f.machines().ExecInContainer(f.terminal, []string{"true"}, nil, 5)
+	require.NoError(t, err)
+	assert.Equal(t, 0, code)
 }
 
 // A missing or dead agent is a clear error, never a pass.

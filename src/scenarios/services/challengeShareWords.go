@@ -14,13 +14,19 @@ type ShareWords struct {
 	challenge, solvedIn, yourTurn, noAccount string
 	noHint, oneHint, manyHints               string
 	expert                                   string
+	// listTitle and listHook preview the challenges' list page.
+	listTitle, listHook string
 }
 
 var shareWords = map[string]ShareWords{
 	"fr": {Lang: "fr", challenge: "Défi", solvedIn: "J'ai réussi le défi en", yourTurn: "Et vous ?",
-		noAccount: "Sans compte, dans votre navigateur", noHint: "sans indice", oneHint: "1 indice", manyHints: "%d indices", expert: "Expert"},
+		noAccount: "Sans compte, dans votre navigateur", noHint: "sans indice", oneHint: "1 indice", manyHints: "%d indices", expert: "Expert",
+		listTitle: "Les défis Labinux · Un défi Linux chaque mardi",
+		listHook:  "Chaque mardi, un nouveau défi Linux gratuit, à jouer dans le navigateur, sans compte."},
 	"en": {Lang: "en", challenge: "Challenge", solvedIn: "I solved the challenge in", yourTurn: "Can you beat it?",
-		noAccount: "No account, in your browser", noHint: "no hints", oneHint: "1 hint", manyHints: "%d hints", expert: "Expert"},
+		noAccount: "No account, in your browser", noHint: "no hints", oneHint: "1 hint", manyHints: "%d hints", expert: "Expert",
+		listTitle: "Labinux challenges · A Linux challenge every Tuesday",
+		listHook:  "A new free Linux challenge every Tuesday, played in your browser, no account needed."},
 }
 
 // ShareWordsFor is lang's words; any language but English reads French, the
@@ -73,3 +79,7 @@ func (w ShareWords) Hook(challenge *models.Challenge) string {
 	}
 	return challenge.HookFr
 }
+
+// ListTitle and ListHook preview the challenges' list page.
+func (w ShareWords) ListTitle() string { return w.listTitle }
+func (w ShareWords) ListHook() string  { return w.listHook }

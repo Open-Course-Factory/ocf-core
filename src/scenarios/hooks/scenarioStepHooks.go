@@ -178,7 +178,7 @@ func CanSeeScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenario *
 // org/group ids once and match in memory if the table grows past that.
 func ListableScenarioIDs(db *gorm.DB, groupSvc groupServices.GroupService, userID string) ([]string, error) {
 	var scenarios []models.Scenario
-	if err := db.Select("id", "created_by_id", "organization_id", "is_public", "archived_at").Find(&scenarios).Error; err != nil {
+	if err := db.Select("id", "created_by_id", "organization_id", "is_public", "archived_at", "kind").Find(&scenarios).Error; err != nil {
 		return nil, fmt.Errorf("load scenarios for scoping: %w", err)
 	}
 	ids := make([]string, 0, len(scenarios))

@@ -5,18 +5,19 @@ import "gorm.io/gorm"
 // PublicCatalogue is the one definition of "public scenario": a platform
 // scenario (no organisation) flagged public. An organisation's scenarios
 // never leave the organisation, so the flag is ignored on them here and
-// refused on write by ScenarioAuthorizationHook. Every reader — learner
-// catalogue, editor list, class picker, copy sources — goes through this
-// scope so they cannot disagree.
+// refused on write by ScenarioAuthorizationHook. A challenge lab is public
+// only so that visitors play it from its challenge page, so it stays out of
+// the catalogue. Every reader — learner catalogue, editor list, class picker,
+// copy sources — goes through this scope so they cannot disagree.
 func PublicCatalogue(db *gorm.DB) *gorm.DB {
-	return NotArchived(db).Where("scenarios.is_public = ? AND scenarios.organization_id IS NULL", true)
+	return NotArchived(db).Where("scenarios.is_public = ? AND scenarios.organization_id IS NULL AND scenarios.kind <> ?", true, ScenarioKindChallenge)
 }
 
 // InPublicCatalogue is PublicCatalogue for a scenario already in memory. Keep
 // the two in step: the scope is what the database filters, this is what a
 // controller decides about one row.
 func (s *Scenario) InPublicCatalogue() bool {
-	return s.IsPublic && s.OrganizationID == nil && s.ArchivedAt == nil
+	return s.IsPublic && s.OrganizationID == nil && s.ArchivedAt == nil && s.Kind != ScenarioKindChallenge
 }
 
 // BeforeSave keeps the flag honest on every write path that carries a struct

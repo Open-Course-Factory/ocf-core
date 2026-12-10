@@ -396,8 +396,11 @@ func (c *challengeController) GetOpenGraph(ctx *gin.Context) {
 		title: "Labinux", description: "Des labs Linux et DevOps qui tournent dans votre navigateur.",
 		pageURL: services.FrontendBaseURL() + ctx.Query("path"),
 	}
+	words := services.ShareWordsFor(ctx.Query("lang"))
 	if challenge := c.challengeOfPage(ctx.Query("path")); challenge != nil {
-		preview = challengePreview(challenge, ctx.Query("r"), services.ShareWordsFor(ctx.Query("lang")))
+		preview = challengePreview(challenge, ctx.Query("r"), words)
+	} else if strings.TrimSuffix(ctx.Query("path"), "/") == "/challenges" {
+		preview = c.listPreview(words)
 	}
 	ctx.Header("Cache-Control", "public, max-age=60")
 	ctx.Data(http.StatusOK, "text/html; charset=utf-8", []byte(openGraphTags(preview)))
@@ -420,6 +423,24 @@ func (c *challengeController) challengeOfPage(page string) *models.Challenge {
 		return nil
 	}
 	return &challenge
+}
+
+// listPreview is the challenges' list page: the weekly challenge's words, and
+// the latest published challenge's picture. With none published, no picture.
+func (c *challengeController) listPreview(words services.ShareWords) openGraphPreview {
+	query := ""
+	if words.Lang != "fr" {
+		query = "?lang=" + words.Lang
+	}
+	preview := openGraphPreview{
+		title: words.ListTitle(), description: words.ListHook(),
+		pageURL: services.FrontendBaseURL() + "/challenges" + query,
+	}
+	var latest models.Challenge
+	if c.db.Omit("card_background").Scopes(services.PublishedChallenges(time.Now())).Order("number DESC").First(&latest).Error == nil {
+		preview.image = challengePreview(&latest, "", words).image
+	}
+	return preview
 }
 
 // challengePreview is the challenge's own card, or the result share carries
