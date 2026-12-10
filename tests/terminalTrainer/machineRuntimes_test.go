@@ -44,8 +44,9 @@ func TestMachineHosts_Capabilities_DeclareTodaysDifferences(t *testing.T) {
 
 	browser := hosts.For(terminalServices.BrowserRuntime)
 	assert.Equal(t, terminalServices.BrowserRuntime, browser.Name())
-	assert.Equal(t, terminalServices.Capabilities{MaxMachines: 1, MaxPortsPerMachine: 1, Internet: true, InternetRelay: true,
-		OneLiveRunPerLearner: true, NeedsDeviceFit: true, Console: models.ConsoleInPage}, browser.Capabilities(false))
+	assert.Equal(t, terminalServices.Capabilities{MaxMachines: 4, MaxSwitches: 8, MaxPortsPerMachine: 4, Rewiring: true, VLANs: true,
+		PacketCapture: true, Internet: true, InternetRelay: true, OneLiveRunPerLearner: true, NeedsDeviceFit: true,
+		Console: models.ConsoleInPage}, browser.Capabilities(false))
 }
 
 func TestRuntimeCapabilities_ReadsReproduceTodaysRuntimeChecks(t *testing.T) {
@@ -54,10 +55,11 @@ func TestRuntimeCapabilities_ReadsReproduceTodaysRuntimeChecks(t *testing.T) {
 	assert.False(t, server.InternetRelay || server.OneLiveRunPerLearner)
 
 	browser := models.SessionCapabilities(models.LocalSessionIDPrefix + "1")
-	assert.False(t, browser.ServerRecord || browser.StartsAhead || browser.HostnameAtCreate || browser.RunsLabRuns())
-	assert.True(t, browser.Holds(1, 0), "a browser run holds one machine")
-	assert.False(t, browser.Holds(2, 0), "a browser run holds no second machine")
-	assert.False(t, browser.Holds(1, 1), "a browser run holds no switch")
+	assert.False(t, browser.ServerRecord || browser.StartsAhead || browser.HostnameAtCreate)
+	assert.True(t, browser.RunsLabRuns())
+	assert.True(t, browser.Holds(4, 8, 4), "a browser run holds four machines on eight switches")
+	assert.False(t, browser.Holds(5, 0, 0), "a browser run holds no fifth machine")
+	assert.False(t, browser.Holds(1, 0, 5), "a browser machine takes no fifth cable")
 
 	lab := models.TerminalCapabilities(&models.Terminal{SessionID: "m1", LabRunID: "run"})
 	assert.False(t, lab.Persistence, "a machine of a lab run is ephemeral")
@@ -68,7 +70,7 @@ func TestRuntimeCapabilities_ReadsReproduceTodaysRuntimeChecks(t *testing.T) {
 func TestTerminalOutput_DescribesItsRuntime(t *testing.T) {
 	local := dto.TerminalModelToTerminalOutput(&models.Terminal{SessionID: models.LocalSessionIDPrefix + "1"})
 	assert.Equal(t, models.RuntimeBrowser, local.Runtime)
-	assert.Equal(t, dto.RuntimeCapabilities{NeedsDeviceFit: true}, local.Capabilities)
+	assert.Equal(t, dto.RuntimeCapabilities{Rewiring: true, PacketCapture: true, NeedsDeviceFit: true}, local.Capabilities)
 
 	labMachine := dto.TerminalModelToTerminalOutput(&models.Terminal{SessionID: "m1", LabRunID: "run"})
 	assert.Equal(t, models.RuntimeServer, labMachine.Runtime)

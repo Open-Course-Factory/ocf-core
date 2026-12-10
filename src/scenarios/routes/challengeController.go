@@ -665,8 +665,12 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 		return nil, false
 	}
 	decision, err := services.ReadMachineSwitches(c.db).RunMachine(c.db, &scenario, services.RunRequest{Plan: &guestPlan})
-	// A guest has no budget on a server.
-	if err != nil || terminalModels.RuntimeCapabilities(decision.Machine, false).ServerBudget || scenario.IsArchived() {
+	// A guest has no budget on a server, and a guest's start (startGuestRun)
+	// starts one machine.
+	// ponytail: guests get no lab run yet; give StartGuestLocalSession the
+	// run's machines, counted against the guest cap, when a challenge needs one.
+	if err != nil || terminalModels.RuntimeCapabilities(decision.Machine, false).ServerBudget || services.IsLabRun(&scenario) ||
+		scenario.IsArchived() {
 		errors.Respond(ctx, http.StatusConflict, "This challenge cannot run in the browser")
 		return nil, false
 	}

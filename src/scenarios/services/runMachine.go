@@ -21,9 +21,9 @@ import (
 // more exposed than to a root learner in a container.
 var ErrScenarioNeedsContainer = errors.New("this scenario must run in a container: its checks cannot be trusted on a machine in your browser")
 
-// ErrLabRunNeedsContainers refuses a lab of several machines a run in the
-// learner's browser, which holds one machine.
-var ErrLabRunNeedsContainers = errors.New("this lab has several machines: it runs in containers only, not in your browser")
+// ErrLabRunNeedsContainers refuses a run in the learner's browser of a lab
+// larger than a browser run holds (BrowserCapabilities).
+var ErrLabRunNeedsContainers = errors.New("this lab has more machines, switches or cables than your browser can run: it runs in containers only")
 
 // ErrMachineNeedsServer refuses a run in the learner's browser of a machine
 // the browser cannot build: a virtual machine, or one with extra disks.
@@ -87,10 +87,11 @@ type MachineContext struct {
 	Assigned bool
 	// What the learner could fake if they owned the machine.
 	Exam, CrashTraps bool
-	// Machines and Switches are the lab's, which a browser run must hold.
-	Machines, Switches int
-	// VM and ExtraDisks: the main machine is a virtual machine, or has extra
-	// disks, which a browser run must be able to build.
+	// Machines and Switches are the lab's, and PortsPerMachine the most
+	// cables on one of its machines, which a browser run must hold.
+	Machines, Switches, PortsPerMachine int
+	// VM and ExtraDisks: a machine of the lab is a virtual machine, or has
+	// extra disks, which a browser run must be able to build.
 	VM, ExtraDisks bool
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
@@ -134,7 +135,7 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 // localRefusal says why a run that would go local cannot, nil when it can.
 func localRefusal(ctx MachineContext) error {
 	browser := terminalModels.BrowserCapabilities()
-	if !browser.Holds(ctx.Machines, ctx.Switches) {
+	if !browser.Holds(ctx.Machines, ctx.Switches, ctx.PortsPerMachine) {
 		return ErrLabRunNeedsContainers
 	}
 	if (ctx.VM && !browser.VMs) || (ctx.ExtraDisks && !browser.ExtraDisks) {
@@ -175,6 +176,14 @@ func budgetDecides(ctx MachineContext) bool {
 		ctx.PlanSetting == paymentModels.LocalMachinesAllowed
 }
 
+func isVirtualMachine(m models.ScenarioMachine) bool {
+	return m.MachineTemplate != nil && m.MachineTemplate.InstanceKind == models.InstanceKindVM
+}
+
+func hasExtraDisks(m models.ScenarioMachine) bool {
+	return m.MachineTemplate != nil && len(m.MachineTemplate.Disks) > 0
+}
+
 // RunRequest is what a new run brings to the machine decision.
 type RunRequest struct {
 	// Plan is the learner's plan; nil: no plan, so off.
@@ -199,15 +208,17 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 	if machine.NeedsDesktop() && !sw.Desktop {
 		return MachineDecision{}, ErrScenarioNeedsDesktop
 	}
+	network := models.LabNetwork{Machines: scenario.Machines, Switches: scenario.Switches, Cables: scenario.Cables}
 	ctx := MachineContext{
 		SwitchOn:        sw.Local,
 		ScenarioMachine: scenario.Machine,
 		Assigned:        req.Assigned,
 		CrashTraps:      scenario.CrashTraps,
-		Machines:        len(scenario.Machines),
-		Switches:        len(scenario.Switches),
-		VM:              machine.InstanceKind == models.InstanceKindVM,
-		ExtraDisks:      len(machine.Disks) > 0,
+		Machines:        len(network.Machines),
+		Switches:        len(network.Switches),
+		PortsPerMachine: network.MostCablesOnAMachine(),
+		VM:              slices.ContainsFunc(scenario.Machines, isVirtualMachine),
+		ExtraDisks:      slices.ContainsFunc(scenario.Machines, hasExtraDisks),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
 	}

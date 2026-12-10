@@ -8,10 +8,13 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 const (
@@ -237,17 +240,26 @@ func TestRunMachine_AsksTheBudgetOnlyWhenItDecides(t *testing.T) {
 	assert.Equal(t, 1, asked, "not asked when the plan's table decides")
 }
 
-// A lab of several machines runs in containers: set to Local it is refused,
-// set to By account it goes to Incus.
-func TestRunMachine_LabOfSeveralMachines_NeverLocal(t *testing.T) {
+// A lab the browser holds (BrowserCapabilities) may run there: two machines
+// set to Local go to the browser.
+func TestRunMachine_LabTheBrowserHolds_GoesLocal(t *testing.T) {
 	db := freshTestDB(t)
 	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
-	lab := models.Scenario{Name: "network-local", Title: "Network", CreatedByID: "author", Machine: models.ScenarioMachineLocal,
-		Machines: []models.ScenarioMachine{
-			{MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}},
-			{Name: "client", Order: 1, MachineTemplate: &models.MachineTemplate{InstanceType: "debian", Name: "client"}},
-		}}
-	require.NoError(t, db.Create(&lab).Error)
+	lab := localLabOf(t, db, 2)
+	plan := &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesByAccountDefault}
+
+	got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
+
+	require.NoError(t, err)
+	assert.Equal(t, local, got.Machine)
+}
+
+// A lab beyond what the browser holds runs in containers: set to Local it is
+// refused, set to By account it goes to Incus.
+func TestRunMachine_LabBeyondTheBrowser_NeverLocal(t *testing.T) {
+	db := freshTestDB(t)
+	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
+	lab := localLabOf(t, db, terminalModels.BrowserCapabilities().MaxMachines+1)
 	plan := &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesByAccountDefault}
 
 	_, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
@@ -257,6 +269,19 @@ func TestRunMachine_LabOfSeveralMachines_NeverLocal(t *testing.T) {
 	got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
 	require.NoError(t, err)
 	assert.Equal(t, incus, got.Machine)
+}
+
+// localLabOf is a Local lab of machines machines.
+func localLabOf(t *testing.T, db *gorm.DB, machines int) models.Scenario {
+	t.Helper()
+	lab := models.Scenario{Name: "network-local-" + uuid.NewString()[:8], Title: "Network", CreatedByID: "author", Machine: models.ScenarioMachineLocal,
+		Machines: []models.ScenarioMachine{{MachineTemplate: &models.MachineTemplate{InstanceType: "debian"}}}}
+	for i := 1; i < machines; i++ {
+		name := fmt.Sprintf("client%d", i)
+		lab.Machines = append(lab.Machines, models.ScenarioMachine{Name: name, Order: i, MachineTemplate: &models.MachineTemplate{InstanceType: "debian", Name: name}})
+	}
+	require.NoError(t, db.Create(&lab).Error)
+	return lab
 }
 
 // Bug 2 of the runtimes design: a machine the browser cannot build, a virtual

@@ -71,7 +71,7 @@ func (g labPartGuard) authorize(ctx *hooks.HookContext, labID uuid.UUID) (*model
 // refuseLocalLabRun refuses a lab that runs in the browser (machine policy)
 // with the network it would have.
 func refuseLocalLabRun(machine string, network models.LabNetwork) error {
-	if problem := models.LocalLabRunProblem(machine, len(network.Machines), len(network.Switches)); problem != "" {
+	if problem := models.LocalLabRunProblem(machine, network); problem != "" {
 		return entityErrors.NewValidationError("machine", problem)
 	}
 	return nil
