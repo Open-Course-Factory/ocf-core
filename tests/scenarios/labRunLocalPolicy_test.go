@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
@@ -76,4 +77,25 @@ func TestLabRunLocalPolicy_NoMachineOnAnotherDistribution(t *testing.T) {
 	code, body = f.addMachine(t, f.as(t, f.author), "poste", 1)
 	require.Equal(t, http.StatusCreated, code, body)
 	assert.Error(t, f.setLabMachinePolicy(t, models.ScenarioMachineLocal))
+}
+
+// A desktop workstation is a machine on a desktop template: a Local lab that
+// has its one desktop takes no second, added or made by moving a machine to
+// such a template.
+func TestLabRunLocalPolicy_NoSecondDesktop(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)
+	r := f.as(t, f.author)
+	code, server := f.addMachine(t, r, "server", 1)
+	require.Equal(t, http.StatusCreated, code, server)
+	f.template = makeTemplate(t, f.db, "desktop", f.lab.OrganizationID, false)
+	require.NoError(t, f.db.Model(&f.template).Update("machine_display", models.ScenarioMachineDisplayDesktop).Error)
+	code, body := f.addMachine(t, r, "desk", 2)
+	require.Equal(t, http.StatusCreated, code, body)
+
+	code, body = f.addMachine(t, r, "desk2", 3)
+	assert.Equal(t, http.StatusBadRequest, code, body)
+	w := callTemplates(t, r, http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+server["id"].(string), map[string]any{"machine_template_id": f.template.ID})
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "desktop")
 }
