@@ -805,6 +805,9 @@ type RunLabMachine struct {
 	Internet  bool        `json:"internet,omitempty"`
 	Layers    []string    `json:"layers,omitempty"`
 	MemoryMiB int         `json:"memory_mib,omitempty"`
+	// Relay is how a machine the page runs on the internet switch reaches the
+	// internet (terminalServices.LocalMachineRelayFor); absent, it has none.
+	Relay *terminalDto.LocalMachineRelayAccess `json:"relay,omitempty"`
 	// SessionUser is the uid the machine's console runs as, its template's;
 	// absent, root, on every runtime.
 	SessionUser *int `json:"session_user,omitempty"`

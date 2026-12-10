@@ -2,6 +2,7 @@ package scenarios_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -134,4 +135,19 @@ func TestBrowserLabRun_AConsoleOpeningIsTheNamedMachines(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the console opening was not reported")
 	}
+}
+
+// Every machine of a browser lab run reaches the Debian mirror through its
+// run's tab: the key that tab announced, while the run may use the mirror.
+func TestMirrorAccess_AnotherMachineOfABrowserLabRunUsesItsRunsTab(t *testing.T) {
+	f, router := browserLabFixture(t)
+	f.setTerminal(t, map[string]any{"composed_features": `{"network":true}`})
+	switchLocalMachines(t, f.db, true)
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.NotNil(t, conn)
+	key := uuid.NewString()
+	require.NoError(t, conn.WriteJSON(map[string]string{"event": "mirror_key", "key": key}))
+
+	require.Eventually(t, func() bool { return f.mirrorAccess(t, router, key) == http.StatusNoContent }, time.Second, 10*time.Millisecond)
+	assert.Equal(t, http.StatusForbidden, f.mirrorAccess(t, router, uuid.NewString()), "another key")
 }

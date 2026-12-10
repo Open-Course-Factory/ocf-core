@@ -13,6 +13,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 // ErrRunMachineMissing is a step naming a machine its run does not have.
@@ -213,9 +214,10 @@ const networkLayer = "network"
 
 // DescribeMachineNetworks gives each machine of lab its NICs, from the run's
 // cables whose state is known (the ports the run has), whether one plugs into
-// the internet, and, on a runtime that boots image layers, the layers it needs.
+// the internet and, on a runtime that reaches it through relays, its relay
+// access, and, on a runtime that boots image layers, the layers it needs.
 // The cables' states must be drawn first.
-func DescribeMachineNetworks(lab *dto.RunLab) {
+func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
 	internet := map[string]bool{}
 	for _, sw := range lab.Switches {
 		internet[sw.Name] = sw.Kind == models.SwitchKindInternet
@@ -230,7 +232,11 @@ func DescribeMachineNetworks(lab *dto.RunLab) {
 				TaggedVlans: cable.TaggedVlans, Connected: *cable.Connected})
 			machine.Internet = machine.Internet || internet[cable.Switch]
 		}
-		if terminalModels.SessionCapabilities(machine.TerminalSessionID).ImageLayers && hasLabCable(machine.NICs, internet) {
+		capabilities := terminalModels.SessionCapabilities(machine.TerminalSessionID)
+		if machine.Internet && capabilities.InternetRelay {
+			machine.Relay = terminalServices.LocalMachineRelayFor(db, machine.TerminalSessionID)
+		}
+		if capabilities.ImageLayers && hasLabCable(machine.NICs, internet) {
 			machine.Layers = []string{networkLayer}
 		}
 	}
