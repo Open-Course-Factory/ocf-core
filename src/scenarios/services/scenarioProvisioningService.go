@@ -277,8 +277,7 @@ func resolveDistribution(scenario models.Scenario, distributions []terminalDto.T
 	}
 
 	for _, dist := range distributions {
-		// Match OS type
-		if machine.OsType != "" && dist.OsType != machine.OsType {
+		if !machine.AcceptsOsType(dist.OsType) {
 			continue
 		}
 		// Check distribution supports all required features

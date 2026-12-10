@@ -145,8 +145,17 @@ func (browserRuntime) Provision(lab models.Scenario, _ *uuid.UUID, _ *paymentMod
 	return LocalProvisioning(lab), nil
 }
 
+// StartRun refuses a lab that changed since its run was placed in the
+// browser (a rebuild keeps the run's runtime) into one the browser cannot run.
 func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
+	network := models.LabNetwork{Machines: spec.Lab.Machines, Switches: spec.Lab.Switches, Cables: spec.Lab.Cables}
+	if !network.BootsOn(r.Capabilities(false).Images) {
+		return nil, ErrNoBrowserImage
+	}
 	if IsLabRun(spec.Lab) {
+		if !network.FitsIn(r.Capabilities(true)) {
+			return nil, ErrLabRunNeedsContainers
+		}
 		return r.startLabRun(spec)
 	}
 	input, err := spec.Main.ComposedSessionInput(r.db, spec.UserID, spec.Lab, "", spec.OrgID, spec.Plan)
@@ -157,13 +166,8 @@ func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, 
 }
 
 // startLabRun starts every machine of the lab in the tab, each provisioned
-// for the browser, with its cables. A lab that outgrew the browser since its
-// run was placed there (a rebuild keeps the run's runtime) is refused.
+// for the browser, with its cables.
 func (r browserRuntime) startLabRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
-	network := models.LabNetwork{Machines: spec.Lab.Machines, Switches: spec.Lab.Switches, Cables: spec.Lab.Cables}
-	if !network.FitsIn(r.Capabilities(true)) {
-		return nil, ErrLabRunNeedsContainers
-	}
 	inTheTab := func(view models.Scenario) (ScenarioProvisioning, error) { return LocalProvisioning(view), nil }
 	run, err := r.provisioning.LabRunInput(spec.Lab, spec.Main, inTheTab, spec.UserID, "", spec.OrgID, spec.Plan)
 	if err != nil {

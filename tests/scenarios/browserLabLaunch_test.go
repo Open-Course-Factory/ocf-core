@@ -262,3 +262,29 @@ func TestLaunchLab_InTheBrowser_InternetFollowsThePlan(t *testing.T) {
 	assert.False(t, gateway.Internet)
 	assert.Empty(t, gateway.NICs)
 }
+
+// A browser lab one of whose machines is not Debian, the browser's only
+// image, is refused as having no compatible environment, as a server with no
+// image for it refuses it, and nothing is started.
+func TestLaunchLab_InTheBrowser_AMachineOnAnotherDistributionIsRefused(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("os_type", "apk").Error)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "No compatible environment")
+	assert.Empty(t, f.labTerminals(t))
+}
+
+// The author is told when setting a lab to the browser that one of its
+// machines needs another distribution.
+func TestLocalLabRunProblem_AMachineOnAnotherDistribution(t *testing.T) {
+	network := models.LabNetwork{Machines: []models.ScenarioMachine{
+		{MachineTemplate: &models.MachineTemplate{OsType: "deb"}},
+		{Name: "poste", Order: 1, MachineTemplate: &models.MachineTemplate{CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "alpine", OsType: "apk"}}}},
+	}}
+
+	assert.NotEmpty(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, network))
+	assert.Empty(t, models.LocalLabRunProblem(models.ScenarioMachineIncus, network))
+}

@@ -221,7 +221,14 @@ func (h *labMachineHook) validateNewMachine(ctx *hooks.HookContext, lab *models.
 	if err != nil {
 		return err
 	}
-	if err := refuseLocalLabRun(lab.Machine, network.WithMachine(*machine)); err != nil {
+	added := *machine
+	if added.MachineTemplate == nil {
+		var template models.MachineTemplate
+		if err := h.db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", added.MachineTemplateID).Error; err == nil {
+			added.MachineTemplate = &template
+		}
+	}
+	if err := refuseLocalLabRun(lab.Machine, network.WithMachine(added)); err != nil {
 		return err
 	}
 	if err := h.requireRoomForMachines(len(network.Machines) + 1); err != nil {

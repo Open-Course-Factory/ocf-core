@@ -25,6 +25,10 @@ var ErrScenarioNeedsContainer = errors.New("this scenario must run in a containe
 // larger than a browser run holds (BrowserCapabilities).
 var ErrLabRunNeedsContainers = errors.New("this lab has more machines, switches or cables than your browser can run: it runs in containers only")
 
+// ErrNoBrowserImage refuses a run in the learner's browser of a lab one of
+// whose machines needs a distribution the browser does not boot.
+var ErrNoBrowserImage = errors.New("this lab's machines need a distribution your browser cannot run: it runs on a server only")
+
 // ErrMachineNeedsServer refuses a run in the learner's browser of a machine
 // the browser cannot build: a virtual machine, or one with extra disks.
 var ErrMachineNeedsServer = errors.New("this lab's machine is a virtual machine or has extra disks: it runs on a server only, not in your browser")
@@ -93,6 +97,9 @@ type MachineContext struct {
 	// VM and ExtraDisks: a machine of the lab is a virtual machine, or has
 	// extra disks, which a browser run must be able to build.
 	VM, ExtraDisks bool
+	// NeedsOtherImage: a machine of the lab runs on no image the browser
+	// boots (LabNetwork.BootsOn).
+	NeedsOtherImage bool
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
 	LocalMachineUnavailable string
@@ -140,6 +147,9 @@ func localRefusal(ctx MachineContext) error {
 	}
 	if (ctx.VM && !browser.VMs) || (ctx.ExtraDisks && !browser.ExtraDisks) {
 		return ErrMachineNeedsServer
+	}
+	if ctx.NeedsOtherImage {
+		return ErrNoBrowserImage
 	}
 	if ctx.Exam || ctx.CrashTraps {
 		return ErrScenarioNeedsContainer
@@ -219,6 +229,7 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		PortsPerMachine: network.MostCablesOnAMachine(),
 		VM:              slices.ContainsFunc(scenario.Machines, isVirtualMachine),
 		ExtraDisks:      slices.ContainsFunc(scenario.Machines, hasExtraDisks),
+		NeedsOtherImage: !network.BootsOn(terminalModels.BrowserCapabilities().Images),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
 	}

@@ -352,7 +352,13 @@ func (s Scenario) SettingProblems() []SettingProblem {
 // is wrong.
 func LocalLabRunProblem(machine string, network LabNetwork) string {
 	browser := terminalModels.BrowserCapabilities()
-	if machine == ScenarioMachineLocal && !network.FitsIn(browser) {
+	if machine != ScenarioMachineLocal {
+		return ""
+	}
+	if !network.BootsOn(browser.Images) {
+		return "a machine of this lab needs a distribution the browser does not have (Debian only): set it to run in containers first"
+	}
+	if !network.FitsIn(browser) {
 		return fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
 			browser.MaxMachines, browser.MaxSwitches, browser.MaxPortsPerMachine)
 	}
