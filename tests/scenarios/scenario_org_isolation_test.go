@@ -256,3 +256,35 @@ func TestOrgIsolation_TeacherCopiesPublicScenarioIntoTheirClass(t *testing.T) {
 	stranger.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusForbidden, w.Code, "only the class's managers copy into it")
 }
+
+// --- challenge labs stay out of the catalogue --------------------------------
+//
+// A challenge lab is public so that a visitor can play it without an account,
+// not so that trainers find it among the course labs: it is played through
+// its challenge page only.
+
+func addPublicChallengeLab(t *testing.T, db *gorm.DB, name string) {
+	t.Helper()
+	lab := createTestScenarioNoOrg(t, db, name)
+	markScenarioPublic(t, db, lab.ID)
+	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", lab.ID).Update("kind", models.ScenarioKindChallenge).Error)
+}
+
+func TestOrgIsolation_LearnerCatalogueLeavesOutChallengeLabs(t *testing.T) {
+	db := freshTestDB(t)
+	buildOrgIsolationFixture(t, db)
+	addPublicChallengeLab(t, db, "challenge-lab")
+
+	var names []string
+	require.NoError(t, db.Model(&models.Scenario{}).Scopes(models.PublicCatalogue).Pluck("name", &names).Error)
+	require.ElementsMatch(t, []string{"platform-public"}, names)
+}
+
+func TestOrgIsolation_TeacherListLeavesOutChallengeLabs(t *testing.T) {
+	db := freshTestDB(t)
+	f := buildOrgIsolationFixture(t, db)
+	addPublicChallengeLab(t, db, "challenge-lab")
+
+	names := listScenarioNames(t, db, f.teacherA, []string{"member"}, "")
+	require.ElementsMatch(t, []string{"org-a-private", "platform-public", "platform-assigned-to-class-a"}, names)
+}
