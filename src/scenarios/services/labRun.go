@@ -10,6 +10,7 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
 // IsLabRun says a lab runs as a lab run on tt-backend (POST /1.0/labs): it has
@@ -18,6 +19,15 @@ import (
 // loaded.
 func IsLabRun(lab *models.Scenario) bool {
 	return len(lab.Machines) > 1 || len(lab.Switches) > 0
+}
+
+// IsLabRunTerminal is whether terminalSessionID is a machine of a lab run, as
+// its row says: a run keeps its shape whatever its lab becomes. An unknown
+// terminal is none.
+func IsLabRunTerminal(db *gorm.DB, terminalSessionID string) bool {
+	var labRunIDs []string
+	db.Model(&terminalModels.Terminal{}).Where("session_id = ?", terminalSessionID).Pluck("lab_run_id", &labRunIDs)
+	return len(labRunIDs) == 1 && labRunIDs[0] != ""
 }
 
 // labMachineView is lab seen from one of its machines: the same lab, with that

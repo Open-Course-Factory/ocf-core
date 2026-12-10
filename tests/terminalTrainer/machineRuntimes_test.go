@@ -2,8 +2,10 @@ package terminalTrainer_tests
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
@@ -72,4 +74,19 @@ func TestTerminalOutput_DescribesItsRuntime(t *testing.T) {
 	assert.Equal(t, models.RuntimeServer, labMachine.Runtime)
 	assert.Equal(t, dto.RuntimeCapabilities{Supervision: true, CommandHistory: true, ExposedPorts: true, Rewiring: true},
 		labMachine.Capabilities, "a machine of a lab run cannot be paused")
+}
+
+// The disk quota sums only runtimes that have extra disks: a browser row is
+// left out even should it name some.
+func TestExtraDiskUsage_LeavesOutRuntimesWithoutExtraDisks(t *testing.T) {
+	db := freshTestDB(t)
+	for _, sessionID := range []string{"server-session", models.LocalSessionIDPrefix + "1"} {
+		require.NoError(t, db.Create(&models.Terminal{SessionID: sessionID, UserID: "learner", State: models.StateRunning,
+			ExpiresAt: time.Now().Add(time.Hour), ExtraDiskGB: 3}).Error)
+	}
+
+	_, used, err := models.ExtraDiskUsage(db, "learner", nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, 3, used)
 }

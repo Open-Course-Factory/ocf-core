@@ -99,6 +99,9 @@ type SessionResponse struct {
 	// run; the page reads them rather than the runtime's name.
 	Runtime      string                          `json:"runtime"`
 	Capabilities terminalDto.RuntimeCapabilities `json:"capabilities"`
+	// Console is how the page reaches the run's terminal's console; absent
+	// while the run has no terminal.
+	Console *terminalDto.ConsoleRoute `json:"console,omitempty"`
 	// Lab is the run's network when the run is a lab run (several machines,
 	// or switches): what the learner page draws, and each machine's terminal
 	// to open. Absent for a run of one machine on no switch.
