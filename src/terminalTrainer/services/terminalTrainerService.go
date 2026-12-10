@@ -144,6 +144,9 @@ type TerminalTrainerService interface {
 	// StartLocalSession starts a session whose machine runs in the learner's
 	// browser tab: the row and its budget, nothing on tt-backend.
 	StartLocalSession(userID string, input dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error)
+	// StartLocalLabRun starts every machine of a lab run in the learner's
+	// browser (terminalComposer.StartLocalLabRun).
+	StartLocalLabRun(userID string, run dto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error)
 	// StartLabRun starts every machine of a lab run, all or nothing, under
 	// one budget check: each machine a terminal row of the run. It answers
 	// the main machine's session.

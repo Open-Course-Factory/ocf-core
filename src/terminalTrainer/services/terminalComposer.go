@@ -578,10 +578,73 @@ func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComp
 	if err != nil {
 		return nil, err
 	}
+	session, err := localSessionRow(userID, orgID, userKey, input, plan)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.createLocalSessions(session); err != nil {
+		return nil, err
+	}
+	return dto.StartedSessionResponse(session, ""), nil
+}
+
+// StartLocalLabRun starts a lab run whose machines all run in the learner's
+// browser tab: each machine gets the row StartLocalSession gives a lone one,
+// linked to the others as a lab run (Terminal.LabRunID, LabMachine), with its
+// ports plugged in (Terminal.LabPorts), which core alone keeps. No server is
+// asked anything. The learner may have one run in the browser at a time,
+// whatever its number of machines. It answers the main machine's session,
+// the first of run.
+func (c *terminalComposer) StartLocalLabRun(userID string, run dto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*dto.TerminalSessionResponse, error) {
+	if len(run.Machines) == 0 {
+		return nil, fmt.Errorf("a lab run needs at least one machine")
+	}
+	if plan == nil {
+		return nil, fmt.Errorf("a local machine needs a subscription plan")
+	}
+	orgID, err := parseOrgID(run.Machines[0].Session.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	if err := models.SessionStartRefusal(c.db, userID, orgID); err != nil {
+		return nil, err
+	}
+	userKey, err := c.activeUserKey(userID)
+	if err != nil {
+		return nil, err
+	}
+	labRunID := uuid.NewString()
+	sessions := make([]*models.Terminal, 0, len(run.Machines))
+	for _, machine := range run.Machines {
+		session, err := localSessionRow(userID, orgID, userKey, machine.Session, plan)
+		if err != nil {
+			return nil, fmt.Errorf("machine %s: %w", machine.Name, err)
+		}
+		session.LabRunID, session.LabMachine = labRunID, machine.Name
+		session.LabPorts = pluggedLabPorts(machine.NICs)
+		sessions = append(sessions, session)
+	}
+	if err := c.createLocalSessions(sessions...); err != nil {
+		return nil, err
+	}
+	return dto.StartedSessionResponse(sessions[0], ""), nil
+}
+
+// pluggedLabPorts are nics as ports whose cables are plugged in.
+func pluggedLabPorts(nics []dto.LabRunNIC) []models.LabPort {
+	ports := make([]models.LabPort, 0, len(nics))
+	for _, nic := range nics {
+		ports = append(ports, models.LabPort{Port: nic.Port, Switch: nic.Switch, Vlan: nic.Vlan, TaggedVlans: nic.TaggedVlans, Connected: true})
+	}
+	return ports
+}
+
+// localSessionRow is the row of a machine in the browser, running, before it
+// is stored. The only feature such a machine has is the network, as the Debian
+// mirror (MirrorOpen), when the plan grants it.
+func localSessionRow(userID string, orgID *uuid.UUID, userKey *models.UserTerminalKey, input dto.CreateComposedSessionInput, plan *paymentModels.SubscriptionPlan) (*models.Terminal, error) {
 	input.Backend = models.LocalBackend
 	input.PersistenceMode = PersistenceModeEphemeral
-	// The only feature a machine in a browser has is the network, as the
-	// Debian mirror (MirrorOpen), when the plan grants it.
 	network := input.Features["network"] && plan.NetworkAccessEnabled
 	input.Features, input.BuildFeatures, input.Packages = nil, nil, nil
 	if network {
@@ -598,19 +661,17 @@ func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComp
 	session.State = models.StateRunning
 	session.ExpiresAt = time.Unix(created.ExpiresAt, 0)
 	session.Backend = created.Backend
-	if err := c.createLocalSession(session); err != nil {
-		return nil, err
-	}
-	return dto.StartedSessionResponse(session, ""), nil
+	return session, nil
 }
 
-// createLocalSession stores session unless its learner already has a live
-// machine in the browser (ErrLocalMachineBusy).
+// createLocalSessions stores sessions, the machines of one run, unless their
+// learner already has a live machine in the browser (ErrLocalMachineBusy).
 //
 // ponytail: check and insert share a transaction, which SQLite serialises but
 // PostgreSQL does not: two launches in the same instant can both pass. Take
 // the user's advisory lock (as EnforceBudgetTx does) if that ever matters.
-func (c *terminalComposer) createLocalSession(session *models.Terminal) error {
+func (c *terminalComposer) createLocalSessions(sessions ...*models.Terminal) error {
+	session := sessions[0]
 	return c.db.Transaction(func(tx *gorm.DB) error {
 		var live int64
 		if err := tx.Model(&models.Terminal{}).Scopes(models.RunningDisplayScope).
@@ -621,7 +682,7 @@ func (c *terminalComposer) createLocalSession(session *models.Terminal) error {
 		if live > 0 {
 			return ErrLocalMachineBusy
 		}
-		return tx.Create(session).Error
+		return tx.Create(sessions).Error
 	})
 }
 
