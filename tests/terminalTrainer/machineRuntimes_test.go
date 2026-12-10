@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
@@ -37,13 +38,12 @@ func TestMachineHosts_Capabilities_DeclareTodaysDifferences(t *testing.T) {
 	assert.False(t, server.Capabilities(true).Persistence, "a lab run's machines are ephemeral")
 	assert.True(t, lone.VMs && lone.Supervision && lone.TemplateBuilds && lone.BuildFeatures && lone.ServerBudget)
 	assert.False(t, lone.NeedsDeviceFit || lone.PacketCapture)
-	assert.Equal(t, terminalServices.ConsoleProxied, server.Console())
+	assert.Equal(t, models.ConsoleProxied, lone.Console)
 
 	browser := hosts.For(terminalServices.BrowserRuntime)
 	assert.Equal(t, terminalServices.BrowserRuntime, browser.Name())
 	assert.Equal(t, terminalServices.Capabilities{MaxMachines: 1, MaxPortsPerMachine: 1, Internet: true, InternetRelay: true,
-		OneLiveRunPerLearner: true, NeedsDeviceFit: true}, browser.Capabilities(false))
-	assert.Equal(t, terminalServices.ConsoleInPage, browser.Console())
+		OneLiveRunPerLearner: true, NeedsDeviceFit: true, Console: models.ConsoleInPage}, browser.Capabilities(false))
 }
 
 func TestRuntimeCapabilities_ReadsReproduceTodaysRuntimeChecks(t *testing.T) {
@@ -59,4 +59,17 @@ func TestRuntimeCapabilities_ReadsReproduceTodaysRuntimeChecks(t *testing.T) {
 
 	lab := models.TerminalCapabilities(&models.Terminal{SessionID: "m1", LabRunID: "run"})
 	assert.False(t, lab.Persistence, "a machine of a lab run is ephemeral")
+}
+
+// A terminal's wire form says what its runtime can do, so a list of sessions
+// shows the history, supervision and pause buttons by capability.
+func TestTerminalOutput_DescribesItsRuntime(t *testing.T) {
+	local := dto.TerminalModelToTerminalOutput(&models.Terminal{SessionID: models.LocalSessionIDPrefix + "1"})
+	assert.Equal(t, models.RuntimeBrowser, local.Runtime)
+	assert.Equal(t, dto.RuntimeCapabilities{NeedsDeviceFit: true}, local.Capabilities)
+
+	labMachine := dto.TerminalModelToTerminalOutput(&models.Terminal{SessionID: "m1", LabRunID: "run"})
+	assert.Equal(t, models.RuntimeServer, labMachine.Runtime)
+	assert.Equal(t, dto.RuntimeCapabilities{Supervision: true, CommandHistory: true, ExposedPorts: true, Rewiring: true},
+		labMachine.Capabilities, "a machine of a lab run cannot be paused")
 }

@@ -93,6 +93,12 @@ type SessionResponse struct {
 	// because the session is what knows the locale — a client asking the plain
 	// scenario endpoint gets the source language and has no way to tell.
 	ScenarioText *SessionScenarioText `json:"scenario_text,omitempty"`
+	// Runtime is what runs the run's machines, as the run stores it
+	// (ScenarioSession.Machine): "incus" for the servers, "local" for the
+	// learner's browser. Capabilities is what that runtime can do for this
+	// run; the page reads them rather than the runtime's name.
+	Runtime      string                          `json:"runtime"`
+	Capabilities terminalDto.RuntimeCapabilities `json:"capabilities"`
 	// Lab is the run's network when the run is a lab run (several machines,
 	// or switches): what the learner page draws, and each machine's terminal
 	// to open. Absent for a run of one machine on no switch.
@@ -784,6 +790,9 @@ type RunLabMachine struct {
 	Y     float64 `json:"y"`
 	// TerminalSessionID is the machine's terminal, which the console opens.
 	TerminalSessionID string `json:"terminal_session_id"`
+	// Console is how the page reaches that terminal's console; absent while
+	// the machine has no terminal.
+	Console *terminalDto.ConsoleRoute `json:"console,omitempty"`
 	// The equipment the machine was started with: its distribution's
 	// catalogue name, its size, and that size's vCPUs and memory.
 	Distribution string  `json:"distribution,omitempty"`

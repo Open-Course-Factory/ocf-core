@@ -601,12 +601,7 @@ func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComp
 	if err := c.createLocalSession(session); err != nil {
 		return nil, err
 	}
-	return &dto.TerminalSessionResponse{
-		SessionID: session.SessionID,
-		ExpiresAt: session.ExpiresAt,
-		Status:    "active",
-		Backend:   session.Backend,
-	}, nil
+	return dto.StartedSessionResponse(session, ""), nil
 }
 
 // createLocalSession stores session unless its learner already has a live
@@ -1018,11 +1013,5 @@ func (c *terminalComposer) startComposedSession(
 // finalized row.
 func (c *terminalComposer) startedSessionResponse(session *models.Terminal, distributionPrefix string) *dto.TerminalSessionResponse {
 	consolePath := c.proxy.buildAPIPath("/console", distributionPrefix)
-	return &dto.TerminalSessionResponse{
-		SessionID:  session.SessionID,
-		ExpiresAt:  session.ExpiresAt,
-		Status:     "active",
-		Backend:    session.Backend,
-		ConsoleURL: fmt.Sprintf("%s%s?id=%s", c.baseURL, consolePath, session.SessionID),
-	}
+	return dto.StartedSessionResponse(session, fmt.Sprintf("%s%s?id=%s", c.baseURL, consolePath, session.SessionID))
 }

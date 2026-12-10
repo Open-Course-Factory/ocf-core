@@ -76,7 +76,18 @@ type Capabilities struct {
 	// so a finished one is ended to make room for the next.
 	OneLiveRunPerLearner bool
 	NeedsDeviceFit       bool // the learner's device must have room for it
+	// Console is how the learner's page reaches a machine's console.
+	Console ConsoleKind
 }
+
+// ConsoleKind is how the learner's page reaches a machine's console: through
+// core's console proxy, or in the page that runs the machine.
+type ConsoleKind string
+
+const (
+	ConsoleProxied ConsoleKind = "proxied"
+	ConsoleInPage  ConsoleKind = "in_page"
+)
 
 // Holds is whether a lab of machines and switches fits one run.
 func (c Capabilities) Holds(machines, switches int) bool {
@@ -120,6 +131,7 @@ func ServerCapabilities(labRun bool) Capabilities {
 		ServerRecord:       true,
 		StartsAhead:        true,
 		HostnameAtCreate:   true,
+		Console:            ConsoleProxied,
 	}
 }
 
@@ -146,6 +158,7 @@ func BrowserCapabilities() Capabilities {
 		InternetRelay:        true,
 		OneLiveRunPerLearner: true,
 		NeedsDeviceFit:       true,
+		Console:              ConsoleInPage,
 	}
 }
 

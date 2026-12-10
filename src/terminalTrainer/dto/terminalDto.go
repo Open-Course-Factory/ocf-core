@@ -71,6 +71,10 @@ type TerminalOutput struct {
 	// LabTitle is the title of the lab the lab run plays (models.LabRunTitles),
 	// set by the lists that carry lab runs.
 	LabTitle string `json:"lab_title,omitempty"`
+	// Runtime is what runs the machine, "incus" or "local", and Capabilities
+	// what it can do for this session (models.TerminalCapabilities).
+	Runtime      string              `json:"runtime"`
+	Capabilities RuntimeCapabilities `json:"capabilities"`
 }
 
 // TerminalModelToTerminalOutput is the single Terminal wire mapping, shared by the
@@ -95,6 +99,8 @@ func TerminalModelToTerminalOutput(terminal *models.Terminal) TerminalOutput {
 		CountsTowardQuota: terminal.CountsTowardQuota(),
 		LabRunID:          terminal.LabRunID,
 		LabMachine:        terminal.LabMachine,
+		Runtime:           models.RuntimeOfSession(terminal.SessionID),
+		Capabilities:      RuntimeCapabilitiesOf(models.TerminalCapabilities(terminal)),
 	}
 }
 
@@ -124,6 +130,23 @@ type TerminalSessionResponse struct {
 	ConsoleURL string    `json:"console_url"`
 	Status     string    `json:"status"`
 	Backend    string    `json:"backend,omitempty"`
+	// Runtime and Capabilities are the started session's, as TerminalOutput's.
+	Runtime      string              `json:"runtime"`
+	Capabilities RuntimeCapabilities `json:"capabilities"`
+}
+
+// StartedSessionResponse is what starting session answers, its console at
+// consoleURL ("" when the page runs it).
+func StartedSessionResponse(session *models.Terminal, consoleURL string) *TerminalSessionResponse {
+	return &TerminalSessionResponse{
+		SessionID:    session.SessionID,
+		ExpiresAt:    session.ExpiresAt,
+		Status:       "active",
+		Backend:      session.Backend,
+		ConsoleURL:   consoleURL,
+		Runtime:      models.RuntimeOfSession(session.SessionID),
+		Capabilities: RuntimeCapabilitiesOf(models.TerminalCapabilities(session)),
+	}
 }
 
 // Response du Terminal Trainer API (pour mapping)

@@ -1,6 +1,7 @@
 package scenarioController
 
 import (
+	"cmp"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -180,6 +181,8 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		}
 		response.Lab = lab
 	}
+	response.Runtime = cmp.Or(session.Machine, terminalModels.RuntimeServer)
+	response.Capabilities = terminalDto.RuntimeCapabilitiesOf(terminalModels.RuntimeCapabilities(response.Runtime, response.Lab != nil))
 
 	// The scenario's prose in the language this session was started in. The
 	// steps have always resolved this way; the briefing was read straight off

@@ -49,8 +49,6 @@ type MachineHost interface {
 	// Capabilities is what the runtime can do for a run, a lab run (several
 	// machines or a switch) or a lone machine.
 	Capabilities(labRun bool) Capabilities
-	// Console is how the learner's page reaches a machine's console.
-	Console() ConsoleKind
 	// StopRun stops a lone machine: returns the time until which a persistent
 	// one keeps its disk, nil for an ephemeral one, which is gone.
 	StopRun(run RunRef) (*time.Time, error)
@@ -73,15 +71,6 @@ type MachineHost interface {
 	// connected, and whether the run's backend lets the learner rewire them.
 	PortStates(run RunRef) (*dto.LabState, error)
 }
-
-// ConsoleKind is how the learner's page reaches a machine's console: through
-// core's console proxy, or in the page that runs the machine.
-type ConsoleKind string
-
-const (
-	ConsoleProxied ConsoleKind = "proxied"
-	ConsoleInPage  ConsoleKind = "in_page"
-)
 
 // newMachineHosts is the host of each runtime, the server's calls going out
 // through proxy.

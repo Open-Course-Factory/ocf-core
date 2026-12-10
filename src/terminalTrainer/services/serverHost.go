@@ -19,8 +19,6 @@ func (serverHost) Name() string { return ServerRuntime }
 
 func (serverHost) Capabilities(labRun bool) Capabilities { return models.ServerCapabilities(labRun) }
 
-func (serverHost) Console() ConsoleKind { return ConsoleProxied }
-
 // createSession creates a lone machine and answers once it runs. A refusal
 // for the key's budget comes back as a *BudgetRejection.
 func (h serverHost) createSession(backend string, body map[string]any, userAPIKey string) (*dto.TerminalTrainerSessionResponse, error) {
