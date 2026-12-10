@@ -1,13 +1,16 @@
 package services
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // defaultLocalExpiry is how long a local session lasts when its plan sets no
@@ -16,8 +19,11 @@ const defaultLocalExpiry = time.Hour
 
 // browserHost is the host of machines that run in the learner's browser tab.
 // There is nothing to build or stop on a server: it names the session and
-// gives it its expiry, and the tab does the rest.
-type browserHost struct{}
+// gives it its expiry, and the tab does the rest. It keeps a lab run's cables
+// in db, their only record (Terminal.LabPorts).
+type browserHost struct {
+	db *gorm.DB
+}
 
 func (browserHost) Name() string { return BrowserRuntime }
 
@@ -55,6 +61,48 @@ func (browserHost) ExtendExpiry(RunRef, int) (int64, error) {
 // BuildComplete: a machine in the browser was given no build features to take back.
 func (browserHost) BuildComplete(RunRef) error { return nil }
 
-func (browserHost) SetPort(RunRef, string, string, bool) error { return ErrNotALabRun }
+// SetPort records the cable's new state on its machine's row, then tells the
+// page (SetLabPortObserver), whose switch cuts or restores it.
+func (h browserHost) SetPort(run RunRef, machine, port string, connected bool) error {
+	err := h.db.Transaction(func(tx *gorm.DB) error {
+		var row models.Terminal
+		err := tx.Where("lab_run_id = ? AND lab_machine = ?", run.LabRunID, machine).First(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: %s", ErrNoSuchLabPort, machine)
+		}
+		if err != nil {
+			return fmt.Errorf("load the machine's ports: %w", err)
+		}
+		i := slices.IndexFunc(row.LabPorts, func(p models.LabPort) bool { return p.Port == port })
+		if i < 0 {
+			return fmt.Errorf("%w: %s/%s", ErrNoSuchLabPort, machine, port)
+		}
+		row.LabPorts[i].Connected = connected
+		return tx.Model(&row).Select("lab_ports").Updates(&row).Error
+	})
+	if err != nil {
+		return err
+	}
+	labPortChanged.notify(run.SessionID, machine, port, connected)
+	return nil
+}
 
-func (browserHost) PortStates(RunRef) (*dto.LabState, error) { return nil, ErrNotALabRun }
+// PortStates reads the run's cables from its machines' rows; the page's
+// switch can cut any of them.
+func (h browserHost) PortStates(run RunRef) (*dto.LabState, error) {
+	var rows []models.Terminal
+	if err := h.db.Select("lab_machine", "lab_ports").Where("lab_run_id = ?", run.LabRunID).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("load the lab run's ports: %w", err)
+	}
+	rewiring := true
+	state := &dto.LabState{RewiringSupported: &rewiring, Ports: []dto.LabPortState{}}
+	for _, row := range rows {
+		for _, port := range row.LabPorts {
+			state.Ports = append(state.Ports, dto.LabPortState{Machine: row.LabMachine, Port: port.Port, Connected: port.Connected})
+		}
+	}
+	return state, nil
+}
+
+// ErrNoSuchLabPort is a cable change on a port the run's machine does not have.
+var ErrNoSuchLabPort = errors.New("this run's machine has no cable on that port")

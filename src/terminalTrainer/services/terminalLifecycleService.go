@@ -53,7 +53,7 @@ type terminalLifecycleService struct {
 func newTerminalLifecycleService(proxy *terminalProxyClient, sync *terminalSyncService, repository repositories.TerminalRepository, quotaService paymentServices.QuotaService, db *gorm.DB) *terminalLifecycleService {
 	return &terminalLifecycleService{
 		proxy:        proxy,
-		hosts:        newMachineHosts(proxy),
+		hosts:        newMachineHosts(proxy, db),
 		sync:         sync,
 		repository:   repository,
 		quotaService: quotaService,

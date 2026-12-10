@@ -683,7 +683,7 @@ func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusConflict, err.Error())
 		return
 	}
-	if stderrors.Is(err, terminalServices.ErrLabGone) {
+	if stderrors.Is(err, terminalServices.ErrLabGone) || stderrors.Is(err, terminalServices.ErrNoSuchLabPort) {
 		errors.Respond(ctx, http.StatusNotFound, err.Error())
 		return
 	}
