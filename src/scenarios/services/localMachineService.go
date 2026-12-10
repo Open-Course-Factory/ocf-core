@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"soli/formations/src/scenarios/models"
-	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 const (
@@ -110,12 +110,11 @@ func capped(text string, limit int) string {
 // RunMachines sends each of the engine's calls to the machine of its
 // terminal: the learner's browser for a local one, tt-backend for the others.
 type RunMachines struct {
-	incus VerificationServiceInterface
-	local VerificationServiceInterface
+	machines terminalServices.ByRuntime[VerificationServiceInterface]
 }
 
 func NewRunMachines(incus, local VerificationServiceInterface) *RunMachines {
-	return &RunMachines{incus: incus, local: local}
+	return &RunMachines{machines: terminalServices.ByRuntime[VerificationServiceInterface]{Server: incus, Browser: local}}
 }
 
 // PlatformRunMachines is what the engine runs scripts with: tt-backend's
@@ -125,10 +124,7 @@ func PlatformRunMachines() *RunMachines {
 }
 
 func (m *RunMachines) of(sessionID string) VerificationServiceInterface {
-	if terminalModels.IsLocalSessionID(sessionID) {
-		return m.local
-	}
-	return m.incus
+	return m.machines.ForSession(sessionID)
 }
 
 func (m *RunMachines) VerifyStep(terminalSessionID string, step *models.ScenarioStep) (bool, string, error) {
