@@ -48,3 +48,14 @@ func ConsoleRouteOf(sessionID string) *ConsoleRoute {
 	}
 	return &route
 }
+
+// DesktopRouteOf is the console route of the desktop workstation of
+// sessionID: nil for a machine with no terminal, or on a runtime that shows
+// no desktop.
+func DesktopRouteOf(sessionID string) *ConsoleRoute {
+	kind := models.SessionCapabilities(sessionID).DesktopConsole
+	if sessionID == "" || kind == "" {
+		return nil
+	}
+	return &ConsoleRoute{Kind: kind}
+}

@@ -805,6 +805,11 @@ type RunLabMachine struct {
 	Internet  bool        `json:"internet,omitempty"`
 	Layers    []string    `json:"layers,omitempty"`
 	MemoryMiB int         `json:"memory_mib,omitempty"`
+	// Display is what the machine shows, terminal, desktop or none
+	// (models.ScenarioMachineDisplay*): its template's, or terminal where the
+	// runtime shows no desktop. Apps are those a desktop offers in its launcher.
+	Display string   `json:"display"`
+	Apps    []string `json:"apps,omitempty"`
 	// Relay is how a machine the page runs on the internet switch reaches the
 	// internet (terminalServices.LocalMachineRelayFor); absent, it has none.
 	Relay *terminalDto.LocalMachineRelayAccess `json:"relay,omitempty"`
