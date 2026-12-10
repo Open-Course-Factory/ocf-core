@@ -72,7 +72,7 @@ func (sw MachineSwitches) LaunchableDisplays(scenarios []models.Scenario) []mode
 	}
 	kept := scenarios[:0]
 	for _, s := range scenarios {
-		if !s.MainTemplate().NeedsDesktop() {
+		if s.Desktops() == 0 {
 			kept = append(kept, s)
 		}
 	}
@@ -100,6 +100,8 @@ type MachineContext struct {
 	// NeedsOtherImage: a machine of the lab runs on no image the browser
 	// boots (LabNetwork.BootsOn).
 	NeedsOtherImage bool
+	// Desktops is how many machines of the lab show a desktop.
+	Desktops int
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
 	LocalMachineUnavailable string
@@ -120,8 +122,18 @@ type MachineDecision struct {
 }
 
 // ScenarioMachine decides where a run goes. It is the one place for the
-// rule; RunMachine reads its inputs.
+// rule; RunMachine reads its inputs. A run whose desktops the chosen runtime
+// cannot show (MaxDesktopsPerRun) is refused: no other runtime shows more.
 func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
+	decision, err := placeRun(ctx)
+	if err == nil && ctx.Desktops > terminalModels.RuntimeCapabilities(decision.Machine, false).MaxDesktopsPerRun {
+		return MachineDecision{}, ErrScenarioNeedsDesktop
+	}
+	return decision, err
+}
+
+// placeRun is where a run goes, its desktops aside.
+func placeRun(ctx MachineContext) (MachineDecision, error) {
 	if !wantsLocal(ctx) {
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
 	}
@@ -211,11 +223,10 @@ type RunRequest struct {
 // RunMachine decides where a new run of scenario goes. A run keeps its
 // machine until it ends: this is for new runs only.
 func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req RunRequest) (MachineDecision, error) {
-	machine, err := scenario.Template()
-	if err != nil {
+	if _, err := scenario.Template(); err != nil {
 		return MachineDecision{}, err
 	}
-	if machine.NeedsDesktop() && !sw.Desktop {
+	if scenario.Desktops() > 0 && !sw.Desktop {
 		return MachineDecision{}, ErrScenarioNeedsDesktop
 	}
 	network := models.LabNetwork{Machines: scenario.Machines, Switches: scenario.Switches, Cables: scenario.Cables}
@@ -230,6 +241,7 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		VM:              slices.ContainsFunc(scenario.Machines, isVirtualMachine),
 		ExtraDisks:      slices.ContainsFunc(scenario.Machines, hasExtraDisks),
 		NeedsOtherImage: !network.BootsOn(terminalModels.BrowserCapabilities().Images),
+		Desktops:        scenario.Desktops(),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
 	}

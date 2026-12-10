@@ -386,6 +386,19 @@ func ScenarioMachineDisplayProblem(display string) string {
 	return fmt.Sprintf("machine_display %q is not one of %s, %s, %s", display, ScenarioMachineDisplayTerminal, ScenarioMachineDisplayDesktop, ScenarioMachineDisplayNone)
 }
 
+// Desktops is how many machines of the lab show a desktop
+// (MachineTemplate.NeedsDesktop); a machine whose template is not loaded
+// counts as none.
+func (s Scenario) Desktops() int {
+	desktops := 0
+	for _, machine := range s.Machines {
+		if machine.MachineTemplate != nil && machine.MachineTemplate.NeedsDesktop() {
+			desktops++
+		}
+	}
+	return desktops
+}
+
 // LocalMachineApps is every app a scenario may offer on a machine in the
 // learner's browser: ids of the launcher of unkernel's desktop page. Only
 // tools a lab may need, and only those that install from Debian alone, since
