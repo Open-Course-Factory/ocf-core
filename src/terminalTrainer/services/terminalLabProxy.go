@@ -71,7 +71,8 @@ func (p *terminalProxyClient) createLab(backend string, body map[string]any, use
 }
 
 // labRunRefusalIn reads the answers of tt-backend that refuse a lab run for a
-// reason the learner can act on, nil for any other answer.
+// reason the learner or the caller can act on (a lost template build, in
+// tt-backend's words, which name it), nil for any other answer.
 func labRunRefusalIn(resp *utils.HTTPResponse) error {
 	if refusal := keyBudgetRefusalIn(resp); refusal != nil {
 		return refusal
@@ -85,7 +86,7 @@ func labRunRefusalIn(resp *utils.HTTPResponse) error {
 	_ = json.Unmarshal(resp.Body, &answer)
 	switch {
 	case labTemplateBuildMissingIn(resp):
-		return ErrTemplateBuildMissing
+		return fmt.Errorf("%w: %s", ErrTemplateBuildMissing, shownRefusal(strings.TrimSpace(string(resp.Body))))
 	case resp.StatusCode == http.StatusTooManyRequests && answer.Error == "lab_run_in_progress":
 		return ErrLabRunStarting
 	case resp.StatusCode == http.StatusServiceUnavailable:

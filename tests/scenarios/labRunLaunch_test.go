@@ -64,7 +64,7 @@ type labTTBackend struct {
 	unplugged      map[string]bool     // "machine/port" the learner unplugged
 	cutMachines    map[string]bool     // machines whose internet a trainer cut
 	backends       []map[string]any    // answer GET /1.0/backends with these when set
-	missingBuilds  int                 // refuse that many lab runs naming a template build, as holding none
+	lostBuildOf    string              // the machine whose template build tt-backend lost, when set
 }
 
 type labExec struct {
@@ -99,6 +99,16 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 				available = 16
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"ram_available_gb": available, "ram_total_gb": 32.0, "ram_percent": 10.0})
+		case r.Method == http.MethodPost && r.URL.Path == "/1.0/admin/template-builds":
+			var request struct {
+				Hash string `json:"hash"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&request)
+			tt.mu.Lock()
+			tt.otherCalls = append(tt.otherCalls, r.Method+" "+r.URL.Path)
+			tt.mu.Unlock()
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]any{"hash": request.Hash, "status": "building"})
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/backends" && tt.backends != nil:
 			_ = json.NewEncoder(w).Encode(tt.backends)
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/distributions" && tt.catalogStatus != 0:
@@ -222,9 +232,8 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 		tt.labRefusals--
 		status, statusBody = http.StatusTooManyRequests, `{"error":"budget_exhausted","axis":"cpu"}`
 	}
-	if build := firstTemplateBuild(body); tt.missingBuilds > 0 && build != nil {
-		tt.missingBuilds--
-		status, statusBody = http.StatusConflict, fmt.Sprintf("machine %q: template_build_missing: no ready build %v on this backend\n", build["name"], build["template_build"])
+	if build := labMachineBuild(body, tt.lostBuildOf); build != nil {
+		status, statusBody = http.StatusConflict, fmt.Sprintf("machine %q: template_build_missing: no ready build %v on this backend\n", tt.lostBuildOf, build)
 	}
 	tt.mu.Unlock()
 	if onLab != nil {
@@ -253,13 +262,13 @@ func (tt *labTTBackend) answerLab(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"lab_id": "lab-" + uuid.NewString()[:8], "sessions": sessions})
 }
 
-// firstTemplateBuild is the first machine of a lab run body that names a
-// template build, nil when none does.
-func firstTemplateBuild(body map[string]any) map[string]any {
+// labMachineBuild is the template build the named machine of a lab run body
+// asks for, nil when it asks for none.
+func labMachineBuild(body map[string]any, name string) any {
 	machines, _ := body["machines"].([]any)
 	for _, m := range machines {
-		if machine := m.(map[string]any); machine["template_build"] != nil {
-			return machine
+		if machine := m.(map[string]any); machine["name"] == name {
+			return machine["template_build"]
 		}
 	}
 	return nil
