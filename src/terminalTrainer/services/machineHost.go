@@ -18,9 +18,8 @@ const (
 	BrowserRuntime = scenarioModels.ScenarioMachineLocal
 )
 
-// ByRuntime holds one T per runtime and answers the one a run runs on. Every
-// "which runtime" question goes through it, so no caller tests a runtime by
-// name.
+// ByRuntime holds one T per runtime and answers the one a run runs on, so its
+// callers ask it rather than test a runtime by name.
 type ByRuntime[T any] struct {
 	Server, Browser T
 }
@@ -40,9 +39,10 @@ func (r ByRuntime[T]) ForSession(sessionID string) T {
 	return r.For(RuntimeOfSession(sessionID))
 }
 
-// RuntimeOfSession is the runtime that created sessionID. It is the one
-// place that reads the id's format (models.LocalSessionIDPrefix): a terminal
-// row stores no runtime of its own.
+// RuntimeOfSession is the runtime that created sessionID, read from the id's
+// format (models.LocalSessionIDPrefix): a terminal row stores no runtime of
+// its own. The registry reads it only here; the other readers of the format
+// are capability checks still to convert.
 func RuntimeOfSession(sessionID string) string {
 	if models.IsLocalSessionID(sessionID) {
 		return BrowserRuntime

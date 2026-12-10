@@ -645,20 +645,22 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 // (MachineRuntime.StartRun). It is everything a launch, a preview and a
 // rebuild share between knowing what to build and having a terminal to build
 // it on, so the three cannot drift apart on any of it. A lab of several
-// machines must be allowed as a lab run (labRunRefusal); every runtime that
-// can run one is a server. On failure it has answered the request, and
-// reports false.
+// machines must be allowed as a lab run (labRunRefusal) on a runtime that runs
+// lab runs; one that runs a single machine starts its main machine, as a run
+// that went to the browser before its lab gained machines is rebuilt. On
+// failure it has answered the request, and reports false.
 func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, userID string, scenario *models.Scenario, locale string, provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
 	if !sc.ensureTerminalKey(ctx, userID) {
 		return nil, false
 	}
-	if services.IsLabRun(scenario) {
+	runtime := sc.runtimes.For(provisioning.Runtime())
+	if services.IsLabRun(scenario) && runtime.Capabilities(true).MaxMachines > 1 {
 		if reason, message := labRunRefusal(sc.db, scenario); reason != "" {
 			ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
 			return nil, false
 		}
 	}
-	started, err := sc.runtimes.For(provisioning.Runtime()).StartRun(services.RunSpec{
+	started, err := runtime.StartRun(services.RunSpec{
 		UserID: userID, Lab: scenario, Locale: locale, Main: provisioning, OrgID: orgID, Plan: plan,
 	})
 	if err != nil {
