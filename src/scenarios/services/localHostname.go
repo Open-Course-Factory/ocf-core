@@ -27,19 +27,29 @@ func localHostnameInstall(hostname string) string {
 		"{ grep -Eq '[[:space:]]%[1]s([[:space:]]|$)' /etc/hosts || echo '127.0.1.1 %[1]s' >> /etc/hosts; }\n", hostname)
 }
 
-// writeLocalHostname gives a machine in the learner's browser the scenario's
-// hostname, which tt-backend gives an Incus container when it creates it.
-// Every build sets it again, because the machine comes back from a reload
-// with the image's name. Best effort, like the prompt.
-func (s *ScenarioSessionService) writeLocalHostname(job buildJob) {
-	if terminalModels.SessionCapabilities(job.terminalID).HostnameAtCreate || s.verificationService == nil {
+// runHostname is the name the run's own machine gets: a lab run's machines
+// are named after themselves, as their sessions ask (labMachineSession); a
+// lone machine after its template's hostname.
+func runHostname(lab *models.Scenario) string {
+	if IsLabRun(lab) {
+		return lab.MainMachine().Name
+	}
+	return lab.MainTemplate().Hostname
+}
+
+// writeLocalHostname names terminalID's machine hostname on a runtime that
+// does not name it when it creates it (the learner's browser), as tt-backend
+// names an Incus container. Every build sets it again, because the machine
+// comes back from a reload with the image's name. Best effort, like the prompt.
+func (s *ScenarioSessionService) writeLocalHostname(job buildJob, terminalID, hostname string) {
+	if terminalModels.SessionCapabilities(terminalID).HostnameAtCreate || s.verificationService == nil {
 		return
 	}
-	install := localHostnameInstall(job.scenario.MainTemplate().Hostname)
+	install := localHostnameInstall(hostname)
 	if install == "" {
 		return
 	}
-	exitCode, _, stderr, err := s.verificationService.ExecInContainer(job.terminalID, []string{"/bin/sh", "-c", install}, nil, localHostnameTimeoutSeconds)
+	exitCode, _, stderr, err := s.verificationService.ExecInContainer(terminalID, []string{"/bin/sh", "-c", install}, nil, localHostnameTimeoutSeconds)
 	if err != nil || exitCode != 0 {
 		slog.Warn("could not set the local machine's hostname", "session_id", job.sessionID, "exit_code", exitCode, "stderr", truncateLog(stderr), "err", err)
 	}

@@ -116,11 +116,13 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 	for _, m := range machines {
 		machineNames[m.ID] = m.Name
 		kind := ""
+		var sessionUser *int
 		if m.MachineTemplate != nil {
-			kind = m.MachineTemplate.Kind
+			kind, sessionUser = m.MachineTemplate.Kind, m.MachineTemplate.SessionUser
 		}
 		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
-			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name]), NICs: []dto.RunLabNIC{}}
+			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name]), NICs: []dto.RunLabNIC{},
+			SessionUser: sessionUser}
 		if terminalModels.SessionCapabilities(terminals[m.Name]).NeedsDeviceFit {
 			machine.MemoryMiB = LocalMachineMemoryMiB(labMachineView(&lab, m))
 		}
