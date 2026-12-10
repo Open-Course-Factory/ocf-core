@@ -98,3 +98,20 @@ func TestBrowserLabRun_ACableCutIsToldToTheTab(t *testing.T) {
 	require.Eventually(t, func() bool { return len(requests()) == 1 }, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, map[string]any{"id": float64(1), "op": "set_port", "machine": "router", "port": "eth1", "connected": false}, requests()[0])
 }
+
+// A machine of a browser lab run has no tab of its own: the run's tab, held
+// by the run's terminal, runs it. The sweep keeps the run while that tab is
+// connected, however long its other machines' rows have gone unseen.
+func TestSweepLocalMachines_KeepsABrowserLabRunWhoseTabIsConnected(t *testing.T) {
+	f, router := browserLabFixture(t)
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.NotNil(t, conn)
+	require.Eventually(t, func() bool { return f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
+
+	sweepLocalMachines(f.db, f.agents, 0, endTerminal(f.db))
+
+	assert.Equal(t, terminalModels.StateRunning, f.terminalState(t))
+	var routerRow terminalModels.Terminal
+	require.NoError(t, f.db.First(&routerRow, "session_id = ?", router).Error)
+	assert.Equal(t, terminalModels.StateRunning, routerRow.State)
+}

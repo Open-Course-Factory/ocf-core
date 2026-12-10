@@ -6,6 +6,8 @@ import (
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/utils"
+
+	"gorm.io/gorm"
 )
 
 // agentOf is the terminal whose tab runs terminalID's machine, and the name
@@ -16,13 +18,17 @@ func (h *LocalAgents) agentOf(terminalID string) (agentTerminal, machine string)
 	if h.db == nil {
 		return terminalID, ""
 	}
+	return agentOf(h.db, terminalID)
+}
+
+func agentOf(db *gorm.DB, terminalID string) (agentTerminal, machine string) {
 	var row terminalModels.Terminal
-	if err := h.db.Select("lab_run_id", "lab_machine").Where("session_id = ?", terminalID).First(&row).Error; err != nil || row.LabRunID == "" {
+	if err := db.Select("lab_run_id", "lab_machine").Where("session_id = ?", terminalID).First(&row).Error; err != nil || row.LabRunID == "" {
 		return terminalID, ""
 	}
 	var runTerminals []string
-	runMachines := h.db.Model(&terminalModels.Terminal{}).Select("session_id").Where("lab_run_id = ?", row.LabRunID)
-	if err := h.db.Model(&models.ScenarioSession{}).Where("terminal_session_id IN (?)", runMachines).
+	runMachines := db.Model(&terminalModels.Terminal{}).Select("session_id").Where("lab_run_id = ?", row.LabRunID)
+	if err := db.Model(&models.ScenarioSession{}).Where("terminal_session_id IN (?)", runMachines).
 		Order("created_at DESC").Limit(1).Pluck("terminal_session_id", &runTerminals).Error; err != nil || len(runTerminals) == 0 ||
 		runTerminals[0] == terminalID {
 		return terminalID, ""

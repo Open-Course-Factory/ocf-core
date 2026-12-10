@@ -35,6 +35,11 @@ func EndAbandonedLocalMachines(db *gorm.DB, grace time.Duration, end func(termin
 	now := time.Now()
 	for i := range open {
 		terminal := &open[i]
+		// A machine of a lab run has no tab of its own: its run's tab, on the
+		// run's terminal, is judged, and ending that terminal ends the run.
+		if runTerminal, _ := agentOf(db, terminal.SessionID); runTerminal != terminal.SessionID {
+			continue
+		}
 		if terminal.IsLive() && !awayFor(terminal, awayGraceOf(terminal, grace), now) {
 			continue
 		}
