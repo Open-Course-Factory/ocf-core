@@ -62,6 +62,7 @@ type labTTBackend struct {
 	machineOf      map[string]string   // each lab session's machine
 	unplugged      map[string]bool     // "machine/port" the learner unplugged
 	cutMachines    map[string]bool     // machines whose internet a trainer cut
+	backends       []map[string]any    // answer GET /1.0/backends with these when set
 }
 
 type labExec struct {
@@ -96,6 +97,8 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 				available = 16
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"ram_available_gb": available, "ram_total_gb": 32.0, "ram_percent": 10.0})
+		case r.Method == http.MethodGet && r.URL.Path == "/1.0/backends" && tt.backends != nil:
+			_ = json.NewEncoder(w).Encode(tt.backends)
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/distributions" && tt.catalogStatus != 0:
 			w.WriteHeader(tt.catalogStatus)
 		case r.Method == http.MethodGet && r.URL.Path == "/1.0/distributions":

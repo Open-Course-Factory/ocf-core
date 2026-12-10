@@ -651,7 +651,7 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 		return sc.provisionLocalTerminal(ctx, userID, scenario, provisioning, orgID, plan)
 	}
 	if services.IsLabRun(scenario) {
-		return sc.provisionLabRun(ctx, userID, scenario, provisioning, orgID, plan)
+		return sc.provisionLabRun(ctx, userID, scenario, locale, provisioning, orgID, plan)
 	}
 
 	// Fetch terms from tt-backend
@@ -680,11 +680,12 @@ func (sc *scenarioLaunchController) provisionScenarioTerminal(ctx *gin.Context, 
 }
 
 // provisionLabRun starts every machine of a lab of several machines as one
-// lab run, and answers the main machine's terminal, which the run is built
-// on. The platform switch must allow that many machines (MayHaveLabMachines),
+// lab run in locale, each copied from its template's build when it may be
+// (services.StartLabRun), and answers the main machine's terminal, which the
+// run is built on. The platform switch must allow that many machines (MayHaveLabMachines),
 // and their summed size must fit the learner's budget (StartLabRun). On failure
 // it has answered the request, and reports false.
-func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
+func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID string, scenario *models.Scenario, locale string, main services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (*terminalDto.TerminalSessionResponse, bool) {
 	if reason, message := labRunRefusal(sc.db, scenario); reason != "" {
 		ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": reason, "error_message": message})
 		return nil, false
@@ -706,7 +707,7 @@ func (sc *scenarioLaunchController) provisionLabRun(ctx *gin.Context, userID str
 		respondProvisioningFailure(ctx, scenario.Name, err)
 		return nil, false
 	}
-	started, err := sc.terminalService.StartLabRun(userID, run, plan)
+	started, err := services.StartLabRun(sc.db, sc.terminalService, userID, scenario, locale, run, plan)
 	if stderrors.Is(err, terminalServices.ErrLabRunStarting) {
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error_code": http.StatusTooManyRequests,
 			"error_message": err.Error(), "reason": blockReasonLabRunInProgress})

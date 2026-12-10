@@ -340,6 +340,36 @@ func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID str
 	return starter.StartComposedSession(userID, input, plan)
 }
 
+// labRunStarter is the part of the terminal service that starts a lab run.
+type labRunStarter interface {
+	StartLabRun(userID string, run ttDto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error)
+}
+
+// StartLabRun starts run, the lab run of lab in locale, each machine copied
+// from its build as StartMachineSession copies a lone machine.
+func StartLabRun(db *gorm.DB, starter labRunStarter, userID string, lab *models.Scenario, locale string, run ttDto.LabRunInput, plan *paymentModels.SubscriptionPlan) (*ttDto.TerminalSessionResponse, error) {
+	run.Machines = slices.Clone(run.Machines)
+	copyLabMachineBuilds(db, lab, locale, run.Machines)
+	return starter.StartLabRun(userID, run, plan)
+}
+
+// copyLabMachineBuilds names on each of machines the build it copies, by the
+// rules of a lone machine (RunNeedsUncachedSetup, templateBuildToUse).
+func copyLabMachineBuilds(db *gorm.DB, lab *models.Scenario, locale string, machines []ttDto.LabRunMachine) {
+	for i := range machines {
+		index := slices.IndexFunc(lab.Machines, func(m models.ScenarioMachine) bool { return m.Name == machines[i].Name })
+		if index < 0 {
+			continue
+		}
+		view := labMachineView(lab, lab.Machines[index])
+		if RunNeedsUncachedSetup(db, &view, locale) {
+			continue
+		}
+		session := &machines[i].Session
+		session.TemplateBuild = templateBuildToUse(db, view.MainTemplate(), session.Backend)
+	}
+}
+
 // forgetLostBuild records that backend lost its build of template's recipe
 // and, while the platform switch is on, asks for it again in the background.
 //
