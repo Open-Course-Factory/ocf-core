@@ -9,8 +9,11 @@ import (
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 
+	paymentServices "soli/formations/src/payment/services"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // defaultLocalExpiry is how long a local session lasts when its plan sets no
@@ -66,7 +69,13 @@ func (browserHost) BuildComplete(RunRef) error { return nil }
 func (h browserHost) SetPort(run RunRef, machine, port string, connected bool) error {
 	err := h.db.Transaction(func(tx *gorm.DB) error {
 		var row models.Terminal
-		err := tx.Where("lab_run_id = ? AND lab_machine = ?", run.LabRunID, machine).First(&row).Error
+		query := tx.Where("lab_run_id = ? AND lab_machine = ?", run.LabRunID, machine)
+		// Two changes of one machine's cables must not each write back the
+		// ports the other did not see.
+		if paymentServices.SupportsRowLock(tx) {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		err := query.First(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return fmt.Errorf("%w: %s", ErrNoSuchLabPort, machine)
 		}

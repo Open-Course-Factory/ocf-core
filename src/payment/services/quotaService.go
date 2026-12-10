@@ -451,7 +451,7 @@ func evaluateBudget(plan *models.SubscriptionPlan, usedCPU, usedMemMB, requested
 // a no-op on dialects without advisory locks (SQLite), which serialise
 // writers anyway. The lock releases automatically at commit/rollback.
 func acquireScopeAdvisoryLock(tx *gorm.DB, userID string, orgID *uuid.UUID) error {
-	if !supportsRowLock(tx) {
+	if !SupportsRowLock(tx) {
 		return nil
 	}
 	scopeKey := userID
@@ -502,7 +502,7 @@ func lockAndSumActiveResources(tx *gorm.DB, userID string, orgID *uuid.UUID) (in
 	} else {
 		q = q.Where("terminals.user_id = ?", userID)
 	}
-	if supportsRowLock(tx) {
+	if SupportsRowLock(tx) {
 		q = q.Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "terminals"}})
 	}
 
@@ -518,11 +518,11 @@ func lockAndSumActiveResources(tx *gorm.DB, userID string, orgID *uuid.UUID) (in
 	return sumCPU, sumMem, nil
 }
 
-// supportsRowLock reports whether the active GORM dialect supports
+// SupportsRowLock reports whether the active GORM dialect supports
 // SELECT ... FOR UPDATE (and PostgreSQL advisory locks). We attach the
 // locking clause and advisory lock only for those dialects so unit tests
 // on SQLite keep working without syntax errors.
-func supportsRowLock(tx *gorm.DB) bool {
+func SupportsRowLock(tx *gorm.DB) bool {
 	if tx == nil || tx.Dialector == nil {
 		return false
 	}
