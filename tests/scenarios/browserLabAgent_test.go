@@ -93,6 +93,7 @@ func TestBrowserLabRun_ACableCutIsToldToTheTab(t *testing.T) {
 	requests := rawRequests(conn)
 	terminalServices.SetLabPortObserver(f.agents.TellLabPort)
 	t.Cleanup(func() { terminalServices.SetLabPortObserver(nil) })
+	require.Eventually(t, func() bool { return f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
 
 	require.NoError(t, terminalServices.NewTerminalTrainerService(f.db).SetLabPort(f.terminal, "router", "eth1", false))
 
