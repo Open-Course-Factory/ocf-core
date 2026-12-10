@@ -5,6 +5,7 @@ import (
 
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 	"soli/formations/src/utils"
 
 	"gorm.io/gorm"
@@ -34,6 +35,23 @@ func agentOf(db *gorm.DB, terminalID string) (agentTerminal, machine string) {
 		return terminalID, ""
 	}
 	return runTerminals[0], row.LabMachine
+}
+
+// reportConsoleAttach reports the console opening of machine, the run's own
+// when "": the terminal of that machine of the run. A name the run has no
+// machine for (the tab is untrusted) reports nothing.
+func (a *localAgent) reportConsoleAttach(machine string) {
+	if machine == "" {
+		terminalServices.ReportConsoleAttach(a.terminalID)
+		return
+	}
+	terminals, err := RunMachineTerminals(a.hub.db, a.terminalID)
+	if err != nil {
+		return
+	}
+	if terminal, ok := terminals[machine]; ok {
+		terminalServices.ReportConsoleAttach(terminal)
+	}
 }
 
 // TellLabPort tells the tab of runTerminalID's run that the cable on port of

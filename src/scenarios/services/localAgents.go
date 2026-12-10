@@ -40,7 +40,7 @@ import (
 // and two events from the tab: when the learner's shell opens, and the key
 // its machine asks the Debian mirror with (nginx.conf /local-machine/apt):
 //
-//	{"event":"console_attached"}
+//	{"event":"console_attached"} or {"event":"console_attached","machine":"router"}
 //	{"event":"mirror_key","key":"..."}
 //
 // Everything an agent sends is untrusted input: the learner owns the tab.
@@ -108,6 +108,9 @@ type agentReply struct {
 	Error    string `json:"error"`
 	Event    string `json:"event"`
 	Key      string `json:"key"`
+	// Machine names, on console_attached, the machine of the run whose
+	// console opened; absent, the run's own.
+	Machine string `json:"machine"`
 }
 
 // maxMirrorKey bounds the key an agent announces; the tab sends a UUID.
@@ -520,7 +523,7 @@ func (a *localAgent) Serve() {
 			// the throttle bounds those goroutines to one a second.
 			if time.Since(consoleReported) >= consoleAttachEvery {
 				consoleReported = time.Now()
-				go terminalServices.ReportConsoleAttach(a.terminalID)
+				go a.reportConsoleAttach(reply.Machine)
 			}
 			continue
 		}
