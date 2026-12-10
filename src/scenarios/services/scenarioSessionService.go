@@ -86,13 +86,14 @@ func findFlagByStepOrder(flags []models.ScenarioFlag, order int) *models.Scenari
 // already drifted: one accepted a status the others rejected, and the
 // difference was invisible until an action was silently refused.
 //
-// The wider status set ("completed", "abandoned", …) still travels as literals
+// The wider status set ("abandoned", "expired", …) still travels as literals
 // elsewhere in the package; these are the ones this engine decides on.
 const (
 	statusActive       = "active"
 	statusInProgress   = "in_progress"
 	statusProvisioning = "provisioning"
 	statusSetupFailed  = "setup_failed"
+	statusCompleted    = "completed"
 )
 
 // Provisioning phases the build reports while a run is "provisioning".
@@ -161,6 +162,17 @@ func RequireActiveSession(session *models.ScenarioSession) error {
 		return fmt.Errorf("%w: the environment for this step is still being prepared", ErrSessionNotActive)
 	}
 	return fmt.Errorf("%w: session is %s", ErrSessionNotActive, session.Status)
+}
+
+// RequireRunningMachines allows what a learner does to a run's machines
+// themselves, such as rewiring a cable: on an active run, and on a completed
+// one, whose machines keep running so the learner can go on experimenting.
+// The steps' own actions keep RequireActiveSession.
+func RequireRunningMachines(session *models.ScenarioSession) error {
+	if session.Status == statusCompleted {
+		return nil
+	}
+	return RequireActiveSession(session)
 }
 
 // TerminalStopFunc is a callback to stop a terminal session (injected from controller layer)

@@ -922,6 +922,24 @@ func TestLabRun_Rewiring_OnlyOnARunningRunTtBackendStillHas(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.setPort(t, run.ID, f.learner, "router", "eth0", false).Code, "the lab is gone on tt-backend")
 }
 
+// A completed run keeps its machines, and the learner may go on experimenting
+// with them: its cables still rewire. An abandoned run's do not.
+func TestLabRun_Rewiring_AfterTheLabIsCompleted(t *testing.T) {
+	f := newLabRunFixture(t, true, 2)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	require.NoError(t, f.db.Model(&run).Update("status", "completed").Error)
+	w := f.setPort(t, run.ID, f.learner, "router", "eth0", false)
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	require.NoError(t, f.db.Model(&run).Update("status", "abandoned").Error)
+	assert.Equal(t, http.StatusConflict, f.setPort(t, run.ID, f.learner, "router", "eth0", true).Code)
+	assert.Len(t, f.tt.nics, 1, "only the completed run's cut reaches tt-backend")
+}
+
 // A machine of the lab no image fits fails the launch as a lone session's
 // machine does: no compatible environment.
 func TestLaunchLab_AMachineNoImageFits_RefusedAsALoneSession(t *testing.T) {
