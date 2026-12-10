@@ -1,11 +1,14 @@
 package scenarios_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 
 	"github.com/stretchr/testify/assert"
@@ -48,4 +51,62 @@ func TestLaunchLab_InTheBrowser_OneLabRunInTheTab(t *testing.T) {
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
 	assert.Equal(t, models.ScenarioMachineLocal, run.Machine)
 	assert.Equal(t, main.SessionID, *run.TerminalSessionID)
+}
+
+// The page boots a browser lab run from its info: each machine's console in
+// the page, its NICs named after the lab's ports with their cables, the image
+// layers it needs, and its memory for the device-fit check.
+func TestLaunchLab_InTheBrowser_InfoDescribesEachMachineToBoot(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.ID.String()+"/info", nil)
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Runtime string `json:"runtime"`
+		Lab     struct {
+			Machines []struct {
+				Name    string            `json:"name"`
+				Console map[string]string `json:"console"`
+				NICs    []struct {
+					Port      string `json:"port"`
+					Switch    string `json:"switch"`
+					Vlan      int    `json:"vlan"`
+					Connected bool   `json:"connected"`
+				} `json:"nics"`
+				Internet  bool     `json:"internet"`
+				Layers    []string `json:"layers"`
+				MemoryMiB int      `json:"memory_mib"`
+			} `json:"machines"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	assert.Equal(t, "local", info.Runtime)
+	require.Len(t, info.Lab.Machines, 2)
+	for _, machine := range info.Lab.Machines {
+		assert.Equal(t, map[string]string{"kind": "in_page"}, machine.Console, machine.Name)
+		require.Len(t, machine.NICs, 1, machine.Name)
+		assert.Equal(t, "eth0", machine.NICs[0].Port)
+		assert.Equal(t, "lan", machine.NICs[0].Switch)
+		assert.Equal(t, 10, machine.NICs[0].Vlan)
+		assert.True(t, machine.NICs[0].Connected)
+		assert.False(t, machine.Internet)
+		assert.Equal(t, []string{"network"}, machine.Layers, machine.Name)
+		assert.Positive(t, machine.MemoryMiB, machine.Name)
+	}
+}
+
+// The device-fit check weighs the whole run: a lab's machines together.
+func TestLocalRunMemoryMiB_SumsTheLabsMachines(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	var lab models.Scenario
+	require.NoError(t, services.LabTopologyPreload(f.db).First(&lab, "id = ?", f.lab.ID).Error)
+
+	one := services.LocalMachineMemoryMiB(lab)
+	assert.Equal(t, 2*one, services.LocalRunMemoryMiB(lab), "both machines are size S")
 }

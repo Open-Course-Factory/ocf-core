@@ -28,3 +28,16 @@ func LocalMachineMemoryMiB(scenario models.Scenario) int {
 func LocalMachineCPUs(scenario models.Scenario) int {
 	return max((localMachineSize(scenario).CPU+catalog.MilliCPUPerVCPU-1)/catalog.MilliCPUPerVCPU, 1)
 }
+
+// LocalRunMemoryMiB is the memory a run of lab takes in the learner's
+// browser: every machine's (LocalMachineMemoryMiB), together.
+func LocalRunMemoryMiB(lab models.Scenario) int {
+	if !IsLabRun(&lab) {
+		return LocalMachineMemoryMiB(lab)
+	}
+	total := 0
+	for _, machine := range lab.Machines {
+		total += LocalMachineMemoryMiB(labMachineView(&lab, machine))
+	}
+	return total
+}

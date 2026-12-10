@@ -178,6 +178,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		}
 		if lab != nil {
 			sc.drawCableStates(lab, *session.TerminalSessionID)
+			services.DescribeMachineNetworks(lab)
 		}
 		response.Lab = lab
 	}

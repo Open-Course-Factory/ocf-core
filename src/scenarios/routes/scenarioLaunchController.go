@@ -319,7 +319,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		item.ResolvedDistribution = provisioning.Distribution
 		item.ResolvedSize = provisioning.Size
 		if provisioning.Capabilities().NeedsDeviceFit {
-			item.LocalMachineMemoryMiB = services.LocalMachineMemoryMiB(s)
+			item.LocalMachineMemoryMiB = services.LocalRunMemoryMiB(s)
 		}
 
 		// Budget gate: the run's machines must fit in the user's remaining
