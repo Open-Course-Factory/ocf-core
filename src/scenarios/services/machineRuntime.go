@@ -157,8 +157,13 @@ func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, 
 }
 
 // startLabRun starts every machine of the lab in the tab, each provisioned
-// for the browser, with its cables.
+// for the browser, with its cables. A lab that outgrew the browser since its
+// run was placed there (a rebuild keeps the run's runtime) is refused.
 func (r browserRuntime) startLabRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
+	network := models.LabNetwork{Machines: spec.Lab.Machines, Switches: spec.Lab.Switches, Cables: spec.Lab.Cables}
+	if !network.FitsIn(r.Capabilities(true)) {
+		return nil, ErrLabRunNeedsContainers
+	}
 	inTheTab := func(view models.Scenario) (ScenarioProvisioning, error) { return LocalProvisioning(view), nil }
 	run, err := r.provisioning.LabRunInput(spec.Lab, spec.Main, inTheTab, spec.UserID, "", spec.OrgID, spec.Plan)
 	if err != nil {

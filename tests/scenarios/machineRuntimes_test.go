@@ -3,6 +3,7 @@ package scenarios_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -202,4 +203,27 @@ func TestBrowserRuntime_StartRun_ALabStartsEveryMachineInTheTab(t *testing.T) {
 		assert.Equal(t, terminalModels.LocalBackend, machine.Session.Backend, machine.Name)
 		assert.Equal(t, []ttDto.LabRunNIC{{Port: "eth0", Switch: "lan", Vlan: 10}}, machine.NICs, machine.Name)
 	}
+}
+
+// A run that went to the browser and is rebuilt after its lab outgrew the
+// browser is refused, not started with more than the page can hold.
+func TestBrowserRuntime_StartRun_ALabBeyondTheBrowserIsRefused(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	for order := 2; order <= terminalModels.BrowserCapabilities().MaxMachines; order++ {
+		template := models.MachineTemplate{Name: fmt.Sprintf("extra%d", order), InstanceType: "S", OsType: "deb", IsPublic: true}
+		require.NoError(t, f.db.Create(&template).Error)
+		require.NoError(t, f.db.Create(&models.ScenarioMachine{ScenarioID: f.lab.ID, Name: template.Name, Order: order, MachineTemplateID: template.ID}).Error)
+	}
+	var lab models.Scenario
+	require.NoError(t, services.LabTopologyPreload(f.db).First(&lab, "id = ?", f.lab.ID).Error)
+	recorder := &labRunRecorder{}
+	browser := services.NewMachineRuntimes(f.db, recorder, services.NewScenarioProvisioningService(f.db, nil),
+		services.NewRunMachines(&mockVerificationService{}, &mockVerificationService{})).For(terminalServices.BrowserRuntime)
+	main, err := browser.Provision(lab, nil, nil, "")
+	require.NoError(t, err)
+
+	_, err = browser.StartRun(services.RunSpec{UserID: f.learner, Lab: &lab, Main: main, Plan: &paymentModels.SubscriptionPlan{}})
+
+	require.ErrorIs(t, err, services.ErrLabRunNeedsContainers)
+	assert.Empty(t, recorder.localLabRuns)
 }

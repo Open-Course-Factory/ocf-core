@@ -681,6 +681,10 @@ func respondRunStartFailure(ctx *gin.Context, userID, scenarioName string, err e
 			"error_message": err.Error(), "reason": blockReasonLabRunInProgress})
 		return
 	}
+	if reason := machineBlockReason(err); reason != "" {
+		refuse(http.StatusUnprocessableEntity, reason, err.Error()).respond(ctx)
+		return
+	}
 	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {
 		slog.Warn("tt-backend refused a lab run", "scenario", scenarioName, "reason", refused.Reason)
 		errors.Respond(ctx, http.StatusUnprocessableEntity, "This lab's network cannot be built: "+refused.Reason)
