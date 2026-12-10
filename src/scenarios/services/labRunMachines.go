@@ -209,7 +209,7 @@ func mainMachineFirst(machines []terminalModels.Terminal, mainTerminal string) [
 }
 
 // networkLayer is the image layer a machine the page boots needs to plug its
-// cables into the page's switch (the ocf-nic helper, network tools).
+// cables into the page's switch (the labinux-nic helper, network tools).
 const networkLayer = "network"
 
 // DescribeMachineNetworks gives each machine of lab its NICs, from the run's
