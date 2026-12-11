@@ -22,6 +22,19 @@ type TemplateBuild struct {
 	// a ready build resets it. The sweep retries a recipe that keeps failing
 	// less often.
 	ScriptFailures int `gorm:"not null;default:0" json:"script_failures"`
+	// Layer is what a ready build for the learner's browser is; empty for a
+	// server's, which keeps its own.
+	Layer TemplateLayer `gorm:"embedded;embeddedPrefix:layer_" json:"-"`
+}
+
+// TemplateLayer is an image layer holding what a template's setup script
+// leaves on a machine's disk: the file's path under the layers' address, its
+// bytes, and the images it fits (the base, then the layers under it), each by
+// the first 16 characters of its SHA-256.
+type TemplateLayer struct {
+	File string   `gorm:"type:varchar(255);not null;default:''"`
+	Size int64    `gorm:"not null;default:0"`
+	On   []string `gorm:"type:text;serializer:json"`
 }
 
 func (b TemplateBuild) GetBaseModel() entityManagementModels.BaseModel { return b.BaseModel }
@@ -43,8 +56,13 @@ const (
 // build that is building again is a new build: its created_at, the age the
 // sweep rebuilds by, starts over.
 func RecordTemplateBuild(db *gorm.DB, hash, backend, status, message string) error {
-	build := TemplateBuild{Hash: hash, Backend: backend, Status: status, Message: message}
-	updated := []string{"status", "message", "updated_at"}
+	return RecordTemplateLayer(db, hash, backend, status, message, TemplateLayer{})
+}
+
+// RecordTemplateLayer is RecordTemplateBuild for a build that is a layer.
+func RecordTemplateLayer(db *gorm.DB, hash, backend, status, message string, layer TemplateLayer) error {
+	build := TemplateBuild{Hash: hash, Backend: backend, Status: status, Message: message, Layer: layer}
+	updated := []string{"status", "message", "updated_at", "layer_file", "layer_size", "layer_on"}
 	if status == TemplateBuildBuilding {
 		updated = append(updated, "created_at")
 	}
