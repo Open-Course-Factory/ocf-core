@@ -162,6 +162,7 @@ func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, 
 	if err != nil {
 		return nil, &RunNotPrepared{Stage: RunStageCompose, Err: err}
 	}
+	input.TemplateBuild = BuildForRun(r.db, spec.Lab, spec.Locale, input.Backend)
 	return r.terminals.StartLocalSession(spec.UserID, input, spec.Plan)
 }
 

@@ -70,6 +70,7 @@ func StartGuestLocalSession(db *gorm.DB, guestID string, input dto.CreateCompose
 		session.State = models.StateRunning
 		session.ExpiresAt = time.Unix(created.ExpiresAt, 0)
 		session.Backend = created.Backend
+		session.TemplateBuild = input.TemplateBuild // offered to the page, as localSessionRow's
 		return tx.Create(session).Error
 	})
 	if err != nil {

@@ -215,6 +215,16 @@ func RunNeedsUncachedSetup(db *gorm.DB, lab *models.Scenario, locale string) boo
 	return err != nil || install != ""
 }
 
+// BuildForRun is the build the main machine of a run of lab in locale starts
+// from on backend: its template's (templateBuildToUse), unless the run carries
+// what a build cannot have (RunNeedsUncachedSetup); "" when there is none.
+func BuildForRun(db *gorm.DB, lab *models.Scenario, locale, backend string) string {
+	if RunNeedsUncachedSetup(db, lab, locale) {
+		return ""
+	}
+	return templateBuildToUse(db, lab.MainTemplate(), backend)
+}
+
 // composedSessionStarter is the part of the terminal service that starts a
 // run's container.
 type composedSessionStarter interface {
@@ -228,9 +238,7 @@ type composedSessionStarter interface {
 // tt-backend no longer holds is forgotten, asked for again, and the run
 // starts without it.
 func StartMachineSession(db *gorm.DB, starter composedSessionStarter, userID string, lab *models.Scenario, locale string, input ttDto.CreateComposedSessionInput, plan any) (*ttDto.TerminalSessionResponse, error) {
-	if !RunNeedsUncachedSetup(db, lab, locale) {
-		input.TemplateBuild = templateBuildToUse(db, lab.MainTemplate(), input.Backend)
-	}
+	input.TemplateBuild = BuildForRun(db, lab, locale, input.Backend)
 	session, err := starter.StartComposedSession(userID, input, plan)
 	if input.TemplateBuild == "" || !errors.Is(err, ttServices.ErrTemplateBuildMissing) {
 		return session, err
@@ -289,11 +297,8 @@ func copyLabMachineBuilds(db *gorm.DB, lab *models.Scenario, locale string, mach
 			continue
 		}
 		view := labMachineView(lab, lab.Machines[index])
-		if RunNeedsUncachedSetup(db, &view, locale) {
-			continue
-		}
 		session := &machines[i].Session
-		session.TemplateBuild = templateBuildToUse(db, view.MainTemplate(), session.Backend)
+		session.TemplateBuild = BuildForRun(db, &view, locale, session.Backend)
 		if session.TemplateBuild != "" {
 			copied[i] = *view.MainTemplate()
 		}

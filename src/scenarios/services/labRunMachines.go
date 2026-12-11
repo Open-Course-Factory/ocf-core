@@ -271,6 +271,20 @@ func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
 	}
 }
 
+// LoneMachineLayers are the layers the page boots the lone machine of terminalID
+// with: its template's, over the network layer's it was built on
+// (DescribeMachineNetworks), or none.
+func LoneMachineLayers(db *gorm.DB, terminalID string) (layers []string, template *dto.TemplateLayer) {
+	var terminal terminalModels.Terminal
+	if err := db.Select("session_id", "template_build", "backend", "lab_run_id").Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || terminal.LabRunID != "" {
+		return nil, nil
+	}
+	if template = templateLayerToBoot(db, terminal); template == nil {
+		return nil, nil
+	}
+	return []string{networkLayer}, template
+}
+
 // templateLayerToBoot is the layer of the template build terminal's machine is
 // offered; nil for one offered none, whose build is gone since, or whose
 // runtime's builds are no layers (TemplateLayersURL).

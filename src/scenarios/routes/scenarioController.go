@@ -188,6 +188,9 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		slog.Warn("could not read the run's preparation", "session_id", session.ID, "err", err)
 	}
 	response.Preparation = preparation
+	if response.Lab == nil {
+		response.Layers, response.TemplateLayer = services.LoneMachineLayers(sc.db, terminalSessionID)
+	}
 	response.Runtime = cmp.Or(session.Machine, terminalModels.RuntimeServer)
 	response.Capabilities = terminalDto.RuntimeCapabilitiesOf(terminalModels.RuntimeCapabilities(response.Runtime, services.IsLabRunTerminal(sc.db, terminalSessionID)))
 	response.Console = terminalDto.ConsoleRouteOf(terminalSessionID)
