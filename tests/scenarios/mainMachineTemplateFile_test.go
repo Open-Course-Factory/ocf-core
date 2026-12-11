@@ -173,6 +173,25 @@ func TestLabFile_MainMachineOnATemplate_Refused(t *testing.T) {
 	}
 }
 
+// Each field the template says is named, so the author knows what to remove.
+func TestLabFile_MainMachineOnATemplate_NamesTheFieldsToRemove(t *testing.T) {
+	db := freshTestDB(t)
+	input, _ := workstationLabInput(t, db)
+	display, prompt, uid := models.ScenarioMachineDisplayDesktop, "$ ", 1000
+	input.Hostname, input.OsType, input.ShellPrompt, input.SessionUser = "mine", "deb", &prompt, &uid
+	input.CompatibleInstanceTypes, input.RequiredFeatures, input.BuildFeatures = []string{"debian"}, []string{"network"}, []string{"network"}
+	input.Ports = []models.MachinePort{{Name: "eth0"}}
+	input.MachineDisplay, input.MachineApps, input.MachineBoot = &display, []string{"htop"}, &models.LocalMachineBoot{}
+
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+
+	require.Error(t, err)
+	for _, field := range []string{"hostname", "shell_prompt", "os_type", "session_user", "compatible_instance_types", "required_features",
+		"build_features", "ports", "machine_display", "machine_apps", "machine_boot"} {
+		assert.Contains(t, err.Error(), field)
+	}
+}
+
 // Picking a template takes the right to author them, as in the editor, for a
 // lab of one machine too.
 func TestLabFile_MainMachineOnATemplate_WithoutTheAuthoringRight_Refused(t *testing.T) {

@@ -99,8 +99,8 @@ func topologyContentProblems(own *models.MachineTemplate, topology *dto.SeedTopo
 		return problems
 	}
 	main := mainMachineEntry(topology)
-	if describesAMachine(own) {
-		problems = append(problems, fmt.Sprintf("topology machine %q runs on the template %q, which says its hostname, prompt, console user, ports, images, features, display, apps and boot: remove them from the scenario", main.Name, main.Template))
+	if fields := templateFieldsGiven(own); len(fields) > 0 {
+		problems = append(problems, fmt.Sprintf("topology machine %q runs on the template %q, which says its %s: remove it from the scenario", main.Name, main.Template, strings.Join(fields, ", ")))
 	}
 	if main.SetupScript != "" && own.SetupScript != "" {
 		problems = append(problems, fmt.Sprintf("topology machine %q: give what the lab adds to it once, in its setup_script or the scenario's", main.Name))
@@ -108,13 +108,33 @@ func topologyContentProblems(own *models.MachineTemplate, topology *dto.SeedTopo
 	return problems
 }
 
-// describesAMachine says the scenario's own machine fields, read into own, say
-// more than its size and its setup script: the size is in every file (an
-// archive's backend.imageid), and the script has a meaning beside a template
-// (putMainOnItsTemplate).
-func describesAMachine(own *models.MachineTemplate) bool {
-	plain := models.MachineTemplate{InstanceType: own.InstanceType, SetupScript: own.SetupScript, MachineDisplay: models.ScenarioMachineDisplayTerminal}
-	return !own.SameAs(plain) || len(own.CompatibleInstanceTypes) > 0
+// templateFieldsGiven are the scenario's own machine fields, read into own,
+// that a template says in their place. Not its size, which is in every file
+// (an archive's backend.imageid), nor its setup script, which has a meaning
+// beside a template (putMainOnItsTemplate).
+func templateFieldsGiven(own *models.MachineTemplate) []string {
+	var given []string
+	for _, field := range []struct {
+		name  string
+		given bool
+	}{
+		{"hostname", own.Hostname != ""},
+		{"shell_prompt", own.ShellPrompt != ""},
+		{"os_type", own.OsType != ""},
+		{"session_user", own.SessionUser != nil},
+		{"compatible_instance_types", len(own.CompatibleInstanceTypes) > 0},
+		{"required_features", own.RequiredFeatures != ""},
+		{"build_features", own.BuildFeatures != ""},
+		{"ports", len(own.Ports) > 0},
+		{"machine_display", own.MachineDisplay != models.ScenarioMachineDisplayTerminal}, // the default of every file
+		{"machine_apps", own.MachineApps != ""},
+		{"machine_boot", own.MachineBoot != ""},
+	} {
+		if field.given {
+			given = append(given, field.name)
+		}
+	}
+	return given
 }
 
 // putMainOnItsTemplate puts built's main machine on the public template its
