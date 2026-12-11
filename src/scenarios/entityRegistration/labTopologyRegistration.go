@@ -161,11 +161,12 @@ func RegisterScenarioCable(service *ems.EntityRegistrationService) {
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.ScenarioCable, dto.CreateScenarioCableInput, dto.EditScenarioCableInput, dto.ScenarioCableOutput]{
 				ModelToDto: func(c *models.ScenarioCable) (dto.ScenarioCableOutput, error) {
 					return dto.ScenarioCableOutput{ID: c.ID, ScenarioID: c.ScenarioID, MachineID: c.MachineID, Port: c.Port,
-						SwitchID: c.SwitchID, Vlan: c.Vlan, TaggedVlans: c.TaggedVlans, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}, nil
+						SwitchID: c.SwitchID, Vlan: c.Vlan, TaggedVlans: c.TaggedVlans,
+						MachineSide: c.MachineSide, SwitchSide: c.SwitchSide, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}, nil
 				},
 				DtoToModel: func(in dto.CreateScenarioCableInput) *models.ScenarioCable {
 					return &models.ScenarioCable{ScenarioID: in.ScenarioID, MachineID: in.MachineID, Port: in.Port,
-						SwitchID: in.SwitchID, Vlan: in.Vlan, TaggedVlans: in.TaggedVlans}
+						SwitchID: in.SwitchID, Vlan: in.Vlan, TaggedVlans: in.TaggedVlans, MachineSide: in.MachineSide, SwitchSide: in.SwitchSide}
 				},
 				DtoToMap: func(in dto.EditScenarioCableInput) map[string]any {
 					updates := map[string]any{}
@@ -173,6 +174,8 @@ func RegisterScenarioCable(service *ems.EntityRegistrationService) {
 					setUpdate(updates, "switch_id", in.SwitchID)
 					setUpdate(updates, "vlan", in.Vlan)
 					setUpdate(updates, "tagged_vlans", in.TaggedVlans)
+					setUpdate(updates, "machine_side", in.MachineSide)
+					setUpdate(updates, "switch_side", in.SwitchSide)
 					return updates
 				},
 			},

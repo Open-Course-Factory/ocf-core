@@ -159,7 +159,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 	}
 	for _, c := range lab.Cables {
 		out.Cables = append(out.Cables, dto.RunLabCable{Machine: machineNames[c.MachineID], Port: c.Port,
-			Switch: switchNames[c.SwitchID], Vlan: c.Vlan, TaggedVlans: c.TaggedVlans})
+			Switch: switchNames[c.SwitchID], Vlan: c.Vlan, TaggedVlans: c.TaggedVlans, MachineSide: c.MachineSide, SwitchSide: c.SwitchSide})
 	}
 	return out, nil
 }

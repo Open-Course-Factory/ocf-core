@@ -510,6 +510,9 @@ type SeedLabCableInput struct {
 	Switch      string `json:"switch"`
 	Vlan        int    `json:"vlan,omitempty"`
 	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
+	// The side each end is drawn on (models.CableSides); absent, automatic.
+	MachineSide string `json:"machine_side,omitempty"`
+	SwitchSide  string `json:"switch_side,omitempty"`
 }
 
 // SeedScenarioTranslationInput is one language's wording of the scenario's
@@ -918,6 +921,10 @@ type RunLabCable struct {
 	Switch      string `json:"switch"`
 	Vlan        int    `json:"vlan,omitempty"`
 	TaggedVlans []int  `json:"tagged_vlans,omitempty"`
+	// The side each end is drawn on (models.CableSides); absent, the page's
+	// own choice.
+	MachineSide string `json:"machine_side,omitempty"`
+	SwitchSide  string `json:"switch_side,omitempty"`
 	// Connected says the cable is plugged in right now, as tt-backend reads it:
 	// the learner may have unplugged it, a trainer may have cut the internet,
 	// or their plan does not grant it. Absent when tt-backend could not tell.

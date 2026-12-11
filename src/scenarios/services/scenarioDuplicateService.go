@@ -212,7 +212,8 @@ func copyLabNetwork(tx *gorm.DB, source, copied *models.Scenario) error {
 	copiedMachine := copiedMachineIDs(source.Machines, copied.Machines)
 	for _, cable := range source.Cables {
 		cableCopy := models.ScenarioCable{ScenarioID: copied.ID, MachineID: copiedMachine[cable.MachineID], Port: cable.Port,
-			SwitchID: copiedSwitch[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: slices.Clone(cable.TaggedVlans)}
+			SwitchID: copiedSwitch[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: slices.Clone(cable.TaggedVlans),
+			MachineSide: cable.MachineSide, SwitchSide: cable.SwitchSide}
 		if err := tx.Create(&cableCopy).Error; err != nil {
 			return fmt.Errorf("failed to copy cable: %w", err)
 		}

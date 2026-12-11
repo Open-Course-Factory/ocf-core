@@ -221,7 +221,7 @@ func switchNetworkProblems(switches []ScenarioSwitch) []NetworkProblem {
 	return problems
 }
 
-// cableNetworkProblems: valid VLANs, both ends in the lab, a port the
+// cableNetworkProblems: valid VLANs, known sides, both ends in the lab, a port the
 // machine's template has, one cable per port, and the internet switch's rules
 // (internetCableProblems).
 func cableNetworkProblems(cables []ScenarioCable, machines []ScenarioMachine, switches []ScenarioSwitch) []NetworkProblem {
@@ -238,6 +238,12 @@ func cableNetworkProblems(cables []ScenarioCable, machines []ScenarioMachine, sw
 	for _, c := range cables {
 		if problem := c.VlanProblem(); problem != "" {
 			problems = append(problems, NetworkProblem{c.ID, "vlan", NetworkInvalid, problem})
+		}
+		if problem := sideProblem(c.MachineSide); problem != "" {
+			problems = append(problems, NetworkProblem{c.ID, "machine_side", NetworkInvalid, fmt.Sprintf("The cable on port %s: %s", c.Port, problem)})
+		}
+		if problem := sideProblem(c.SwitchSide); problem != "" {
+			problems = append(problems, NetworkProblem{c.ID, "switch_side", NetworkInvalid, fmt.Sprintf("The cable on port %s: %s", c.Port, problem)})
 		}
 		if _, inLab := switchKinds[c.SwitchID]; !inLab {
 			problems = append(problems, NetworkProblem{c.ID, "switch_id", NetworkInvalid, fmt.Sprintf("The cable on port %s goes to no switch of this lab", c.Port)})
