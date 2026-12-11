@@ -258,6 +258,12 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		slog.Warn("could not decide which scenarios the caller runs", "err", runErr)
 	}
 
+	preparationOf, prepErr := services.LaunchPreparations(sc.db, scenarios)
+	if prepErr != nil {
+		// Not fatal: the cards only lose the labs' usual preparation time.
+		slog.Warn("could not read the labs' usual preparation times", "err", prepErr)
+	}
+
 	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, orgID: orgID,
 		plan: resolvedPlan, assignedServers: assignedServers}
 
@@ -316,6 +322,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		item.Launchable = blockReason == "" && provisioning.CreatesTerminal()
 		item.BlockReason = blockReason
 		item.Machine, item.MachineReason = decision.Machine, decision.Reason
+		item.Preparation = preparationOf(s, item.Machine)
 		item.ResolvedDistribution = provisioning.Distribution
 		item.ResolvedSize = provisioning.Size
 		if provisioning.Capabilities().NeedsDeviceFit {
