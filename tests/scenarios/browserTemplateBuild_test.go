@@ -298,13 +298,43 @@ func newPrebuiltBrowserLab(t *testing.T) (labRunFixture, *fakeBrowserBuilds, str
 
 func TestLaunchBrowserLab_ReadyBuild_TheMachineIsToBootItsLayer(t *testing.T) {
 	f, builds, hash := newPrebuiltBrowserLab(t)
+	builds.server.Close() // a ready layer is used with the service down
 
 	require.Equal(t, http.StatusOK, f.launch(t).Code)
 
 	terminals := f.labTerminals(t)
 	assert.Equal(t, hash, terminals["router"].TemplateBuild)
 	assert.Empty(t, terminals[f.lab.MainMachine().Name].TemplateBuild)
-	assert.Zero(t, builds.calls, "a launch asks the build service nothing")
+}
+
+// Between a new stack and the next sweep, both are ready: the newest is used.
+func TestReadyTemplateBuild_TwoStacks_TheNewest(t *testing.T) {
+	db := freshTestDB(t)
+	for backend, age := range map[string]time.Duration{"browser/01d": 2 * time.Hour, "browser/new": time.Hour, "b1": 0} {
+		require.NoError(t, models.RecordTemplateBuild(db, "0123456789abcdef", backend, models.TemplateBuildReady, ""))
+		require.NoError(t, db.Model(&models.TemplateBuild{}).Where("backend = ?", backend).UpdateColumn("created_at", time.Now().Add(-age)).Error)
+	}
+
+	build, err := models.ReadyTemplateBuild(db, "0123456789abcdef", terminalModels.LocalBackend)
+
+	require.NoError(t, err)
+	require.NotNil(t, build)
+	assert.Equal(t, "browser/new", build.Backend)
+}
+
+// The service refuses a feature a browser machine has not: the build says so.
+func TestBrowserBuild_FeatureTheBrowserHasNot_TheBuildSaysWhy(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	newFakeBrowserBuilds(t)
+	template := browserTemplate(t, db, func(m *models.MachineTemplate) { m.RequiredFeatures = `["docker"]` })
+
+	services.NewTemplateBuildService(db).RequestBuilds(template)
+
+	build := buildOn(db, template.RecipeHash, browserBuildBackend)
+	require.NotNil(t, build)
+	assert.Equal(t, models.TemplateBuildError, build.Status)
+	assert.Equal(t, "a browser machine has no feature 'docker'", build.Message)
 }
 
 func TestLaunchBrowserLab_NoUsableBuild_TheMachineBuildsItself(t *testing.T) {

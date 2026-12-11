@@ -94,6 +94,14 @@ func runRecordTemplateBuildContract(t *testing.T, db *gorm.DB) {
 	assert.Equal(t, models.TemplateBuildReady, builds[0].Status)
 	assert.Equal(t, "Template is ready", builds[0].Message)
 
+	layer := models.TemplateLayer{File: "stack/layer.erofs", Size: 3_000_000_000, On: []string{"ba5e", "0e7"}}
+	require.NoError(t, models.RecordTemplateLayer(db, "0123456789abcdef", "browser/stack", models.TemplateBuildReady, "", layer))
+	ready, err := models.ReadyTemplateBuild(db, "0123456789abcdef", "browser")
+	require.NoError(t, err)
+	require.NotNil(t, ready)
+	assert.Equal(t, layer, ready.Layer)
+	require.NoError(t, db.Unscoped().Delete(ready).Error)
+
 	// A rebuild starts the build's age over: buildMaxAge counts from it.
 	require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", "0123456789abcdef").
 		UpdateColumn("created_at", time.Now().AddDate(0, 0, -40)).Error)
