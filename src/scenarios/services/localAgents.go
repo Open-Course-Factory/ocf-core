@@ -300,7 +300,7 @@ func (h *LocalAgents) heldRow(terminalID string) *gorm.DB {
 }
 
 // await returns how to call terminalID's agent. One that never connected is
-// waited for up to bootWait — the tab is booting its machine; one that
+// waited for up to bootWait (waitEnd) — the tab is booting its machine; one that
 // connected and left is not: the learner closed or reloaded the tab.
 func (h *LocalAgents) await(terminalID string, bootWait time.Duration) (agentCall, error) {
 	return h.waitFor(terminalID, bootWait, false)
@@ -313,10 +313,15 @@ func (h *LocalAgents) awaitReturn(terminalID string, wait time.Duration) bool {
 	return call != nil
 }
 
+// LocalRequestWait is how long a learner's request ("Vérifier") waits for a
+// machine that never connected: the request is held open meanwhile. A build,
+// off the request, waits as long as a slow computer takes to start it.
+var LocalRequestWait = time.Minute
+
 // agentPollEvery: how often a wait for a tab reads its terminal's row.
 const agentPollEvery = 500 * time.Millisecond
 
-// waitFor polls terminalID's row up to wait for a reachable agent: this
+// waitFor polls terminalID's row until waitEnd for a reachable agent: this
 // replica's socket, or a peer to relay to. It gives up at once when the
 // terminal is gone or no longer live and, unless orReturn, when its machine
 // is known but has no agent.
@@ -324,7 +329,7 @@ func (h *LocalAgents) waitFor(terminalID string, wait time.Duration, orReturn bo
 	if h.db == nil {
 		return nil, ErrNoMachineAgent
 	}
-	deadline := time.Now().Add(wait)
+	start := time.Now()
 	for {
 		if call := h.attachedCall(terminalID); call != nil {
 			return call, nil
@@ -336,7 +341,7 @@ func (h *LocalAgents) waitFor(terminalID string, wait time.Duration, orReturn bo
 		if holder := terminal.LocalAgentHolder(time.Now()); holder != "" && holder != h.self && h.relaying() {
 			return h.relayTo(holder, terminalID), nil
 		}
-		if (terminal.LocalBoot != "" && !orReturn) || time.Now().After(deadline) {
+		if (terminal.LocalBoot != "" && !orReturn) || time.Now().After(waitEnd(&terminal, start, wait)) {
 			// A tab may have attached since the check above: attach claims the
 			// row and records its socket under one lock, so asking again now
 			// tells a tab that just arrived from one that left.
@@ -347,6 +352,20 @@ func (h *LocalAgents) waitFor(terminalID string, wait time.Duration, orReturn bo
 		}
 		time.Sleep(agentPollEvery)
 	}
+}
+
+// waitEnd is when a wait for terminal's machine begun at start gives up. One
+// that never connected is waited for once by its build, however many calls the
+// build makes: counted from the build's start. A request, with no build going
+// on, waits for it LocalRequestWait at most.
+func waitEnd(terminal *terminalModels.Terminal, start time.Time, wait time.Duration) time.Time {
+	if terminal.LocalAgentSeenAt != nil {
+		return start.Add(wait)
+	}
+	if Building(terminal) {
+		return terminal.LocalBuildingSince.Add(wait)
+	}
+	return start.Add(min(wait, LocalRequestWait))
 }
 
 // attachedCall is how to call terminalID's agent attached to this replica,

@@ -427,6 +427,12 @@ func TestCurrentStepProvisioningTimeout_OneBasedFirstStep_ReportsInitialBudget(t
 	var provisioning models.ScenarioSession
 	require.NoError(t, db.First(&provisioning, "id = ?", session.ID).Error)
 	assert.Equal(t, 300, sessionSvc.CurrentStepProvisioningTimeout(&provisioning))
+
+	// In the browser the build first waits for the page to start the machine.
+	provisioning.Machine = models.ScenarioMachineLocal
+	assert.Equal(t, 300+4*60, sessionSvc.CurrentStepProvisioningTimeout(&provisioning), "the first step's build")
+	provisioning.ProvisioningPhase = "replay"
+	assert.Equal(t, 300+300+4*60, sessionSvc.CurrentStepProvisioningTimeout(&provisioning), "a rebuild")
 }
 
 // -----------------------------------------------------------------------------

@@ -1771,12 +1771,22 @@ func (s *ScenarioSessionService) CurrentStepProvisioningTimeout(session *models.
 	}
 	replaysEarlierSteps := session.IsPreview && !isInitialSetup(steps, step)
 	if session.ProvisioningPhase == provisioningPhaseReplay || replaysEarlierSteps {
-		return replayProvisioningTimeout(steps, session.CurrentStep) + s.labSetupsTimeout(session.ScenarioID, steps)
+		return machineStartTimeout(session) + replayProvisioningTimeout(steps, session.CurrentStep) + s.labSetupsTimeout(session.ScenarioID, steps)
 	}
 	if isInitialSetup(steps, step) {
-		return effectiveTimeout(steps, step) + s.labSetupsTimeout(session.ScenarioID, steps)
+		return machineStartTimeout(session) + effectiveTimeout(steps, step) + s.labSetupsTimeout(session.ScenarioID, steps)
 	}
 	return effectiveTimeout(steps, step)
+}
+
+// machineStartTimeout is the seconds a build of session may wait for its
+// machine before its first script: none where the machine starts ahead of the
+// learner's page, localBootWait where the page starts it.
+func machineStartTimeout(session *models.ScenarioSession) int {
+	if terminalModels.RuntimeCapabilities(session.Machine, false).StartsAhead {
+		return 0
+	}
+	return int(localBootWait.Seconds())
 }
 
 // GetCurrentStep returns the current step content for a session.
