@@ -109,10 +109,7 @@ const networkFeatureKey = "network"
 // Runtime is the runtime this provisioning's machine runs on: the browser's
 // provisioning names the browser as its backend (LocalProvisioning).
 func (p ScenarioProvisioning) Runtime() string {
-	if p.Backend == terminalModels.LocalBackend {
-		return terminalModels.RuntimeBrowser
-	}
-	return terminalModels.RuntimeServer
+	return terminalModels.RuntimeOfBackend(p.Backend)
 }
 
 // Capabilities is what this provisioning's runtime does for a lone machine;

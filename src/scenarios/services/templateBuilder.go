@@ -14,6 +14,7 @@ import (
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
@@ -32,6 +33,24 @@ type TemplateBuilder interface {
 	ReadBuild(backend, hash string) (ttServices.TemplateBuildStatus, error)
 	// DeleteBuild deletes backend's build of hash; one that is gone already is deleted.
 	DeleteBuild(backend, hash string) error
+}
+
+func newTemplateBuilders(db *gorm.DB) terminalModels.ByRuntime[TemplateBuilder] {
+	return terminalModels.ByRuntime[TemplateBuilder]{
+		Server:  serverTemplateBuilder{db: db, tt: ttServices.NewTerminalTrainerService(db)},
+		Browser: newBrowserTemplateBuilder(),
+	}
+}
+
+// connectedBackends are the ids of the backends that are connected.
+func connectedBackends(backends []ttDto.BackendInfo) []string {
+	var ids []string
+	for _, backend := range backends {
+		if backend.Connected {
+			ids = append(ids, backend.ID)
+		}
+	}
+	return ids
 }
 
 // serverTemplateBuilder builds on tt-backend's servers.
@@ -55,23 +74,17 @@ func (b serverTemplateBuilder) DeleteBuild(backend, hash string) error {
 // as a session's is (BackendPolicyFor). A public template's runs come from
 // every organization, so every connected backend builds it.
 func (b serverTemplateBuilder) BackendsOf(template models.MachineTemplate, backends []ttDto.BackendInfo) []string {
-	allowed := func(string) bool { return true }
-	if !template.IsPublic {
-		plan, _ := b.authorsPlan(template) // none: the system default's policy
-		policy, err := b.tt.BackendPolicyFor(template.OrganizationID, plan)
-		if err != nil {
-			slog.Warn("template builds: cannot read the backend policy", "template_id", template.ID, "err", err)
-			return nil
-		}
-		allowed = func(id string) bool { return slices.Contains(policy.Allowed, id) }
+	connected := connectedBackends(backends)
+	if template.IsPublic {
+		return connected
 	}
-	var targets []string
-	for _, backend := range backends {
-		if backend.Connected && allowed(backend.ID) {
-			targets = append(targets, backend.ID)
-		}
+	plan, _ := b.authorsPlan(template) // none: the system default's policy
+	policy, err := b.tt.BackendPolicyFor(template.OrganizationID, plan)
+	if err != nil {
+		slog.Warn("template builds: cannot read the backend policy", "template_id", template.ID, "err", err)
+		return nil
 	}
-	return targets
+	return slices.DeleteFunc(connected, func(id string) bool { return !slices.Contains(policy.Allowed, id) })
 }
 
 func (b serverTemplateBuilder) RequestBuild(template models.MachineTemplate, backend string) (ttServices.TemplateBuildStatus, error) {

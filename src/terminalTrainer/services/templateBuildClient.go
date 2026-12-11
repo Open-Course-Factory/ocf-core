@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/utils"
 )
 
@@ -48,6 +49,20 @@ var (
 // templateBuildCallTimeout bounds every build call: tt-backend answers them
 // at once, the build itself runs in the background.
 const templateBuildCallTimeout = 10 * time.Second
+
+// TemplateBuildClient calls a service that builds templates: tt-backend, or
+// one with its routes.
+type TemplateBuildClient interface {
+	GetBackends() ([]dto.BackendInfo, error)
+	RequestTemplateBuild(backend string, request TemplateBuildRequest) (TemplateBuildStatus, error)
+	GetTemplateBuild(backend, hash string) (TemplateBuildStatus, error)
+	DeleteTemplateBuild(backend, hash string) error
+}
+
+// NewTemplateBuildClient calls the build service at baseURL with its key.
+func NewTemplateBuildClient(baseURL, apiKey string) TemplateBuildClient {
+	return &terminalProxyClient{baseURL: baseURL, adminKey: apiKey, apiVersion: "1.0"}
+}
 
 // Template builds are platform operations: the calls carry the admin key,
 // outside any user's key budget.
