@@ -102,7 +102,7 @@ func TestStartScenarioSessionCleanupJob_DoesNotBlockOnASlowSync(t *testing.T) {
 // sweep must instead hand the run back to its old terminal id (so it reads as
 // rebuildable again) and delete the half-built terminal, while a stalled
 // ordinary launch, which has no progress to keep, is still reaped.
-func TestSweepScenarioSessions_ReleasesStalledReplaysAndDeletesTheirTerminals(t *testing.T) {
+func TestSweepInterruptedBuilds_ReleasesStalledReplaysAndDeletesTheirTerminals(t *testing.T) {
 	db := openSweepTestDB(t)
 	require.NoError(t, db.AutoMigrate(&models.UserTerminalKey{}, &models.Terminal{},
 		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{}, &scenarioModels.ScenarioSession{}))
@@ -162,7 +162,7 @@ func TestSweepScenarioSessions_ReleasesStalledReplaysAndDeletesTheirTerminals(t 
 			Update("updated_at", stale).Error)
 	}
 
-	sweepScenarioSessions(db, terminalServices.NewTerminalTrainerService(db))
+	sweepInterruptedBuilds(db, terminalServices.NewTerminalTrainerService(db))
 
 	var released scenarioModels.ScenarioSession
 	require.NoError(t, db.First(&released, "id = ?", replay.ID).Error)

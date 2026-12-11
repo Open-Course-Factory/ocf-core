@@ -85,6 +85,7 @@ func (s *ScenarioSessionService) ReattachRunToNewTerminal(sessionID uuid.UUID, o
 // abortRebuild: the run is not lost to a failed rebuild, and the half-built
 // terminal is not left holding budget.
 func (s *ScenarioSessionService) runRebuild(job buildJob) {
+	defer s.keepBuildAlive(job.sessionID)()
 	defer func() {
 		if r := recover(); r != nil {
 			observability.Metrics.ScenarioSetupPanic.Add(1)

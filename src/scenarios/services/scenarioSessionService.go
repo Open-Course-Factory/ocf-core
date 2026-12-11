@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -586,6 +587,7 @@ func (s *ScenarioSessionService) ReplacePreviewRun(userID string, scenarioID uui
 // to "setup_failed" if a script fails.
 func (s *ScenarioSessionService) runLaunchBuild(job buildJob) {
 	started := time.Now()
+	defer s.keepBuildAlive(job.sessionID)()
 	// Deferred rather than placed at the end: this function returns from
 	// several points — setup failures, an abandoned session, a recovered panic —
 	// and every one of them leaves a container still holding the network its
@@ -1044,6 +1046,33 @@ func (s *ScenarioSessionService) leaveForegroundPending(sessionID uuid.UUID, ste
 		slog.Error("could not leave the foreground script pending: it will not be typed",
 			"session_id", sessionID, "step_order", step.Order, "err", err)
 	}
+}
+
+// BuildBeatEvery is how often a build at work says so on its run.
+var BuildBeatEvery = 15 * time.Second
+
+// maxBuildBeat bounds it, so that a build hung for good is reaped in the end.
+const maxBuildBeat = time.Hour
+
+// keepBuildAlive refreshes the run's updated_at until stop is called: a script
+// may run for minutes, and a run without a sign of life is one whose build
+// died with its process (stuckProvisioningTimeout).
+func (s *ScenarioSessionService) keepBuildAlive(sessionID uuid.UUID) (stop func()) {
+	ctx, cancel := context.WithTimeout(context.Background(), maxBuildBeat)
+	beat := time.NewTicker(BuildBeatEvery)
+	go func() {
+		defer beat.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-beat.C:
+				s.db.Model(&models.ScenarioSession{}).Where("id = ? AND status = ?", sessionID, statusProvisioning).
+					UpdateColumn("updated_at", time.Now())
+			}
+		}
+	}()
+	return cancel
 }
 
 // heartbeat reports the build's progress on the run, which also refreshes
@@ -1521,6 +1550,7 @@ func (s *ScenarioSessionService) startAsyncStepProvisioning(session *models.Scen
 // leaves the terminal running. The learner already has a working shell, and
 // killing it would cost them the whole run for one bad level.
 func (s *ScenarioSessionService) runAsyncStepProvisioning(sessionID uuid.UUID, terminalSessionID string, scenario *models.Scenario, flags []models.ScenarioFlag, step *models.ScenarioStep, locale string) {
+	defer s.keepBuildAlive(sessionID)()
 	defer func() {
 		if r := recover(); r != nil {
 			observability.Metrics.ScenarioStepProvisioningPanic.Add(1)
@@ -3197,20 +3227,8 @@ const (
 	bgScriptTimeoutInitial = 300 // 5 minutes for initial setup
 	bgScriptTimeoutDefault = 30  // subsequent steps, unless the step overrides it
 
-	// MaxBackgroundTimeoutSeconds is the ceiling on what a step may declare.
-	//
-	// It exists because a declared timeout is not a private matter between a
-	// step and its script: CleanupStuckProvisioningSessions writes off any
-	// session that has been provisioning for too long, and it cannot know which
-	// step is running. Without a ceiling a step could declare a budget longer
-	// than the reaper's patience, get reaped mid-run, and then have its own
-	// success discarded — the goroutine's status write is guarded on
-	// "provisioning", which the reaper has already cleared. The session would
-	// sit in setup_failed having actually succeeded.
-	//
-	// So the two must be bound together rather than chosen independently. This
-	// is the value the reaper derives its cutoff from; see
-	// stuckProvisioningTimeout.
+	// MaxBackgroundTimeoutSeconds is the ceiling on what a step may declare:
+	// a learner waits for it.
 	MaxBackgroundTimeoutSeconds = 600
 )
 

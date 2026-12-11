@@ -256,8 +256,8 @@ func TestCleanupStuckProvisioningSessions_ReleasesStalledSessions(t *testing.T) 
 		return &s
 	}
 
-	stalled := newSession("student-stalled", "provisioning", 15*time.Minute)
-	recent := newSession("student-recent", "provisioning", 2*time.Minute)
+	stalled := newSession("student-stalled", "provisioning", 90*time.Second)
+	recent := newSession("student-recent", "provisioning", 20*time.Second)
 	active := newSession("student-active", "active", 15*time.Minute)
 
 	count, err := services.CleanupStuckProvisioningSessions(db)
@@ -267,57 +267,12 @@ func TestCleanupStuckProvisioningSessions_ReleasesStalledSessions(t *testing.T) 
 	assert.Equal(t, "setup_failed", sessionStatus(t, db, stalled.ID),
 		"a session whose setup goroutine died must be released — the unique partial index covers 'provisioning' and would otherwise block every restart")
 	assert.Equal(t, "provisioning", sessionStatus(t, db, recent.ID),
-		"a setup still inside its budget is not a zombie")
+		"a setup that gave a sign of life is not a zombie")
 	assert.Equal(t, "active", sessionStatus(t, db, active.ID))
 
 	var reaped models.ScenarioSession
 	require.NoError(t, db.First(&reaped, "id = ?", stalled.ID).Error)
 	assert.Equal(t, "", reaped.ProvisioningPhase)
-}
-
-// The reaper's patience and what a step may declare are one rule, not two.
-//
-// A step can ask for up to MaxBackgroundTimeoutSeconds. If the reaper's cutoff
-// were chosen independently and landed below that, a step running inside its
-// own declared budget would be written off mid-run — and worse, silently: the
-// goroutine's success is written with a WHERE status = 'provisioning' guard,
-// which the reaper has already cleared, so the update matches nothing and the
-// session stays setup_failed having actually succeeded.
-//
-// This pins the ordering rather than the numbers, so raising either constant
-// alone fails here instead of in a learner's session.
-func TestCleanupStuckProvisioningSessions_SparesAStepInsideItsDeclaredBudget(t *testing.T) {
-	db := freshTestDB(t)
-
-	scenario := models.Scenario{
-		Name:         "budget-scenario",
-		Title:        "Budget scenario",
-		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),
-		CreatedByID:  "creator-1",
-	}
-	require.NoError(t, db.Create(&scenario).Error)
-
-	// A session that has been provisioning for exactly the longest budget a
-	// step is allowed to declare. It is at the edge of legitimate, not past it.
-	atCeiling := models.ScenarioSession{
-		ScenarioID:        scenario.ID,
-		UserID:            "student-at-ceiling",
-		Status:            "provisioning",
-		ProvisioningPhase: "step_setup",
-		StartedAt:         time.Now(),
-	}
-	require.NoError(t, db.Create(&atCeiling).Error)
-	require.NoError(t, db.Model(&models.ScenarioSession{}).
-		Where("id = ?", atCeiling.ID).
-		Update("updated_at",
-			time.Now().Add(-time.Duration(services.MaxBackgroundTimeoutSeconds)*time.Second)).Error)
-
-	count, err := services.CleanupStuckProvisioningSessions(db)
-	require.NoError(t, err)
-
-	assert.Equal(t, int64(0), count)
-	assert.Equal(t, "provisioning", sessionStatus(t, db, atCeiling.ID),
-		"a step still inside the budget it was allowed to declare is not stuck")
 }
 
 // A replay is ReleaseStalledReplays' to judge, never the stuck-setup reaper's.
@@ -588,7 +543,7 @@ func TestReleaseStalledReplays_ReturnsRunToRebuildable(t *testing.T) {
 		return run
 	}
 	stalled := seedReplay("replay-stalled", "replay", 15*time.Minute)
-	recent := seedReplay("replay-recent", "replay", 2*time.Minute)
+	recent := seedReplay("replay-recent", "replay", 20*time.Second)
 	stalledLaunch := seedReplay("launch-stalled", "step_setup", 15*time.Minute)
 
 	released, err := services.ReleaseStalledReplays(db)
@@ -606,7 +561,7 @@ func TestReleaseStalledReplays_ReturnsRunToRebuildable(t *testing.T) {
 	assert.Nil(t, reloaded.RebuildFromTerminalID)
 
 	assert.Equal(t, "provisioning", sessionStatus(t, db, recent.ID),
-		"a replay still inside its budget is not stalled")
+		"a replay that gave a sign of life is not stalled")
 	assert.Equal(t, "provisioning", sessionStatus(t, db, stalledLaunch.ID),
 		"a stalled launch has no progress to keep; it is the stuck-provisioning reaper's")
 
