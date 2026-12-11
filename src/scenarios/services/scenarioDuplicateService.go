@@ -58,8 +58,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 		First(&source, "id = ?", sourceID).Error; err != nil {
 		return nil, fmt.Errorf("scenario not found: %w", err)
 	}
-	sourceMachine, err := source.Template()
-	if err != nil {
+	if _, err := source.Template(); err != nil {
 		return nil, err
 	}
 	if err := requireNetworkAllowed(s.db, userID, roles, orgID, len(source.Machines), len(source.Switches), len(source.Cables)); err != nil {
@@ -72,7 +71,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 	}
 
 	var newScenario *models.Scenario
-	err = s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		// 1. Create new scenario (copy fields, new ID)
 		// Generate a short random suffix to ensure unique slug on repeated duplication
 		suffixBytes := make([]byte, 3)
@@ -108,7 +107,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			OrganizationID:      orgID,
 			IsPublic:            source.IsPublic,
 		}
-		newScenario.Machines = copyLabMachines(newScenario, source.Machines, sourceMachine)
+		newScenario.Machines = copyLabMachines(newScenario, source.Machines)
 
 		if err := tx.Create(newScenario).Error; err != nil {
 			return fmt.Errorf("failed to create duplicate scenario: %w", err)
@@ -177,26 +176,23 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 	return &result, nil
 }
 
-// copyLabMachines are the source lab's machines for its copy. The main one
-// runs on a copy of the source's template, images included
-// (duplicateMachine), and so does every machine on a template of the source
-// lab's own (LabOwned), or one the copy's organization may not run on
-// (UsableIn), named after the copy: editing one lab's machine leaves the
-// other's alone. The others run on the templates they were picked from.
-func copyLabMachines(copied *models.Scenario, machines []models.ScenarioMachine, mainTemplate *models.MachineTemplate) []models.ScenarioMachine {
+// copyLabMachines are the source lab's machines for its copy, on the templates
+// they were picked from. One on a template of the source lab's own (LabOwned),
+// or one the copy's organization may not run on (UsableIn), runs on a copy of
+// it, images included (duplicateMachine), named after the copy: editing one
+// lab's machine leaves the other's alone.
+func copyLabMachines(copied *models.Scenario, machines []models.ScenarioMachine) []models.ScenarioMachine {
 	copies := make([]models.ScenarioMachine, 0, len(machines))
 	for _, machine := range machines {
 		machineCopy := models.ScenarioMachine{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y, SetupScript: machine.SetupScript,
 			MachineTemplateID: machine.MachineTemplateID}
-		switch {
-		case machine.Order == models.MainMachineOrder:
+		template := machine.MachineTemplate
+		if template != nil && (template.LabOwned || !template.UsableIn(copied.OrganizationID)) {
 			machineCopy.MachineTemplateID = uuid.Nil
-			machineCopy.MachineTemplate = duplicateMachine(mainTemplate)
-		case machine.Order != models.MainMachineOrder && machine.MachineTemplate != nil &&
-			(machine.MachineTemplate.LabOwned || !machine.MachineTemplate.UsableIn(copied.OrganizationID)):
-			machineCopy.MachineTemplateID = uuid.Nil
-			machineCopy.MachineTemplate = duplicateMachine(machine.MachineTemplate)
-			machineCopy.MachineTemplate.TakeLabMachineIdentity(copied, machine.Name)
+			machineCopy.MachineTemplate = duplicateMachine(template)
+			if machine.Order != models.MainMachineOrder { // the main one's takes the lab's (Scenario.BeforeCreate)
+				machineCopy.MachineTemplate.TakeLabMachineIdentity(copied, machine.Name)
+			}
 		}
 		copies = append(copies, machineCopy)
 	}
