@@ -227,6 +227,10 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 	if err := requireTopologyAllowed(s.db, createdByID, roles, orgID, index.topology()); err != nil {
 		return nil, err
 	}
+	topology, err := putMainOnItsTemplate(s.db, scenario, index.topology())
+	if err != nil {
+		return nil, err
+	}
 
 	// Upsert: an import replaces the namesake it owns, and only that one.
 	if existing, err := FindScenarioToReplace(s.db, scenario.Title, orgID); err == nil {
@@ -294,8 +298,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 			}
 			// The declared images go with the machine: the scenario-level
 			// Updates below cannot carry them (they are rows, not columns).
-			if err := models.RewriteLabMachine(tx, &existing, models.TakeMachineTemplateUpdates(updates),
-				machine.CompatibleInstanceTypes); err != nil {
+			if err := rewriteFileMain(tx, &existing, scenario, models.TakeMachineTemplateUpdates(updates)); err != nil {
 				return fmt.Errorf("failed to update scenario machine: %w", err)
 			}
 			if err := tx.Model(&existing).Updates(updates).Error; err != nil {
@@ -334,7 +337,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				return err
 			}
 
-			return applyFileTopology(tx, &existing, index.topology())
+			return applyFileTopology(tx, &existing, topology)
 		})
 		if err != nil {
 			return nil, err
@@ -362,7 +365,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 			return err
 		}
 
-		return applyFileTopology(tx, scenario, index.topology())
+		return applyFileTopology(tx, scenario, topology)
 	})
 	if err != nil {
 		return nil, err
@@ -574,7 +577,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 
 	scenario.Steps = steps
 
-	problems := append(ScenarioContentProblems(scenario), topologyContentProblems(index.topology())...)
+	problems := append(ScenarioContentProblems(scenario), topologyContentProblems(scenario.MainTemplate(), index.topology())...)
 	if err := contentErrorOrNil(problems); err != nil {
 		return nil, err
 	}

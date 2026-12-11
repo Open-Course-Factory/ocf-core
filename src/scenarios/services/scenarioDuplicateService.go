@@ -186,7 +186,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 func copyLabMachines(copied *models.Scenario, machines []models.ScenarioMachine, mainTemplate *models.MachineTemplate) []models.ScenarioMachine {
 	copies := make([]models.ScenarioMachine, 0, len(machines))
 	for _, machine := range machines {
-		machineCopy := models.ScenarioMachine{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y,
+		machineCopy := models.ScenarioMachine{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y, SetupScript: machine.SetupScript,
 			MachineTemplateID: machine.MachineTemplateID}
 		switch {
 		case machine.Order == models.MainMachineOrder:

@@ -23,6 +23,8 @@ import (
 // importer's plan does not allow. Nothing of the file is written.
 var ErrLabTopologyRefused = errors.New("lab network refused")
 
+var errMayNotPickTemplates = fmt.Errorf("%w: a lab's machines on machine templates take the right to author them in the lab's organization: a teacher role and a plan that includes machine templates", ErrLabTopologyRefused)
+
 func mainMachineEntry(topology *dto.SeedTopologyInput) *dto.SeedLabMachineInput {
 	if topology == nil {
 		return nil
@@ -46,10 +48,20 @@ func labMachineCount(topology *dto.SeedTopologyInput) int {
 	return count
 }
 
-// requireTopologyAllowed asks requireNetworkAllowed about the file's network.
+// mainIsOnATemplate says the file puts the main machine on a public template.
+func mainIsOnATemplate(topology *dto.SeedTopologyInput) bool {
+	main := mainMachineEntry(topology)
+	return main != nil && main.Template != ""
+}
+
+// requireTopologyAllowed asks requireNetworkAllowed about the file's network,
+// and the same authoring right for a main machine on a picked template.
 func requireTopologyAllowed(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID, topology *dto.SeedTopologyInput) error {
 	if topology == nil {
 		return requireNetworkAllowed(db, userID, roles, orgID, 1, 0, 0)
+	}
+	if mainIsOnATemplate(topology) && !terminalServices.CanAuthorMachineTemplates(db, userID, roles, orgID) {
+		return errMayNotPickTemplates
 	}
 	return requireNetworkAllowed(db, userID, roles, orgID, labMachineCount(topology), len(topology.Switches), len(topology.Cables))
 }
@@ -66,7 +78,7 @@ func requireNetworkAllowed(db *gorm.DB, userID string, roles []string, orgID *uu
 		return fmt.Errorf("%w: labs with several machines, switches or cables are not available on this platform", ErrLabTopologyRefused)
 	}
 	if isNetwork && !terminalServices.CanAuthorMachineTemplates(db, userID, roles, orgID) {
-		return fmt.Errorf("%w: a lab's other machines are machine templates, which take the right to author them in the lab's organization: a teacher role and a plan that includes machine templates", ErrLabTopologyRefused)
+		return errMayNotPickTemplates
 	}
 	if !terminalServices.MayHaveLabMachines(db, machines) {
 		return fmt.Errorf("%w: a lab may not have %d machines", ErrLabTopologyRefused, machines)
@@ -75,19 +87,72 @@ func requireNetworkAllowed(db *gorm.DB, userID string, roles []string, orgID *uu
 }
 
 // topologyContentProblems checks what only the file's own terms show: how
-// each machine entry names its template. The network and the machines the
-// steps name are checked as the lab will hold them (applyFileTopology).
-func topologyContentProblems(topology *dto.SeedTopologyInput) []string {
+// each machine entry names its template, own being the machine the scenario's
+// own fields describe. The network and the machines the steps name are checked
+// as the lab will hold them (applyFileTopology).
+func topologyContentProblems(own *models.MachineTemplate, topology *dto.SeedTopologyInput) []string {
 	if topology == nil {
 		return nil
 	}
-	return machineEntryProblems(topology.Machines)
+	problems := machineEntryProblems(topology.Machines)
+	if !mainIsOnATemplate(topology) {
+		return problems
+	}
+	main := mainMachineEntry(topology)
+	if describesAMachine(own) {
+		problems = append(problems, fmt.Sprintf("topology machine %q runs on the template %q, which says its hostname, prompt, console user, ports, images, features, display, apps and boot: remove them from the scenario", main.Name, main.Template))
+	}
+	if main.SetupScript != "" && own.SetupScript != "" {
+		problems = append(problems, fmt.Sprintf("topology machine %q: give what the lab adds to it once, in its setup_script or the scenario's", main.Name))
+	}
+	return problems
+}
+
+// describesAMachine says the scenario's own machine fields, read into own, say
+// more than its size and its setup script: the size is in every file (an
+// archive's backend.imageid), and the script has a meaning beside a template
+// (putMainOnItsTemplate).
+func describesAMachine(own *models.MachineTemplate) bool {
+	plain := models.MachineTemplate{InstanceType: own.InstanceType, SetupScript: own.SetupScript, MachineDisplay: models.ScenarioMachineDisplayTerminal}
+	return !own.SameAs(plain) || len(own.CompatibleInstanceTypes) > 0
+}
+
+// putMainOnItsTemplate puts built's main machine on the public template its
+// file names, if it names one, and returns the file's topology with the
+// scenario's own setup script as what the lab adds to that machine.
+func putMainOnItsTemplate(db *gorm.DB, built *models.Scenario, topology *dto.SeedTopologyInput) (*dto.SeedTopologyInput, error) {
+	if !mainIsOnATemplate(topology) {
+		return topology, nil
+	}
+	placed := *topology
+	placed.Machines = slices.Clone(topology.Machines)
+	entry := mainMachineEntry(&placed)
+	template, err := publicTemplateNamed(db, entry.Template)
+	if err != nil {
+		return nil, err
+	}
+	main := built.MainMachine()
+	entry.SetupScript = cmp.Or(entry.SetupScript, main.MachineTemplate.SetupScript)
+	main.MachineTemplateID, main.MachineTemplate = template.ID, template
+	return &placed, nil
+}
+
+// rewriteFileMain makes built's main machine lab's, on a re-import: moved to
+// the template its file names (putMainOnItsTemplate), or its columns written
+// to the lab's own.
+func rewriteFileMain(tx *gorm.DB, lab, built *models.Scenario, columns map[string]any) error {
+	main := built.MainMachine()
+	if main.MachineTemplateID == uuid.Nil {
+		return models.RewriteLabMachine(tx, lab, columns, main.MachineTemplate.CompatibleInstanceTypes)
+	}
+	return tx.Model(&models.ScenarioMachine{}).Where(map[string]any{"scenario_id": lab.ID, "order": models.MainMachineOrder}).
+		Update("machine_template_id", main.MachineTemplateID).Error
 }
 
 // machineEntryProblems checks that the file has one main machine entry at
-// most, which names no template (the scenario's own fields are its machine),
-// and that every other one names either a public template or an inline
-// machine.
+// most, not inline (without a template, the scenario's own fields are its
+// machine), and that every other one names either a public template or an
+// inline machine.
 func machineEntryProblems(entries []dto.SeedLabMachineInput) []string {
 	var problems []string
 	mains := 0
@@ -99,8 +164,8 @@ func machineEntryProblems(entries []dto.SeedLabMachineInput) []string {
 			}
 		}
 		inline, byName := m.Machine != nil, m.Template != ""
-		if m.Order == models.MainMachineOrder && (inline || byName) {
-			problems = append(problems, where+": the main machine is the scenario's own fields, it takes no template or machine")
+		if m.Order == models.MainMachineOrder && inline {
+			problems = append(problems, where+": the main machine is a public template or the scenario's own fields, not an inline machine")
 		}
 		if m.Order != models.MainMachineOrder && inline == byName {
 			problems = append(problems, where+": give either template (a public template's name) or machine (inline)")
@@ -145,14 +210,14 @@ func applyOrCheckLabNetwork(tx *gorm.DB, lab *models.Scenario, topology *dto.See
 	return networkContentError(network.Problems())
 }
 
-// placeMainMachine names and places the main machine as the entry says; nil
-// leaves it.
+// placeMainMachine names and places the main machine, with what the lab adds
+// to it, as the entry says; nil leaves it.
 func placeMainMachine(tx *gorm.DB, labID uuid.UUID, entry *dto.SeedLabMachineInput) error {
 	if entry == nil {
 		return nil
 	}
 	err := tx.Model(&models.ScenarioMachine{}).Where(map[string]any{"scenario_id": labID, "order": models.MainMachineOrder}).
-		Updates(map[string]any{"name": entry.Name, "x": entry.X, "y": entry.Y}).Error
+		Updates(map[string]any{"name": entry.Name, "x": entry.X, "y": entry.Y, "setup_script": entry.SetupScript}).Error
 	if err != nil {
 		return fmt.Errorf("place the main machine: %w", err)
 	}
@@ -235,7 +300,7 @@ func fileNetwork(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyIn
 		return models.LabNetwork{}, fmt.Errorf("load the lab's main machine: %w", err)
 	}
 	if entry := mainMachineEntry(topology); entry != nil {
-		main.Name, main.X, main.Y = entry.Name, entry.X, entry.Y
+		main.Name, main.X, main.Y, main.SetupScript = entry.Name, entry.X, entry.Y, entry.SetupScript
 	}
 	network := models.LabNetwork{Machines: []models.ScenarioMachine{main}}
 	for _, entry := range topology.Machines {
@@ -280,7 +345,7 @@ func newLabPartID() uuid.UUID {
 // and the cables.
 func saveFileNetwork(tx *gorm.DB, network models.LabNetwork) error {
 	main := network.Machines[0]
-	if err := tx.Model(&main).Select("name", "x", "y").Updates(&main).Error; err != nil {
+	if err := tx.Model(&main).Select("name", "x", "y", "setup_script").Updates(&main).Error; err != nil {
 		return fmt.Errorf("place the main machine: %w", err)
 	}
 	for _, machine := range network.Machines[1:] {
@@ -304,7 +369,7 @@ func saveFileNetwork(tx *gorm.DB, network models.LabNetwork) error {
 // fileMachine is a machine of the file on the public template the entry
 // names, or on a template of its own built from its inline machine.
 func fileMachine(tx *gorm.DB, lab *models.Scenario, entry dto.SeedLabMachineInput) (models.ScenarioMachine, error) {
-	machine := models.ScenarioMachine{ScenarioID: lab.ID, Name: entry.Name, Order: entry.Order, X: entry.X, Y: entry.Y}
+	machine := models.ScenarioMachine{ScenarioID: lab.ID, Name: entry.Name, Order: entry.Order, X: entry.X, Y: entry.Y, SetupScript: entry.SetupScript}
 	machine.ID = newLabPartID()
 	var err error
 	if entry.Template != "" {
@@ -393,23 +458,46 @@ func exportLabTopology(lab *models.Scenario) (*dto.SeedTopologyInput, error) {
 	return topology, nil
 }
 
-// mainMachineAsCreated says the main machine still has the name its
-// template's hostname gave it and no place on the drawing: the file's
-// scenario fields say all of it. A missing one says nothing more either.
+// mainMachineAsCreated says the main machine is on no shared template, still
+// has the name its template's hostname gave it, no place on the drawing and
+// nothing the lab adds: the file's scenario fields say all of it. A missing
+// one says nothing more either.
 func mainMachineAsCreated(main *models.ScenarioMachine) bool {
 	if main == nil || main.MachineTemplate == nil {
 		return true
 	}
-	return main.Name == models.MainMachineName(main.MachineTemplate.Hostname) && main.X == 0 && main.Y == 0
+	return main.Name == models.MainMachineName(main.MachineTemplate.Hostname) && main.X == 0 && main.Y == 0 &&
+		main.SetupScript == "" && !onPublicLibraryTemplate(main)
+}
+
+// onPublicLibraryTemplate says the main machine runs on a public template of
+// the library, which a file names. One of the lab's own that was published
+// stays written in the file: it goes with its lab.
+func onPublicLibraryTemplate(main *models.ScenarioMachine) bool {
+	template := main.MachineTemplate
+	return template.IsPublic && template.FrozenAt == nil && !template.LabOwned
+}
+
+// exportedMainTemplate is the machine the file's scenario fields describe: the
+// main machine's, or only its size when the file names its template.
+func exportedMainTemplate(lab *models.Scenario) (*models.MachineTemplate, error) {
+	template, err := lab.Template()
+	if err != nil || !onPublicLibraryTemplate(lab.MainMachine()) {
+		return template, err
+	}
+	return &models.MachineTemplate{InstanceType: template.InstanceType}, nil
 }
 
 // exportLabMachine writes a machine by its public template's name when it has
 // one (the name reads the same on every platform), else inline.
 func exportLabMachine(machine models.ScenarioMachine) (dto.SeedLabMachineInput, error) {
-	entry := dto.SeedLabMachineInput{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y}
+	entry := dto.SeedLabMachineInput{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y, SetupScript: machine.SetupScript}
 	template := machine.MachineTemplate
 	switch {
 	case machine.Order == models.MainMachineOrder:
+		if template != nil && onPublicLibraryTemplate(&machine) {
+			entry.Template = template.Name
+		}
 		return entry, nil
 	case template == nil:
 		return entry, fmt.Errorf("machine %s: %w", machine.Name, models.ErrMachineTemplateNotLoaded)
