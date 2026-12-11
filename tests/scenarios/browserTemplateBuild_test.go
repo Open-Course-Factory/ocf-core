@@ -166,3 +166,78 @@ func TestBrowserBuild_OtherTemplates_NeverSentToTheService(t *testing.T) {
 		})
 	}
 }
+
+// The service moved to another base: its backend has another name, and the
+// sweep forgets the builds of the older one and asks for new ones.
+func TestBrowserBuildSweep_NewStack_OldBuildsForgottenAndAskedAgain(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	browser := newFakeBrowserBuilds(t)
+	switchMachineTemplates(t, db, true)
+	template := browserTemplate(t, db, nil)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "browser/01dstack", models.TemplateBuildReady, ""))
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildReady, ""))
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Nil(t, buildOn(db, template.RecipeHash, "browser/01dstack"))
+	assert.NotNil(t, buildOn(db, template.RecipeHash, browserBuildBackend))
+	assert.NotNil(t, buildOn(db, template.RecipeHash, "b1"), "the servers' build is none of the service's business")
+	assert.Len(t, browser.requested(), 1)
+}
+
+// A runtime that does not answer keeps its builds, and holds no other back.
+func TestBrowserBuildSweep_OneRuntimeDown_ItsBuildsKeptTheOtherSwept(t *testing.T) {
+	for down, kept := range map[string]string{"build service": browserBuildBackend, "terminal servers": "gone-server"} {
+		t.Run(down, func(t *testing.T) {
+			db := freshTestDB(t)
+			newFakeTemplateBuildTT(t)
+			browser := newFakeBrowserBuilds(t)
+			switchMachineTemplates(t, db, true)
+			template := browserTemplate(t, db, nil)
+			require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, kept, models.TemplateBuildReady, ""))
+			asked := "b1"
+			if down == "build service" {
+				browser.server.Close()
+			} else {
+				t.Setenv("TERMINAL_TRAINER_URL", "http://127.0.0.1:1")
+				asked = browserBuildBackend
+			}
+
+			services.NewTemplateBuildService(db).SweepBuilds()
+
+			require.NotNil(t, buildOn(db, template.RecipeHash, kept))
+			assert.Equal(t, models.TemplateBuildReady, buildOn(db, template.RecipeHash, kept).Status)
+			assert.NotNil(t, buildOn(db, template.RecipeHash, asked), "the other runtime is swept")
+		})
+	}
+}
+
+// Without the build service's address, a sweep is the one it always was.
+func TestBrowserBuildSweep_NoServiceConfigured_OnlyTheServersAreSwept(t *testing.T) {
+	db := freshTestDB(t)
+	servers := newFakeTemplateBuildTT(t)
+	switchMachineTemplates(t, db, true)
+	template := browserTemplate(t, db, nil)
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Len(t, servers.requested(), 1)
+	assert.Len(t, storedBuilds(db, template.RecipeHash), 1)
+}
+
+// A frozen copy shares its original's recipe, and may predate its browser
+// mark: the marked one is still built.
+func TestBrowserBuildSweep_RecipeSharedWithATemplateNotForTheBrowser_StillAsked(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	browser := newFakeBrowserBuilds(t)
+	switchMachineTemplates(t, db, true)
+	older := browserTemplate(t, db, func(m *models.MachineTemplate) { m.BrowserReady = false })
+	template := browserTemplate(t, db, nil)
+	require.Equal(t, older.RecipeHash, template.RecipeHash)
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Len(t, browser.requested(), 1)
+}
