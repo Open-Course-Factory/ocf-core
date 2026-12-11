@@ -229,6 +229,7 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 		"locales":               `["en","fr"]`,
 		"allowed_flag_paths":    "/srv",
 		"port_exposure_allowed": true,
+		"allow_rewiring":        true,
 		"machine":               models.ScenarioMachineByAccount,
 		"machine_network":       true,
 		"git_repository":        "https://example.org/lab.git",
