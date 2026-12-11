@@ -130,6 +130,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 	}
 	machines := slices.Clone(lab.Machines)
 	slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
+	desktops := ReadMachineSwitches(db).ShownDesktops(machines, MachineOfTerminal(runTerminalID))
 	for _, m := range machines {
 		machineNames[m.ID] = m.Name
 		kind := ""
@@ -140,7 +141,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
 			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name]), NICs: []dto.RunLabNIC{},
 			SessionUser: sessionUser}
-		showMachine(&machine, m.MachineTemplate)
+		showMachine(&machine, m.MachineTemplate, desktops[m.Order])
 		if terminalModels.SessionCapabilities(terminals[m.Name]).NeedsDeviceFit {
 			machine.MemoryMiB = LocalMachineMemoryMiB(labMachineView(&lab, m))
 		}
@@ -308,23 +309,23 @@ func hasLabCable(nics []dto.RunLabNIC, internet map[string]bool) bool {
 	return slices.ContainsFunc(nics, func(nic dto.RunLabNIC) bool { return !internet[nic.Switch] })
 }
 
-// showMachine says how the page shows machine, as its template asks: its
-// display, a terminal by default, and for a desktop its apps and the desktop's
-// console route. A runtime that shows no desktop shows it as a terminal.
-func showMachine(machine *dto.RunLabMachine, template *models.MachineTemplate) {
-	machine.Display = models.ScenarioMachineDisplayTerminal
-	if template == nil {
+// MachineDisplayOf is what a machine on template shows in its run, desktop
+// being whether the run shows its desktop (ShownDesktops).
+func MachineDisplayOf(template *models.MachineTemplate, desktop bool) string {
+	if template == nil || (template.PrefersDesktop() && !desktop) {
+		return models.ScenarioMachineDisplayTerminal
+	}
+	return cmp.Or(template.MachineDisplay, models.ScenarioMachineDisplayTerminal)
+}
+
+// showMachine says how the page shows machine (MachineDisplayOf): a desktop
+// with its apps and its own console route.
+func showMachine(machine *dto.RunLabMachine, template *models.MachineTemplate, desktop bool) {
+	machine.Display = MachineDisplayOf(template, desktop)
+	if !desktop {
 		return
 	}
-	if !template.NeedsDesktop() {
-		machine.Display = cmp.Or(template.MachineDisplay, machine.Display)
-		return
-	}
-	route := ttDto.DesktopRouteOf(machine.TerminalSessionID)
-	if route == nil {
-		return
-	}
-	machine.Display, machine.Console = template.MachineDisplay, route
+	machine.Console = ttDto.DesktopRouteOf(machine.TerminalSessionID)
 	// Unparseable reads as none: the hooks refuse it on save.
 	machine.Apps, _ = template.GetMachineApps()
 }

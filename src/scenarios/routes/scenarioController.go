@@ -209,7 +209,8 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		response.Hostname = services.RunHostname(&scenario)
 		// Unparseable reads as none: the hooks refuse it on save.
 		response.MachineApps, _ = machine.GetMachineApps()
-		response.MachineDisplay = machine.MachineDisplay
+		desktops := services.ReadMachineSwitches(sc.db).ShownDesktops(scenario.Machines, response.Runtime)
+		response.MachineDisplay = services.MachineDisplayOf(machine, desktops[models.MainMachineOrder])
 		response.MachineMemoryMiB = services.LocalMachineMemoryMiB(scenario)
 		response.MachineCPUs = services.LocalMachineCPUs(scenario)
 		boot := services.LocalMachineBootFor(sc.db, scenario)

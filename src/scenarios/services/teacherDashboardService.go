@@ -652,9 +652,8 @@ const LocalMachineReason = "local_machine"
 func (s *TeacherDashboardService) memberMachine(run bulkStartRun, userID string) (string, error) {
 	// An Incus scenario never runs locally: no plan is read for it here, so a
 	// class start of one behaves exactly as before local machines existed.
-	// A desktop scenario goes on to RunMachine, which refuses it while the
-	// desktop is off.
-	if run.scenario.Desktops() == 0 && !models.MachineMayRunLocally(run.scenario.Machine) {
+	// One that needs its desktop goes on to RunMachine, which refuses it.
+	if !run.scenario.NeedsDesktop && !models.MachineMayRunLocally(run.scenario.Machine) {
 		return models.ScenarioMachineIncus, nil
 	}
 	planResult, err := paymentServices.NewEffectivePlanService(s.db).GetUserEffectivePlan(userID, run.orgID)

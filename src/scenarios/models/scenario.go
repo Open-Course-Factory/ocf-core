@@ -43,6 +43,12 @@ type Scenario struct {
 	// AllowRewiring lets the learner of a lab run unplug and plug back its
 	// machines' cables.
 	AllowRewiring bool `gorm:"default:false" json:"allow_rewiring" mapstructure:"allow_rewiring"`
+	// NeedsDesktop says the lab makes no sense without its desktop: a run of
+	// it is refused where none can be shown (MachineSwitches.RunMachine). Off,
+	// its templates' desktops are a preference, and a machine opens a terminal
+	// where there is none. No default: NULL marks the labs of before it, for
+	// DecideWhichLabsNeedTheirDesktop.
+	NeedsDesktop bool `json:"needs_desktop" mapstructure:"needs_desktop"`
 	// Machine says where a run of this scenario runs: one of the
 	// ScenarioMachine* values. The platform switch, the learner's plan and the
 	// run's assignment decide the rest at launch.
@@ -358,9 +364,6 @@ func LocalLabRunProblem(machine string, network LabNetwork) string {
 	if !network.BootsOn(browser.Images) {
 		return "a machine of this lab needs a distribution the browser does not have (Debian only): set it to run in containers first"
 	}
-	if network.Desktops() > browser.MaxDesktopsPerRun {
-		return fmt.Sprintf("a lab shows at most %d desktop in the browser: give its other machines a terminal", browser.MaxDesktopsPerRun)
-	}
 	if !network.FitsIn(browser) {
 		return fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
 			browser.MaxMachines, browser.MaxSwitches, browser.MaxPortsPerMachine)
@@ -387,11 +390,6 @@ func ScenarioMachineDisplayProblem(display string) string {
 		return ""
 	}
 	return fmt.Sprintf("machine_display %q is not one of %s, %s, %s", display, ScenarioMachineDisplayTerminal, ScenarioMachineDisplayDesktop, ScenarioMachineDisplayNone)
-}
-
-// Desktops is how many machines of the lab show a desktop (LabNetwork.Desktops).
-func (s Scenario) Desktops() int {
-	return LabNetwork{Machines: s.Machines}.Desktops()
 }
 
 // LocalMachineApps is every app a scenario may offer on a machine in the

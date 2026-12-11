@@ -470,6 +470,7 @@ func TestGetSessionByTerminal_GivesTheAppsTheMachineOffers(t *testing.T) {
 // or unkernel's desktop: apps on a terminal scenario are ignored.
 func TestGetSessionByTerminal_GivesTheMachineDisplay(t *testing.T) {
 	db := freshTestDB(t)
+	setDesktopSwitches(t, db, true, true)
 	router := setupTestRouter(db)
 	for _, display := range []string{models.ScenarioMachineDisplayTerminal, models.ScenarioMachineDisplayDesktop} {
 		t.Run(display, func(t *testing.T) {
@@ -478,7 +479,7 @@ func TestGetSessionByTerminal_GivesTheMachineDisplay(t *testing.T) {
 			require.NoError(t, db.Create(&scenario).Error)
 			terminalID := "local-" + uuid.NewString()
 			require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: scenario.ID, UserID: "test-user-123",
-				TerminalSessionID: &terminalID, Status: "active", StartedAt: time.Now()}).Error)
+				TerminalSessionID: &terminalID, Status: "active", Machine: models.ScenarioMachineLocal, StartedAt: time.Now()}).Error)
 
 			w := httptest.NewRecorder()
 			req, _ := http.NewRequest("GET", "/api/v1/scenario-sessions/by-terminal/"+terminalID, nil)

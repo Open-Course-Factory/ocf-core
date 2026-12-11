@@ -12,9 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	configModels "soli/formations/src/configuration/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 // newPrebuiltLoneLab is a browser lab of one machine, on a public template
@@ -87,5 +89,18 @@ func TestLoneBrowserBuild_AskedBeforeItsScriptIsSkipped(t *testing.T) {
 			assert.Equal(t, want, machines.setupsOf(main, "router-setup", "solo-addition"))
 			assert.Equal(t, state, terminalRow(t, f.db, main).BuildState)
 		})
+	}
+}
+
+// A lone machine's page is told what it shows, not what its template prefers.
+func TestLaunchLoneBrowserMachine_DisplayFollowsTheSwitch(t *testing.T) {
+	for desktopOn, want := range map[bool]string{true: "desktop", false: "terminal"} {
+		f, _ := newPrebuiltLoneLab(t)
+		require.NoError(t, f.db.Create(&configModels.Feature{Key: terminalServices.LocalMachineDesktopFeatureKey, Name: "y", Enabled: desktopOn}).Error)
+		require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("1 = 1").Update("machine_display", models.ScenarioMachineDisplayDesktop).Error)
+
+		_, info, _ := loneRun(t, f)
+
+		assert.Equal(t, want, info.MachineDisplay)
 	}
 }

@@ -61,20 +61,19 @@ func RunPreparationOf(db *gorm.DB, session *models.ScenarioSession) (*dto.RunPre
 // LaunchPreparations reads the usual times of labs once, and returns what says
 // what a launch of one of them on a runtime would prepare: its machines, its
 // switches and that time. The labs' machines and switches must be loaded.
-func LaunchPreparations(db *gorm.DB, labs []models.Scenario) (func(lab models.Scenario, runtime string) *dto.RunPreparation, error) {
+func LaunchPreparations(db *gorm.DB, switches MachineSwitches, labs []models.Scenario) (func(lab models.Scenario, runtime string) *dto.RunPreparation, error) {
 	labIDs := make([]uuid.UUID, 0, len(labs))
 	for _, lab := range labs {
 		labIDs = append(labIDs, lab.ID)
 	}
 	usual, err := usualBuildSeconds(db, labIDs)
 	return func(lab models.Scenario, runtime string) *dto.RunPreparation {
-		showsDesktops := terminalModels.RuntimeCapabilities(runtime, IsLabRun(&lab)).DesktopConsole != ""
+		desktops := switches.ShownDesktops(lab.Machines, runtime)
 		preparation := &dto.RunPreparation{UsualSeconds: usual[labRuntime{lab.ID, runtime}]}
 		machines := slices.Clone(lab.Machines)
 		slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
 		for _, machine := range machines {
-			prepared := dto.PreparedMachine{Name: machine.Name, Order: machine.Order,
-				Desktop: showsDesktops && machine.MachineTemplate != nil && machine.MachineTemplate.NeedsDesktop()}
+			prepared := dto.PreparedMachine{Name: machine.Name, Order: machine.Order, Desktop: desktops[machine.Order]}
 			if !IsLabRun(&lab) {
 				prepared.Name = RunHostname(&lab)
 			}

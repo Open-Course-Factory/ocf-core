@@ -339,3 +339,28 @@ func TestRunLab_OnAServer_AMachineMadeADesktopKeepsItsConsole(t *testing.T) {
 	require.NotNil(t, router.Console)
 	assert.Equal(t, terminalModels.ConsoleProxied, router.Console.Kind)
 }
+
+// Two workstations on one template: the page shows the main machine's desktop
+// and the other as a terminal, its console included; with the desktop off,
+// both as terminals.
+func TestLaunchLab_InTheBrowser_TwoDesktops_TheMainMachinesIsShown(t *testing.T) {
+	for _, desktopOn := range []bool{true, false} {
+		f := newBrowserLabFixture(t)
+		makeRouterADesktop(t, f)
+		require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("1 = 1").Update("machine_display", models.ScenarioMachineDisplayDesktop).Error)
+		require.NoError(t, f.db.Model(&configModels.Feature{}).Where("key = ?", terminalServices.LocalMachineDesktopFeatureKey).Update("enabled", desktopOn).Error)
+
+		machines := browserLabMachines(t, f)
+
+		main, router := machines[f.lab.MainMachine().Name], machines["router"]
+		want, kind := "desktop", "in_page_desktop"
+		if !desktopOn {
+			want, kind = "terminal", "in_page"
+		}
+		assert.Equal(t, want, main.Display)
+		assert.Equal(t, map[string]string{"kind": kind}, main.Console)
+		assert.Equal(t, "terminal", router.Display)
+		assert.Equal(t, map[string]string{"kind": "in_page"}, router.Console)
+		assert.Empty(t, router.Apps)
+	}
+}

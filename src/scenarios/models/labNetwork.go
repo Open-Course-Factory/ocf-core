@@ -47,24 +47,9 @@ func (n LabNetwork) MostCablesOnAMachine() int {
 	return most
 }
 
-// FitsIn is whether the network fits one run of a runtime that can do
-// capabilities: its machines, switches, cables and desktops.
+// FitsIn is whether the network fits one run of a runtime that can do capabilities.
 func (n LabNetwork) FitsIn(capabilities terminalModels.Capabilities) bool {
-	return capabilities.Holds(len(n.Machines), len(n.Switches), n.MostCablesOnAMachine()) &&
-		n.Desktops() <= capabilities.MaxDesktopsPerRun
-}
-
-// Desktops is how many of the machines show a desktop
-// (MachineTemplate.NeedsDesktop); one whose template is not loaded counts as
-// none.
-func (n LabNetwork) Desktops() int {
-	desktops := 0
-	for _, machine := range n.Machines {
-		if machine.MachineTemplate != nil && machine.MachineTemplate.NeedsDesktop() {
-			desktops++
-		}
-	}
-	return desktops
+	return capabilities.Holds(len(n.Machines), len(n.Switches), n.MostCablesOnAMachine())
 }
 
 // BootsOn is whether every machine of the network runs on one of images

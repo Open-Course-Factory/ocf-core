@@ -33,10 +33,10 @@ var ErrNoBrowserImage = errors.New("this lab's machines need a distribution your
 // the browser cannot build: a virtual machine, or one with extra disks.
 var ErrMachineNeedsServer = errors.New("this lab's machine is a virtual machine or has extra disks: it runs on a server only, not in your browser")
 
-// ErrScenarioNeedsDesktop refuses a new run of a desktop scenario while the
-// platform's desktop switch is off, or of a lab with more desktops than its
-// runtime shows (MaxDesktopsPerRun).
-var ErrScenarioNeedsDesktop = errors.New("this scenario shows a desktop in your browser, which is not available yet")
+// ErrScenarioNeedsDesktop refuses a new run of a lab that needs its desktop
+// (Scenario.NeedsDesktop) where none can be shown: on a server, or while the
+// platform's desktop switch is off.
+var ErrScenarioNeedsDesktop = errors.New("this lab needs its desktop, which cannot be shown here: it shows in the learner's browser only, where the platform allows it")
 
 // ErrLocalMachineUnavailable refuses a Local scenario launched from a browser
 // that said it cannot run the machine.
@@ -65,15 +65,36 @@ func ReadMachineSwitches(db *gorm.DB) MachineSwitches {
 	return MachineSwitches{Local: local, Desktop: local && terminalServices.LocalMachineDesktopEnabled(db)}
 }
 
-// LaunchableDisplays drops the scenarios no one may launch because their
-// desktop is switched off: the launcher never offers what RunMachine refuses.
+// ShownDesktops are the machines of a lab, by order, whose desktop a run on
+// runtime shows: as many as it can (MaxDesktopsPerRun), the main machine
+// first, of those that prefer one (MachineTemplate.PrefersDesktop). The others
+// open a terminal. The one answer to what a machine shows, for the launch, the
+// run and the card.
+func (sw MachineSwitches) ShownDesktops(machines []models.ScenarioMachine, runtime string) map[int]bool {
+	shown := map[int]bool{}
+	if !sw.Desktop {
+		return shown
+	}
+	most := terminalModels.RuntimeCapabilities(runtime, false).MaxDesktopsPerRun
+	inOrder := slices.SortedFunc(slices.Values(machines), func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
+	for _, machine := range inOrder {
+		if len(shown) < most && machine.MachineTemplate != nil && machine.MachineTemplate.PrefersDesktop() {
+			shown[machine.Order] = true
+		}
+	}
+	return shown
+}
+
+// LaunchableDisplays drops the scenarios no one may launch because they need a
+// desktop and it is switched off: the launcher never offers what RunMachine
+// refuses everywhere.
 func (sw MachineSwitches) LaunchableDisplays(scenarios []models.Scenario) []models.Scenario {
 	if sw.Desktop {
 		return scenarios
 	}
 	kept := scenarios[:0]
 	for _, s := range scenarios {
-		if s.Desktops() == 0 {
+		if !s.NeedsDesktop {
 			kept = append(kept, s)
 		}
 	}
@@ -101,9 +122,6 @@ type MachineContext struct {
 	// NeedsOtherImage: a machine of the lab runs on no image the browser
 	// boots (LabNetwork.BootsOn).
 	NeedsOtherImage bool
-	// Desktops is how many machines of a lab run (IsLabRun) show a desktop. A
-	// lone machine's is not counted: on a server it opens as a terminal.
-	Desktops int
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
 	LocalMachineUnavailable string
@@ -124,18 +142,8 @@ type MachineDecision struct {
 }
 
 // ScenarioMachine decides where a run goes. It is the one place for the
-// rule; RunMachine reads its inputs. A run whose desktops the chosen runtime
-// cannot show (MaxDesktopsPerRun) is refused: no other runtime shows more.
+// rule; RunMachine reads its inputs.
 func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
-	decision, err := placeRun(ctx)
-	if err == nil && ctx.Desktops > terminalModels.RuntimeCapabilities(decision.Machine, false).MaxDesktopsPerRun {
-		return MachineDecision{}, ErrScenarioNeedsDesktop
-	}
-	return decision, err
-}
-
-// placeRun is where a run goes, its desktops aside.
-func placeRun(ctx MachineContext) (MachineDecision, error) {
 	if !wantsLocal(ctx) {
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
 	}
@@ -222,14 +230,12 @@ type RunRequest struct {
 	ContainerFits func() (bool, error)
 }
 
-// RunMachine decides where a new run of scenario goes. A run keeps its
-// machine until it ends: this is for new runs only.
+// RunMachine decides where a new run of scenario goes, and refuses one that
+// needs its desktop where none shows. A run keeps its machine until it ends:
+// this is for new runs only.
 func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req RunRequest) (MachineDecision, error) {
 	if _, err := scenario.Template(); err != nil {
 		return MachineDecision{}, err
-	}
-	if scenario.Desktops() > 0 && !sw.Desktop {
-		return MachineDecision{}, ErrScenarioNeedsDesktop
 	}
 	network := models.LabNetwork{Machines: scenario.Machines, Switches: scenario.Switches, Cables: scenario.Cables}
 	ctx := MachineContext{
@@ -245,9 +251,6 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		NeedsOtherImage: !network.BootsOn(terminalModels.BrowserCapabilities().Images),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
-	}
-	if IsLabRun(scenario) {
-		ctx.Desktops = scenario.Desktops()
 	}
 	if req.Plan != nil {
 		ctx.PlanSetting = req.Plan.LocalMachines
@@ -266,7 +269,11 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		}
 		ctx.Exam = exams[scenario.ID]
 	}
-	return ScenarioMachine(ctx)
+	decision, err := ScenarioMachine(ctx)
+	if err == nil && scenario.NeedsDesktop && len(sw.ShownDesktops(scenario.Machines, decision.Machine)) == 0 {
+		return MachineDecision{}, ErrScenarioNeedsDesktop
+	}
+	return decision, err
 }
 
 // MachineOfTerminal is where a run on terminalSessionID runs: the host that

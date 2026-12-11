@@ -258,7 +258,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		slog.Warn("could not decide which scenarios the caller runs", "err", runErr)
 	}
 
-	preparationOf, prepErr := services.LaunchPreparations(sc.db, scenarios)
+	preparationOf, prepErr := services.LaunchPreparations(sc.db, switches, scenarios)
 	if prepErr != nil {
 		// Not fatal: the cards only lose the labs' usual preparation time.
 		slog.Warn("could not read the labs' usual preparation times", "err", prepErr)
@@ -448,7 +448,8 @@ const (
 	blockReasonLocalMachineBusy = "local_machine_busy"
 	// A Local exam or crash-trap scenario: its checks need a container.
 	blockReasonNeedsContainer = "needs_container"
-	// A desktop scenario while the platform's desktop switch is off.
+	// A lab that needs its desktop, where none can be shown: on a server, or
+	// while the platform's desktop switch is off.
 	blockReasonDesktopUnavailable = "desktop_unavailable"
 	// A lab of several machines while the platform's multi_machine_labs
 	// switch is off.
