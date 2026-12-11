@@ -22,6 +22,10 @@ type ScenarioMachine struct {
 	Name              string           `gorm:"type:varchar(63);not null;index:idx_lab_machine_name,unique,where:deleted_at IS NULL" json:"name" mapstructure:"name"`
 	MachineTemplateID uuid.UUID        `gorm:"type:uuid;not null;index" json:"machine_template_id" mapstructure:"machine_template_id"`
 	MachineTemplate   *MachineTemplate `gorm:"foreignKey:MachineTemplateID" json:"-"`
+	// SetupScript is what the lab adds to this machine, run at each launch
+	// after its template's script, or alone on a machine that started from
+	// its template's build. Empty, nothing: the machine is its template's.
+	SetupScript string `gorm:"type:text" json:"setup_script,omitempty" mapstructure:"setup_script"`
 	// Order is the machine's place in the lab, unique in it; 0 is the main machine.
 	Order int `gorm:"not null;default:0;index:idx_lab_machine_order,unique,where:deleted_at IS NULL" json:"order" mapstructure:"order"`
 	// X and Y place the machine on the lab's network drawing.
