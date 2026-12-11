@@ -477,7 +477,6 @@ func (s *ScenarioSessionService) startRun(userID string, scenario *models.Scenar
 			locale:       session.Locale,
 			throughOrder: startOrder,
 			phase:        provisioningPhaseStepSetup,
-			setupScript:  s.machineSetupScript(*session.TerminalSessionID, scenario),
 		}
 		runsScripts := s.buildRunsScripts(job)
 		slog.Info("StartScenario build", "session_id", session.ID, "runs_scripts", runsScripts)
@@ -661,9 +660,6 @@ type buildJob struct {
 	throughOrder int
 	// phase is the provisioning_phase reported while the steps' scripts run.
 	phase string
-	// setupScript is the machine's setup script this run runs
-	// (machineSetupScript).
-	setupScript string
 }
 
 // errBuildAbandoned stops a build whose run left "provisioning" under it —
@@ -760,11 +756,12 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if !terminalModels.SessionCapabilities(job.terminalID).HostnameAtCreate && runHostname(job.scenario) != "" {
 		return true
 	}
-	// The main machine's script is settled with the job (none on a container
-	// copied from a template build); every other machine's counts even when
-	// copied from one (setUpLabMachine skips it): at worst a build that runs
+	// The main machine's script counts unless the runtime copied the machine
+	// from its template's build, for certain; every other machine's counts
+	// even then (setUpLabMachine skips it): at worst a build that runs
 	// nothing is taken off the request.
-	if job.setupScript != "" || slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool {
+	mainIsCopied := s.templateBuildCopiedInto(job.terminalID) != "" && !terminalModels.SessionCapabilities(job.terminalID).ConfirmsBuilds
+	if (job.scenario.MainTemplate().SetupScript != "" && !mainIsCopied) || slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool {
 		return m.Order != models.MainMachineOrder && m.MachineTemplate != nil && m.MachineTemplate.SetupScript != ""
 	}) {
 		return true
@@ -778,20 +775,20 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	return false
 }
 
-// machineSetupScript is the machine's setup script to run in the run's
-// container: none when tt-backend copied the container from a template
-// build, where it has run already (Terminal.TemplateBuild). A terminal row
-// that cannot be read counts as a plain container: running the script again
-// beats running a lab without it.
-func (s *ScenarioSessionService) machineSetupScript(terminalID string, scenario *models.Scenario) string {
-	if s.templateBuildCopiedInto(terminalID) != "" {
-		return ""
+// machineSetupScript is the machine's setup script left to run on the run's
+// machine: none when it started from its template's build, where it has run
+// already (startedFromBuild). A terminal row that cannot be read counts as a
+// plain machine: running the script again beats running a lab without it.
+func (s *ScenarioSessionService) machineSetupScript(terminalID string, scenario *models.Scenario) (string, error) {
+	fromBuild, err := s.startedFromBuild(terminalID)
+	if err != nil || fromBuild {
+		return "", err
 	}
-	return scenario.MainTemplate().SetupScript
+	return scenario.MainTemplate().SetupScript, nil
 }
 
-// templateBuildCopiedInto is the template build tt-backend copied terminalID's
-// container from (Terminal.TemplateBuild), "" for one it built.
+// templateBuildCopiedInto is the template build terminalID's machine started
+// from (Terminal.TemplateBuild), "" for one built from its distribution.
 func (s *ScenarioSessionService) templateBuildCopiedInto(terminalID string) string {
 	var builds []string
 	s.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", terminalID).Pluck("template_build", &builds)
@@ -820,7 +817,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	// independent until its steps run, which come after.
 	var setups setupGroup
 	setups.Go(func() error {
-		if err := s.runMachineSetup(job.terminalID, job.scenario, install+job.setupScript, job); err != nil {
+		if err := s.setUpMachine(job, job.terminalID, job.scenario, install); err != nil {
 			return fmt.Errorf("scenario setup script: %w", err)
 		}
 		return nil
@@ -933,7 +930,7 @@ func (s *ScenarioSessionService) setUpLabMachine(job buildJob, machine models.Sc
 	s.writeLocalHostname(job, terminal, machine.Name)
 	s.writeShellPrompt(job, terminal, machine.MachineTemplate)
 	view := labMachineView(job.scenario, machine)
-	if err := s.runMachineSetup(terminal, &view, install+s.machineSetupScript(terminal, &view), job); err != nil {
+	if err := s.setUpMachine(job, terminal, &view, install); err != nil {
 		return fmt.Errorf("machine %s setup script: %w", machine.Name, err)
 	}
 	return nil
@@ -949,6 +946,16 @@ func (s *ScenarioSessionService) labSetupsTimeout(scenarioID uuid.UUID, steps []
 	}
 	batches := (int(machines) - 1 + labSetupConcurrency - 1) / labSetupConcurrency
 	return batches * effectiveTimeout(steps, &models.ScenarioStep{Order: scenarioSetupOrder})
+}
+
+// setUpMachine runs install, the run's vocabulary, then what is left of the
+// machine's setup script (machineSetupScript); lab is the lab seen from it.
+func (s *ScenarioSessionService) setUpMachine(job buildJob, terminalID string, lab *models.Scenario, install string) error {
+	script, err := s.machineSetupScript(terminalID, lab)
+	if err != nil {
+		return err
+	}
+	return s.runMachineSetup(terminalID, lab, install+script, job)
 }
 
 // runMachineSetup runs a machine's setup script on its terminal, with the
@@ -3292,7 +3299,10 @@ type MachineSetupResult struct {
 // no flags.
 func (s *ScenarioSessionService) RunMachineSetup(terminalSessionID string, run *models.Scenario) (MachineSetupResult, error) {
 	defer s.finishBuild(uuid.Nil, terminalSessionID)
-	script := s.machineSetupScript(terminalSessionID, run)
+	script, err := s.machineSetupScript(terminalSessionID, run)
+	if err != nil {
+		return MachineSetupResult{}, err
+	}
 	if script == "" {
 		return MachineSetupResult{FromBuild: s.templateBuildCopiedInto(terminalSessionID)}, nil
 	}

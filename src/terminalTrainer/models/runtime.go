@@ -74,7 +74,11 @@ type Capabilities struct {
 	Supervision    bool
 	CommandHistory bool
 	ExposedPorts   bool
-	TemplateBuilds bool
+	TemplateBuilds bool // a run's machine may start from its template's build
+	// ConfirmsBuilds is whether a machine is only offered its template's
+	// build and may start without it: it is asked before its setup script
+	// is skipped.
+	ConfirmsBuilds bool
 	// BuildFeatures is whether a machine gets features only while it is
 	// built, which build-complete takes back.
 	BuildFeatures bool
@@ -197,6 +201,8 @@ func BrowserCapabilities() Capabilities {
 		OneLiveRunPerLearner: true,
 		NeedsDeviceFit:       true,
 		ImageLayers:          true,
+		TemplateBuilds:       BrowserBuildsFromEnv().Enabled(),
+		ConfirmsBuilds:       true,
 		Console:              ConsoleInPage,
 		DesktopConsole:       ConsoleInPageDesktop,
 		MaxDesktopsPerRun:    1,
