@@ -289,8 +289,11 @@ func TestLocalLabRunProblem_AMachineOnAnotherDistribution(t *testing.T) {
 		{Name: "poste", Order: 1, MachineTemplate: &models.MachineTemplate{CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "alpine", OsType: "apk"}}}},
 	}}
 
-	assert.NotEmpty(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, network))
-	assert.Empty(t, models.LocalLabRunProblem(models.ScenarioMachineIncus, network))
+	reasonKey, problem := models.LocalLabRunProblem(models.ScenarioMachineLocal, network)
+	assert.Equal(t, models.LocalLabRunNoImage, reasonKey)
+	assert.NotEmpty(t, problem)
+	_, problem = models.LocalLabRunProblem(models.ScenarioMachineIncus, network)
+	assert.Empty(t, problem)
 }
 
 // makeRouterADesktop has the lab's other machine show a desktop offering htop,

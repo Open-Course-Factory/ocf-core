@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
@@ -53,6 +54,29 @@ func TestLabRunLocalPolicy_ALocalLabTakesMachinesUpToWhatTheBrowserHolds(t *test
 	assert.Equal(t, http.StatusBadRequest, code, body)
 }
 
+// assertRefusedByTheBrowser: the answer tells the page why as data, next to
+// the sentence, so it never reads the sentence. limits is nil when the sizes
+// are not the matter.
+func assertRefusedByTheBrowser(t *testing.T, answer map[string]any, reasonKey string, limits any) {
+	t.Helper()
+	refusal, _ := answer["error"].(map[string]any)
+	details, _ := refusal["details"].(map[string]any)
+	assert.Equal(t, "machine", details["field"], answer)
+	assert.NotEmpty(t, details["reason"])
+	assert.Equal(t, reasonKey, details["reason_key"])
+	assert.Equal(t, limits, details["limits"])
+}
+
+// A new lab is refused with the same data as one being edited.
+func TestLabRunLocalPolicy_ANewLabOnAnotherDistribution_SaysWhy(t *testing.T) {
+	err := scenarioHooks.NewScenarioMachineHook().Execute(&hooks.HookContext{EntityName: "Scenario", HookType: hooks.BeforeCreate,
+		NewEntity: &models.Scenario{Title: "New", Machine: models.ScenarioMachineLocal, Machines: models.MainMachineOn(&models.MachineTemplate{OsType: "apk"})}})
+
+	var refusal *entityErrors.EntityError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, "browser_image", refusal.Details["reason_key"])
+}
+
 func TestLabRunLocalPolicy_ALabBeyondTheBrowserCannotBeSetToIt(t *testing.T) {
 	f := newLabTopologyFixture(t, true)
 	r := f.as(t, f.author)
@@ -74,6 +98,7 @@ func TestLabRunLocalPolicy_NoMachineOnAnotherDistribution(t *testing.T) {
 
 	code, body := f.addMachine(t, f.as(t, f.author), "poste", 1)
 	assert.Equal(t, http.StatusBadRequest, code, body)
+	assertRefusedByTheBrowser(t, body, "browser_image", nil)
 
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineIncus).Error)
 	code, body = f.addMachine(t, f.as(t, f.author), "poste", 1)
@@ -120,6 +145,9 @@ func TestLabRunLocalPolicy_ALocalLabTakesCablesAndSwitchesUpToWhatTheBrowserHold
 	w = plug(full, lastPort)
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), fmt.Sprintf("%d cables a machine", browser.MaxPortsPerMachine))
+	var answer map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+	assertRefusedByTheBrowser(t, answer, "browser_limits", map[string]any{"machines": 4.0, "switches": 8.0, "cables_per_machine": 4.0})
 	w = callTemplates(t, r, http.MethodPatch, cables+"/"+spare["id"].(string), map[string]any{"port": "p1"})
 	assert.Equal(t, http.StatusNoContent, w.Code, "a cable already there still moves to another port: "+w.Body.String())
 	code, body := f.addSwitch(t, r, "one-too-many", models.SwitchKindLab)

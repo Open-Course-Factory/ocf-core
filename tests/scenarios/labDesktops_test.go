@@ -77,5 +77,6 @@ func TestShownDesktops_TheMainMachineFirst(t *testing.T) {
 
 // A lab may have as many workstations as machines: the author is not stopped.
 func TestLocalLabRunProblem_SeveralDesktops_None(t *testing.T) {
-	assert.Empty(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, models.LabNetwork{Machines: labWithDesktops(3).Machines}))
+	_, problem := models.LocalLabRunProblem(models.ScenarioMachineLocal, models.LabNetwork{Machines: labWithDesktops(3).Machines})
+	assert.Empty(t, problem)
 }

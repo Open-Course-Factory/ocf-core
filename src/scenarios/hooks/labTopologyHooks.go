@@ -8,6 +8,7 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	groupServices "soli/formations/src/groups/services"
 	"soli/formations/src/scenarios/models"
+	ttModels "soli/formations/src/terminalTrainer/models"
 	ttServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
@@ -78,12 +79,22 @@ func (g labPartGuard) authorizeManager(ctx *hooks.HookContext, labID uuid.UUID) 
 }
 
 // refuseLocalLabRun refuses a lab that runs in the browser (machine policy)
-// with the network it would have.
+// with the network it would have. The details carry the reason's key, and the
+// browser's limits when they are the matter, for the page to say it in the
+// author's language.
 func refuseLocalLabRun(machine string, network models.LabNetwork) error {
-	if problem := models.LocalLabRunProblem(machine, network); problem != "" {
-		return entityErrors.NewValidationError("machine", problem)
+	reasonKey, problem := models.LocalLabRunProblem(machine, network)
+	if problem == "" {
+		return nil
 	}
-	return nil
+	refusal := entityErrors.NewValidationError("machine", problem).WithDetails("reason_key", reasonKey)
+	if reasonKey == models.LocalLabRunOverLimits {
+		browser := ttModels.BrowserCapabilities()
+		refusal = refusal.WithDetails("limits", map[string]int{
+			"machines": browser.MaxMachines, "switches": browser.MaxSwitches, "cables_per_machine": browser.MaxPortsPerMachine,
+		})
+	}
+	return refusal
 }
 
 // labMachinePolicyHook refuses setting a lab run to run in the browser.
