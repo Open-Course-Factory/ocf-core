@@ -249,3 +249,22 @@ func TestMachineAddition_NoAnswerToALearnerCarriesIt(t *testing.T) {
 	read(setupTestRouterWithUser(f.db, f.learner), "/api/v1/scenario-sessions/"+run.ID.String()+"/info",
 		"/api/v1/scenario-sessions/by-terminal/"+*run.TerminalSessionID)
 }
+
+// Most labs: one machine, on a shared template, with a script of the lab's.
+func TestMachineAddition_LabOfOneMachine_RunsAfterItsTemplatesScript(t *testing.T) {
+	db := freshTestDB(t)
+	lab := makeScenario(t, db, "solo", "author", nil, true)
+	pointLabAt(t, db, lab, makeTemplate(t, db, "desk", nil, true).ID)
+	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: lab.ID, Title: "One", StepType: "terminal"}).Error)
+	f := labRunFixture{db: db, learner: "solo-learner", lab: lab}
+	addToMachine(t, f, 0, "echo solo-addition")
+	terminal := terminalModels.LocalSessionIDPrefix + "solo"
+	require.NoError(t, db.Create(&terminalModels.Terminal{SessionID: terminal, UserID: f.learner, State: terminalModels.StateRunning,
+		ExpiresAt: time.Now().Add(time.Hour), Backend: terminalModels.LocalBackend}).Error)
+	machines := &layeredMachines{}
+
+	buildRunOn(t, f, machines, terminal)
+
+	assert.Equal(t, []string{"echo desk", "solo-addition"}, machines.setupsOf(terminal, "echo desk", "solo-addition"))
+	assert.Equal(t, terminalModels.BuildStateReady, terminalRow(t, db, terminal).BuildState)
+}
