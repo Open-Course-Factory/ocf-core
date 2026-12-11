@@ -241,3 +241,35 @@ func TestBrowserBuildSweep_RecipeSharedWithATemplateNotForTheBrowser_StillAsked(
 
 	assert.Len(t, browser.requested(), 1)
 }
+
+// readyWithLayer has the service answer hash's build ready, its layer stored.
+func (f *fakeBrowserBuilds) readyWithLayer(hash string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status[hash] = map[string]any{"hash": hash, "status": "ready", "message": "Template is ready",
+		"layer": map[string]any{"file": "5tack001/labinux-template-" + hash + "-feed.erofs", "size": 13_000_000, "on": []string{"ba5e", "0e7"}}}
+}
+
+func TestBrowserBuild_Ready_ItsLayerIsKeptUntilItIsLost(t *testing.T) {
+	db := freshTestDB(t)
+	newFakeTemplateBuildTT(t)
+	browser := newFakeBrowserBuilds(t)
+	template := browserTemplate(t, db, nil)
+	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, browserBuildBackend, models.TemplateBuildBuilding, ""))
+	browser.readyWithLayer(template.RecipeHash)
+
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	build := buildOn(db, template.RecipeHash, browserBuildBackend)
+	require.NotNil(t, build)
+	assert.Equal(t, models.TemplateBuildReady, build.Status)
+	assert.Equal(t, models.TemplateLayer{File: "5tack001/labinux-template-" + template.RecipeHash + "-feed.erofs", Size: 13_000_000, On: []string{"ba5e", "0e7"}}, build.Layer)
+
+	delete(browser.status, template.RecipeHash)
+	_, err := services.NewTemplateBuildService(db).RefreshBuilds(template.RecipeHash)
+
+	require.NoError(t, err)
+	build = buildOn(db, template.RecipeHash, browserBuildBackend)
+	assert.Equal(t, models.TemplateBuildError, build.Status)
+	assert.Zero(t, build.Layer)
+}

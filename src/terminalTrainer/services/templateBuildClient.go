@@ -34,6 +34,16 @@ type TemplateBuildStatus struct {
 	ErrorDetail string `json:"error_detail,omitempty"`
 	// Output is the end of what the setup script printed.
 	Output string `json:"output,omitempty"`
+	// Layer is a ready build's, from the browser's build service alone.
+	Layer TemplateBuildLayer `json:"layer"`
+}
+
+// TemplateBuildLayer is the file of an image layer in its bucket, its bytes,
+// and the images it fits.
+type TemplateBuildLayer struct {
+	File string   `json:"file"`
+	Size int64    `json:"size"`
+	On   []string `json:"on"`
 }
 
 var (

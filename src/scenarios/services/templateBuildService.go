@@ -76,7 +76,7 @@ func (s *TemplateBuildService) RequestBuild(template models.MachineTemplate, bac
 // not one it refused or never answered with.
 func (s *TemplateBuildService) record(hash, backend string, answer ttServices.TemplateBuildStatus, err error) (status, message string) {
 	status, message = buildStateOf(answer, err)
-	if recordErr := models.RecordTemplateBuild(s.db, hash, backend, status, message); recordErr != nil {
+	if recordErr := models.RecordTemplateLayer(s.db, hash, backend, status, message, models.TemplateLayer(answer.Layer)); recordErr != nil {
 		slog.Error("template builds: cannot record a build", "hash", hash, "backend", backend, "err", recordErr)
 		return status, message
 	}
