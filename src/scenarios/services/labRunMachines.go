@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 
@@ -147,6 +148,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 			machine.Distribution, machine.Size = row.ComposedDistribution, row.MachineSize
 			machine.VCPU, machine.MemoryMB = float64(row.SizeCPU)/1000, row.SizeMemoryMB
 			machine.Offline = !row.HasNetwork()
+			machine.TemplateLayer = templateLayerToBoot(db, row)
 		}
 		out.Machines = append(out.Machines, machine)
 	}
@@ -166,7 +168,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 func runMachineEquipment(db *gorm.DB, terminals map[string]string) (map[string]terminalModels.Terminal, error) {
 	var rows []terminalModels.Terminal
 	if err := db.Select("session_id", "composed_distribution", "machine_size", "size_cpu", "size_memory_mb",
-		"composed_features", "network_disabled").
+		"composed_features", "network_disabled", "template_build", "backend").
 		Where("session_id IN ?", slices.Collect(maps.Values(terminals))).Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("load the run's machines: %w", err)
 	}
@@ -261,10 +263,30 @@ func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
 		if machine.Internet && capabilities.InternetRelay {
 			machine.Relay = terminalServices.LocalMachineRelayFor(db, machine.TerminalSessionID)
 		}
-		if capabilities.ImageLayers && hasLabCable(machine.NICs, internet) {
+		// A template's layer is built over the network layer's: a machine
+		// that boots it needs both, cabled or not.
+		if capabilities.ImageLayers && (machine.TemplateLayer != nil || hasLabCable(machine.NICs, internet)) {
 			machine.Layers = []string{networkLayer}
 		}
 	}
+}
+
+// templateLayerToBoot is the layer of the template build terminal's machine is
+// offered; nil for one offered none, whose build is gone since, or whose
+// runtime's builds are no layers (TemplateLayersURL).
+func templateLayerToBoot(db *gorm.DB, terminal terminalModels.Terminal) *dto.TemplateLayer {
+	layersURL := terminalModels.SessionCapabilities(terminal.SessionID).TemplateLayersURL
+	if terminal.TemplateBuild == "" || layersURL == "" {
+		return nil
+	}
+	build, err := models.ReadyTemplateBuild(db, terminal.TemplateBuild, terminal.Backend)
+	if err != nil {
+		slog.Warn("template builds: cannot read a machine's layer, its setup script runs", "terminal_session_id", terminal.SessionID, "err", err)
+	}
+	if build == nil || build.Layer.File == "" {
+		return nil
+	}
+	return &dto.TemplateLayer{URL: layersURL + "/" + build.Layer.File, Size: build.Layer.Size, On: build.Layer.On}
 }
 
 // hasLabCable is whether one of nics plugs into a lab switch, not the internet.

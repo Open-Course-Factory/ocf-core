@@ -79,6 +79,9 @@ type Capabilities struct {
 	// build and may start without it: it is asked before its setup script
 	// is skipped.
 	ConfirmsBuilds bool
+	// TemplateLayersURL is where the page fetches template builds that are
+	// image layers; "" when builds stay with the runtime.
+	TemplateLayersURL string
 	// BuildFeatures is whether a machine gets features only while it is
 	// built, which build-complete takes back.
 	BuildFeatures bool
@@ -189,6 +192,7 @@ func keepsDiskAcrossStop(labRun bool) bool {
 // every frame; kept nowhere, the internet through the relays; it must fit the
 // learner's device, and the tab holds one run at a time.
 func BrowserCapabilities() Capabilities {
+	builds := BrowserBuildsFromEnv()
 	return Capabilities{
 		MaxMachines:          4,
 		MaxSwitches:          8,
@@ -201,7 +205,8 @@ func BrowserCapabilities() Capabilities {
 		OneLiveRunPerLearner: true,
 		NeedsDeviceFit:       true,
 		ImageLayers:          true,
-		TemplateBuilds:       BrowserBuildsFromEnv().Enabled(),
+		TemplateBuilds:       builds.Enabled(),
+		TemplateLayersURL:    builds.LayersURL,
 		ConfirmsBuilds:       true,
 		Console:              ConsoleInPage,
 		DesktopConsole:       ConsoleInPageDesktop,

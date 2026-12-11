@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -529,4 +530,66 @@ func (f *fakeBrowserBuilds) callCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.calls
+}
+
+// runLab is the lab of the run on main as the page reads it, its cables
+// plugged in as they are drawn.
+func runLab(t *testing.T, f labRunFixture, main string) map[string]dto.RunLabMachine {
+	t.Helper()
+	lab, err := services.RunLabOf(f.db, f.lab.ID, main)
+	require.NoError(t, err)
+	services.DescribeMachineNetworks(f.db, lab)
+	machines := map[string]dto.RunLabMachine{}
+	for _, machine := range lab.Machines {
+		machines[machine.Name] = machine
+	}
+	return machines
+}
+
+// The page boots a machine offered a build over the network layer, which the
+// template's layer was built on, with or without a lab cable.
+func TestRunLab_MachineOfferedABuild_SaysWhichLayerToBoot(t *testing.T) {
+	f, _, hash := newPrebuiltBrowserLab(t)
+	main, _ := offeredRun(t, f, hash)
+
+	machines := runLab(t, f, main)
+
+	answer, err := json.Marshal(machines["router"].TemplateLayer)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"url":"https://layers.example.org/5tack001/labinux-template-`+hash+`-feed.erofs","size":13000000,"on":["ba5e","0e7"]}`, string(answer))
+	assert.Equal(t, []string{"network"}, machines["router"].Layers)
+	assert.Nil(t, machines[f.lab.MainMachine().Name].TemplateLayer)
+	assert.Empty(t, machines[f.lab.MainMachine().Name].Layers)
+}
+
+func TestRunLab_NoLayerToBoot_NoneIsNamed(t *testing.T) {
+	for name, undo := range map[string]func(t *testing.T, f labRunFixture, hash, router string){
+		"refused": func(t *testing.T, f labRunFixture, _, router string) {
+			require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", router).Update("template_build", "").Error)
+		},
+		"build lost": func(t *testing.T, f labRunFixture, hash, _ string) {
+			require.NoError(t, models.RecordTemplateBuild(f.db, hash, browserBuildBackend, models.TemplateBuildError, ""))
+		},
+		"build without a file": func(t *testing.T, f labRunFixture, hash, _ string) {
+			require.NoError(t, models.RecordTemplateBuild(f.db, hash, browserBuildBackend, models.TemplateBuildReady, ""))
+		},
+		"no service configured": func(t *testing.T, _ labRunFixture, _, _ string) { t.Setenv("LABINUX_BUILDS_LAYERS_URL", "") },
+		"on a server": func(t *testing.T, f labRunFixture, hash, _ string) {
+			require.NoError(t, f.db.Exec("UPDATE terminals SET session_id = REPLACE(session_id, 'local-', ''), backend = 'browser'").Error)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _, hash := newPrebuiltBrowserLab(t)
+			main, router := offeredRun(t, f, hash)
+			undo(t, f, hash, router)
+			if name == "on a server" {
+				main = strings.TrimPrefix(main, "local-")
+			}
+
+			machines := runLab(t, f, main)
+
+			assert.Nil(t, machines["router"].TemplateLayer)
+			assert.Empty(t, machines["router"].Layers)
+		})
+	}
 }

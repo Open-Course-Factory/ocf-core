@@ -841,6 +841,10 @@ type RunLabMachine struct {
 	Internet  bool        `json:"internet,omitempty"`
 	Layers    []string    `json:"layers,omitempty"`
 	MemoryMiB int         `json:"memory_mib,omitempty"`
+	// TemplateLayer is the layer that holds what the machine's setup script
+	// leaves, to boot over Layers. The page may leave it out: ocf-core asks
+	// the machine whether it has it before it skips the script.
+	TemplateLayer *TemplateLayer `json:"template_layer,omitempty"`
 	// Display is what the machine shows, terminal, desktop or none
 	// (models.ScenarioMachineDisplay*): its template's, or terminal where the
 	// runtime shows no desktop. Apps are those a desktop offers in its launcher.
@@ -861,6 +865,15 @@ type RunLabMachine struct {
 	Size         string  `json:"size,omitempty"`
 	VCPU         float64 `json:"vcpu,omitempty"`
 	MemoryMB     int     `json:"memory_mb,omitempty"`
+}
+
+// TemplateLayer is an image layer built from a machine template: where to
+// fetch it, its bytes, and the images it fits (the base, then the layers under
+// it), each by the first 16 characters of its SHA-256.
+type TemplateLayer struct {
+	URL  string   `json:"url"`
+	Size int64    `json:"size"`
+	On   []string `json:"on"`
 }
 
 // RunLabNIC is one cable of a machine of a lab run, on the interface named
