@@ -351,8 +351,9 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			}
 		}
 
-		// Flag scenarios visible only due to admin status
-		if isAdmin && !assignedScenarioIDs[s.ID] && !s.IsPublic {
+		// Flag scenarios visible only due to admin status. A challenge lab is
+		// public for its challenge page, not for this list, so it is flagged too.
+		if isAdmin && !assignedScenarioIDs[s.ID] && !s.InPublicCatalogue() {
 			item.AdminOnly = true
 		}
 
