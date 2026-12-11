@@ -188,3 +188,35 @@ func TestRunHostname_TheMachinesNameInTheLabWins(t *testing.T) {
 		assert.Equal(t, c.want, services.RunHostname(lab), name)
 	}
 }
+
+// Most labs have one machine: its template, its name and what the lab adds to
+// it are edited without the switch of multi-machine labs, which still guards
+// every machine, switch and cable to add.
+func TestLabMachines_SwitchOff_TheMainMachineIsStillEdited(t *testing.T) {
+	f := newLabTopologyFixture(t, false)
+	r := f.as(t, f.author)
+	main := ems.ResourceBasePath("ScenarioMachine") + "/" + f.lab.MainMachine().ID.String()
+
+	w := callTemplates(t, r, http.MethodPatch, main, map[string]any{"setup_script": "echo mine", "machine_template_id": f.template.ID})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	machine := labMachines(t, f.db, f.lab.ID)[0]
+	assert.Equal(t, "echo mine", machine.SetupScript)
+	assert.Equal(t, f.template.ID, machine.MachineTemplateID)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, f.as(t, "learner-1"), http.MethodPatch, main, map[string]any{"setup_script": "echo theirs"}).Code)
+	code, _ := f.addMachine(t, r, "client", 1)
+	assert.Equal(t, http.StatusForbidden, code)
+	code, _ = f.addSwitch(t, r, "lan", models.SwitchKindLab)
+	assert.Equal(t, http.StatusForbidden, code)
+}
+
+// A lab made while the switch was on keeps its other machines as they are.
+func TestLabMachines_SwitchOff_AnotherMachineIsNotEdited(t *testing.T) {
+	f := newLabTopologyFixture(t, false)
+	client := models.ScenarioMachine{ScenarioID: f.lab.ID, Name: "client", Order: 1, MachineTemplateID: f.template.ID}
+	require.NoError(t, f.db.Create(&client).Error)
+
+	w := callTemplates(t, f.as(t, f.author), http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+client.ID.String(), map[string]any{"setup_script": "echo mine"})
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+}
