@@ -176,3 +176,33 @@ func TestLabRunInternet_Info_DrawsTheCutInternetCableUnplugged(t *testing.T) {
 
 	assert.False(t, f.labCables(t, run.ID)["router/wan"])
 }
+
+// A plan without network access starts the run without its internet port: the
+// cable is drawn unplugged, not as one that works.
+func TestLabRunInternet_Info_PlanWithoutNetwork_DrawsTheInternetCableUnplugged(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	f.cableRouterToInternet(t)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("network_access_enabled", false).Error)
+	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+
+	plugged, told := f.labCables(t, run.ID)["router/wan"]
+
+	assert.True(t, told, "the run says the cable's state")
+	assert.False(t, plugged)
+}
+
+// While its machines are being created, tt-backend reports no port: an
+// internet cable the plan grants is then left without a state, never cut.
+func TestLabRunInternet_Info_PortNotReportedYet_NoCableState(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	f.cableRouterToInternet(t)
+	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	f.tt.labStateStatus = http.StatusServiceUnavailable
+
+	assert.Empty(t, f.labCables(t, run.ID))
+}

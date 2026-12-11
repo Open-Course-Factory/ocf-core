@@ -132,6 +132,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 		if row, ok := equipment[terminals[m.Name]]; ok {
 			machine.Distribution, machine.Size = row.ComposedDistribution, row.MachineSize
 			machine.VCPU, machine.MemoryMB = float64(row.SizeCPU)/1000, row.SizeMemoryMB
+			machine.Offline = !row.HasNetwork()
 		}
 		out.Machines = append(out.Machines, machine)
 	}
@@ -150,7 +151,8 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 // id: what each machine was started with.
 func runMachineEquipment(db *gorm.DB, terminals map[string]string) (map[string]terminalModels.Terminal, error) {
 	var rows []terminalModels.Terminal
-	if err := db.Select("session_id", "composed_distribution", "machine_size", "size_cpu", "size_memory_mb").
+	if err := db.Select("session_id", "composed_distribution", "machine_size", "size_cpu", "size_memory_mb",
+		"composed_features", "network_disabled").
 		Where("session_id IN ?", slices.Collect(maps.Values(terminals))).Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("load the run's machines: %w", err)
 	}
@@ -218,7 +220,8 @@ const networkLayer = "network"
 // cables whose state is known (the ports the run has), whether one plugs into
 // the internet and, on a runtime that reaches it through relays, its relay
 // access, and, on a runtime that boots image layers, the layers it needs.
-// The cables' states must be drawn first.
+// The cables' states must be drawn first; an internet cable the run left out
+// is drawn unplugged here, and gives its machine no NIC.
 func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
 	internet := map[string]bool{}
 	for _, sw := range lab.Switches {
@@ -226,8 +229,14 @@ func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
 	}
 	for i := range lab.Machines {
 		machine := &lab.Machines[i]
-		for _, cable := range lab.Cables {
-			if cable.Machine != machine.Name || cable.Connected == nil {
+		for c, cable := range lab.Cables {
+			if cable.Machine != machine.Name {
+				continue
+			}
+			if cable.Connected == nil {
+				if machine.Offline && internet[cable.Switch] {
+					lab.Cables[c].Connected = new(false)
+				}
 				continue
 			}
 			machine.NICs = append(machine.NICs, dto.RunLabNIC{Port: cable.Port, Switch: cable.Switch, Vlan: cable.Vlan,
