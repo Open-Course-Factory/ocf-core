@@ -64,6 +64,7 @@ type labTTBackend struct {
 	unplugged      map[string]bool     // "machine/port" the learner unplugged
 	cutMachines    map[string]bool     // machines whose internet a trainer cut
 	backends       []map[string]any    // answer GET /1.0/backends with these when set
+	failScript     string              // exec fails on the session last sent a script that contains this, when set
 	lostBuildOf    string              // the machine whose template build tt-backend lost, when set
 }
 
@@ -146,11 +147,17 @@ func newLabTTBackend(t *testing.T) *labTTBackend {
 			tt.mu.Lock()
 			tt.execs = append(tt.execs, labExec{sessionID: body.SessionID, script: strings.Join(body.Command, " "), env: body.Env})
 			onExec := tt.onExec
+			exitCode := 0
+			if tt.failScript != "" && slices.ContainsFunc(tt.execs, func(e labExec) bool {
+				return e.sessionID == body.SessionID && strings.Contains(e.script, tt.failScript)
+			}) {
+				exitCode = 1
+			}
 			tt.mu.Unlock()
 			if onExec != nil {
 				onExec(strings.Join(body.Command, " "))
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"exit_code": 0, "stdout": "", "stderr": ""})
+			_ = json.NewEncoder(w).Encode(map[string]any{"exit_code": exitCode, "stdout": "", "stderr": ""})
 		case r.Method == http.MethodPost && r.URL.Path == "/1.0/file-push":
 			var body struct {
 				SessionID string `json:"session_id"`
