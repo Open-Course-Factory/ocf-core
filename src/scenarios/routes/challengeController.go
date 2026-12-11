@@ -268,6 +268,8 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		return startNotCharged
 	}
 	input.Name = "challenge-" + input.Name
+	locale := c.offeredLocale(scenario.ID, start.Locale)
+	input.TemplateBuild = services.BuildForRun(c.db, scenario, locale, input.Backend)
 	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
 		if !preview {
@@ -281,7 +283,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
-	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, c.offeredLocale(scenario.ID, start.Locale))
+	session, err := c.launch.sessionService.StartScenario(guestID, scenario.ID, terminal.SessionID, locale)
 	if err == nil {
 		err = c.db.Model(session).Updates(guestRunMarks(challenge.Number, device, preview)).Error
 	}

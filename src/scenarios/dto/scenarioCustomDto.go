@@ -52,6 +52,11 @@ type SessionResponse struct {
 	// MachineBoot is how that machine boots: the platform's defaults with the
 	// scenario's overrides, every key set (services.LocalMachineBootFor).
 	MachineBoot *models.LocalMachineBoot `json:"machine_boot,omitempty"`
+	// Layers and TemplateLayer are what that machine boots over its base image,
+	// as RunLabMachine's: for a lone machine only, a lab run's being with each
+	// of its machines (Lab).
+	Layers        []string       `json:"layers,omitempty"`
+	TemplateLayer *TemplateLayer `json:"template_layer,omitempty"`
 	// Relay is how that machine reaches the internet; absent, it stays
 	// offline (terminalServices.LocalMachineRelayFor).
 	Relay *terminalDto.LocalMachineRelayAccess `json:"relay,omitempty"`
