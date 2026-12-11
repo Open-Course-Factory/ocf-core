@@ -68,13 +68,15 @@ func LaunchPreparations(db *gorm.DB, labs []models.Scenario) (func(lab models.Sc
 	}
 	usual, err := usualBuildSeconds(db, labIDs)
 	return func(lab models.Scenario, runtime string) *dto.RunPreparation {
+		showsDesktops := terminalModels.RuntimeCapabilities(runtime, IsLabRun(&lab)).DesktopConsole != ""
 		preparation := &dto.RunPreparation{UsualSeconds: usual[labRuntime{lab.ID, runtime}]}
 		machines := slices.Clone(lab.Machines)
 		slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
 		for _, machine := range machines {
-			prepared := dto.PreparedMachine{}
-			if IsLabRun(&lab) {
-				prepared.Name = machine.Name
+			prepared := dto.PreparedMachine{Name: machine.Name, Order: machine.Order,
+				Desktop: showsDesktops && machine.MachineTemplate != nil && machine.MachineTemplate.NeedsDesktop()}
+			if !IsLabRun(&lab) {
+				prepared.Name = runHostname(&lab)
 			}
 			preparation.Machines = append(preparation.Machines, prepared)
 		}

@@ -13,6 +13,7 @@ import (
 
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -155,7 +156,28 @@ func TestAvailableScenarios_LabCard_SaysWhatALaunchPrepares(t *testing.T) {
 	assert.NotContains(t, card["preparation"], "usual_seconds", "no history yet")
 	assert.Equal(t, map[string]any{
 		"usual_seconds": float64(40),
-		"machines":      []any{map[string]any{"name": f.lab.MainMachine().Name}, map[string]any{"name": "router"}},
+		"machines":      []any{map[string]any{"name": f.lab.MainMachine().Name}, map[string]any{"name": "router", "order": float64(1)}},
 		"switches":      []any{"lan"},
 	}, f.labCard(t)["preparation"])
+}
+
+// Alone, the machine goes by its hostname, as on the run's page.
+func TestLaunchPreparations_LoneMachine_NamedAfterItsHostname(t *testing.T) {
+	lab := models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", Hostname: "web"})}
+
+	preparationOf, err := services.LaunchPreparations(freshTestDB(t), []models.Scenario{lab})
+
+	require.NoError(t, err)
+	assert.Equal(t, []dto.PreparedMachine{{Name: "web"}}, preparationOf(lab, "incus").Machines)
+}
+
+// A desktop shows as one only where the runtime shows desktops.
+func TestLaunchPreparations_Desktop_OnlyWhereTheRuntimeShowsOne(t *testing.T) {
+	lab := models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", MachineDisplay: models.ScenarioMachineDisplayDesktop})}
+
+	preparationOf, err := services.LaunchPreparations(freshTestDB(t), []models.Scenario{lab})
+
+	require.NoError(t, err)
+	assert.True(t, preparationOf(lab, models.ScenarioMachineLocal).Machines[0].Desktop)
+	assert.False(t, preparationOf(lab, models.ScenarioMachineIncus).Machines[0].Desktop)
 }
