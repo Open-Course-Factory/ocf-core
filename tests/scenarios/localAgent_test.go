@@ -897,9 +897,8 @@ func TestMirrorAccess_RefusesAGuestsMachine(t *testing.T) {
 }
 
 // A guest's machine stops holding the guest cap once its tab has been away
-// for GuestAwayGrace, whether it never connected or left: the challenge
-// page never resumes a run, a reload starts a new one. A member's machine
-// gets the whole LocalMachineGrace, as before.
+// for GuestAwayGrace: the challenge page never resumes a run, a reload starts
+// a new one. A member's machine gets the whole LocalMachineGrace, as before.
 func TestLocalMachineSweep_EndsAGuestMachineWhoseTabIsGone(t *testing.T) {
 	f := newAgentFixture(t)
 	setOwnerAndAge := func(userID string, age time.Duration) {
@@ -924,12 +923,16 @@ func TestLocalMachineSweep_EndsAGuestMachineWhoseTabIsGone(t *testing.T) {
 	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t), "a guest's tab that left does not come back")
 }
 
+// A guest's tab that never connected may still be starting the machine: it
+// gets the four minutes a build waits for it, then its place is freed.
 func TestLocalMachineSweep_EndsAGuestMachineWhoseTabNeverConnected(t *testing.T) {
 	f := newAgentFixture(t)
-	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).
-		Updates(map[string]any{"user_id": casdoor.GuestUserIDPrefix + uuid.NewString(), "created_at": time.Now().Add(-services.GuestAwayGrace - time.Minute)}).Error)
+	stateAtAge := func(age time.Duration) terminalModels.TerminalState {
+		f.setTerminal(t, map[string]any{"user_id": casdoor.GuestUserIDPrefix + uuid.NewString(), "created_at": time.Now().Add(-age)})
+		sweepLocalMachines(f.db, f.agents, services.LocalMachineGrace, endTerminal(f.db))
+		return f.terminalState(t)
+	}
 
-	sweepLocalMachines(f.db, f.agents, services.LocalMachineGrace, endTerminal(f.db))
-
-	assert.Equal(t, terminalModels.StateDeleted, f.terminalState(t))
+	assert.Equal(t, terminalModels.StateRunning, stateAtAge(3*time.Minute+30*time.Second), "a busy computer is still starting it")
+	assert.Equal(t, terminalModels.StateDeleted, stateAtAge(4*time.Minute+30*time.Second))
 }

@@ -15,10 +15,11 @@ import (
 // after that rebuilds it.
 const LocalMachineGrace = 15 * time.Minute
 
-// GuestAwayGrace is how long a guest's machine may wait for its tab, to
-// connect or to come back after a short drop: the challenge page never
-// resumes a run (a reload starts a new one), so a tab gone longer must not
-// hold the guest cap for a whole LocalMachineGrace.
+// GuestAwayGrace is how long a guest's machine may wait for its tab to come
+// back after a short drop: the challenge page never resumes a run (a reload
+// starts a new one), so a tab gone longer must not hold the guest cap for a
+// whole LocalMachineGrace. One that never connected gets localBootWait: it may
+// still be starting the machine.
 const GuestAwayGrace = 2 * time.Minute
 
 // EndAbandonedLocalMachines does for machines in learners' browsers what
@@ -63,13 +64,16 @@ func awayFor(terminal *terminalModels.Terminal, grace time.Duration, now time.Ti
 	return now.Sub(lastSeen) >= grace
 }
 
-// awayGraceOf is how long terminal's tab may be away: grace, or at most
-// GuestAwayGrace for a guest's machine.
+// awayGraceOf is how long terminal's tab may be away: grace, or for a guest's
+// machine at most GuestAwayGrace, localBootWait until it first connects.
 func awayGraceOf(terminal *terminalModels.Terminal, grace time.Duration) time.Duration {
-	if casdoor.IsGuestUserID(terminal.UserID) {
-		return min(grace, GuestAwayGrace)
+	if !casdoor.IsGuestUserID(terminal.UserID) {
+		return grace
 	}
-	return grace
+	if terminal.LocalAgentSeenAt == nil {
+		return min(grace, localBootWait)
+	}
+	return min(grace, GuestAwayGrace)
 }
 
 // CloseEndedTabs closes the tabs this replica holds of terminals ended on the
