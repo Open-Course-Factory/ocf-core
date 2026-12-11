@@ -14,6 +14,7 @@ type CreateScenarioMachineInput struct {
 	Name              string    `json:"name" mapstructure:"name"`
 	MachineTemplateID uuid.UUID `json:"machine_template_id" mapstructure:"machine_template_id"`
 	Order             int       `json:"order" mapstructure:"order"`
+	SetupScript       string    `json:"setup_script" mapstructure:"setup_script"`
 	X                 float64   `json:"x" mapstructure:"x"`
 	Y                 float64   `json:"y" mapstructure:"y"`
 }
@@ -22,6 +23,7 @@ type EditScenarioMachineInput struct {
 	Name              *string    `json:"name,omitempty" mapstructure:"name"`
 	MachineTemplateID *uuid.UUID `json:"machine_template_id,omitempty" mapstructure:"machine_template_id"`
 	Order             *int       `json:"order,omitempty" mapstructure:"order"`
+	SetupScript       *string    `json:"setup_script,omitempty" mapstructure:"setup_script"`
 	X                 *float64   `json:"x,omitempty" mapstructure:"x"`
 	Y                 *float64   `json:"y,omitempty" mapstructure:"y"`
 }
@@ -32,10 +34,13 @@ type ScenarioMachineOutput struct {
 	Name              string    `json:"name"`
 	MachineTemplateID uuid.UUID `json:"machine_template_id"`
 	Order             int       `json:"order"`
-	X                 float64   `json:"x"`
-	Y                 float64   `json:"y"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	// SetupScript is what the lab adds to the machine, after its template's
+	// script; empty for a reader who may not run the lab.
+	SetupScript string    `json:"setup_script"`
+	X           float64   `json:"x"`
+	Y           float64   `json:"y"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type CreateScenarioSwitchInput struct {

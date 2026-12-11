@@ -244,6 +244,9 @@ func findScriptLiterals(db *gorm.DB, scenarioID uuid.UUID) ([]string, error) {
 	}
 
 	report("the setup script", machine.SetupScript)
+	for _, labMachine := range scenario.Machines {
+		report("what the lab adds to "+labMachine.Name, labMachine.SetupScript)
+	}
 	for _, step := range steps {
 		label := fmt.Sprintf("step %d (%s)", step.Order, step.Title)
 		report(label+" verify", step.VerifyScript)

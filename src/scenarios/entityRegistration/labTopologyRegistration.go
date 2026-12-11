@@ -83,17 +83,18 @@ func RegisterScenarioMachine(service *ems.EntityRegistrationService) {
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.ScenarioMachine, dto.CreateScenarioMachineInput, dto.EditScenarioMachineInput, dto.ScenarioMachineOutput]{
 				ModelToDto: func(m *models.ScenarioMachine) (dto.ScenarioMachineOutput, error) {
 					return dto.ScenarioMachineOutput{ID: m.ID, ScenarioID: m.ScenarioID, Name: m.Name, MachineTemplateID: m.MachineTemplateID,
-						Order: m.Order, X: m.X, Y: m.Y, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}, nil
+						Order: m.Order, SetupScript: m.SetupScript, X: m.X, Y: m.Y, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}, nil
 				},
 				DtoToModel: func(in dto.CreateScenarioMachineInput) *models.ScenarioMachine {
 					return &models.ScenarioMachine{ScenarioID: in.ScenarioID, Name: in.Name, MachineTemplateID: in.MachineTemplateID,
-						Order: in.Order, X: in.X, Y: in.Y}
+						Order: in.Order, SetupScript: in.SetupScript, X: in.X, Y: in.Y}
 				},
 				DtoToMap: func(in dto.EditScenarioMachineInput) map[string]any {
 					updates := map[string]any{}
 					setUpdate(updates, "name", in.Name)
 					setUpdate(updates, "machine_template_id", in.MachineTemplateID)
 					setUpdate(updates, "order", in.Order)
+					setUpdate(updates, "setup_script", in.SetupScript)
 					setUpdate(updates, "x", in.X)
 					setUpdate(updates, "y", in.Y)
 					return updates
@@ -104,6 +105,20 @@ func RegisterScenarioMachine(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterReadScope("ScenarioMachine", labPartReadScope(&models.ScenarioMachine{}))
+	service.RegisterDtoRedactor("ScenarioMachine", labMachineRedactor)
+}
+
+// labMachineRedactor empties what the lab adds to its machine for a reader who
+// may not run the lab, as scenarioRedactor does its setup script: it may hold
+// the answers.
+func labMachineRedactor(c *gin.Context, dtoPtr any, db *gorm.DB) error {
+	return redactUnlessManager(c, dtoPtr, db, "labMachineRedactor",
+		func(db *gorm.DB, output *dto.ScenarioMachineOutput) (*models.Scenario, error) {
+			var lab models.Scenario
+			err := db.First(&lab, "id = ?", output.ScenarioID).Error
+			return &lab, err
+		},
+		func(output *dto.ScenarioMachineOutput) { output.SetupScript = "" })
 }
 
 func RegisterScenarioSwitch(service *ems.EntityRegistrationService) {
