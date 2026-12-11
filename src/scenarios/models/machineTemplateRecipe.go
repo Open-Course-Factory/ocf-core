@@ -151,8 +151,12 @@ func sortedFeatures(features []string) []string {
 }
 
 // AfterCreate stores the new template's recipe hash, once its images are
-// saved with it.
+// saved with it. One that has its hash is not new: saving a machine goes
+// through here for the template it names, whose images may not be loaded.
 func (t *MachineTemplate) AfterCreate(tx *gorm.DB) error {
+	if t.RecipeHash != "" {
+		return nil
+	}
 	t.RecipeHash = t.ComputeRecipeHash()
 	return tx.Model(t).UpdateColumn("recipe_hash", t.RecipeHash).Error
 }

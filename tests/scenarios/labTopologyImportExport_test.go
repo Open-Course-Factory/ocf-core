@@ -540,3 +540,19 @@ func TestLabTopology_MainMachinePorts_ArchiveExportThenImport(t *testing.T) {
 	assert.Equal(t, input.Ports, reloadTemplate(t, db, labTemplateID(t, db, imported.ID)).Ports)
 	assert.ElementsMatch(t, labNetwork(t, db, lab.ID).Cables, labNetwork(t, db, imported.ID).Cables)
 }
+
+// A file's machine on a public template leaves the template as it is, its
+// recipe first: its prepared builds go by that name.
+func TestLabTopology_Import_PublicTemplate_KeepsItsRecipe(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	var router models.MachineTemplate
+	require.NoError(t, db.First(&router, "name = ?", "public-router").Error)
+	require.NoError(t, models.ReplaceTemplateImages(db, router.ID, router.ID, []models.ScenarioInstanceType{{InstanceType: "debian", OsType: "deb"}}))
+	before := reloadTemplate(t, db, router.ID)
+
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(networkLabInput(), "admin-1", administrator, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, before, reloadTemplate(t, db, router.ID))
+}
