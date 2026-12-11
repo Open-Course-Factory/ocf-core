@@ -342,10 +342,11 @@ type SettingProblem struct {
 // The last three live on the machine template, checked when the scenario
 // carries one.
 func (s Scenario) SettingProblems() []SettingProblem {
+	_, localRunProblem := LocalLabRunProblem(s.Machine, LabNetwork{Machines: s.Machines, Switches: s.Switches, Cables: s.Cables})
 	problems := collectSettingProblems([]SettingProblem{
 		{"kind", ScenarioKindProblem(s.Kind)},
 		{"machine", ScenarioMachineProblem(s.Machine)},
-		{"machine", LocalLabRunProblem(s.Machine, LabNetwork{Machines: s.Machines, Switches: s.Switches, Cables: s.Cables})},
+		{"machine", localRunProblem},
 	})
 	if machine, err := s.Template(); err == nil {
 		problems = append(problems, machine.MachineProblems()...)
@@ -365,22 +366,29 @@ func NeedsDesktopProblem(needsDesktop bool, machines []ScenarioMachine) string {
 	return "this lab needs its desktop (needs_desktop), but none of its machines has one: give one a desktop, or let the lab run without"
 }
 
+// Why a lab cannot run in the browser, as the page reads it: a contract with
+// the network editor, which has its own words for each.
+const (
+	LocalLabRunOverLimits = "browser_limits"
+	LocalLabRunNoImage    = "browser_image"
+)
+
 // LocalLabRunProblem refuses a lab whose network a browser run cannot hold
-// the browser as its machine: such a lab runs in containers. "" when nothing
-// is wrong.
-func LocalLabRunProblem(machine string, network LabNetwork) string {
+// the browser as its machine: such a lab runs in containers. It answers one of
+// the LocalLabRun* keys and the sentence, both "" when nothing is wrong.
+func LocalLabRunProblem(machine string, network LabNetwork) (reasonKey, problem string) {
 	browser := terminalModels.BrowserCapabilities()
 	if machine != ScenarioMachineLocal {
-		return ""
+		return "", ""
 	}
 	if !network.BootsOn(browser.Images) {
-		return "a machine of this lab needs a distribution the browser does not have (Debian only): set it to run in containers first"
+		return LocalLabRunNoImage, "a machine of this lab needs a distribution the browser does not have (Debian only): set it to run in containers first"
 	}
 	if !network.FitsIn(browser) {
-		return fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
+		return LocalLabRunOverLimits, fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
 			browser.MaxMachines, browser.MaxSwitches, browser.MaxPortsPerMachine)
 	}
-	return ""
+	return "", ""
 }
 
 // What a run's machine in the learner's browser shows: a terminal,
