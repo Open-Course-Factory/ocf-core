@@ -10,9 +10,12 @@ import (
 )
 
 const (
-	// localBootWait is how long the engine waits for the agent of a machine
-	// that never connected: the learner's tab is still booting it.
-	localBootWait = time.Minute
+	// localBootWait is how long a build waits for the learner's tab to start
+	// its machines, or to start them again after a reload. The tab connects
+	// once all of them are up, which takes minutes on a busy computer. It
+	// gives up before this (3 minutes) and deletes its terminal, which ends
+	// the wait at once.
+	localBootWait = 4 * time.Minute
 	// localReplyGrace is what an answer may take beyond the command's own
 	// timeout, for the round trip to the tab.
 	localReplyGrace = 10 * time.Second

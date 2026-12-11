@@ -228,6 +228,80 @@ func TestLocalAgent_GoneAgentFailsAtOnce(t *testing.T) {
 	assert.Less(t, time.Since(start), time.Second, "an agent that was there and left is not waited for")
 }
 
+// buildingSince marks the run's terminal as being built for that long.
+func (f agentFixture) buildingSince(t *testing.T, ago time.Duration) {
+	t.Helper()
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", f.terminal).
+		Update("local_building_since", time.Now().Add(-ago)).Error)
+}
+
+// A build waits once for a machine that never connects, not once for each
+// thing it runs there, nor once more for its return.
+func TestLocalAgent_ABuildWaitsOnceForTheMachineToStart(t *testing.T) {
+	f := newAgentFixture(t)
+	f.buildingSince(t, 2*time.Minute)
+	machines := services.NewLocalMachineService(f.agents, time.Minute, time.Second)
+
+	start := time.Now()
+	_, _, _, err := machines.ExecInContainer(f.terminal, []string{"true"}, nil, 5)
+	require.ErrorIs(t, err, services.ErrNoMachineAgent)
+	assert.False(t, machines.AwaitMachine(f.terminal))
+	assert.Less(t, time.Since(start), 30*time.Second, "the build has waited its minute already")
+}
+
+// Only a build waits as long as a slow computer takes: a learner's request
+// ("Vérifier") on a machine that never connected gives up sooner.
+func TestLocalAgent_ARequestWaitsLessThanABuild(t *testing.T) {
+	f := newAgentFixture(t)
+	wait := services.LocalRequestWait
+	services.LocalRequestWait = 10 * time.Millisecond
+	t.Cleanup(func() { services.LocalRequestWait = wait })
+	machines := services.NewLocalMachineService(f.agents, time.Minute, time.Second)
+
+	start := time.Now()
+	_, _, err := machines.VerifyStep(f.terminal, &models.ScenarioStep{Order: 1, VerifyScript: "true"})
+	require.ErrorIs(t, err, services.ErrNoMachineAgent)
+	assert.Less(t, time.Since(start), 30*time.Second)
+
+	f.buildingSince(t, 0)
+	ran := make(chan error, 1)
+	go func() {
+		_, _, _, err := machines.ExecInContainer(f.terminal, []string{"true"}, nil, 5)
+		ran <- err
+	}()
+	select {
+	case err := <-ran:
+		t.Fatalf("the build gave up on a machine still starting: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	serveAgent(conn, func(req agentRequest) any { return map[string]any{"id": req.ID, "exit_code": 0} })
+	require.NoError(t, <-ran)
+}
+
+// A machine lost late in a build (a reload) gets the whole wait to come back.
+func TestLocalAgent_AMachineLostLateInABuildIsWaitedFor(t *testing.T) {
+	f := newAgentFixture(t)
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.Eventually(t, func() bool { return f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
+	f.buildingSince(t, 10*time.Minute)
+	require.NoError(t, conn.Close())
+	require.Eventually(t, func() bool { return !f.agents.Connected(f.terminal) }, time.Second, 10*time.Millisecond)
+
+	back := make(chan bool, 1)
+	go func() {
+		back <- services.NewLocalMachineService(f.agents, time.Minute, time.Second).AwaitMachine(f.terminal)
+	}()
+	select {
+	case <-back:
+		t.Fatal("gave up before the tab could come back")
+	case <-time.After(50 * time.Millisecond):
+	}
+	conn, _ = f.dialBoot(t, f.run.ID, f.learner, "member", "boot-2")
+	require.NotNil(t, conn)
+	assert.True(t, <-back)
+}
+
 func TestLocalAgent_UnansweredRequestTimesOut(t *testing.T) {
 	f := newAgentFixture(t)
 	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
@@ -314,7 +388,9 @@ func TestLocalAgentRoute_OwnerOfALocalRunOnly(t *testing.T) {
 func TestRunMachines_DispatchesByTerminal(t *testing.T) {
 	f := newAgentFixture(t)
 	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
-	serveAgent(conn, func(req agentRequest) any { return map[string]any{"id": req.ID, "exit_code": 0, "stdout": "from-agent"} })
+	serveAgent(conn, func(req agentRequest) any {
+		return map[string]any{"id": req.ID, "exit_code": 0, "stdout": "from-agent"}
+	})
 
 	tt := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"exit_code": 0, "stdout": "from-tt"})
