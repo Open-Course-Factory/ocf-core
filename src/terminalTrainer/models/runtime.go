@@ -1,6 +1,10 @@
 package models
 
-import "gorm.io/gorm"
+import (
+	"strings"
+
+	"gorm.io/gorm"
+)
 
 // The runtimes a run's machines run on, by the name a run stores
 // (ScenarioSession.Machine): tt-backend's servers, or the learner's browser.
@@ -8,6 +12,9 @@ const (
 	RuntimeServer  = "incus"
 	RuntimeBrowser = "local"
 )
+
+// Runtimes are all of them.
+var Runtimes = []string{RuntimeServer, RuntimeBrowser}
 
 // ByRuntime holds one T per runtime and answers the one a run runs on, so its
 // callers ask it rather than test a runtime by name.
@@ -34,6 +41,15 @@ func (r ByRuntime[T]) ForSession(sessionID string) T {
 // format (LocalSessionIDPrefix): a terminal row stores no runtime of its own.
 func RuntimeOfSession(sessionID string) string {
 	if IsLocalSessionID(sessionID) {
+		return RuntimeBrowser
+	}
+	return RuntimeServer
+}
+
+// RuntimeOfBackend is the runtime whose machines backend holds: the browser's
+// is LocalBackend, or LocalBackend/<stack> for its template builds.
+func RuntimeOfBackend(backend string) string {
+	if backend == LocalBackend || strings.HasPrefix(backend, LocalBackend+"/") {
 		return RuntimeBrowser
 	}
 	return RuntimeServer

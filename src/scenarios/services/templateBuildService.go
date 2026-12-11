@@ -16,18 +16,24 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
 // TemplateBuildService asks backends to build machine templates and keeps
 // what they answer (models.TemplateBuild).
 type TemplateBuildService struct {
-	db *gorm.DB
-	builder TemplateBuilder
+	db       *gorm.DB
+	builders terminalModels.ByRuntime[TemplateBuilder]
 }
 
 func NewTemplateBuildService(db *gorm.DB) *TemplateBuildService {
-	return &TemplateBuildService{db: db, builder: serverTemplateBuilder{db: db, tt: ttServices.NewTerminalTrainerService(db)}}
+	return &TemplateBuildService{db: db, builders: newTemplateBuilders(db)}
+}
+
+// builderOf is the builder backend belongs to.
+func (s *TemplateBuildService) builderOf(backend string) TemplateBuilder {
+	return s.builders.For(terminalModels.RuntimeOfBackend(backend))
 }
 
 // RequestBuilds asks the backends its runs may use (TemplateBuilder.BackendsOf) to
@@ -38,20 +44,23 @@ func (s *TemplateBuildService) RequestBuilds(template models.MachineTemplate) {
 	if !template.WantsBuilds() {
 		return
 	}
-	backends, err := s.builder.Backends()
-	if err != nil {
-		slog.Warn("template builds: cannot list the backends", "template_id", template.ID, "err", err)
-		return
-	}
-	for _, backend := range s.builder.BackendsOf(template, backends) {
-		s.RequestBuild(template, backend)
+	for _, runtime := range terminalModels.Runtimes {
+		builder := s.builders.For(runtime)
+		backends, err := builder.Backends()
+		if err != nil {
+			slog.Warn("template builds: cannot list the backends", "runtime", runtime, "template_id", template.ID, "err", err)
+			continue
+		}
+		for _, backend := range builder.BackendsOf(template, backends) {
+			s.RequestBuild(template, backend)
+		}
 	}
 }
 
 // RequestBuild asks one backend to build template's recipe, and records its
 // answer.
 func (s *TemplateBuildService) RequestBuild(template models.MachineTemplate, backend string) {
-	answer, err := s.builder.RequestBuild(template, backend)
+	answer, err := s.builderOf(backend).RequestBuild(template, backend)
 	if errors.Is(err, ErrDeclaredImageUnavailable) {
 		message := "This terminal server does not offer the template's images (" + imageNames(template) + ")"
 		if err := models.RecordTemplateBuild(s.db, template.RecipeHash, backend, models.TemplateBuildError, message); err != nil {
@@ -142,7 +151,7 @@ func (s *TemplateBuildService) RefreshBuilds(hash string) ([]BuildReport, error)
 // PrintedOutput is what the setup script printed when backend built hash
 // (the end of it, as tt-backend keeps it); "" when tt-backend cannot say.
 func (s *TemplateBuildService) PrintedOutput(hash, backend string) string {
-	answer, err := s.builder.ReadBuild(backend, hash)
+	answer, err := s.builderOf(backend).ReadBuild(backend, hash)
 	if err != nil {
 		slog.Warn("template builds: cannot read a build's output", "hash", hash, "backend", backend, "err", err)
 		return ""
@@ -154,7 +163,7 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 	if build.Status == models.TemplateBuildUnsupported {
 		return BuildReport{TemplateBuild: build}
 	}
-	answer, err := s.builder.ReadBuild(build.Backend, build.Hash)
+	answer, err := s.builderOf(build.Backend).ReadBuild(build.Backend, build.Hash)
 	if err != nil && !errors.Is(err, ttServices.ErrTemplateBuildNotFound) && !errors.Is(err, ttServices.ErrTemplateBuildsUnsupported) {
 		slog.Warn("template builds: cannot read a build", "hash", build.Hash, "backend", build.Backend, "err", err)
 		return BuildReport{TemplateBuild: build}
@@ -367,7 +376,7 @@ var neededRecipe = clause.Expr{SQL: "prebuild = ? AND setup_script <> '' AND rec
 // lab-side edit, a re-import, a backend connected later.
 func (s *TemplateBuildService) SweepBuilds() {
 	s.deleteUnneededBuilds()
-	backends, err := s.builder.Backends()
+	backends, err := s.builders.Server.Backends()
 	if err != nil {
 		slog.Warn("template builds: cannot list the backends", "err", err)
 		return
@@ -469,7 +478,7 @@ func (s *TemplateBuildService) requestMissingBuilds(backends []ttDto.BackendInfo
 			continue
 		}
 		asked[template.RecipeHash] = true
-		for _, backend := range s.builder.BackendsOf(template, backends) {
+		for _, backend := range s.builders.Server.BackendsOf(template, backends) {
 			if s.buildMissing(template.RecipeHash, backend) {
 				s.RequestBuild(template, backend)
 			}
@@ -508,7 +517,7 @@ func retryAfter(build models.TemplateBuild) time.Duration {
 
 func (s *TemplateBuildService) deleteBuild(build models.TemplateBuild) {
 	if build.Status != models.TemplateBuildUnsupported {
-		err := s.builder.DeleteBuild(build.Backend, build.Hash)
+		err := s.builderOf(build.Backend).DeleteBuild(build.Backend, build.Hash)
 		if err != nil && !errors.Is(err, ttServices.ErrTemplateBuildsUnsupported) {
 			slog.Info("template builds: an unneeded build stays for now", "hash", build.Hash, "backend", build.Backend, "err", err)
 			return
