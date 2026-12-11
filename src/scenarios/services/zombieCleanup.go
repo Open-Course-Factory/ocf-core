@@ -84,26 +84,13 @@ func CleanupZombieScenarioSessions(db *gorm.DB) (int64, error) {
 	return result.RowsAffected, nil
 }
 
-// stuckProvisioningTimeout is how long a session may stay in "provisioning"
-// before it is written off.
-//
-// Derived, not chosen. It has to sit above the longest setup that can
-// legitimately still be running, or the reaper writes off a session whose
-// script then succeeds — and the goroutine's own status write is guarded on
-// "provisioning", which the reaper has already cleared, so the success is
-// discarded silently and the session stays setup_failed forever.
-//
-// The longest legitimate run is the larger of the initial-setup budget and the
-// per-step ceiling; the margin covers the gap between a script's own timeout
-// firing and the goroutine finishing its cleanup.
-const stuckProvisioningReapMargin = 2 * time.Minute
+// stuckProvisioningTimeout is how long a run's build may go without a sign of
+// life (keepBuildAlive) before it is taken for dead, with its process: long
+// enough for a slow write or two, short for the learner who waits.
+func stuckProvisioningTimeout() time.Duration { return 4 * BuildBeatEvery }
 
-var stuckProvisioningTimeout = time.Duration(
-	max(bgScriptTimeoutInitial, MaxBackgroundTimeoutSeconds),
-)*time.Second + stuckProvisioningReapMargin
-
-// CleanupStuckProvisioningSessions marks long-stalled provisioning sessions as
-// setup_failed. Returns the number of sessions released.
+// CleanupStuckProvisioningSessions marks the provisioning sessions whose build
+// gives no sign of life as setup_failed. Returns the number of sessions released.
 //
 // Setup runs in a goroutine, so a process restart (or a panic outside the
 // recover) leaves the row in "provisioning" forever. That row is not merely
@@ -112,7 +99,7 @@ var stuckProvisioningTimeout = time.Duration(
 // scenario. Moving it to setup_failed is what StartScenario needs to auto-
 // abandon it on the next attempt.
 func CleanupStuckProvisioningSessions(db *gorm.DB) (int64, error) {
-	cutoff := time.Now().Add(-stuckProvisioningTimeout)
+	cutoff := time.Now().Add(-stuckProvisioningTimeout())
 
 	result := db.Model(&models.ScenarioSession{}).
 		Where("status = ?", "provisioning").
@@ -144,7 +131,7 @@ func CleanupStuckProvisioningSessions(db *gorm.DB) (int64, error) {
 // become setup_failed and the next launch would abandon it — losing the
 // progress the rebuild existed to keep.
 func ReleaseStalledReplays(db *gorm.DB) ([]string, error) {
-	cutoff := time.Now().Add(-stuckProvisioningTimeout)
+	cutoff := time.Now().Add(-stuckProvisioningTimeout())
 
 	var stalled []models.ScenarioSession
 	if err := db.Where("status = ? AND provisioning_phase = ? AND rebuild_from_terminal_id IS NOT NULL AND updated_at < ?",
@@ -188,8 +175,8 @@ func restoreRunBeforeRebuild(db *gorm.DB, sessionID uuid.UUID) (bool, error) {
 
 // stalledTemplateBootTimeout is how long a template machine's setup may stay
 // running_setup before it is written off: the setup's own timeout, plus the
-// margin a lab run's setup gets for the same reason.
-var stalledTemplateBootTimeout = time.Duration(bgScriptTimeoutInitial)*time.Second + stuckProvisioningReapMargin
+// time between that timeout firing and the goroutine finishing its cleanup.
+var stalledTemplateBootTimeout = time.Duration(bgScriptTimeoutInitial)*time.Second + 2*time.Minute
 
 // FailStalledTemplateBoots writes off the template boots whose setup no
 // goroutine can still be running — a restart of the API kills it — so the

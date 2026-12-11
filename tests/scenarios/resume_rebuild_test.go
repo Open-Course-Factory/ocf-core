@@ -600,7 +600,7 @@ func TestResumeRebuild_ConcurrentResumes_OnlyOneReattaches(t *testing.T) {
 	}, 5*time.Second, 10*time.Millisecond, "the losing resume's terminal, if any, is deleted")
 }
 
-// The reaper sends a provisioning row untouched for 12 minutes to
+// The reaper sends a provisioning row untouched for a minute to
 // setup_failed. A replay can take longer than that in total, so every script
 // it runs must refresh the row: here each exec ages the row by 20 minutes and
 // the next one runs the reaper, which must find nothing to reap.
