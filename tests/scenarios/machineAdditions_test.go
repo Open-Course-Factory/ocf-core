@@ -177,6 +177,7 @@ func TestRunHostname_TheMachinesNameInTheLabWins(t *testing.T) {
 		want    string
 	}{
 		"shared template":    {models.ScenarioMachine{Name: "poste-1", MachineTemplate: &models.MachineTemplate{Hostname: "poste"}}, "poste-1"},
+		"never named":        {models.ScenarioMachine{Name: "main", MachineTemplate: &models.MachineTemplate{Hostname: "poste"}}, "poste"},
 		"its frozen version": {models.ScenarioMachine{Name: "poste-1", MachineTemplate: &models.MachineTemplate{Hostname: "poste", LabOwned: true, FrozenAt: &frozenAt}}, "poste-1"},
 		"the lab's own":      {models.ScenarioMachine{Name: "main", MachineTemplate: &models.MachineTemplate{Hostname: "web", LabOwned: true}}, "web"},
 		"no lab":             {models.ScenarioMachine{MachineTemplate: &models.MachineTemplate{Hostname: "poste"}}, "poste"},
