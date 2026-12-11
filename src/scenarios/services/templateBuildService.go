@@ -373,25 +373,41 @@ var neededRecipe = clause.Expr{SQL: "prebuild = ? AND setup_script <> '' AND rec
 // the platform switch is on, rebuilds those older than buildMaxAge and asks
 // every connected backend for each recipe a template asks for and it lacks,
 // or failed more than an hour ago. That catches what no save asked for: a
-// lab-side edit, a re-import, a backend connected later.
+// lab-side edit, a re-import, a backend connected later. A runtime whose
+// backends cannot be listed keeps its builds, and the others are swept.
 func (s *TemplateBuildService) SweepBuilds() {
 	s.deleteUnneededBuilds()
-	backends, err := s.builders.Server.Backends()
-	if err != nil {
-		slog.Warn("template builds: cannot list the backends", "err", err)
-		return
-	}
-	s.dropBuildsOfRemovedBackends(backends)
-	s.refreshRunningBuilds()
-	if ttServices.MachineTemplatesEnabled(s.db) {
-		s.deleteOutdatedBuilds()
-		s.requestMissingBuilds(backends)
+	for _, runtime := range terminalModels.Runtimes {
+		backends, err := s.builders.For(runtime).Backends()
+		if err != nil {
+			slog.Warn("template builds: cannot list the backends", "runtime", runtime, "err", err)
+			continue
+		}
+		s.sweepRuntime(runtime, backends)
 	}
 }
 
-func (s *TemplateBuildService) refreshRunningBuilds() {
-	var running []models.TemplateBuild
-	if err := s.db.Where("status = ?", models.TemplateBuildBuilding).Find(&running).Error; err != nil {
+func (s *TemplateBuildService) sweepRuntime(runtime string, backends []ttDto.BackendInfo) {
+	s.dropBuildsOfRemovedBackends(runtime, backends)
+	s.refreshRunningBuilds(runtime)
+	if ttServices.MachineTemplatesEnabled(s.db) {
+		s.deleteOutdatedBuilds(runtime)
+		s.requestMissingBuilds(s.builders.For(runtime), backends)
+	}
+}
+
+// buildsOf are the builds runtime's backends hold, among those query selects.
+func (s *TemplateBuildService) buildsOf(runtime string, query ...any) ([]models.TemplateBuild, error) {
+	var builds []models.TemplateBuild
+	err := s.db.Find(&builds, query...).Error
+	return slices.DeleteFunc(builds, func(b models.TemplateBuild) bool {
+		return terminalModels.RuntimeOfBackend(b.Backend) != runtime
+	}), err
+}
+
+func (s *TemplateBuildService) refreshRunningBuilds(runtime string) {
+	running, err := s.buildsOf(runtime, "status = ?", models.TemplateBuildBuilding)
+	if err != nil {
 		slog.Error("template builds: cannot list the running builds", "err", err)
 		return
 	}
@@ -407,9 +423,9 @@ const buildMaxAge = 30 * 24 * time.Hour
 
 // deleteOutdatedBuilds deletes the ready builds older than buildMaxAge, for
 // requestMissingBuilds to ask for anew.
-func (s *TemplateBuildService) deleteOutdatedBuilds() {
-	var outdated []models.TemplateBuild
-	if err := s.db.Where("status = ? AND created_at < ?", models.TemplateBuildReady, time.Now().Add(-buildMaxAge)).Find(&outdated).Error; err != nil {
+func (s *TemplateBuildService) deleteOutdatedBuilds(runtime string) {
+	outdated, err := s.buildsOf(runtime, "status = ? AND created_at < ?", models.TemplateBuildReady, time.Now().Add(-buildMaxAge))
+	if err != nil {
 		slog.Error("template builds: cannot list the outdated builds", "err", err)
 		return
 	}
@@ -418,9 +434,9 @@ func (s *TemplateBuildService) deleteOutdatedBuilds() {
 	}
 }
 
-// dropBuildsOfRemovedBackends forgets the builds of backends the terminal
-// server no longer has, connected or not: there is no server left to ask.
-func (s *TemplateBuildService) dropBuildsOfRemovedBackends(backends []ttDto.BackendInfo) {
+// dropBuildsOfRemovedBackends forgets the builds of backends runtime no
+// longer has, connected or not: there is nobody left to ask.
+func (s *TemplateBuildService) dropBuildsOfRemovedBackends(runtime string, backends []ttDto.BackendInfo) {
 	if len(backends) == 0 {
 		return // an empty answer is more likely a misconfigured server than none
 	}
@@ -428,8 +444,12 @@ func (s *TemplateBuildService) dropBuildsOfRemovedBackends(backends []ttDto.Back
 	for _, backend := range backends {
 		known = append(known, backend.ID)
 	}
-	if err := s.db.Unscoped().Where("backend NOT IN ?", known).Delete(&models.TemplateBuild{}).Error; err != nil {
-		slog.Error("template builds: cannot drop the builds of removed backends", "err", err)
+	removed, err := s.buildsOf(runtime, "backend NOT IN ?", known)
+	if err == nil && len(removed) > 0 {
+		err = s.db.Unscoped().Delete(&removed).Error
+	}
+	if err != nil {
+		slog.Error("template builds: cannot drop the builds of removed backends", "runtime", runtime, "err", err)
 	}
 }
 
@@ -459,9 +479,9 @@ func (s *TemplateBuildService) deleteUnneededBuilds() {
 const failedBuildRetryAfter = time.Hour
 
 // requestMissingBuilds asks each backend a needed recipe may be built on
-// (TemplateBuilder.BackendsOf) for it when it has no build of it, or one that failed
+// (builder.BackendsOf) for it when it has no build of it, or one that failed
 // or was unsupported over failedBuildRetryAfter ago.
-func (s *TemplateBuildService) requestMissingBuilds(backends []ttDto.BackendInfo) {
+func (s *TemplateBuildService) requestMissingBuilds(builder TemplateBuilder, backends []ttDto.BackendInfo) {
 	needed, err := templatesNeedingBuilds(s.db)
 	if err != nil {
 		slog.Error("template builds: cannot tell the needed recipes, nothing requested", "err", err)
@@ -472,13 +492,11 @@ func (s *TemplateBuildService) requestMissingBuilds(backends []ttDto.BackendInfo
 		slog.Error("template builds: cannot list the needed recipes", "err", err)
 		return
 	}
-	asked := map[string]bool{} // templates sharing a recipe bake the same machine
+	// Templates sharing a recipe share their builds: the answer kept for the
+	// first is no longer missing for the next. Each is looked at all the same,
+	// since one may be built where the other is not (marked for the browser).
 	for _, template := range templates {
-		if asked[template.RecipeHash] {
-			continue
-		}
-		asked[template.RecipeHash] = true
-		for _, backend := range s.builders.Server.BackendsOf(template, backends) {
+		for _, backend := range builder.BackendsOf(template, backends) {
 			if s.buildMissing(template.RecipeHash, backend) {
 				s.RequestBuild(template, backend)
 			}
