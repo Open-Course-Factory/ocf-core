@@ -308,16 +308,17 @@ func (sc *scenarioLaunchController) compositionRefusal(plan *paymentModels.Subsc
 func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req services.RunRequest) (services.MachineDecision, *launchRefusal, error) {
 	decision, err := services.ReadMachineSwitches(sc.db).RunMachine(sc.db, scenario, req)
 	if stderrors.Is(err, services.ErrLocalMachineUnavailable) {
-		return decision, refuseWithBody(http.StatusUnprocessableEntity, blockReasonLocalMachineUnavailable, gin.H{
-			"error_code":    http.StatusUnprocessableEntity,
-			"error_message": err.Error(),
-			"reason":        blockReasonLocalMachineUnavailable,
-		}), nil
+		return decision, machineRefusalWithReason(blockReasonLocalMachineUnavailable, err), nil
+	}
+	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
+		return decision, machineRefusalWithReason(blockReasonDesktopUnavailable, err), nil
 	}
 	// No image for the lab is answered as the servers answer it.
 	if stderrors.Is(err, services.ErrNoBrowserImage) {
 		return decision, provisioningRefusal(scenario.Name, err), nil
 	}
+	// Without the reason in the answer: the page has no launch message for
+	// needs_container, and would tell the learner to try again.
 	if reason := machineBlockReason(err); reason != "" {
 		return decision, refuse(http.StatusUnprocessableEntity, reason, err.Error()), nil
 	}
@@ -325,6 +326,15 @@ func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req se
 		return decision, nil, fmt.Errorf("decide where the run goes: %w", err)
 	}
 	return decision, nil, nil
+}
+
+// machineRefusalWithReason refuses a run with a reason the page has a message for.
+func machineRefusalWithReason(reason string, err error) *launchRefusal {
+	return refuseWithBody(http.StatusUnprocessableEntity, reason, gin.H{
+		"error_code":    http.StatusUnprocessableEntity,
+		"error_message": err.Error(),
+		"reason":        reason,
+	})
 }
 
 // provisioningFor is how the run's machine is built: in the learner's

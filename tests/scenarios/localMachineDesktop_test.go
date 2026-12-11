@@ -142,7 +142,10 @@ func TestLaunchScenario_DesktopOff_RefusedWithReason(t *testing.T) {
 
 	w := launchScenarioForTest(t, setupPersistenceRouter(t, db, userID), scenario.ID)
 	require.Equal(t, http.StatusUnprocessableEntity, w.Code, "body=%s", w.Body.String())
-	assert.Contains(t, w.Body.String(), "desktop")
+	var answer map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+	assert.Equal(t, "desktop_unavailable", answer["reason"], "the launcher picks its message on it")
+	assert.Contains(t, answer["error_message"], "desktop")
 	assert.Equal(t, 0, rec.calls)
 
 	var runs int64
