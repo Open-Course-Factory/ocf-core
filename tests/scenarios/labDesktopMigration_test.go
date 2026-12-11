@@ -75,3 +75,27 @@ func TestDecideWhichLabsNeedTheirDesktop_SQLite(t *testing.T) {
 func TestDecideWhichLabsNeedTheirDesktop_Postgres(t *testing.T) {
 	runDecideWhichLabsNeedTheirDesktop(t, postgresSchema(t))
 }
+
+// From before machine templates, in one start: the lab's desktop is in its own
+// columns until the moves make it a template of its own.
+func runDecideFromBeforeMachineTemplates(t *testing.T, db *gorm.DB) {
+	upgradeFrom(t, db, &legacyScenario{})
+	local := insertLegacyScenario(t, db, "legacy-local", nil, false)
+	server := insertLegacyScenario(t, db, "legacy-server", nil, false)
+	require.NoError(t, db.Exec("UPDATE scenarios SET machine = 'local' WHERE id = ?", local).Error)
+	require.NoError(t, db.Exec("UPDATE scenarios SET machine = 'incus' WHERE id = ?", server).Error)
+
+	moveMachines(t, db)
+	require.NoError(t, initialization.DecideWhichLabsNeedTheirDesktop(db))
+
+	assert.True(t, needsDesktop(t, db, local))
+	assert.False(t, needsDesktop(t, db, server))
+}
+
+func TestDecideWhichLabsNeedTheirDesktop_FromBeforeMachineTemplates_SQLite(t *testing.T) {
+	runDecideFromBeforeMachineTemplates(t, memorySQLite(t))
+}
+
+func TestDecideWhichLabsNeedTheirDesktop_FromBeforeMachineTemplates_Postgres(t *testing.T) {
+	runDecideFromBeforeMachineTemplates(t, postgresSchema(t))
+}
