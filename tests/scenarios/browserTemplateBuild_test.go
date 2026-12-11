@@ -263,7 +263,7 @@ func TestBrowserBuild_Ready_ItsLayerIsKeptUntilItIsLost(t *testing.T) {
 	require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, browserBuildBackend, models.TemplateBuildBuilding, ""))
 	browser.readyWithLayer(template.RecipeHash)
 
-	services.NewTemplateBuildService(db).SweepBuilds()
+	services.NewTemplateBuildService(db).RefreshRunningBuilds()
 
 	build := buildOn(db, template.RecipeHash, browserBuildBackend)
 	require.NotNil(t, build)

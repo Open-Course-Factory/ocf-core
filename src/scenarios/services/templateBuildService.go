@@ -372,9 +372,8 @@ var neededRecipe = clause.Expr{SQL: "prebuild = ? AND setup_script <> '' AND rec
 // SweepBuilds keeps the builds in line with the templates that ask for them:
 // it deletes the builds no live template asks for (on the terminal server
 // first, then their record; a build still running waits for the next sweep),
-// then forgets the builds of removed backends, reads where the running ones
-// stand (nothing else does unless an author opens the template), and, while
-// the platform switch is on, rebuilds those older than buildMaxAge and asks
+// then forgets the builds of removed backends and, while the platform switch
+// is on, rebuilds those older than buildMaxAge and asks
 // every connected backend for each recipe a template asks for and it lacks,
 // or failed more than an hour ago. That catches what no save asked for: a
 // lab-side edit, a re-import, a backend connected later. A runtime whose
@@ -393,7 +392,6 @@ func (s *TemplateBuildService) SweepBuilds() {
 
 func (s *TemplateBuildService) sweepRuntime(runtime string, backends []ttDto.BackendInfo) {
 	s.dropBuildsOfRemovedBackends(runtime, backends)
-	s.refreshRunningBuilds(runtime)
 	if ttServices.MachineTemplatesEnabled(s.db) {
 		s.deleteOutdatedBuilds(runtime)
 		s.requestMissingBuilds(s.builders.For(runtime), backends)
@@ -409,9 +407,12 @@ func (s *TemplateBuildService) buildsOf(runtime string, query ...any) ([]models.
 	}), err
 }
 
-func (s *TemplateBuildService) refreshRunningBuilds(runtime string) {
-	running, err := s.buildsOf(runtime, "status = ?", models.TemplateBuildBuilding)
-	if err != nil {
+// RefreshRunningBuilds reads where the running builds stand, so that runs use
+// one soon after it is ready: nothing else asks, unless an author opens the
+// template. Nothing running asks nobody.
+func (s *TemplateBuildService) RefreshRunningBuilds() {
+	var running []models.TemplateBuild
+	if err := s.db.Where("status = ?", models.TemplateBuildBuilding).Find(&running).Error; err != nil {
 		slog.Error("template builds: cannot list the running builds", "err", err)
 		return
 	}
