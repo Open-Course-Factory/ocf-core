@@ -85,6 +85,7 @@ type CreateScenarioCableInput struct {
 }
 
 type EditScenarioCableInput struct {
+	MachineID   *uuid.UUID `json:"machine_id,omitempty" mapstructure:"machine_id"`
 	Port        *string    `json:"port,omitempty" mapstructure:"port"`
 	SwitchID    *uuid.UUID `json:"switch_id,omitempty" mapstructure:"switch_id"`
 	Vlan        *int       `json:"vlan,omitempty" mapstructure:"vlan"`

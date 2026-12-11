@@ -170,6 +170,7 @@ func RegisterScenarioCable(service *ems.EntityRegistrationService) {
 				},
 				DtoToMap: func(in dto.EditScenarioCableInput) map[string]any {
 					updates := map[string]any{}
+					setUpdate(updates, "machine_id", in.MachineID)
 					setUpdate(updates, "port", in.Port)
 					setUpdate(updates, "switch_id", in.SwitchID)
 					setUpdate(updates, "vlan", in.Vlan)

@@ -148,6 +148,9 @@ func TestLabRunLocalPolicy_ALocalLabTakesCablesAndSwitchesUpToWhatTheBrowserHold
 	var answer map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
 	assertRefusedByTheBrowser(t, answer, "browser_limits", map[string]any{"machines": 4.0, "switches": 8.0, "cables_per_machine": 4.0})
+	w = callTemplates(t, r, http.MethodPatch, cables+"/"+spare["id"].(string), map[string]any{"machine_id": full["id"], "port": lastPort})
+	assert.Equal(t, http.StatusBadRequest, w.Code, "moved there from another machine: "+w.Body.String())
+	assert.Contains(t, w.Body.String(), "browser_limits")
 	w = callTemplates(t, r, http.MethodPatch, cables+"/"+spare["id"].(string), map[string]any{"port": "p1"})
 	assert.Equal(t, http.StatusNoContent, w.Code, "a cable already there still moves to another port: "+w.Body.String())
 	code, body := f.addSwitch(t, r, "one-too-many", models.SwitchKindLab)

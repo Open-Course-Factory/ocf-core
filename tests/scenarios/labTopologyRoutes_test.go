@@ -363,6 +363,40 @@ func TestLabCables_PatchOntoAnotherLabsSwitch_Refused(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
+// A PATCH moves a cable's end to another machine of the lab, under a new
+// cable's rules: a machine of this lab, a port it has, with no cable yet.
+func TestLabCables_PatchOntoAnotherMachine(t *testing.T) {
+	f := newCableFixture(t)
+	code, client := f.addMachine(t, f.r, "client", 2)
+	require.Equal(t, http.StatusCreated, code, client)
+	plug := func(machineID any, port string) map[string]any {
+		w := f.plug(t, map[string]any{"machine_id": machineID, "port": port, "switch_id": f.lanID})
+		require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+		var cable map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &cable))
+		return cable
+	}
+	moved := plug(f.routerID, "lan")
+	plug(client["id"], "lan")
+	other := makeScenario(t, f.db, "other-lab", f.author, f.lab.OrganizationID, false)
+	move := func(body map[string]any) int {
+		return callTemplates(t, f.r, http.MethodPatch, ems.ResourceBasePath("ScenarioCable")+"/"+moved["id"].(string), body).Code
+	}
+	stored := func() (cable models.ScenarioCable) {
+		require.NoError(t, f.db.First(&cable, "id = ?", moved["id"]).Error)
+		return cable
+	}
+
+	assert.Equal(t, http.StatusConflict, move(map[string]any{"machine_id": client["id"]}), "its port lan has a cable")
+	assert.Equal(t, http.StatusBadRequest, move(map[string]any{"machine_id": client["id"], "port": "nope"}))
+	assert.Equal(t, http.StatusBadRequest, move(map[string]any{"machine_id": other.MainMachine().ID, "port": "eth0"}), "another lab's machine")
+	assert.Equal(t, f.routerID, stored().MachineID)
+
+	assert.Equal(t, http.StatusNoContent, move(map[string]any{"machine_id": client["id"], "port": "wan"}))
+	assert.Equal(t, client["id"], stored().MachineID.String())
+	assert.Equal(t, "wan", stored().Port)
+}
+
 // Someone who does not manage the lab can neither rename nor remove its machines.
 func TestLabMachines_PatchAndDeleteByANonManager_Refused(t *testing.T) {
 	f := newCableFixture(t)
