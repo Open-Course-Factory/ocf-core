@@ -661,6 +661,8 @@ func localSessionRow(userID string, orgID *uuid.UUID, userKey *models.UserTermin
 	session.State = models.StateRunning
 	session.ExpiresAt = time.Unix(created.ExpiresAt, 0)
 	session.Backend = created.Backend
+	// Offered to the page: the engine asks the machine whether it has it.
+	session.TemplateBuild = input.TemplateBuild
 	return session, nil
 }
 

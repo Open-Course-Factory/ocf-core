@@ -173,7 +173,7 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 }
 
 // templateBuildToUse is the build a run of template on backend copies its
-// container from: the template asks for builds and backend's build of its
+// machine from: the template asks for builds and backend's build of its
 // recipe is ready; "" otherwise. Runs use a ready build whatever the platform
 // switch says. A build is the machine with its setup script run as a run
 // runs it, without the run's lab context: a run that carries such context
@@ -181,17 +181,16 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 // StartLabRun).
 // One owner for every run: a lab's machine, or each machine of a lab run.
 func templateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
-	if template == nil || !template.WantsBuilds() || backend == "" {
+	if template == nil || !template.WantsBuilds() || backend == "" ||
+		!terminalModels.RuntimeCapabilities(terminalModels.RuntimeOfBackend(backend), true).TemplateBuilds {
 		return ""
 	}
-	var ready int64
-	err := db.Model(&models.TemplateBuild{}).
-		Where("hash = ? AND backend = ? AND status = ?", template.RecipeHash, backend, models.TemplateBuildReady).Count(&ready).Error
+	ready, err := models.ReadyTemplateBuild(db, template.RecipeHash, backend)
 	if err != nil {
 		slog.Warn("template builds: cannot read a build, the run builds its machine", "hash", template.RecipeHash, "backend", backend, "err", err)
 		return ""
 	}
-	if ready == 0 {
+	if ready == nil {
 		return ""
 	}
 	return template.RecipeHash

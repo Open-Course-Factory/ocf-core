@@ -1,6 +1,8 @@
 package models
 
 import (
+	"strings"
+
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
 	"gorm.io/gorm"
@@ -80,6 +82,22 @@ func RecordTemplateLayer(db *gorm.DB, hash, backend, status, message string, lay
 func CountScriptFailure(db *gorm.DB, hash, backend string) error {
 	return db.Model(&TemplateBuild{}).Where("hash = ? AND backend = ?", hash, backend).
 		UpdateColumn("script_failures", gorm.Expr("script_failures + 1")).Error
+}
+
+// ReadyTemplateBuild is the build of hash a machine on backend uses, nil when
+// none is ready: backend's own, or the newest of its stacks (browser/<stack>),
+// since two may be ready until the sweep drops the older.
+func ReadyTemplateBuild(db *gorm.DB, hash, backend string) (*TemplateBuild, error) {
+	var ready []TemplateBuild
+	if err := db.Where("hash = ? AND status = ?", hash, TemplateBuildReady).Order("created_at DESC").Find(&ready).Error; err != nil {
+		return nil, err
+	}
+	for i := range ready {
+		if ready[i].Backend == backend || strings.HasPrefix(ready[i].Backend, backend+"/") {
+			return &ready[i], nil
+		}
+	}
+	return nil, nil
 }
 
 // TemplateBuildsOf are the builds of a recipe, by backend.

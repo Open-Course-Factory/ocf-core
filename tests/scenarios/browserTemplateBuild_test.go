@@ -7,11 +7,14 @@ package scenarios_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -20,6 +23,7 @@ import (
 
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
@@ -272,4 +276,257 @@ func TestBrowserBuild_Ready_ItsLayerIsKeptUntilItIsLost(t *testing.T) {
 	build = buildOn(db, template.RecipeHash, browserBuildBackend)
 	assert.Equal(t, models.TemplateBuildError, build.Status)
 	assert.Zero(t, build.Layer)
+}
+
+// newPrebuiltBrowserLab is a browser lab whose router has a ready build, its
+// layer on the fake build service; its main machine has no script.
+func newPrebuiltBrowserLab(t *testing.T) (labRunFixture, *fakeBrowserBuilds, string) {
+	t.Helper()
+	f := newBrowserLabFixture(t)
+	builds := newFakeBrowserBuilds(t)
+	var router models.MachineTemplate
+	require.NoError(t, f.db.First(&router, "name = ?", "router").Error)
+	require.NoError(t, f.db.Model(&router).Updates(map[string]any{"setup_script": "echo router-setup", "prebuild": true, "browser_ready": true}).Error)
+	require.NoError(t, models.RefreshRecipeHash(f.db, router.ID))
+	hash := reloadTemplate(t, f.db, router.ID).RecipeHash
+	builds.readyWithLayer(hash)
+	require.NoError(t, models.RecordTemplateLayer(f.db, hash, browserBuildBackend, models.TemplateBuildReady, "",
+		models.TemplateLayer{File: "5tack001/labinux-template-" + hash + "-feed.erofs", Size: 13_000_000, On: []string{"ba5e", "0e7"}}))
+	return f, builds, hash
+}
+
+func TestLaunchBrowserLab_ReadyBuild_TheMachineIsToBootItsLayer(t *testing.T) {
+	f, builds, hash := newPrebuiltBrowserLab(t)
+
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	terminals := f.labTerminals(t)
+	assert.Equal(t, hash, terminals["router"].TemplateBuild)
+	assert.Empty(t, terminals[f.lab.MainMachine().Name].TemplateBuild)
+	assert.Zero(t, builds.calls, "a launch asks the build service nothing")
+}
+
+func TestLaunchBrowserLab_NoUsableBuild_TheMachineBuildsItself(t *testing.T) {
+	for name, undo := range map[string]func(t *testing.T, f labRunFixture, hash string){
+		"still building": func(t *testing.T, f labRunFixture, hash string) {
+			require.NoError(t, models.RecordTemplateBuild(f.db, hash, browserBuildBackend, models.TemplateBuildBuilding, ""))
+		},
+		"only a server's": func(t *testing.T, f labRunFixture, hash string) {
+			require.NoError(t, f.db.Model(&models.TemplateBuild{}).Where("hash = ?", hash).Update("backend", "b1").Error)
+		},
+		"no service configured": func(t *testing.T, _ labRunFixture, _ string) { t.Setenv("LABINUX_BUILDS_URL", "") },
+		"prebuild switched off": func(t *testing.T, f labRunFixture, _ string) {
+			require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("prebuild", false).Error)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _, hash := newPrebuiltBrowserLab(t)
+			undo(t, f, hash)
+
+			require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+			assert.Empty(t, f.labTerminals(t)["router"].TemplateBuild)
+		})
+	}
+}
+
+// layeredMachines plays the machines of a browser lab: each answers for the
+// layer it booted, by terminal, and keeps the scripts it was asked to run.
+type layeredMachines struct {
+	mu      sync.Mutex
+	booted  map[string]string // the recipe in the machine's layer; none, no layer
+	away    int               // how many times the layer is asked of a tab that left
+	failing bool              // the question fails, the tab still there
+	scripts map[string][]string
+	onAsk   func()
+	// reloadOn is a script the tab is reloaded under, once: every machine
+	// comes back without its layer.
+	reloadOn string
+}
+
+func (m *layeredMachines) ExecInContainer(sessionID string, command []string, _ map[string]string, _ int) (int, string, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if slices.Equal(command, []string{"cat", "/usr/lib/kw-layers/template"}) {
+		if m.onAsk != nil {
+			m.onAsk()
+		}
+		if m.away > 0 {
+			m.away--
+			return -1, "", "", services.ErrNoMachineAgent
+		}
+		if m.failing {
+			return -1, "", "", errors.New("the machine did not answer in time")
+		}
+		if recipe := m.booted[sessionID]; recipe != "" {
+			return 0, recipe + "\n", "", nil
+		}
+		return 1, "", "cat: no such file", nil
+	}
+	script := strings.Join(command, " ")
+	if m.reloadOn != "" && strings.Contains(script, m.reloadOn) {
+		m.reloadOn, m.booted = "", nil
+		return -1, "", "", services.ErrNoMachineAgent
+	}
+	if m.scripts == nil {
+		m.scripts = map[string][]string{}
+	}
+	m.scripts[sessionID] = append(m.scripts[sessionID], script)
+	return 0, "", "", nil
+}
+
+func (m *layeredMachines) PushFile(string, string, string, string) error { return nil }
+func (m *layeredMachines) WriteToConsole(string, string) error           { return nil }
+func (m *layeredMachines) VerifyStep(string, *models.ScenarioStep) (bool, string, error) {
+	return true, "", nil
+}
+func (m *layeredMachines) BuildOn(string) func()    { return func() {} }
+func (m *layeredMachines) AwaitMachine(string) bool { return true }
+
+func (m *layeredMachines) ran(sessionID, script string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return strings.Contains(strings.Join(m.scripts[sessionID], "\n"), script)
+}
+
+// offeredRun is a run of f's lab in the browser whose router was offered the
+// build of hash: its machines' terminals, started and not built yet.
+func offeredRun(t *testing.T, f labRunFixture, hash string) (main, router string) {
+	t.Helper()
+	main, router = terminalModels.LocalSessionIDPrefix+"main-"+uuid.NewString()[:8], terminalModels.LocalSessionIDPrefix+"router-"+uuid.NewString()[:8]
+	for name, sessionID := range map[string]string{f.lab.MainMachine().Name: main, "router": router} {
+		terminal := terminalModels.Terminal{SessionID: sessionID, UserID: f.learner, State: terminalModels.StateRunning,
+			ExpiresAt: time.Now().Add(time.Hour), Backend: terminalModels.LocalBackend, LabRunID: "browser-run", LabMachine: name}
+		if name == "router" {
+			terminal.TemplateBuild = hash
+		}
+		require.NoError(t, f.db.Create(&terminal).Error)
+	}
+	return main, router
+}
+
+func terminalRow(t *testing.T, db *gorm.DB, sessionID string) terminalModels.Terminal {
+	t.Helper()
+	var terminal terminalModels.Terminal
+	require.NoError(t, db.First(&terminal, "session_id = ?", sessionID).Error)
+	return terminal
+}
+
+func buildRunOn(t *testing.T, f labRunFixture, machines *layeredMachines, main string) {
+	t.Helper()
+	session, err := services.NewScenarioSessionService(f.db, &mockFlagService{}, machines).StartScenario(f.learner, f.lab.ID, main, "")
+	require.NoError(t, err)
+	require.Equal(t, "active", waitForSetupDone(t, f.db, session.ID))
+}
+
+func TestBrowserLabBuild_MachineHasItsLayer_TheScriptIsSkipped(t *testing.T) {
+	f, _, hash := newPrebuiltBrowserLab(t)
+	main, router := offeredRun(t, f, hash)
+	machines := &layeredMachines{booted: map[string]string{router: hash}}
+
+	buildRunOn(t, f, machines, main)
+
+	assert.False(t, machines.ran(router, "router-setup"))
+	assert.Equal(t, hash, terminalRow(t, f.db, router).TemplateBuild)
+	assert.Equal(t, terminalModels.BuildStateCopied, terminalRow(t, f.db, router).BuildState)
+	assert.Equal(t, terminalModels.BuildStateReady, terminalRow(t, f.db, main).BuildState)
+}
+
+// Whatever kept the layer out of the machine, its script runs and nothing
+// says it was copied, a step's script following or not.
+func TestBrowserLabBuild_MachineWithoutItsLayer_TheScriptRuns(t *testing.T) {
+	for name, machines := range map[string]*layeredMachines{
+		"no layer":         {},
+		"another recipe's": {booted: map[string]string{"router": "0ther0ther0ther0"}},
+		"question unheard": {failing: true},
+	} {
+		for _, stepScript := range []string{"", "echo router-step"} {
+			t.Run(name+" "+stepScript, func(t *testing.T) {
+				f, _, hash := newPrebuiltBrowserLab(t)
+				require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("background_script", stepScript).Error)
+				main, router := offeredRun(t, f, hash)
+				played := &layeredMachines{failing: machines.failing, booted: map[string]string{router: machines.booted["router"]}}
+
+				buildRunOn(t, f, played, main)
+
+				assert.True(t, played.ran(router, "router-setup"))
+				assert.Empty(t, terminalRow(t, f.db, router).TemplateBuild)
+				assert.Equal(t, terminalModels.BuildStateReady, terminalRow(t, f.db, router).BuildState)
+			})
+		}
+	}
+}
+
+// The tab left before its machine answered: the build starts over on the
+// machine that comes back, and asks it again.
+func TestBrowserLabBuild_TabReloadedBeforeTheAnswer_AskedAgain(t *testing.T) {
+	f, _, hash := newPrebuiltBrowserLab(t)
+	main, router := offeredRun(t, f, hash)
+	machines := &layeredMachines{away: 1, booted: map[string]string{router: hash}}
+
+	buildRunOn(t, f, machines, main)
+
+	assert.False(t, machines.ran(router, "router-setup"))
+	assert.Equal(t, terminalModels.BuildStateCopied, terminalRow(t, f.db, router).BuildState)
+}
+
+// The tab is reloaded after the script was skipped, and the machine comes
+// back without its layer: it is asked again, and its script runs.
+func TestBrowserLabBuild_TabReloadedWithoutTheLayer_TheScriptRuns(t *testing.T) {
+	f, _, hash := newPrebuiltBrowserLab(t)
+	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("background_script", "echo router-step").Error)
+	main, router := offeredRun(t, f, hash)
+	machines := &layeredMachines{booted: map[string]string{router: hash}, reloadOn: "router-step"}
+
+	buildRunOn(t, f, machines, main)
+
+	assert.True(t, machines.ran(router, "router-setup"))
+	assert.True(t, machines.ran(router, "router-step"))
+	assert.Equal(t, terminalModels.BuildStateReady, terminalRow(t, f.db, router).BuildState)
+}
+
+// The layer's file is gone from the bucket: the build is no longer offered.
+// One the service still has, left out by the page, stays ready.
+func TestBrowserLabBuild_LayerRefused_TheBuildIsCheckedAtTheService(t *testing.T) {
+	for name, want := range map[string]string{"file gone": models.TemplateBuildError, "file there": models.TemplateBuildReady} {
+		t.Run(name, func(t *testing.T) {
+			f, builds, hash := newPrebuiltBrowserLab(t)
+			if name == "file gone" {
+				delete(builds.status, hash)
+			}
+			main, _ := offeredRun(t, f, hash)
+
+			buildRunOn(t, f, &layeredMachines{}, main)
+
+			require.Eventually(t, func() bool { return builds.callCount() > 0 && buildOn(f.db, hash, browserBuildBackend).Status == want },
+				5*time.Second, 20*time.Millisecond)
+		})
+	}
+}
+
+// The main machine is asked too, after the launch was answered: its tab boots
+// only then.
+func TestBrowserLabBuild_MainMachineOffered_TheLaunchDoesNotWait(t *testing.T) {
+	f, _, hash := newPrebuiltBrowserLab(t)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("id = ?", f.lab.MainMachine().MachineTemplateID).
+		Update("setup_script", "echo main-setup").Error)
+	main, router := offeredRun(t, f, hash)
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", main).Update("template_build", "ma1nma1nma1nma1n").Error)
+	answered := make(chan struct{})
+	machines := &layeredMachines{booted: map[string]string{main: "ma1nma1nma1nma1n", router: hash}, onAsk: func() { <-answered }}
+
+	session, err := services.NewScenarioSessionService(f.db, &mockFlagService{}, machines).StartScenario(f.learner, f.lab.ID, main, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, "provisioning", session.Status)
+	close(answered)
+	require.Equal(t, "active", waitForSetupDone(t, f.db, session.ID))
+	assert.False(t, machines.ran(main, "main-setup"))
+	assert.Equal(t, terminalModels.BuildStateCopied, terminalRow(t, f.db, main).BuildState)
+}
+
+func (f *fakeBrowserBuilds) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
 }

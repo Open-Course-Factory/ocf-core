@@ -466,9 +466,10 @@ type Terminal struct {
 	// session started: which version of it the learner had. An edit applied
 	// to every lab keeps the template's id, so the id alone cannot tell.
 	MachineTemplateRecipeHash string `gorm:"type:varchar(16);default:''" json:"-"`
-	// TemplateBuild is the template build tt-backend copied the container
-	// from: its setup script has already run in it. Empty for a container
-	// built from its distribution.
+	// TemplateBuild is the template build the machine started from: its setup
+	// script has already run in it. Empty for one built from its
+	// distribution. Where the runtime only offers the build
+	// (Capabilities.ConfirmsBuilds), it is so once the run is built.
 	TemplateBuild string `gorm:"type:varchar(16);default:''" json:"-"`
 	// BuildState is what a lab's build last did on this machine, one of the
 	// BuildState* values; empty until it reaches the machine, and on a
