@@ -5,12 +5,15 @@ package scenarios_test
 // too.
 
 import (
+	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -114,4 +117,48 @@ func TestMachineAddition_TheLaunchsTimeoutCountsIt(t *testing.T) {
 
 	assert.Greater(t, withMain, plain)
 	assert.Equal(t, withMain-plain, timeout()-withMain, "as much for another machine's")
+}
+
+// The editor reads and writes it on the machine's routes, the main machine
+// included; emptied, the machine is its template's again.
+func TestMachineAddition_WrittenAndReadOnTheMachine(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	r := f.as(t, f.author)
+	main := ems.ResourceBasePath("ScenarioMachine") + "/" + f.lab.MainMachine().ID.String()
+	read := func() any {
+		var machine map[string]any
+		require.NoError(t, json.Unmarshal(callTemplates(t, r, http.MethodGet, main, nil).Body.Bytes(), &machine))
+		return machine["setup_script"]
+	}
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, main, map[string]any{"setup_script": "echo mine"}).Code)
+	assert.Equal(t, "echo mine", read())
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, main, map[string]any{"setup_script": ""}).Code)
+	assert.Equal(t, "", read())
+
+	w := callTemplates(t, r, http.MethodPost, ems.ResourceBasePath("ScenarioMachine"), map[string]any{"scenario_id": f.lab.ID,
+		"name": "client", "machine_template_id": f.template.ID, "order": 1, "setup_script": "echo client"})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "echo client")
+}
+
+// It may hold the lab's answers: who only sees the lab, as anyone does in the
+// public catalogue, reads its machines without it.
+func TestMachineAddition_HiddenFromWhoMayNotRunTheLab(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).
+		Updates(map[string]any{"is_public": true, "organization_id": nil}).Error)
+	require.NoError(t, f.db.Model(&models.ScenarioMachine{}).Where("scenario_id = ?", f.lab.ID).Update("setup_script", "echo the-answer").Error)
+	learner := f.as(t, "learner-1")
+	base := ems.ResourceBasePath("ScenarioMachine")
+
+	one := callTemplates(t, learner, http.MethodGet, base+"/"+f.lab.MainMachine().ID.String(), nil)
+	list := callTemplates(t, learner, http.MethodGet, base+"?scenario_id="+f.lab.ID.String(), nil)
+
+	require.Equal(t, http.StatusOK, one.Code, one.Body.String())
+	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+	for _, body := range []string{one.Body.String(), list.Body.String()} {
+		assert.Contains(t, body, f.lab.MainMachine().ID.String())
+		assert.NotContains(t, body, "the-answer")
+	}
 }
