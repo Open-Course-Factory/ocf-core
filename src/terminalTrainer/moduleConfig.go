@@ -63,7 +63,7 @@ func (t *TerminalTrainerModuleConfig) GetFeatures() []models.FeatureDefinition {
 		{
 			Key:         services.LocalMachineDesktopFeatureKey,
 			Name:        "Local machines: desktop",
-			Description: "Let scenarios show a desktop, not only a terminal, on a machine inside the learner's browser tab. Needs Local machines on too. Off: desktop scenarios are hidden from learners and cannot be launched; authors still edit them, and runs in progress finish.",
+			Description: "Let scenarios show a desktop, not only a terminal, on a machine inside the learner's browser tab. Needs Local machines on too. Off: their machines open a terminal, runs in progress included; labs that need their desktop are hidden from learners and cannot be launched, and authors still edit them.",
 			Enabled:     false,
 			Category:    "modules",
 			Module:      "terminals",

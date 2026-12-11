@@ -165,19 +165,25 @@ func TestAvailableScenarios_LabCard_SaysWhatALaunchPrepares(t *testing.T) {
 func TestLaunchPreparations_LoneMachine_NamedAfterItsHostname(t *testing.T) {
 	lab := models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", Hostname: "web"})}
 
-	preparationOf, err := services.LaunchPreparations(freshTestDB(t), []models.Scenario{lab})
+	preparationOf, err := services.LaunchPreparations(freshTestDB(t), services.MachineSwitches{}, []models.Scenario{lab})
 
 	require.NoError(t, err)
 	assert.Equal(t, []dto.PreparedMachine{{Name: "web"}}, preparationOf(lab, "incus").Machines)
 }
 
-// A desktop shows as one only where the runtime shows desktops.
-func TestLaunchPreparations_Desktop_OnlyWhereTheRuntimeShowsOne(t *testing.T) {
-	lab := models.Scenario{Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S", MachineDisplay: models.ScenarioMachineDisplayDesktop})}
+// A desktop shows as one only where the run will show it: in the browser, its
+// switch on, for one machine of the lab.
+func TestLaunchPreparations_Desktop_OnlyWhereTheRunShowsOne(t *testing.T) {
+	lab := labWithDesktops(1)
+	lab.Machines[0].MachineTemplate.MachineDisplay = models.ScenarioMachineDisplayDesktop
+	shown := func(desktopOn bool, runtime string) []bool {
+		preparationOf, err := services.LaunchPreparations(freshTestDB(t), services.MachineSwitches{Local: true, Desktop: desktopOn}, []models.Scenario{lab})
+		require.NoError(t, err)
+		machines := preparationOf(lab, runtime).Machines
+		return []bool{machines[0].Desktop, machines[1].Desktop}
+	}
 
-	preparationOf, err := services.LaunchPreparations(freshTestDB(t), []models.Scenario{lab})
-
-	require.NoError(t, err)
-	assert.True(t, preparationOf(lab, models.ScenarioMachineLocal).Machines[0].Desktop)
-	assert.False(t, preparationOf(lab, models.ScenarioMachineIncus).Machines[0].Desktop)
+	assert.Equal(t, []bool{true, false}, shown(true, models.ScenarioMachineLocal))
+	assert.Equal(t, []bool{false, false}, shown(false, models.ScenarioMachineLocal))
+	assert.Equal(t, []bool{false, false}, shown(true, models.ScenarioMachineIncus))
 }

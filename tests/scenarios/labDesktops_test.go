@@ -1,6 +1,8 @@
 package scenarios_test
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	paymentModels "soli/formations/src/payment/models"
@@ -23,80 +25,57 @@ func labWithDesktops(desktops int) models.Scenario {
 	return lab
 }
 
-// A desktop workstation is an ordinary machine of a lab: any machine, not
-// only the main one, may show a desktop where the runtime shows one.
-func TestRunMachine_ALabWithADesktopWorkstation_RunsInTheBrowser(t *testing.T) {
-	db := freshTestDB(t)
-	setDesktopSwitches(t, db, true, true)
-	lab := labWithDesktops(1)
-	require.NoError(t, db.Create(&lab).Error)
+// A template's desktop is a preference: a lab that does not need it runs
+// everywhere, whatever its number of machines and of desktops, and opens a
+// terminal where no desktop shows. A lab that needs its desktop is refused
+// where none can.
+func TestRunMachine_Desktops_OnlyALabThatNeedsOneIsRefused(t *testing.T) {
+	type place struct {
+		machine   string
+		desktopOn bool
+	}
+	browser, server := models.ScenarioMachineLocal, models.ScenarioMachineIncus
+	for at, shows := range map[place]bool{{browser, true}: true, {browser, false}: false, {server, true}: false, {server, false}: false} {
+		for _, desktops := range []int{0, 1, 2} {
+			for _, needs := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s switch=%v others=%d needs=%v", at.machine, at.desktopOn, desktops, needs), func(t *testing.T) {
+					db := freshTestDB(t)
+					setDesktopSwitches(t, db, true, at.desktopOn)
+					lab := labWithDesktops(desktops)
+					lab.Machines[0].MachineTemplate.MachineDisplay = models.ScenarioMachineDisplayDesktop
+					lab.Machine, lab.NeedsDesktop = at.machine, needs
+					require.NoError(t, db.Create(&lab).Error)
 
-	got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesAllowed}})
+					got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesAllowed}})
 
-	require.NoError(t, err)
-	assert.Equal(t, models.ScenarioMachineLocal, got.Machine)
-}
-
-// The desktop switch gates a desktop on any machine of the lab.
-func TestRunMachine_DesktopOff_RefusesALabWithADesktopWorkstation(t *testing.T) {
-	db := freshTestDB(t)
-	setDesktopSwitches(t, db, true, false)
-	lab := labWithDesktops(1)
-	require.NoError(t, db.Create(&lab).Error)
-
-	_, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesAllowed}})
-
-	require.ErrorIs(t, err, services.ErrScenarioNeedsDesktop)
-}
-
-// The page holds one desktop: a lab of two has no runtime to run on.
-func TestRunMachine_TwoDesktops_Refused(t *testing.T) {
-	db := freshTestDB(t)
-	setDesktopSwitches(t, db, true, true)
-	lab := labWithDesktops(2)
-	require.NoError(t, db.Create(&lab).Error)
-
-	_, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesAllowed}})
-
-	require.ErrorIs(t, err, services.ErrScenarioNeedsDesktop)
-}
-
-// The servers show no desktop yet: a desktop lab that would go there is
-// refused, By account included.
-func TestRunMachine_ADesktopLabGoingToAServer_Refused(t *testing.T) {
-	db := freshTestDB(t)
-	setDesktopSwitches(t, db, true, true)
-	lab := labWithDesktops(1)
-	lab.Machine = models.ScenarioMachineIncus
-	require.NoError(t, db.Create(&lab).Error)
-
-	_, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesAllowed}})
-
-	require.ErrorIs(t, err, services.ErrScenarioNeedsDesktop)
-}
-
-// A lab of one machine keeps running on a server as it always has, whatever
-// its display: the learner gets its terminal.
-func TestRunMachine_ALoneDesktopMachineGoingToAServer_StillRuns(t *testing.T) {
-	for _, machine := range []string{models.ScenarioMachineIncus, models.ScenarioMachineByAccount} {
-		db := freshTestDB(t)
-		setDesktopSwitches(t, db, true, true)
-		desktop, _ := seedDesktopAndTerminalScenarios(t, db)
-		desktop.Machine = machine
-
-		got, err := services.ReadMachineSwitches(db).RunMachine(db, &desktop, services.RunRequest{Assigned: true,
-			Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesAllowed}})
-
-		require.NoError(t, err, machine)
-		assert.Equal(t, models.ScenarioMachineIncus, got.Machine, machine)
+					if needs && !shows {
+						require.ErrorIs(t, err, services.ErrScenarioNeedsDesktop)
+						return
+					}
+					require.NoError(t, err)
+					assert.Equal(t, at.machine, got.Machine)
+				})
+			}
+		}
 	}
 }
 
-// The author is told when a Local lab asks for more desktops than the page
-// shows.
-func TestLocalLabRunProblem_MoreDesktopsThanThePageShows(t *testing.T) {
-	two := labWithDesktops(2)
-	assert.Contains(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, models.LabNetwork{Machines: two.Machines}), "desktop")
-	one := labWithDesktops(1)
-	assert.Empty(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, models.LabNetwork{Machines: one.Machines}))
+// The browser shows one desktop: the main machine's first, else the first of
+// the lab's order. None with the switch off, none on a server.
+func TestShownDesktops_TheMainMachineFirst(t *testing.T) {
+	on := services.MachineSwitches{Local: true, Desktop: true}
+	both, others := labWithDesktops(2), labWithDesktops(2)
+	both.Machines[0].MachineTemplate.MachineDisplay = models.ScenarioMachineDisplayDesktop
+	slices.Reverse(others.Machines)
+
+	assert.Equal(t, map[int]bool{0: true}, on.ShownDesktops(both.Machines, models.ScenarioMachineLocal))
+	assert.Equal(t, map[int]bool{1: true}, on.ShownDesktops(others.Machines, models.ScenarioMachineLocal), "whatever the order they load in")
+	assert.Empty(t, on.ShownDesktops(both.Machines, models.ScenarioMachineIncus))
+	assert.Empty(t, services.MachineSwitches{Local: true}.ShownDesktops(both.Machines, models.ScenarioMachineLocal))
+	assert.Empty(t, on.ShownDesktops(nil, models.ScenarioMachineLocal))
+}
+
+// A lab may have as many workstations as machines: the author is not stopped.
+func TestLocalLabRunProblem_SeveralDesktops_None(t *testing.T) {
+	assert.Empty(t, models.LocalLabRunProblem(models.ScenarioMachineLocal, models.LabNetwork{Machines: labWithDesktops(3).Machines}))
 }

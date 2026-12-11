@@ -541,9 +541,9 @@ func (t MachineTemplate) OffersMachineApps() bool {
 	return err == nil && len(apps) > 0
 }
 
-// NeedsDesktop says a run of the scenario shows unkernel's desktop, which
-// the platform's desktop switch gates (LocalMachineDesktopEnabled).
-func (t *MachineTemplate) NeedsDesktop() bool {
+// PrefersDesktop says the machine shows a desktop wherever its run can
+// (MachineSwitches.ShownDesktops), and a terminal elsewhere.
+func (t *MachineTemplate) PrefersDesktop() bool {
 	return t.MachineDisplay == ScenarioMachineDisplayDesktop
 }
 
