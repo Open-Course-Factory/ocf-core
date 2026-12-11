@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	terminalModels "soli/formations/src/terminalTrainer/models"
 
@@ -167,8 +168,8 @@ func NetworkProblems(machines []ScenarioMachine, switches []ScenarioSwitch, cabl
 	return append(problems, cableNetworkProblems(cables, machines, switches)...)
 }
 
-// machineNetworkProblems: valid and unique names, unique places (orders), and
-// one main machine.
+// machineNetworkProblems: valid and unique names, unique places (orders),
+// known colours, and one main machine.
 func machineNetworkProblems(machines []ScenarioMachine) []NetworkProblem {
 	var problems []NetworkProblem
 	names, orders := map[string]bool{}, map[int]bool{}
@@ -178,6 +179,10 @@ func machineNetworkProblems(machines []ScenarioMachine) []NetworkProblem {
 		}
 		if m.Order < MainMachineOrder {
 			problems = append(problems, NetworkProblem{m.ID, "order", NetworkInvalid, fmt.Sprintf("machine %s: order must be 0 or more", m.Name)})
+		}
+		if m.Color != "" && !slices.Contains(LabMachineColors, m.Color) {
+			problems = append(problems, NetworkProblem{m.ID, "color", NetworkInvalid,
+				fmt.Sprintf("machine %s: color %q is not one of %s", m.Name, m.Color, strings.Join(LabMachineColors, ", "))})
 		}
 		if names[m.Name] {
 			problems = append(problems, NetworkProblem{m.ID, "name", NetworkTaken, fmt.Sprintf("Another machine of this lab is named %s", m.Name)})

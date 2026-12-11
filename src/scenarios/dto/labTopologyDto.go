@@ -17,6 +17,7 @@ type CreateScenarioMachineInput struct {
 	SetupScript       string    `json:"setup_script" mapstructure:"setup_script"`
 	X                 float64   `json:"x" mapstructure:"x"`
 	Y                 float64   `json:"y" mapstructure:"y"`
+	Color             string    `json:"color" mapstructure:"color"`
 }
 
 type EditScenarioMachineInput struct {
@@ -26,6 +27,7 @@ type EditScenarioMachineInput struct {
 	SetupScript       *string    `json:"setup_script,omitempty" mapstructure:"setup_script"`
 	X                 *float64   `json:"x,omitempty" mapstructure:"x"`
 	Y                 *float64   `json:"y,omitempty" mapstructure:"y"`
+	Color             *string    `json:"color,omitempty" mapstructure:"color"`
 }
 
 type ScenarioMachineOutput struct {
@@ -36,11 +38,13 @@ type ScenarioMachineOutput struct {
 	Order             int       `json:"order"`
 	// SetupScript is what the lab adds to the machine, after its template's
 	// script; empty for a reader who may not run the lab.
-	SetupScript string    `json:"setup_script"`
-	X           float64   `json:"x"`
-	Y           float64   `json:"y"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	SetupScript string  `json:"setup_script"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	// Color is one of models.LabMachineColors; "" is the page's own choice.
+	Color     string    `json:"color"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type CreateScenarioSwitchInput struct {

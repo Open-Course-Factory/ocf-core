@@ -253,7 +253,7 @@ func placeMainMachine(tx *gorm.DB, labID uuid.UUID, entry *dto.SeedLabMachineInp
 		return nil
 	}
 	err := tx.Model(&models.ScenarioMachine{}).Where(map[string]any{"scenario_id": labID, "order": models.MainMachineOrder}).
-		Updates(map[string]any{"name": entry.Name, "x": entry.X, "y": entry.Y, "setup_script": entry.SetupScript}).Error
+		Updates(map[string]any{"name": entry.Name, "x": entry.X, "y": entry.Y, "color": entry.Color, "setup_script": entry.SetupScript}).Error
 	if err != nil {
 		return fmt.Errorf("place the main machine: %w", err)
 	}
@@ -336,7 +336,7 @@ func fileNetwork(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyIn
 		return models.LabNetwork{}, fmt.Errorf("load the lab's main machine: %w", err)
 	}
 	if entry := mainMachineEntry(topology); entry != nil {
-		main.Name, main.X, main.Y, main.SetupScript = entry.Name, entry.X, entry.Y, entry.SetupScript
+		main.Name, main.X, main.Y, main.Color, main.SetupScript = entry.Name, entry.X, entry.Y, entry.Color, entry.SetupScript
 	}
 	network := models.LabNetwork{Machines: []models.ScenarioMachine{main}}
 	for _, entry := range topology.Machines {
@@ -381,7 +381,7 @@ func newLabPartID() uuid.UUID {
 // and the cables.
 func saveFileNetwork(tx *gorm.DB, network models.LabNetwork) error {
 	main := network.Machines[0]
-	if err := tx.Model(&main).Select("name", "x", "y", "setup_script").Updates(&main).Error; err != nil {
+	if err := tx.Model(&main).Select("name", "x", "y", "color", "setup_script").Updates(&main).Error; err != nil {
 		return fmt.Errorf("place the main machine: %w", err)
 	}
 	for _, machine := range network.Machines[1:] {
@@ -405,7 +405,7 @@ func saveFileNetwork(tx *gorm.DB, network models.LabNetwork) error {
 // fileMachine is a machine of the file on the public template the entry
 // names, or on a template of its own built from its inline machine.
 func fileMachine(tx *gorm.DB, lab *models.Scenario, entry dto.SeedLabMachineInput) (models.ScenarioMachine, error) {
-	machine := models.ScenarioMachine{ScenarioID: lab.ID, Name: entry.Name, Order: entry.Order, X: entry.X, Y: entry.Y, SetupScript: entry.SetupScript}
+	machine := models.ScenarioMachine{ScenarioID: lab.ID, Name: entry.Name, Order: entry.Order, X: entry.X, Y: entry.Y, Color: entry.Color, SetupScript: entry.SetupScript}
 	machine.ID = newLabPartID()
 	var err error
 	if entry.Template != "" {
@@ -495,14 +495,14 @@ func exportLabTopology(lab *models.Scenario) (*dto.SeedTopologyInput, error) {
 }
 
 // mainMachineAsCreated says the main machine is on no shared template, still
-// has the name its template's hostname gave it, no place on the drawing and
-// nothing the lab adds: the file's scenario fields say all of it. A missing
+// has the name its template's hostname gave it, no place nor colour on the
+// drawing and nothing the lab adds: the file's scenario fields say all of it. A missing
 // one says nothing more either.
 func mainMachineAsCreated(main *models.ScenarioMachine) bool {
 	if main == nil || main.MachineTemplate == nil {
 		return true
 	}
-	return main.Name == models.MainMachineName(main.MachineTemplate.Hostname) && main.X == 0 && main.Y == 0 &&
+	return main.Name == models.MainMachineName(main.MachineTemplate.Hostname) && main.X == 0 && main.Y == 0 && main.Color == "" &&
 		main.SetupScript == "" && !onPublicLibraryTemplate(main)
 }
 
@@ -527,7 +527,7 @@ func exportedMainTemplate(lab *models.Scenario) (*models.MachineTemplate, error)
 // exportLabMachine writes a machine by its public template's name when it has
 // one (the name reads the same on every platform), else inline.
 func exportLabMachine(machine models.ScenarioMachine) (dto.SeedLabMachineInput, error) {
-	entry := dto.SeedLabMachineInput{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y, SetupScript: machine.SetupScript}
+	entry := dto.SeedLabMachineInput{Name: machine.Name, Order: machine.Order, X: machine.X, Y: machine.Y, Color: machine.Color, SetupScript: machine.SetupScript}
 	template := machine.MachineTemplate
 	switch {
 	case machine.Order == models.MainMachineOrder:

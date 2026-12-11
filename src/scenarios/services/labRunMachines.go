@@ -138,7 +138,7 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 		if m.MachineTemplate != nil {
 			kind, sessionUser = m.MachineTemplate.Kind, m.MachineTemplate.SessionUser
 		}
-		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y,
+		machine := dto.RunLabMachine{Name: m.Name, Order: m.Order, Kind: kind, X: m.X, Y: m.Y, Color: m.Color,
 			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name]), NICs: []dto.RunLabNIC{},
 			SessionUser: sessionUser}
 		showMachine(&machine, m.MachineTemplate, desktops[m.Order])

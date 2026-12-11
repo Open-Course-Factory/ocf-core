@@ -31,7 +31,14 @@ type ScenarioMachine struct {
 	// X and Y place the machine on the lab's network drawing.
 	X float64 `gorm:"default:0" json:"x" mapstructure:"x"`
 	Y float64 `gorm:"default:0" json:"y" mapstructure:"y"`
+	// Color is the machine's on that drawing, one of LabMachineColors; "" is
+	// the page's own choice, by the machine's order.
+	Color string `gorm:"type:varchar(20);default:''" json:"color" mapstructure:"color"`
 }
+
+// LabMachineColors are the colours a machine may take on the drawing: keys the
+// page gives a value to in each of its themes, never a value.
+var LabMachineColors = []string{"purple", "blue", "orange", "green", "coral", "indigo"}
 
 func (m ScenarioMachine) GetBaseModel() entityManagementModels.BaseModel {
 	return m.BaseModel
