@@ -2,6 +2,7 @@ package scenarioHooks
 
 import (
 	"fmt"
+	"slices"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
@@ -25,6 +26,8 @@ func NewLabTopologyHooks(db *gorm.DB) []hooks.Hook {
 		&labSwitchHook{guard, labPartBaseHook("lab_switch_write", "ScenarioSwitch")},
 		&labCableHook{guard, labPartBaseHook("lab_cable_write", "ScenarioCable")},
 		&labMachinePolicyHook{guard, hooks.BaseHook{Name: "lab_machine_policy", EntityName: "Scenario", Enabled: true,
+			Priority: 20, HookTypes: []hooks.HookType{hooks.BeforeUpdate}}},
+		&labNeedsDesktopHook{db: db, BaseHook: hooks.BaseHook{Name: "lab_needs_desktop", EntityName: "Scenario", Enabled: true,
 			Priority: 20, HookTypes: []hooks.HookType{hooks.BeforeUpdate}}},
 		&labMachineAuditHook{db: db, BaseHook: hooks.BaseHook{Name: "lab_machine_audit", EntityName: "ScenarioMachine", Enabled: true,
 			Priority: 10, HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterUpdate, hooks.AfterDelete}}},
@@ -107,6 +110,73 @@ func (h *labMachinePolicyHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 	return refuseLocalLabRun(machine, network)
+}
+
+// labNeedsDesktopHook refuses an edit of a lab that leaves it needing a
+// desktop none of its machines has. An edit of anything else goes through,
+// even when its machine's template lost its desktop since.
+type labNeedsDesktopHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *labNeedsDesktopHook) Execute(ctx *hooks.HookContext) error {
+	updates, ok := ctx.NewEntity.(map[string]any)
+	if !ok {
+		return nil
+	}
+	_, setsDisplay := updates["machine_display"]
+	_, setsTemplate := updates[mainMachineTemplateKey]
+	needs, setsNeed := updates["needs_desktop"].(bool)
+	if !setsNeed && !setsDisplay && !setsTemplate {
+		return nil
+	}
+	lab, ok := ctx.OldEntity.(*models.Scenario)
+	if !ok {
+		return fmt.Errorf("lab needs desktop: expected the lab before the update, got %T", ctx.OldEntity)
+	}
+	if !setsNeed {
+		needs = lab.NeedsDesktop
+	}
+	if !needs {
+		return nil
+	}
+	network, err := h.networkAfter(lab.ID, updates)
+	if err != nil {
+		return err
+	}
+	if problem := models.NeedsDesktopProblem(needs, network.Machines); problem != "" {
+		return entityErrors.NewValidationError("needs_desktop", problem)
+	}
+	return nil
+}
+
+// networkAfter is the lab's network once updates gave its main machine another
+// template or another display. ScenarioMachineTemplateHook refuses both at
+// once, and a template the lab may not run on.
+func (h *labNeedsDesktopHook) networkAfter(labID uuid.UUID, updates map[string]any) (models.LabNetwork, error) {
+	network, err := models.LoadLabNetwork(h.db, labID)
+	if err != nil {
+		return network, err
+	}
+	if display, ok := updates["machine_display"].(string); ok {
+		return network.WithMainMachineOn(&models.MachineTemplate{MachineDisplay: display}), nil
+	}
+	if templateID, ok := updates[mainMachineTemplateKey].(uuid.UUID); ok {
+		var template models.MachineTemplate
+		err := h.db.Limit(1).Find(&template, "id = ?", templateID).Error
+		return network.WithMainMachineOn(&template), err
+	}
+	return network, nil
+}
+
+// requireDesktopAfter refuses a change of a lab's machines that takes away the
+// desktop it needs.
+func requireDesktopAfter(lab *models.Scenario, machines []models.ScenarioMachine) error {
+	if problem := models.NeedsDesktopProblem(lab.NeedsDesktop, machines); problem != "" {
+		return entityErrors.NewConflictError(problem)
+	}
+	return nil
 }
 
 // edited is the part the write is about (as sent on a create, as stored
@@ -219,6 +289,14 @@ func (h *labMachineHook) Execute(ctx *hooks.HookContext) error {
 		if err := h.refuseRemovingAMachineInUse(subject); err != nil {
 			return err
 		}
+		network, err := models.LoadLabNetwork(h.db, lab.ID)
+		if err != nil {
+			return err
+		}
+		left := slices.DeleteFunc(network.Machines, func(m models.ScenarioMachine) bool { return m.ID == subject.ID })
+		if err := requireDesktopAfter(lab, left); err != nil {
+			return err
+		}
 		return h.deleteCables("machine_id", subject.ID)
 	}
 	return nil
@@ -259,6 +337,8 @@ func (h *labMachineHook) validateMachineEdit(ctx *hooks.HookContext, lab *models
 	} else if err := h.takeTemplateTheLabMayRunOn(ctx, lab, machine); err != nil {
 		return err
 	} else if err := h.refuseLocalLabRunWith(lab, network, *machine); err != nil {
+		return err
+	} else if err := requireDesktopAfter(lab, network.WithMachine(*machine).Machines); err != nil {
 		return err
 	}
 	return requireSoundNetwork(network.WithMachine(*machine), machine.ID)

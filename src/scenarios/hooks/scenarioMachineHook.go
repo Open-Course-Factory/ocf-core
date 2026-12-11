@@ -31,6 +31,9 @@ func (h *ScenarioMachineHook) Execute(ctx *hooks.HookContext) error {
 	switch v := ctx.NewEntity.(type) {
 	case *models.Scenario:
 		scenario = *v
+		if problem := models.NeedsDesktopProblem(v.NeedsDesktop, v.Machines); problem != "" {
+			return entityErrors.NewValidationError("needs_desktop", problem)
+		}
 	case map[string]any:
 		// DtoToMap dereferences the EditDto's pointers, so a patched value is
 		// a string. An empty kind would be stored as is: the column default

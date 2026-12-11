@@ -209,7 +209,23 @@ func applyFileTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopo
 	if err := applyOrCheckLabNetwork(tx, lab, topology); err != nil {
 		return err
 	}
+	if err := requireDesktopTheLabNeeds(tx, lab.ID); err != nil {
+		return err
+	}
 	return requireStepsOnLabMachines(tx, lab.ID)
+}
+
+// requireDesktopTheLabNeeds refuses the file when the lab, as written, needs a
+// desktop none of its machines has (models.NeedsDesktopProblem).
+func requireDesktopTheLabNeeds(tx *gorm.DB, labID uuid.UUID) error {
+	var lab models.Scenario
+	if err := tx.Preload("Machines.MachineTemplate").First(&lab, "id = ?", labID).Error; err != nil {
+		return fmt.Errorf("load the lab as written: %w", err)
+	}
+	if problem := models.NeedsDesktopProblem(lab.NeedsDesktop, lab.Machines); problem != "" {
+		return contentErrorOrNil([]string{problem})
+	}
+	return nil
 }
 
 // applyOrCheckLabNetwork applies the topology block, or checks the kept
