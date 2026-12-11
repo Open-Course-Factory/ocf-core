@@ -147,6 +147,9 @@ type KillerCodaOCF struct {
 	// AllowRewiring lets the learner of a lab run cut and restore its cables.
 	// Absent keeps on re-import, as for PortExposureAllowed.
 	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
+	// NeedsDesktop says the lab runs only where a desktop of it can be shown.
+	// Absent keeps on re-import.
+	NeedsDesktop *bool `json:"needs_desktop,omitempty"`
 	// Machine is where runs of the scenario run. Absent keeps on re-import,
 	// and means Incus on a new scenario.
 	Machine *string `json:"machine,omitempty"`
@@ -277,6 +280,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				if ocf.OCF.AllowRewiring != nil {
 					updates["allow_rewiring"] = scenario.AllowRewiring
 				}
+				if ocf.OCF.NeedsDesktop != nil {
+					updates["needs_desktop"] = scenario.NeedsDesktop
+				}
 				if ocf.OCF.Machine != nil {
 					updates["machine"] = scenario.Machine
 				}
@@ -394,6 +400,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	machineNetwork := false
 	kind := models.ScenarioKindCourse
 	allowRewiring := false
+	needsDesktop := false
 	machine := models.ScenarioMachineIncus
 	machineDisplay := models.ScenarioMachineDisplayTerminal
 	var sessionUser *int
@@ -420,6 +427,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		machineNetwork = index.Extensions.OCF.MachineNetwork != nil && *index.Extensions.OCF.MachineNetwork
 		kind = orDefault(index.Extensions.OCF.Kind, kind)
 		allowRewiring = index.Extensions.OCF.AllowRewiring != nil && *index.Extensions.OCF.AllowRewiring
+		needsDesktop = index.Extensions.OCF.NeedsDesktop != nil && *index.Extensions.OCF.NeedsDesktop
 		if index.Extensions.OCF.Machine != nil {
 			machine = *index.Extensions.OCF.Machine
 		}
@@ -480,6 +488,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		CrashTraps:           crashTraps,
 		PortExposureAllowed:  portExposureAllowed,
 		AllowRewiring:        allowRewiring,
+		NeedsDesktop:         needsDesktop,
 		Machine:              machine,
 		Kind:                 kind,
 		MachineNetwork:       machineNetwork,

@@ -369,6 +369,9 @@ type SeedScenarioInput struct {
 	// AllowRewiring lets the learner of a lab run cut and restore its cables.
 	// Absent keeps on a re-import; exported only when true.
 	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
+	// NeedsDesktop says the lab runs only where a desktop of it can be shown
+	// (models.Scenario.NeedsDesktop). Absent keeps on a re-seed.
+	NeedsDesktop *bool `json:"needs_desktop,omitempty"`
 	// Machine is where runs of the scenario run (models.ScenarioMachine*).
 	// A pointer so that absent keeps on a re-seed, and absent on a new
 	// scenario means Incus.

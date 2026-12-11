@@ -174,6 +174,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		PortExposureAllowed:     &portExposureAllowed,
 		Kind:                    &kind,
 		AllowRewiring:           trueOrAbsent(scenario.AllowRewiring),
+		NeedsDesktop:            trueOrAbsent(scenario.NeedsDesktop),
 		Machine:                 &runsOn,
 		MachineApps:             main.MachineApps,
 		MachineDisplay:          main.MachineDisplay,
@@ -555,6 +556,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, 
 		ocf.Kind = &kind
 	}
 	ocf.AllowRewiring = trueOrAbsent(scenario.AllowRewiring)
+	ocf.NeedsDesktop = trueOrAbsent(scenario.NeedsDesktop)
 	// Only when it is not the default, so an Incus scenario's archive reads as before.
 	runsElsewhere := scenario.Machine != "" && scenario.Machine != models.ScenarioMachineIncus
 	if runsElsewhere {
@@ -584,7 +586,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, 
 	ocf.ShellPrompt = nonEmpty(machine.ShellPrompt)
 	ocf.Ports = machine.Ports
 	ocf.Topology = topology
-	if topology != nil || len(machine.Ports) > 0 || scenario.AllowRewiring || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || scenario.MachineNetwork || runsElsewhere || isChallengeLab ||
+	if topology != nil || len(machine.Ports) > 0 || scenario.AllowRewiring || scenario.NeedsDesktop || scenario.FlagsEnabled || scenario.CrashTraps || scenario.PortExposureAllowed || scenario.MachineNetwork || runsElsewhere || isChallengeLab ||
 		machine.SessionUser != nil || machine.Hostname != "" || machine.ShellPrompt != "" ||
 		len(declaredImages) > 0 || len(requiredFeatures) > 0 || len(buildFeatures) > 0 || len(machineApps) > 0 || showsDesktop || ocf.MachineBoot != nil {
 		index.Extensions = &KillerCodaExtensions{OCF: ocf}

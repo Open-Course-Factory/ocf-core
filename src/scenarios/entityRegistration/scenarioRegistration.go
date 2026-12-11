@@ -89,6 +89,9 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 					if input.AllowRewiring != nil {
 						updates["allow_rewiring"] = *input.AllowRewiring
 					}
+					if input.NeedsDesktop != nil {
+						updates["needs_desktop"] = *input.NeedsDesktop
+					}
 					if input.Machine != nil {
 						updates["machine"] = *input.Machine
 					}
@@ -210,6 +213,7 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		PortExposureAllowed:  input.PortExposureAllowed,
 		Kind:                 input.Kind,
 		AllowRewiring:        input.AllowRewiring,
+		NeedsDesktop:         input.NeedsDesktop,
 		Machine:              input.Machine,
 		MachineNetwork:       input.MachineNetwork,
 		DefaultLocale:        input.DefaultLocale,
@@ -267,6 +271,7 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		PortExposureAllowed:  model.PortExposureAllowed,
 		Kind:                 model.Kind,
 		AllowRewiring:        model.AllowRewiring,
+		NeedsDesktop:         model.NeedsDesktop,
 		MachineCount:         model.MachineCount(),
 		Machine:              model.Machine,
 		MachineApps:          machine.MachineApps,
