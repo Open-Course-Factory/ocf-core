@@ -80,6 +80,8 @@ type CreateScenarioCableInput struct {
 	SwitchID    uuid.UUID `json:"switch_id" mapstructure:"switch_id"`
 	Vlan        int       `json:"vlan" mapstructure:"vlan"`
 	TaggedVlans []int     `json:"tagged_vlans" mapstructure:"tagged_vlans"`
+	MachineSide string    `json:"machine_side" mapstructure:"machine_side"`
+	SwitchSide  string    `json:"switch_side" mapstructure:"switch_side"`
 }
 
 type EditScenarioCableInput struct {
@@ -87,6 +89,8 @@ type EditScenarioCableInput struct {
 	SwitchID    *uuid.UUID `json:"switch_id,omitempty" mapstructure:"switch_id"`
 	Vlan        *int       `json:"vlan,omitempty" mapstructure:"vlan"`
 	TaggedVlans *[]int     `json:"tagged_vlans,omitempty" mapstructure:"tagged_vlans"`
+	MachineSide *string    `json:"machine_side,omitempty" mapstructure:"machine_side"`
+	SwitchSide  *string    `json:"switch_side,omitempty" mapstructure:"switch_side"`
 }
 
 type ScenarioCableOutput struct {
@@ -97,6 +101,10 @@ type ScenarioCableOutput struct {
 	SwitchID    uuid.UUID `json:"switch_id"`
 	Vlan        int       `json:"vlan"`
 	TaggedVlans []int     `json:"tagged_vlans"`
+	// MachineSide and SwitchSide are one of models.CableSides; "" is the
+	// page's own choice.
+	MachineSide string    `json:"machine_side"`
+	SwitchSide  string    `json:"switch_side"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }

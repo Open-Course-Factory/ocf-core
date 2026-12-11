@@ -2,6 +2,8 @@ package models
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
@@ -58,11 +60,27 @@ type ScenarioCable struct {
 	// Vlan is 0 for no VLAN: a pointer could not be cleared by a PATCH.
 	Vlan        int   `gorm:"default:0" json:"vlan" mapstructure:"vlan"`
 	TaggedVlans []int `gorm:"type:text;serializer:json" json:"tagged_vlans" mapstructure:"tagged_vlans"`
+	// MachineSide and SwitchSide are the side of the machine and of the switch
+	// the cable is drawn on, one of CableSides; "" is the page's own choice.
+	MachineSide string `gorm:"type:varchar(10);default:''" json:"machine_side" mapstructure:"machine_side"`
+	SwitchSide  string `gorm:"type:varchar(10);default:''" json:"switch_side" mapstructure:"switch_side"`
 }
 
 func (c ScenarioCable) GetBaseModel() entityManagementModels.BaseModel { return c.BaseModel }
 func (c ScenarioCable) GetReferenceObject() string                     { return "ScenarioCable" }
 func (ScenarioCable) TableName() string                                { return "scenario_cables" }
+
+// CableSides are the sides of a machine or switch a cable may be drawn on.
+var CableSides = []string{"left", "right", "top", "bottom"}
+
+// sideProblem says what is wrong with the side one end of a cable is drawn
+// on, "" when nothing is.
+func sideProblem(side string) string {
+	if side == "" || slices.Contains(CableSides, side) {
+		return ""
+	}
+	return fmt.Sprintf("side %q is not one of %s", side, strings.Join(CableSides, ", "))
+}
 
 // DefaultPortName is the one port of a machine whose template declares none.
 const DefaultPortName = "eth0"

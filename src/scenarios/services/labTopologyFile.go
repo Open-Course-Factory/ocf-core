@@ -362,7 +362,7 @@ func fileNetwork(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopologyIn
 	}
 	for _, entry := range topology.Cables {
 		cable := models.ScenarioCable{ScenarioID: lab.ID, MachineID: machineIDs[entry.Machine], Port: entry.Port,
-			SwitchID: switchIDs[entry.Switch], Vlan: entry.Vlan, TaggedVlans: entry.TaggedVlans}
+			SwitchID: switchIDs[entry.Switch], Vlan: entry.Vlan, TaggedVlans: entry.TaggedVlans, MachineSide: entry.MachineSide, SwitchSide: entry.SwitchSide}
 		cable.ID = newLabPartID()
 		network.Cables = append(network.Cables, cable)
 	}
@@ -484,7 +484,7 @@ func exportLabTopology(lab *models.Scenario) (*dto.SeedTopologyInput, error) {
 	}
 	for _, cable := range lab.Cables {
 		topology.Cables = append(topology.Cables, dto.SeedLabCableInput{Machine: names[cable.MachineID], Port: cable.Port,
-			Switch: switches[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: cable.TaggedVlans})
+			Switch: switches[cable.SwitchID], Vlan: cable.Vlan, TaggedVlans: cable.TaggedVlans, MachineSide: cable.MachineSide, SwitchSide: cable.SwitchSide})
 	}
 	// The same lab always exports the same file, whatever order rows load in.
 	slices.SortFunc(topology.Switches, func(a, b dto.SeedLabSwitchInput) int { return strings.Compare(a.Name, b.Name) })
