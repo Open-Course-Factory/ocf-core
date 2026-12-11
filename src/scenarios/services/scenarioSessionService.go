@@ -758,6 +758,10 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	if !terminalModels.SessionCapabilities(job.terminalID).HostnameAtCreate && runHostname(job.scenario) != "" {
 		return true
 	}
+	// What the lab adds to a machine runs on a copied one too.
+	if slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool { return m.SetupScript != "" }) {
+		return true
+	}
 	// The main machine's script counts unless the runtime copied the machine
 	// from its template's build, for certain; every other machine's counts
 	// even then (setUpLabMachine skips it): at worst a build that runs
@@ -938,39 +942,58 @@ func (s *ScenarioSessionService) setUpLabMachine(job buildJob, machine models.Sc
 	return nil
 }
 
-// labSetupsTimeout is the wait the setups of a lab's machines other than the
-// main one add to a build: labSetupConcurrency at a time, each under the
-// setup script's timeout.
+// labSetupsTimeout is the wait a lab's machines add to its main machine's
+// template's setup: what the lab adds to the main machine, and the setups of
+// the others, labSetupConcurrency at a time, each script under the setup
+// script's timeout.
 func (s *ScenarioSessionService) labSetupsTimeout(scenarioID uuid.UUID, steps []models.ScenarioStep) int {
-	var machines int64
-	if err := s.db.Model(&models.ScenarioMachine{}).Where("scenario_id = ?", scenarioID).Count(&machines).Error; err != nil || machines <= 1 {
+	var machines []models.ScenarioMachine
+	if err := s.db.Select("order", "setup_script").Where("scenario_id = ?", scenarioID).Find(&machines).Error; err != nil {
 		return 0
 	}
-	batches := (int(machines) - 1 + labSetupConcurrency - 1) / labSetupConcurrency
-	return batches * effectiveTimeout(steps, &models.ScenarioStep{Order: scenarioSetupOrder})
+	mainScripts, others, othersScripts := 0, 0, 1 // their template's
+	for _, machine := range machines {
+		if machine.Order != models.MainMachineOrder {
+			others++
+		}
+		if machine.SetupScript == "" {
+			continue
+		}
+		if machine.Order == models.MainMachineOrder {
+			mainScripts = 1
+		} else {
+			othersScripts = 2
+		}
+	}
+	batches := (others + labSetupConcurrency - 1) / labSetupConcurrency
+	return (mainScripts + batches*othersScripts) * effectiveTimeout(steps, &models.ScenarioStep{Order: scenarioSetupOrder})
 }
 
-// setUpMachine runs install, the run's vocabulary, then what is left of the
-// machine's setup script (machineSetupScript); lab is the lab seen from it.
+// setUpMachine runs install, the run's vocabulary, with what is left of the
+// machine's template's setup script (machineSetupScript), then what the lab
+// adds to the machine (ScenarioMachine.SetupScript); lab is the lab seen from
+// it. Two scripts, each run by its own interpreter.
 func (s *ScenarioSessionService) setUpMachine(job buildJob, terminalID string, lab *models.Scenario, install string) error {
 	script, err := s.machineSetupScript(terminalID, lab)
 	if err != nil {
 		return err
 	}
-	return s.runMachineSetup(terminalID, lab, install+script, job)
+	return s.runMachineSetup(terminalID, lab, []string{install + script, lab.MainMachine().SetupScript}, job)
 }
 
-// runMachineSetup runs a machine's setup script on its terminal, with the
+// runMachineSetup runs a machine's setup scripts on its terminal, with the
 // environment its template gives (lab is the lab seen from that machine), and
 // reports it built unless a step's script still has to run on it.
-func (s *ScenarioSessionService) runMachineSetup(terminalID string, lab *models.Scenario, setupScript string, job buildJob) error {
+func (s *ScenarioSessionService) runMachineSetup(terminalID string, lab *models.Scenario, setupScripts []string, job buildJob) error {
 	stepsFollow := s.stepScriptsRunOn(job, terminalID)
-	if setupScript != "" || stepsFollow {
+	if strings.Join(setupScripts, "") != "" || stepsFollow {
 		s.reportMachine(terminalID, terminalModels.BuildStateSetup)
 	}
-	if err := s.runSetupScript(terminalID, lab, setupScript, job); err != nil {
-		s.reportMachineFailed(terminalID, err)
-		return err
+	for _, script := range setupScripts {
+		if err := s.runSetupScript(terminalID, lab, script, job); err != nil {
+			s.reportMachineFailed(terminalID, err)
+			return err
+		}
 	}
 	if !stepsFollow {
 		s.reportMachineBuilt(terminalID)

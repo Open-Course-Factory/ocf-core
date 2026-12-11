@@ -373,6 +373,7 @@ type layeredMachines struct {
 	// reloadOn is a script the tab is reloaded under, once: every machine
 	// comes back without its layer.
 	reloadOn string
+	onScript func(script string)
 }
 
 func (m *layeredMachines) ExecInContainer(sessionID string, command []string, _ map[string]string, _ int) (int, string, string, error) {
@@ -398,6 +399,9 @@ func (m *layeredMachines) ExecInContainer(sessionID string, command []string, _ 
 	if m.reloadOn != "" && strings.Contains(script, m.reloadOn) {
 		m.reloadOn, m.booted = "", nil
 		return -1, "", "", services.ErrNoMachineAgent
+	}
+	if m.onScript != nil {
+		m.onScript(script)
 	}
 	if m.scripts == nil {
 		m.scripts = map[string][]string{}
