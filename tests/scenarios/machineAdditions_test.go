@@ -7,10 +7,12 @@ package scenarios_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -219,4 +221,31 @@ func TestLabMachines_SwitchOff_AnotherMachineIsNotEdited(t *testing.T) {
 	w := callTemplates(t, f.as(t, f.author), http.MethodPatch, ems.ResourceBasePath("ScenarioMachine")+"/"+client.ID.String(), map[string]any{"setup_script": "echo mine"})
 
 	assert.Equal(t, http.StatusForbidden, w.Code)
+}
+
+// Nothing a learner reads of a lab or of their run of it carries what the lab
+// adds to a machine: the lab and its list, its machines, the run's info.
+func TestMachineAddition_NoAnswerToALearnerCarriesIt(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	addToMachine(t, f, 0, "echo the-answer")
+	addToMachine(t, f, 1, "echo the-answer")
+	run := f.launchedRun(t)
+	lab, member := f.lab.ID.String(), []string{"member"}
+	read := func(router *gin.Engine, paths ...string) {
+		for _, path := range paths {
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+			require.Equal(t, http.StatusOK, w.Code, "%s: %s", path, w.Body.String())
+			assert.Contains(t, w.Body.String(), lab, path)
+			assert.NotContains(t, w.Body.String(), "the-answer", path)
+		}
+	}
+
+	read(setupScenarioReadAuthzTest(t, f.db, f.learner, member, "/scenarios"),
+		"/api/v1/scenarios/"+lab+"?include=Machines,Steps", "/api/v1/scenarios?include=Machines")
+	machines := "/api/v1" + ems.ResourceBasePath("ScenarioMachine")
+	read(labTopologyRouter(t, f.db, f.learner, member),
+		machines+"?scenario_id="+lab, machines+"/"+f.lab.MainMachine().ID.String())
+	read(setupTestRouterWithUser(f.db, f.learner), "/api/v1/scenario-sessions/"+run.ID.String()+"/info",
+		"/api/v1/scenario-sessions/by-terminal/"+*run.TerminalSessionID)
 }
