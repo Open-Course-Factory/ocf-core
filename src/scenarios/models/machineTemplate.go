@@ -423,15 +423,16 @@ func lastUnrecordedRunOn(db *gorm.DB, templateID uuid.UUID) (*time.Time, error) 
 	return &started[0], nil
 }
 
-// TemplateSharedBeyond says whether the template is more than lab's own:
-// public, frozen, or run by another live lab (LabsRunningOn). Such a template is never written
-// through one lab: the lab PATCH refuses, a re-import copies it.
+// TemplateSharedBeyond says whether the template is more than lab's own: in
+// the library (not LabOwned), public, frozen, or run by another live lab
+// (LabsRunningOn). Such a template is never written through one lab: the lab
+// PATCH refuses, a re-import copies it.
 func TemplateSharedBeyond(db *gorm.DB, templateID, labID uuid.UUID) (bool, error) {
 	var template MachineTemplate
-	if err := db.Select("id", "is_public", "frozen_at").First(&template, "id = ?", templateID).Error; err != nil {
+	if err := db.Select("id", "is_public", "frozen_at", "lab_owned").First(&template, "id = ?", templateID).Error; err != nil {
 		return false, err
 	}
-	if template.IsPublic || template.FrozenAt != nil {
+	if !template.LabOwned || template.IsPublic || template.FrozenAt != nil {
 		return true, nil
 	}
 	var otherLabs int64

@@ -13,7 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 )
 
 func labTemplateID(t *testing.T, db *gorm.DB, labID uuid.UUID) uuid.UUID {
@@ -279,4 +281,30 @@ func TestScenarioPatch_MoveAndRepointAtOnce_OtherMachinesFollowToo(t *testing.T)
 	own := reloadTemplate(t, db, router.MachineTemplateID)
 	require.NotNil(t, own.OrganizationID)
 	assert.Equal(t, orgB, *own.OrganizationID, "the router gets a copy in the lab's new organization")
+}
+
+// A library template is its organization's, even while one lab runs on it: that
+// lab's edits and re-imports leave it as it is.
+func TestLibraryTemplate_UsedByOneLab_NeverRewrittenThroughIt(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	library := makeTemplate(t, db, "library", &orgID, false)
+	pointLabAt(t, db, lab, library.ID)
+	before := reloadTemplate(t, db, library.ID)
+	r := setupScenarioPatchRouter(t, db, teacher, []string{"member"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/scenarios/"+lab.ID.String(), map[string]any{"setup_script": "echo mine"})
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Equal(t, before, reloadTemplate(t, db, library.ID))
+
+	_, updated, err := services.NewScenarioSeedService(db).SeedScenario(dto.SeedScenarioInput{Title: lab.Title, InstanceType: "m", SetupScript: "echo file",
+		Steps: []dto.SeedStepInput{{Title: "One"}}}, teacher, []string{"member"}, &orgID)
+
+	require.NoError(t, err)
+	require.True(t, updated)
+	assert.Equal(t, before, reloadTemplate(t, db, library.ID))
+	assert.Equal(t, "echo file", reloadTemplate(t, db, labTemplateID(t, db, lab.ID)).SetupScript, "the lab gets a machine of its own")
 }
