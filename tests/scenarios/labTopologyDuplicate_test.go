@@ -140,3 +140,31 @@ func TestDuplicateScenario_IntoAnotherOrganization_PrivateTemplatesCopied(t *tes
 	assert.Equal(t, orgB, *router.MachineTemplate.OrganizationID)
 	assert.Equal(t, public.ID, client.MachineTemplateID, "a public template is usable anywhere")
 }
+
+// The main machine follows the rule of the others: on a template the copy's
+// organization may use, the copy runs on it too, and keeps its builds; on one
+// it may not, the copy gets its own.
+func TestDuplicateScenario_MainMachineOnASharedTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", true)
+	lab := makeScenario(t, db, "web-lab", teacher, &orgID, false)
+	for name, c := range map[string]struct {
+		template models.MachineTemplate
+		kept     bool
+	}{
+		"public":                 {makeTemplate(t, db, "public-desk", nil, true), true},
+		"the organization's":     {makeTemplate(t, db, "org-desk", &orgID, false), true},
+		"another organization's": {makeTemplate(t, db, "foreign-desk", &otherOrg, false), false},
+	} {
+		pointLabAt(t, db, lab, c.template.ID)
+		before := reloadTemplate(t, db, c.template.ID)
+
+		copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(lab.ID, teacher, []string{"member"}, &orgID)
+
+		require.NoError(t, err, name)
+		assert.Equal(t, c.kept, labTemplateID(t, db, copied.ID) == c.template.ID, name)
+		assert.Equal(t, before.SetupScript, reloadTemplate(t, db, labTemplateID(t, db, copied.ID)).SetupScript, name)
+		assert.Equal(t, before, reloadTemplate(t, db, c.template.ID), name)
+	}
+}
