@@ -240,9 +240,9 @@ func TestTemplateBuildSweep_Postgres(t *testing.T) {
 	assert.Equal(t, []string{"b1/0123456789abcdef"}, fake.deleted)
 }
 
-// A build moves on without anyone opening the template: the sweep reads the
-// builds still running.
-func TestTemplateBuildSweep_RunningBuilds_Refreshed(t *testing.T) {
+// A build moves on without anyone opening the template: the refresh reads the
+// builds still running, and asks for none.
+func TestTemplateBuildRefresh_RunningBuilds_TheirStateIsRead(t *testing.T) {
 	db := freshTestDB(t)
 	fake := newFakeTemplateBuildTT(t)
 	switchMachineTemplates(t, db, true)
@@ -256,7 +256,7 @@ func TestTemplateBuildSweep_RunningBuilds_Refreshed(t *testing.T) {
 	fake.status["b1/"+template.RecipeHash] = ttServices.TemplateBuildStatus{Hash: template.RecipeHash, Status: "ready", Message: "Template is ready"}
 	fake.status["b1/"+other.RecipeHash] = ttServices.TemplateBuildStatus{Hash: other.RecipeHash, Status: "error", Message: "Setup script failed", ErrorDetail: "exit status 100"}
 
-	services.NewTemplateBuildService(db).SweepBuilds()
+	services.NewTemplateBuildService(db).RefreshRunningBuilds()
 
 	assert.Equal(t, models.TemplateBuildReady, storedBuilds(db, template.RecipeHash)[0].Status)
 	assert.Equal(t, models.TemplateBuildError, storedBuilds(db, other.RecipeHash)[0].Status)
@@ -289,7 +289,7 @@ func TestTemplateBuildSweep_ScriptFailedThreeTimes_RetriedDaily(t *testing.T) {
 	sweep := services.NewTemplateBuildService(db)
 	for range 3 {
 		require.NoError(t, models.RecordTemplateBuild(db, template.RecipeHash, "b1", models.TemplateBuildBuilding, ""))
-		sweep.SweepBuilds() // reads the failure
+		sweep.RefreshRunningBuilds() // reads the failure
 	}
 	ageBy := func(d time.Duration) {
 		require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", template.RecipeHash).
