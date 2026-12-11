@@ -457,6 +457,7 @@ type SeedLabMachineInput struct {
 	Order    int               `json:"order"`
 	X        float64           `json:"x,omitempty"`
 	Y        float64           `json:"y,omitempty"`
+	Color    string            `json:"color,omitempty"` // models.LabMachineColors; absent, automatic
 	Template string            `json:"template,omitempty"`
 	Machine  *SeedMachineInput `json:"machine,omitempty"`
 	// SetupScript is what the lab adds to the machine, run at each launch
@@ -840,6 +841,9 @@ type RunLabMachine struct {
 	Kind  string  `json:"kind"` // the template's: server, client, router, ...
 	X     float64 `json:"x"`
 	Y     float64 `json:"y"`
+	// Color is its colour on the drawing, one of models.LabMachineColors;
+	// absent, the page's own choice.
+	Color string `json:"color,omitempty"`
 	// TerminalSessionID is the machine's terminal, which the console opens.
 	TerminalSessionID string `json:"terminal_session_id"`
 	// Console is how the page reaches that terminal's console; absent while

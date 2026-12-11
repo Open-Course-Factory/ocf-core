@@ -83,11 +83,11 @@ func RegisterScenarioMachine(service *ems.EntityRegistrationService) {
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.ScenarioMachine, dto.CreateScenarioMachineInput, dto.EditScenarioMachineInput, dto.ScenarioMachineOutput]{
 				ModelToDto: func(m *models.ScenarioMachine) (dto.ScenarioMachineOutput, error) {
 					return dto.ScenarioMachineOutput{ID: m.ID, ScenarioID: m.ScenarioID, Name: m.Name, MachineTemplateID: m.MachineTemplateID,
-						Order: m.Order, SetupScript: m.SetupScript, X: m.X, Y: m.Y, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}, nil
+						Order: m.Order, SetupScript: m.SetupScript, X: m.X, Y: m.Y, Color: m.Color, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}, nil
 				},
 				DtoToModel: func(in dto.CreateScenarioMachineInput) *models.ScenarioMachine {
 					return &models.ScenarioMachine{ScenarioID: in.ScenarioID, Name: in.Name, MachineTemplateID: in.MachineTemplateID,
-						Order: in.Order, SetupScript: in.SetupScript, X: in.X, Y: in.Y}
+						Order: in.Order, SetupScript: in.SetupScript, X: in.X, Y: in.Y, Color: in.Color}
 				},
 				DtoToMap: func(in dto.EditScenarioMachineInput) map[string]any {
 					updates := map[string]any{}
@@ -95,6 +95,7 @@ func RegisterScenarioMachine(service *ems.EntityRegistrationService) {
 					setUpdate(updates, "machine_template_id", in.MachineTemplateID)
 					setUpdate(updates, "order", in.Order)
 					setUpdate(updates, "setup_script", in.SetupScript)
+					setUpdate(updates, "color", in.Color)
 					setUpdate(updates, "x", in.X)
 					setUpdate(updates, "y", in.Y)
 					return updates
