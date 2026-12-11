@@ -203,7 +203,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		}
 		response.ResumeMode = string(sc.sessionService.ResumeModeGiven(session, scenario.CrashTraps))
 		response.SessionUser = machine.SessionUser
-		response.Hostname = machine.Hostname
+		response.Hostname = services.RunHostname(&scenario)
 		// Unparseable reads as none: the hooks refuse it on save.
 		response.MachineApps, _ = machine.GetMachineApps()
 		response.MachineDisplay = machine.MachineDisplay

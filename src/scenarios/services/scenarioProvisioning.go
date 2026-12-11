@@ -145,7 +145,7 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 		BuildFeatures: p.BuildFeatures,
 		Terms:         terms,
 		Name:          scenario.Title,
-		Hostname:      machine.Hostname,
+		Hostname:      RunHostname(scenario),
 		Backend:       p.Backend,
 		// Recording is always on (RGPD Art. 6.1.f — legitimate interest).
 		RecordingEnabled: 1,

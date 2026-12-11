@@ -76,7 +76,7 @@ func LaunchPreparations(db *gorm.DB, labs []models.Scenario) (func(lab models.Sc
 			prepared := dto.PreparedMachine{Name: machine.Name, Order: machine.Order,
 				Desktop: showsDesktops && machine.MachineTemplate != nil && machine.MachineTemplate.NeedsDesktop()}
 			if !IsLabRun(&lab) {
-				prepared.Name = runHostname(&lab)
+				prepared.Name = RunHostname(&lab)
 			}
 			preparation.Machines = append(preparation.Machines, prepared)
 		}

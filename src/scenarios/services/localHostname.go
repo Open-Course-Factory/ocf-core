@@ -27,14 +27,17 @@ func localHostnameInstall(hostname string) string {
 		"{ grep -Eq '[[:space:]]%[1]s([[:space:]]|$)' /etc/hosts || echo '127.0.1.1 %[1]s' >> /etc/hosts; }\n", hostname)
 }
 
-// runHostname is the name the run's own machine gets: a lab run's machines
-// are named after themselves, as their sessions ask (labMachineSession); a
-// lone machine after its template's hostname.
-func runHostname(lab *models.Scenario) string {
-	if IsLabRun(lab) {
-		return lab.MainMachine().Name
+// RunHostname is the name the run's own machine gets: its name in the lab, as
+// every machine of a lab run (labMachineSession). A lone machine on a template
+// of the lab's own takes that template's hostname, which the lab's editor
+// writes, and one of no lab (a test boot) has only its template's.
+func RunHostname(lab *models.Scenario) string {
+	main := lab.MainMachine()
+	isLabsOwn := main.MachineTemplate.LabOwned && main.MachineTemplate.FrozenAt == nil
+	if main.Name == "" || (isLabsOwn && !IsLabRun(lab)) {
+		return main.MachineTemplate.Hostname
 	}
-	return lab.MainTemplate().Hostname
+	return main.Name
 }
 
 // writeLocalHostname names terminalID's machine hostname on a runtime that
