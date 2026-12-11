@@ -106,6 +106,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		CrashTraps:           input.CrashTraps,
 		PortExposureAllowed:  input.PortExposureAllowed != nil && *input.PortExposureAllowed,
 		AllowRewiring:        input.AllowRewiring != nil && *input.AllowRewiring,
+		NeedsDesktop:         input.NeedsDesktop != nil && *input.NeedsDesktop,
 		Machine:              orDefault(input.Machine, models.ScenarioMachineIncus),
 		Kind:                 orDefault(input.Kind, models.ScenarioKindCourse),
 		MachineNetwork:       input.MachineNetwork != nil && *input.MachineNetwork,
@@ -366,6 +367,9 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	}
 	if input.AllowRewiring != nil {
 		updates["allow_rewiring"] = built.AllowRewiring
+	}
+	if input.NeedsDesktop != nil {
+		updates["needs_desktop"] = built.NeedsDesktop
 	}
 	if input.Machine != nil {
 		updates["machine"] = built.Machine

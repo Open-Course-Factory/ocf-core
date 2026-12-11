@@ -28,6 +28,7 @@ type CreateScenarioInput struct {
 	PortExposureAllowed bool  `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           string     `json:"kind,omitempty" mapstructure:"kind"`
 	AllowRewiring       bool  `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
+	NeedsDesktop        bool  `json:"needs_desktop,omitempty" mapstructure:"needs_desktop"`
 	Machine        string     `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    string     `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay string     `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -67,6 +68,7 @@ type EditScenarioInput struct {
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           *string    `json:"kind,omitempty" mapstructure:"kind"`
 	AllowRewiring       *bool `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
+	NeedsDesktop        *bool `json:"needs_desktop,omitempty" mapstructure:"needs_desktop"`
 	Machine        *string    `json:"machine,omitempty" mapstructure:"machine"`
 	MachineApps    *string    `json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	MachineDisplay *string    `json:"machine_display,omitempty" mapstructure:"machine_display"`
@@ -117,6 +119,8 @@ type ScenarioOutput struct {
 	Kind string `json:"kind"`
 
 	AllowRewiring bool `json:"allow_rewiring"`
+	// NeedsDesktop: the lab runs only where a desktop of it can be shown.
+	NeedsDesktop bool `json:"needs_desktop"`
 	// MachineCount is how many machines the lab has, its main one included.
 	MachineCount int `json:"machine_count"`
 	// No omitempty: the learner's page opens the console on the machine it names.
