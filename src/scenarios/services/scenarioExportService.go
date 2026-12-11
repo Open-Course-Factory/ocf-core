@@ -95,7 +95,7 @@ func (s *ScenarioExportService) ExportMultipleAsJSON(scenarioIDs []uuid.UUID) ([
 // buildExportOutput converts a Scenario model, with its steps, questions and
 // declared images loaded, into the import shape.
 func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*dto.SeedScenarioInput, error) {
-	machine, err := scenario.Template()
+	machine, err := exportedMainTemplate(scenario)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +213,6 @@ func exportMachine(machine *models.MachineTemplate) (dto.SeedMachineInput, error
 	if err != nil {
 		return dto.SeedMachineInput{}, err
 	}
-	machineDisplay := machine.MachineDisplay
 	return dto.SeedMachineInput{
 		InstanceType:            machine.InstanceType,
 		Hostname:                machine.Hostname,
@@ -225,7 +224,7 @@ func exportMachine(machine *models.MachineTemplate) (dto.SeedMachineInput, error
 		RequiredFeatures:        requiredFeatures,
 		BuildFeatures:           buildFeatures,
 		MachineApps:             machineApps,
-		MachineDisplay:          &machineDisplay,
+		MachineDisplay:          nonEmpty(machine.MachineDisplay),
 		MachineBoot:             models.DecodeScenarioMachineBoot(machine.MachineBoot),
 		Ports:                   machine.Ports,
 	}, nil
@@ -347,7 +346,7 @@ func (s *ScenarioExportService) exportLexicon(scenarioID uuid.UUID) ([]dto.Lexic
 }
 
 func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte, error) {
-	machine, err := scenario.Template()
+	machine, err := exportedMainTemplate(scenario)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +358,7 @@ func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte,
 		return nil, err
 	}
 	// Build KillerCoda index.json
-	index := s.buildKillerCodaIndex(scenario, topology)
+	index := s.buildKillerCodaIndex(scenario, machine, topology)
 	indexJSON, err := json.MarshalIndent(index, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal index.json: %w", err)
@@ -443,9 +442,8 @@ func (s *ScenarioExportService) buildArchive(scenario *models.Scenario) ([]byte,
 }
 
 // buildKillerCodaIndex constructs the KillerCoda index.json structure from a scenario.
-// The scenario's template must be loaded (buildArchive checks).
-func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, topology *dto.SeedTopologyInput) *KillerCodaIndex {
-	machine := scenario.MainTemplate()
+// machine is what its own fields describe (exportedMainTemplate).
+func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, machine *models.MachineTemplate, topology *dto.SeedTopologyInput) *KillerCodaIndex {
 	details := KillerCodaDetails{
 		Steps: make([]KillerCodaStep, 0, len(scenario.Steps)),
 	}
@@ -522,7 +520,7 @@ func (s *ScenarioExportService) buildKillerCodaIndex(scenario *models.Scenario, 
 	// distribution and fails provisioning on its first apt-get. Export is how a
 	// scenario moves between environments, so a lossy one is a silent
 	// downgrade, not a cosmetic gap.
-	declaredImages := declaredImageNames(scenario.MainTemplate())
+	declaredImages := declaredImageNames(machine)
 	requiredFeatures, featErr := machine.GetRequiredFeatures()
 	if featErr != nil {
 		slog.Warn("scenario has unparseable required_features, exporting without them",

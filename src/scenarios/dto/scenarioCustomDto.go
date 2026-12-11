@@ -427,7 +427,8 @@ type SeedScenarioInput struct {
 	// Topology is the lab's network: its machines beyond the main one, its
 	// switches and its cables. Absent is a single-machine lab on a new
 	// scenario, and keeps the stored network on a re-import; present replaces
-	// it. The fields above are the main machine's.
+	// it. The machine fields above are the main machine's, unless the block
+	// puts it on a template.
 	Topology *SeedTopologyInput `json:"topology,omitempty"`
 	Steps    []SeedStepInput    `json:"steps" binding:"required,min=1"`
 }
@@ -439,10 +440,10 @@ type SeedTopologyInput struct {
 	Cables   []SeedLabCableInput   `json:"cables,omitempty"`
 }
 
-// SeedLabMachineInput is one machine of the lab. Order 0 is the main machine:
-// it only takes a name and a place, its machine being the scenario's own
-// fields. Any other machine names a public machine template (Template) or
-// carries its machine inline (Machine), one of the two.
+// SeedLabMachineInput is one machine of the lab. It names a public machine
+// template (Template) or carries its machine inline (Machine), one of the two.
+// Order 0 is the main machine: without a Template, its machine is the
+// scenario's own fields, never inline.
 type SeedLabMachineInput struct {
 	Name     string            `json:"name"`
 	Order    int               `json:"order"`
@@ -450,6 +451,10 @@ type SeedLabMachineInput struct {
 	Y        float64           `json:"y,omitempty"`
 	Template string            `json:"template,omitempty"`
 	Machine  *SeedMachineInput `json:"machine,omitempty"`
+	// SetupScript is what the lab adds to the machine, run at each launch
+	// after its template's. For a main machine on a Template, the scenario's
+	// own setup_script says the same: give one of the two.
+	SetupScript string `json:"setup_script,omitempty"`
 }
 
 // SeedMachineInput is a machine written inline, with the scenario's own

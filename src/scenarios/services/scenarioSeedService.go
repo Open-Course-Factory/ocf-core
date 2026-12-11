@@ -33,6 +33,9 @@ func (s *ScenarioSeedService) SeedScenario(input dto.SeedScenarioInput, userID s
 	if err := requireTopologyAllowed(s.db, userID, roles, orgID, input.Topology); err != nil {
 		return nil, false, err
 	}
+	if input.Topology, err = putMainOnItsTemplate(s.db, built, input.Topology); err != nil {
+		return nil, false, err
+	}
 	built.CreatedByID = userID
 	built.OrganizationID = orgID
 
@@ -177,7 +180,7 @@ func buildSeedQuestions(inputs []dto.SeedQuestionInput) []models.ScenarioStepQue
 // validateSeedContent adds what only the JSON shape carries — translations and
 // the lexicon — to the checks every import path shares.
 func validateSeedContent(built *models.Scenario, input dto.SeedScenarioInput) error {
-	problems := append(ScenarioContentProblems(built), topologyContentProblems(input.Topology)...)
+	problems := append(ScenarioContentProblems(built), topologyContentProblems(built.MainTemplate(), input.Topology)...)
 
 	scenarioLocales := make([]string, len(input.Translations))
 	for i, t := range input.Translations {
@@ -235,11 +238,10 @@ func (s *ScenarioSeedService) createSeededScenario(scenario *models.Scenario, in
 
 func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, built *models.Scenario, input dto.SeedScenarioInput) (*models.Scenario, error) {
 	newSteps := built.Steps
-	compatibleInstanceTypes := built.MainTemplate().CompatibleInstanceTypes
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		updates := seedScenarioUpdates(built, input)
-		if err := models.RewriteLabMachine(tx, &existing, models.TakeMachineTemplateUpdates(updates), compatibleInstanceTypes); err != nil {
+		if err := rewriteFileMain(tx, &existing, built, models.TakeMachineTemplateUpdates(updates)); err != nil {
 			return fmt.Errorf("failed to update scenario machine: %w", err)
 		}
 		if err := tx.Model(&existing).Updates(updates).Error; err != nil {
