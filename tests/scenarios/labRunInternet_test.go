@@ -122,9 +122,9 @@ func TestLabRunInternet_CutInAClassOfThisLab_NoInternetPort(t *testing.T) {
 	assert.NotContains(t, fmt.Sprint(f.routerRequest(t)["nics"]), "internet")
 }
 
-// A learner never plugs or unplugs a cable of the internet switch, even in a
-// lab that lets them rewire: the internet is the trainer's to cut.
-func TestLabRunInternet_LearnerCannotRewireTheInternetPort(t *testing.T) {
+// In a lab that lets learners rewire, the internet cable is cut and plugged
+// back like any other.
+func TestLabRunInternet_LearnerCutsTheInternetCable_AndPlugsItBack(t *testing.T) {
 	f := newLabRunFixture(t, true)
 	f.cableRouterToInternet(t)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
@@ -133,9 +133,28 @@ func TestLabRunInternet_LearnerCannotRewireTheInternetPort(t *testing.T) {
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
 
 	w := f.setPort(t, run.ID, f.learner, "router", "wan", false)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.False(t, f.labCables(t, run.ID)["router/wan"])
+
+	w = f.setPort(t, run.ID, f.learner, "router", "wan", true)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.True(t, f.labCables(t, run.ID)["router/wan"])
+}
+
+// The learner's cable never gives back the internet a trainer cut.
+func TestLabRunInternet_LearnerPlugsBackWhatTheTrainerCut_Forbidden(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	f.cableRouterToInternet(t)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("allow_rewiring", true).Error)
+	require.Equal(t, http.StatusOK, f.launchIn(t, "").Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("lab_machine = ?", "router").Update("network_disabled", true).Error)
+
+	w := f.setPort(t, run.ID, f.learner, "router", "wan", true)
 
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
-	assert.Contains(t, w.Body.String(), "internet")
+	assert.Contains(t, w.Body.String(), `"reason":"internet_cut"`)
 	assert.Empty(t, f.tt.nics, "tt-backend is never asked")
 }
 

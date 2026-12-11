@@ -637,7 +637,7 @@ func (pc *scenarioProgressController) GetSessionFlags(ctx *gin.Context) {
 // @Param port path string true "Port"
 // @Param input body dto.SetLabPortInput true "connected"
 // @Success 200 {object} dto.SetLabPortInput
-// @Failure 403 {object} errors.APIError "The lab does not allow rewiring"
+// @Failure 403 {object} errors.APIError "The lab does not allow rewiring; reason internet_cut: the internet cable of a machine whose trainer cut the internet, or whose plan does not include it, cannot be plugged back"
 // @Failure 404 {object} errors.APIError "No such cable in the lab"
 // @Failure 409 {object} errors.APIError "The run is not a lab run, or not running; reason cable_cut_unsupported: the run's server needs Incus 6.21+ to cut a cable"
 // @Router /scenario-sessions/{id}/machines/{name}/ports/{port} [post]
@@ -666,13 +666,21 @@ func (pc *scenarioProgressController) SetLabPort(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusNotFound, "This lab has no cable on that port")
 		return
 	}
-	if switchKind == models.SwitchKindInternet {
-		errors.Respond(ctx, http.StatusForbidden, "The internet cable is not yours to rewire: only your trainer cuts the internet")
-		return
-	}
 	if session.TerminalSessionID == nil || services.RequireRunningMachines(session) != nil {
 		errors.Respond(ctx, http.StatusConflict, "The run is not running")
 		return
+	}
+	if switchKind == models.SwitchKindInternet && *input.Connected {
+		granted, err := services.MachineHasInternet(pc.db, *session.TerminalSessionID, machine)
+		if err != nil {
+			errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the machine's internet access")
+			return
+		}
+		if !granted {
+			ctx.JSON(http.StatusForbidden, gin.H{"error_code": http.StatusForbidden, "reason": "internet_cut",
+				"error_message": "Your trainer cut the internet, or your plan does not include it"})
+			return
+		}
 	}
 	err = pc.terminalService.SetLabPort(*session.TerminalSessionID, machine, port, *input.Connected)
 	if unsupported, ok := stderrors.AsType[*terminalServices.RewiringUnsupported](err); ok {

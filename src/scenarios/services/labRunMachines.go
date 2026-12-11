@@ -43,6 +43,20 @@ func RunMachineTerminal(db *gorm.DB, runTerminalID, machine string) (string, err
 	return terminal, nil
 }
 
+// MachineHasInternet says whether machine of the run may reach the internet:
+// its plan grants it, and no trainer has cut it.
+func MachineHasInternet(db *gorm.DB, runTerminalID, machine string) (bool, error) {
+	sessionID, err := RunMachineTerminal(db, runTerminalID, machine)
+	if err != nil {
+		return false, err
+	}
+	var terminal terminalModels.Terminal
+	if err := db.Select("composed_features", "network_disabled").Where("session_id = ?", sessionID).First(&terminal).Error; err != nil {
+		return false, fmt.Errorf("load the machine's terminal: %w", err)
+	}
+	return terminal.HasNetwork(), nil
+}
+
 // RunMachineTerminals are the terminals of every machine of the run, by
 // machine name, the main one included; a run that is no lab run has its one
 // terminal, under "".
