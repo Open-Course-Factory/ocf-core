@@ -318,6 +318,12 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := MigrateLabMainMachines(db); err != nil {
 		log.Fatalf("[LAB-MACHINE-MIGRATION] %v", err)
 	}
+	// After it too: it reads the labs' machines. Logged, and startup goes on:
+	// the labs left undecided run, in a terminal at worst, and the next start
+	// decides.
+	if err := DecideWhichLabsNeedTheirDesktop(db); err != nil {
+		log.Printf("[LAB-DESKTOP-MIGRATION] %v", err)
+	}
 	// After MigrateLabMainMachines: it finds a template's lab through the
 	// lab's main machine. Labs run without a template's name; only the
 	// template picker misses it, so a failure is logged and startup goes on.
