@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -160,5 +161,30 @@ func TestMachineAddition_HiddenFromWhoMayNotRunTheLab(t *testing.T) {
 	for _, body := range []string{one.Body.String(), list.Body.String()} {
 		assert.Contains(t, body, f.lab.MainMachine().ID.String())
 		assert.NotContains(t, body, "the-answer")
+	}
+}
+
+// A lab of one machine on a template it shares is named as the lab names it,
+// as a machine of a larger lab is; on a template of its own, whose hostname
+// the lab's editor writes, after that; a test boot, of no lab, after the
+// template's.
+func TestRunHostname_TheMachinesNameInTheLabWins(t *testing.T) {
+	frozenAt := time.Now()
+	for name, c := range map[string]struct {
+		machine models.ScenarioMachine
+		want    string
+	}{
+		"shared template":    {models.ScenarioMachine{Name: "poste-1", MachineTemplate: &models.MachineTemplate{Hostname: "poste"}}, "poste-1"},
+		"its frozen version": {models.ScenarioMachine{Name: "poste-1", MachineTemplate: &models.MachineTemplate{Hostname: "poste", LabOwned: true, FrozenAt: &frozenAt}}, "poste-1"},
+		"the lab's own":      {models.ScenarioMachine{Name: "main", MachineTemplate: &models.MachineTemplate{Hostname: "web", LabOwned: true}}, "web"},
+		"no lab":             {models.ScenarioMachine{MachineTemplate: &models.MachineTemplate{Hostname: "poste"}}, "poste"},
+	} {
+		lab := &models.Scenario{Title: "Lab", Machines: []models.ScenarioMachine{c.machine}}
+
+		input, err := services.LocalProvisioning(*lab).ComposedSessionInput(freshTestDB(t), "learner", lab, "", nil, nil)
+
+		require.NoError(t, err)
+		assert.Equal(t, c.want, input.Hostname, name)
+		assert.Equal(t, c.want, services.RunHostname(lab), name)
 	}
 }

@@ -676,7 +676,7 @@ var errBuildAbandoned = errors.New("run no longer provisioning")
 // first script that failed, or errBuildAbandoned, and changes nothing else on
 // the run.
 func (s *ScenarioSessionService) buildWorld(job buildJob) error {
-	s.writeLocalHostname(job, job.terminalID, runHostname(job.scenario))
+	s.writeLocalHostname(job, job.terminalID, RunHostname(job.scenario))
 	s.writeShellPrompt(job, job.terminalID, job.scenario.MainTemplate())
 	if err := s.runScenarioSetup(job); err != nil {
 		return err
@@ -755,7 +755,7 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 	// A runtime that names its machines only at the build (the browser)
 	// runs a command in each: inline, it would hold the request until the
 	// learner's tab, which boots after it, answers.
-	if !terminalModels.SessionCapabilities(job.terminalID).HostnameAtCreate && runHostname(job.scenario) != "" {
+	if !terminalModels.SessionCapabilities(job.terminalID).HostnameAtCreate && RunHostname(job.scenario) != "" {
 		return true
 	}
 	// What the lab adds to a machine runs on a copied one too.
