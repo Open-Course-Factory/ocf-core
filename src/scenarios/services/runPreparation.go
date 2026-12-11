@@ -73,7 +73,7 @@ func LaunchPreparations(db *gorm.DB, switches MachineSwitches, labs []models.Sce
 		machines := slices.Clone(lab.Machines)
 		slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
 		for _, machine := range machines {
-			prepared := dto.PreparedMachine{Name: machine.Name, Order: machine.Order, Desktop: desktops[machine.Order]}
+			prepared := dto.PreparedMachine{Name: machine.Name, Order: machine.Order, Color: machine.Color, Desktop: desktops[machine.Order]}
 			if !IsLabRun(&lab) {
 				prepared.Name = RunHostname(&lab)
 			}

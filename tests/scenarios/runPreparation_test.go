@@ -153,10 +153,12 @@ func TestAvailableScenarios_LabCard_SaysWhatALaunchPrepares(t *testing.T) {
 			Status: "completed", StartedAt: time.Now(), BuildSeconds: &seconds}).Error)
 	}
 
+	require.NoError(t, f.db.Model(&models.ScenarioMachine{}).Where("scenario_id = ? AND name = ?", f.lab.ID, "router").Update("color", "coral").Error)
+
 	assert.NotContains(t, card["preparation"], "usual_seconds", "no history yet")
 	assert.Equal(t, map[string]any{
 		"usual_seconds": float64(40),
-		"machines":      []any{map[string]any{"name": f.lab.MainMachine().Name}, map[string]any{"name": "router", "order": float64(1)}},
+		"machines":      []any{map[string]any{"name": f.lab.MainMachine().Name}, map[string]any{"name": "router", "order": float64(1), "color": "coral"}},
 		"switches":      []any{"lan"},
 	}, f.labCard(t)["preparation"])
 }

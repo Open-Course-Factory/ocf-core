@@ -813,10 +813,11 @@ type RunPreparation struct {
 type PreparedMachine struct {
 	Name              string `json:"name,omitempty"`
 	TerminalSessionID string `json:"terminal_session_id,omitempty"` // absent on a card
-	// Order and Desktop (it shows a desktop, which loads its own Linux) are on
-	// a card only: a run's are in its lab.
-	Order   int  `json:"order,omitempty"`
-	Desktop bool `json:"desktop,omitempty"`
+	// Order, Color (RunLabMachine.Color) and Desktop (it shows a desktop, which
+	// loads its own Linux) are on a card only: a run's are in its lab.
+	Order   int    `json:"order,omitempty"`
+	Color   string `json:"color,omitempty"`
+	Desktop bool   `json:"desktop,omitempty"`
 	// State is setup (its scripts run), ready, copied (ready, from its
 	// template's build) or failed; absent until the build reaches it.
 	State string `json:"state,omitempty"`
