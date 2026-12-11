@@ -4,13 +4,16 @@ package scenarios_test
 // can never be set to run in the learner's browser, from either side.
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
@@ -76,4 +79,53 @@ func TestLabRunLocalPolicy_NoMachineOnAnotherDistribution(t *testing.T) {
 	code, body = f.addMachine(t, f.as(t, f.author), "poste", 1)
 	require.Equal(t, http.StatusCreated, code, body)
 	assert.Error(t, f.setLabMachinePolicy(t, models.ScenarioMachineLocal))
+}
+
+// A cable is refused as a machine is, on a machine that has all the browser
+// gives it. The switches have their own count.
+func TestLabRunLocalPolicy_ALocalLabTakesCablesAndSwitchesUpToWhatTheBrowserHolds(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)
+	r := f.as(t, f.author)
+	browser := terminalModels.BrowserCapabilities()
+	f.template.Ports = nil
+	for i := range browser.MaxPortsPerMachine + 1 {
+		f.template.Ports = append(f.template.Ports, models.MachinePort{Name: fmt.Sprintf("p%d", i)})
+	}
+	require.NoError(t, f.db.Save(&f.template).Error)
+	code, full := f.addMachine(t, r, "full", 1)
+	require.Equal(t, http.StatusCreated, code, full)
+	code, other := f.addMachine(t, r, "other", 2)
+	require.Equal(t, http.StatusCreated, code, other)
+	var lan map[string]any
+	for i := range browser.MaxSwitches {
+		code, lan = f.addSwitch(t, r, fmt.Sprintf("lan%d", i), models.SwitchKindLab)
+		require.Equal(t, http.StatusCreated, code, lan)
+	}
+	cables := ems.ResourceBasePath("ScenarioCable")
+	plug := func(machine map[string]any, port string) *httptest.ResponseRecorder {
+		return callTemplates(t, r, http.MethodPost, cables, map[string]any{
+			"scenario_id": f.lab.ID, "machine_id": machine["id"], "port": port, "switch_id": lan["id"]})
+	}
+	for i := range browser.MaxPortsPerMachine {
+		w := plug(full, fmt.Sprintf("p%d", i))
+		require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	}
+	lastPort := fmt.Sprintf("p%d", browser.MaxPortsPerMachine)
+	w := plug(other, "p0")
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var spare map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &spare))
+
+	w = plug(full, lastPort)
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), fmt.Sprintf("%d cables a machine", browser.MaxPortsPerMachine))
+	w = callTemplates(t, r, http.MethodPatch, cables+"/"+spare["id"].(string), map[string]any{"port": "p1"})
+	assert.Equal(t, http.StatusNoContent, w.Code, "a cable already there still moves to another port: "+w.Body.String())
+	code, body := f.addSwitch(t, r, "one-too-many", models.SwitchKindLab)
+	assert.Equal(t, http.StatusBadRequest, code, body)
+
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineIncus).Error)
+	w = plug(full, lastPort)
+	assert.Equal(t, http.StatusCreated, w.Code, "a server takes it: "+w.Body.String())
 }

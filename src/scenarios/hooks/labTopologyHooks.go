@@ -443,7 +443,8 @@ func (h *labCableHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	if _, err := h.authorize(ctx, subject.ScenarioID); err != nil {
+	lab, err := h.authorize(ctx, subject.ScenarioID)
+	if err != nil {
 		return err
 	}
 	if ctx.HookType == hooks.BeforeDelete {
@@ -451,6 +452,9 @@ func (h *labCableHook) Execute(ctx *hooks.HookContext) error {
 	}
 	network, err := models.LoadLabNetwork(h.db, cable.ScenarioID)
 	if err != nil {
+		return err
+	}
+	if err := refuseLocalLabRun(lab.Machine, network.WithCable(*cable)); err != nil {
 		return err
 	}
 	return requireSoundNetwork(network.WithCable(*cable), cable.ID)
