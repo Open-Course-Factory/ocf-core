@@ -353,6 +353,18 @@ func (s Scenario) SettingProblems() []SettingProblem {
 	return problems
 }
 
+// NeedsDesktopProblem refuses a lab that needs its desktop (NeedsDesktop) when
+// none of its machines has one: no run of it could start. "" when nothing is
+// wrong.
+func NeedsDesktopProblem(needsDesktop bool, machines []ScenarioMachine) string {
+	if !needsDesktop || slices.ContainsFunc(machines, func(m ScenarioMachine) bool {
+		return m.MachineTemplate != nil && m.MachineTemplate.PrefersDesktop()
+	}) {
+		return ""
+	}
+	return "this lab needs its desktop (needs_desktop), but none of its machines has one: give one a desktop, or let the lab run without"
+}
+
 // LocalLabRunProblem refuses a lab whose network a browser run cannot hold
 // the browser as its machine: such a lab runs in containers. "" when nothing
 // is wrong.
