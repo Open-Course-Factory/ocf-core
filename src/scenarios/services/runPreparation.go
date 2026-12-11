@@ -2,10 +2,12 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"soli/formations/src/scenarios/dto"
@@ -51,21 +53,81 @@ func RunPreparationOf(db *gorm.DB, session *models.ScenarioSession) (*dto.RunPre
 	if len(terminals) > 0 {
 		preparation.ElapsedSeconds = max(0, int(time.Since(terminals[0].CreatedAt).Seconds()))
 	}
-	preparation.UsualSeconds, err = usualBuildSeconds(db, session)
+	usual, err := usualBuildSeconds(db, []uuid.UUID{session.ScenarioID})
+	preparation.UsualSeconds = usual[labRuntime{session.ScenarioID, session.Machine}]
 	return preparation, err
 }
 
-// usualBuildSeconds is the median time of the latest builds of session's lab
-// on the same runtime; nil without any.
-func usualBuildSeconds(db *gorm.DB, session *models.ScenarioSession) (*int, error) {
-	var seconds []int
-	if err := db.Model(&models.ScenarioSession{}).
-		Where("scenario_id = ? AND machine = ? AND build_seconds > 0", session.ScenarioID, session.Machine).
-		Order("created_at DESC").Limit(usualBuildRuns).Pluck("build_seconds", &seconds).Error; err != nil || len(seconds) == 0 {
-		return nil, err
+// LaunchPreparations reads the usual times of labs once, and returns what says
+// what a launch of one of them on a runtime would prepare: its machines, its
+// switches and that time. The labs' machines and switches must be loaded.
+func LaunchPreparations(db *gorm.DB, labs []models.Scenario) (func(lab models.Scenario, runtime string) *dto.RunPreparation, error) {
+	labIDs := make([]uuid.UUID, 0, len(labs))
+	for _, lab := range labs {
+		labIDs = append(labIDs, lab.ID)
 	}
-	slices.Sort(seconds)
-	return &seconds[len(seconds)/2], nil
+	usual, err := usualBuildSeconds(db, labIDs)
+	return func(lab models.Scenario, runtime string) *dto.RunPreparation {
+		preparation := &dto.RunPreparation{UsualSeconds: usual[labRuntime{lab.ID, runtime}]}
+		machines := slices.Clone(lab.Machines)
+		slices.SortFunc(machines, func(a, b models.ScenarioMachine) int { return a.Order - b.Order })
+		for _, machine := range machines {
+			prepared := dto.PreparedMachine{}
+			if IsLabRun(&lab) {
+				prepared.Name = machine.Name
+			}
+			preparation.Machines = append(preparation.Machines, prepared)
+		}
+		for _, sw := range lab.Switches {
+			if sw.Kind != models.SwitchKindInternet {
+				preparation.Switches = append(preparation.Switches, sw.Name)
+			}
+		}
+		return preparation
+	}, err
+}
+
+// labRuntime is a lab on one runtime: a build takes another time elsewhere.
+type labRuntime struct {
+	labID   uuid.UUID
+	runtime string
+}
+
+// usualBuildSeconds is the median time of the latest builds of each of labIDs,
+// on each runtime it ran on; a lab without any has none.
+func usualBuildSeconds(db *gorm.DB, labIDs []uuid.UUID) (map[labRuntime]*int, error) {
+	latest := db.Model(&models.ScenarioSession{}).
+		Select("scenario_id, machine, build_seconds, ROW_NUMBER() OVER (PARTITION BY scenario_id, machine ORDER BY created_at DESC) AS latest").
+		Where("scenario_id IN ? AND build_seconds > 0", labIDs)
+	var builds []struct {
+		ScenarioID   uuid.UUID
+		Machine      string
+		BuildSeconds int
+	}
+	if err := db.Table("(?) AS builds", latest).Where("latest <= ?", usualBuildRuns).
+		Order("build_seconds").Find(&builds).Error; err != nil {
+		return nil, fmt.Errorf("read the labs' build times: %w", err)
+	}
+	seconds := map[labRuntime][]int{}
+	for _, build := range builds {
+		key := labRuntime{build.ScenarioID, build.Machine}
+		seconds[key] = append(seconds[key], build.BuildSeconds)
+	}
+	usual := make(map[labRuntime]*int, len(seconds))
+	for key, sorted := range seconds {
+		usual[key] = &sorted[len(sorted)/2]
+	}
+	return usual, nil
+}
+
+// buildSeconds is how long the run on terminalID has been built, its
+// machines' creation included: on a server, that is most of it.
+func (s *ScenarioSessionService) buildSeconds(terminalID string, started time.Time) int {
+	var terminal terminalModels.Terminal
+	if err := s.db.Select("created_at").Where("session_id = ?", terminalID).First(&terminal).Error; err == nil {
+		started = terminal.CreatedAt
+	}
+	return int(time.Since(started).Seconds())
 }
 
 // reportMachine records what the build is doing on terminalID's machine, for

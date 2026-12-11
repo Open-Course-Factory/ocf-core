@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -123,4 +124,38 @@ func TestRunPreparation_LaterStepBeingPrepared_NoneIsSent(t *testing.T) {
 	stillProvisioning(t, f.db, run)
 
 	assert.Nil(t, f.preparation(t, run))
+}
+
+// On a server the machines are created before the launch is answered: that is
+// most of the wait, so it counts.
+func TestRunPreparation_BuildTime_CountsFromTheMachinesCreation(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	f.tt.onExec = func(string) {
+		f.db.Model(&terminalModels.Terminal{}).Where("user_id = ?", f.learner).
+			UpdateColumn("created_at", time.Now().Add(-25*time.Second))
+	}
+
+	run := f.launchedRun(t)
+
+	require.NotNil(t, run.BuildSeconds)
+	assert.GreaterOrEqual(t, *run.BuildSeconds, 25)
+}
+
+// The card says what a launch will prepare, so the page can show it while
+// the launch is still being answered.
+func TestAvailableScenarios_LabCard_SaysWhatALaunchPrepares(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	card := f.labCard(t)
+	require.Equal(t, "incus", card["machine"])
+	for _, seconds := range []int{20, 300, 40} {
+		require.NoError(t, f.db.Create(&models.ScenarioSession{ScenarioID: f.lab.ID, UserID: "other", Machine: "incus",
+			Status: "completed", StartedAt: time.Now(), BuildSeconds: &seconds}).Error)
+	}
+
+	assert.NotContains(t, card["preparation"], "usual_seconds", "no history yet")
+	assert.Equal(t, map[string]any{
+		"usual_seconds": float64(40),
+		"machines":      []any{map[string]any{"name": f.lab.MainMachine().Name}, map[string]any{"name": "router"}},
+		"switches":      []any{"lan"},
+	}, f.labCard(t)["preparation"])
 }

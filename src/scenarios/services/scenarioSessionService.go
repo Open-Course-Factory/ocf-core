@@ -633,7 +633,7 @@ func (s *ScenarioSessionService) runLaunchBuild(job buildJob) {
 	result := s.db.Model(&models.ScenarioSession{}).
 		Where("id = ? AND status = ?", job.sessionID, "provisioning").
 		Updates(map[string]any{
-			"build_seconds":      int(time.Since(started).Seconds()),
+			"build_seconds":      s.buildSeconds(job.terminalID, started),
 			"status":             "active",
 			"provisioning_phase": "",
 		})

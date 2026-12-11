@@ -673,6 +673,9 @@ type AvailableScenarioOutput struct {
 	MachineSetting string `json:"machine_setting"`
 	// MachineCount is how many machines the lab has, its main one included.
 	MachineCount int  `json:"machine_count"`
+	// Preparation is what a launch would prepare, for the page to show while
+	// the launch is answered.
+	Preparation *RunPreparation `json:"preparation,omitempty"`
 	IsPublic             bool   `json:"is_public"`
 	AdminOnly            bool   `json:"admin_only,omitempty"`
 	// CanManage says whether the caller may edit this scenario, by the rule
@@ -772,23 +775,27 @@ type SetLabPortInput struct {
 	Connected *bool `json:"connected"`
 }
 
-// RunPreparation is how the build of a run is going, the same on every
-// runtime.
+// RunPreparation is how the build of a run is going, or on a lab's card, what
+// a launch would build; the same on every runtime.
 type RunPreparation struct {
 	// ElapsedSeconds counts from the run's machines being created.
-	ElapsedSeconds int `json:"elapsed_seconds"`
+	// Absent on a card.
+	ElapsedSeconds int `json:"elapsed_seconds,omitempty"`
 	// UsualSeconds is the median time of this lab's latest builds on the same
 	// runtime; absent without any.
 	UsualSeconds *int `json:"usual_seconds,omitempty"`
 	// Machines are in no order but the main one's, which is first.
 	Machines []PreparedMachine `json:"machines"`
+	// Switches are the lab's, the internet left out, on a card only: a run's
+	// are in its lab.
+	Switches []string `json:"switches,omitempty"`
 }
 
 // PreparedMachine is one machine of a run being built. Name is absent for a
 // run of one machine.
 type PreparedMachine struct {
 	Name              string `json:"name,omitempty"`
-	TerminalSessionID string `json:"terminal_session_id"`
+	TerminalSessionID string `json:"terminal_session_id,omitempty"` // absent on a card
 	// State is setup (its scripts run), ready, copied (ready, from its
 	// template's build) or failed; absent until the build reaches it.
 	State string `json:"state,omitempty"`
