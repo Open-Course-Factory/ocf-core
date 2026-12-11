@@ -498,6 +498,7 @@ func (s *ScenarioSessionService) startRun(userID string, scenario *models.Scenar
 			// step gets. Both are best-effort and log their own failures;
 			// reprovision-step is the retry.
 			_ = s.buildWorld(job)
+			s.db.Model(session).Update("build_seconds", 0)
 			// Nothing ran, but the container was still created with the
 			// build features attached — a scenario can declare them and
 			// have no scripts. Close the window here too.
@@ -585,6 +586,7 @@ func (s *ScenarioSessionService) ReplacePreviewRun(userID string, scenarioID uui
 // transitions the session from "provisioning" to "active" once it is built, or
 // to "setup_failed" if a script fails.
 func (s *ScenarioSessionService) runLaunchBuild(job buildJob) {
+	started := time.Now()
 	// Deferred rather than placed at the end: this function returns from
 	// several points — setup failures, an abandoned session, a recovered panic —
 	// and every one of them leaves a container still holding the network its
@@ -631,6 +633,7 @@ func (s *ScenarioSessionService) runLaunchBuild(job buildJob) {
 	result := s.db.Model(&models.ScenarioSession{}).
 		Where("id = ? AND status = ?", job.sessionID, "provisioning").
 		Updates(map[string]any{
+			"build_seconds":      int(time.Since(started).Seconds()),
 			"status":             "active",
 			"provisioning_phase": "",
 		})
@@ -692,6 +695,10 @@ func (s *ScenarioSessionService) buildWorld(job buildJob) error {
 		if err := s.buildStep(job, step); err != nil {
 			return err
 		}
+	}
+
+	for _, terminalID := range runTerminals {
+		s.reportMachineBuilt(terminalID)
 	}
 
 	// Say so once, loudly, if this scenario wants banners on an image that
@@ -945,8 +952,24 @@ func (s *ScenarioSessionService) labSetupsTimeout(scenarioID uuid.UUID, steps []
 }
 
 // runMachineSetup runs a machine's setup script on its terminal, with the
-// environment its template gives (lab is the lab seen from that machine).
+// environment its template gives (lab is the lab seen from that machine), and
+// reports it built unless a step's script still has to run on it.
 func (s *ScenarioSessionService) runMachineSetup(terminalID string, lab *models.Scenario, setupScript string, job buildJob) error {
+	stepsFollow := s.stepScriptsRunOn(job, terminalID)
+	if setupScript != "" || stepsFollow {
+		s.reportMachine(terminalID, terminalModels.BuildStateSetup)
+	}
+	if err := s.runSetupScript(terminalID, lab, setupScript, job); err != nil {
+		s.reportMachineFailed(terminalID, err)
+		return err
+	}
+	if !stepsFollow {
+		s.reportMachineBuilt(terminalID)
+	}
+	return nil
+}
+
+func (s *ScenarioSessionService) runSetupScript(terminalID string, lab *models.Scenario, setupScript string, job buildJob) error {
 	if setupScript == "" {
 		return nil
 	}
@@ -976,6 +999,7 @@ func (s *ScenarioSessionService) buildStep(job buildJob, step *models.ScenarioSt
 		}
 		stdout, err := s.executeBackgroundScript(terminalID, job.scenario, step, stepProvisioningEnv(job.scenario, job.flags, step.Order, job.locale))
 		if err != nil {
+			s.reportMachineFailed(terminalID, err)
 			return fmt.Errorf("step %d setup: %w", step.Order, err)
 		}
 		if current {

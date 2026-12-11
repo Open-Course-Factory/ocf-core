@@ -182,6 +182,12 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		}
 		response.Lab = lab
 	}
+	// Without it the page still shows that the run is being prepared.
+	preparation, err := services.RunPreparationOf(sc.db, session)
+	if err != nil {
+		slog.Warn("could not read the run's preparation", "session_id", session.ID, "err", err)
+	}
+	response.Preparation = preparation
 	response.Runtime = cmp.Or(session.Machine, terminalModels.RuntimeServer)
 	response.Capabilities = terminalDto.RuntimeCapabilitiesOf(terminalModels.RuntimeCapabilities(response.Runtime, services.IsLabRunTerminal(sc.db, terminalSessionID)))
 	response.Console = terminalDto.ConsoleRouteOf(terminalSessionID)

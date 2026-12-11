@@ -470,6 +470,10 @@ type Terminal struct {
 	// from: its setup script has already run in it. Empty for a container
 	// built from its distribution.
 	TemplateBuild string `gorm:"type:varchar(16);default:''" json:"-"`
+	// BuildState is what a lab's build last did on this machine, one of the
+	// BuildState* values; empty until it reaches the machine, and on a
+	// session no lab built.
+	BuildState string `gorm:"type:varchar(10);default:''" json:"-"`
 	// The tab of a local session holds a socket on one ocf-core replica;
 	// what every replica must know of it lives here (scenarios/services
 	// LocalAgents). All are empty for a container.
@@ -538,6 +542,14 @@ func (u UserTerminalKey) GetBaseModel() entityManagementModels.BaseModel {
 func (u UserTerminalKey) GetReferenceObject() string {
 	return "UserTerminalKey"
 }
+
+// What a lab's build last did on a machine (Terminal.BuildState).
+const (
+	BuildStateSetup  = "setup"  // its scripts are running
+	BuildStateReady  = "ready"  // nothing is left to run on it
+	BuildStateCopied = "copied" // ready, copied from its template's build
+	BuildStateFailed = "failed" // one of its scripts failed
+)
 
 // ComposedWithNetwork reports whether the session was composed with the
 // network feature: only such a session has internet access to cut or restore.

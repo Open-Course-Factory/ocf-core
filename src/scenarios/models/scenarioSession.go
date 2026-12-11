@@ -51,6 +51,10 @@ type ScenarioSession struct {
 	ProvisioningPhase string     `gorm:"type:varchar(50);default:''" json:"provisioning_phase,omitempty"`
 	StartedAt         time.Time  `gorm:"not null" json:"started_at"`
 	CompletedAt       *time.Time `json:"completed_at,omitempty"`
+	// BuildSeconds is how long the launch's build took, 0 when it ran no
+	// script, nil until it succeeds: the lab's usual time comes from it, and
+	// whether the run still is being launched (RunPreparationOf).
+	BuildSeconds *int `json:"-"`
 	// ReadyAt is when the learner first opened the run's console: the start
 	// of a challenge's clock, set once (MarkRunReady).
 	ReadyAt *time.Time `json:"ready_at,omitempty"`

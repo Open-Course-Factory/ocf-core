@@ -24,6 +24,9 @@ type SessionResponse struct {
 	// after a reload never saw the advance response, so it needs the ceiling
 	// from here to know when to stop waiting.
 	ProvisioningTimeoutSeconds int `json:"provisioning_timeout_seconds,omitempty"`
+	// Preparation is what the platform is doing on each of the run's machines,
+	// set while the run is built and once its build has failed.
+	Preparation *RunPreparation `json:"preparation,omitempty"`
 	// ClockStartsOnOpen says the run was prepared for the learner and its
 	// clock starts on their first console attach: the page re-reads the run
 	// until it is false to show the restarted clock.
@@ -767,6 +770,28 @@ type MySessionResponse struct {
 // SetLabPortInput cuts (false) or restores (true) a lab cable.
 type SetLabPortInput struct {
 	Connected *bool `json:"connected"`
+}
+
+// RunPreparation is how the build of a run is going, the same on every
+// runtime.
+type RunPreparation struct {
+	// ElapsedSeconds counts from the run's machines being created.
+	ElapsedSeconds int `json:"elapsed_seconds"`
+	// UsualSeconds is the median time of this lab's latest builds on the same
+	// runtime; absent without any.
+	UsualSeconds *int `json:"usual_seconds,omitempty"`
+	// Machines are in no order but the main one's, which is first.
+	Machines []PreparedMachine `json:"machines"`
+}
+
+// PreparedMachine is one machine of a run being built. Name is absent for a
+// run of one machine.
+type PreparedMachine struct {
+	Name              string `json:"name,omitempty"`
+	TerminalSessionID string `json:"terminal_session_id"`
+	// State is setup (its scripts run), ready, copied (ready, from its
+	// template's build) or failed; absent until the build reaches it.
+	State string `json:"state,omitempty"`
 }
 
 // RunLab is a lab run's network: its machines with their terminals, its
