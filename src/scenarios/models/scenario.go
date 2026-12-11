@@ -398,9 +398,10 @@ func (s Scenario) Desktops() int {
 // learner's browser: ids of the launcher of unkernel's desktop page. Only
 // tools a lab may need, and only those that install from Debian alone, since
 // the machine reaches nothing but our Debian mirror. Never games, browsers,
-// media or agents.
+// media or agents. Not nginx: Debian's does not install on a machine without
+// IPv6, which unkernel's kernel does not have.
 var LocalMachineApps = []string{
 	"nvim", "tmux", "go", "rust", "python",
-	"nginx", "postgres", "sqlite", "valkey",
+	"postgres", "sqlite", "valkey",
 	"htop", "mc", "thunar", "l3afpad", "galculator",
 }
