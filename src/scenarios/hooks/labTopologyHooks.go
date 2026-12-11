@@ -51,6 +51,12 @@ func (g labPartGuard) authorize(ctx *hooks.HookContext, labID uuid.UUID) (*model
 	if !ttServices.MultiMachineLabsEnabled(g.db) {
 		return nil, errMultiMachineLabsOff
 	}
+	return g.authorizeManager(ctx, labID)
+}
+
+// authorizeManager is authorize for a write every lab may have, whatever the
+// switch says.
+func (g labPartGuard) authorizeManager(ctx *hooks.HookContext, labID uuid.UUID) (*models.Scenario, error) {
 	lab, err := loadScenarioByID(g.db, labID)
 	if err != nil {
 		return nil, entityErrors.NewValidationError("scenario_id", err.Error())
@@ -193,7 +199,11 @@ func (h *labMachineHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	lab, err := h.authorize(ctx, subject.ScenarioID)
+	authorize := h.authorize
+	if ctx.HookType == hooks.BeforeUpdate && subject.Order == models.MainMachineOrder {
+		authorize = h.authorizeManager // a lab of one machine has it too
+	}
+	lab, err := authorize(ctx, subject.ScenarioID)
 	if err != nil {
 		return err
 	}
