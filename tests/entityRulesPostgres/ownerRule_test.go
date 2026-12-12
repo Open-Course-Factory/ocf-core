@@ -1,6 +1,9 @@
+//go:build integration
+
 // Package entityRulesPostgres_tests checks the PostgreSQL-only SQL of the
-// entity rules. It imports nothing that needs the generated swagger docs, so
-// CI's test:auth job, which has postgres-test but no docs, can run it.
+// entity rules. It is integration-tagged, so test:unit (no PostgreSQL) skips
+// it, and imports nothing that needs the generated swagger docs, so CI's
+// test:auth job, which has postgres-test but no docs, can run it.
 package entityRulesPostgres_tests
 
 import (
