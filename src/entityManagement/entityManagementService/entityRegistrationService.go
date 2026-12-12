@@ -605,7 +605,9 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	if reg.Archivable {
 		assertModelIsArchivable[M](name)
 		service.RegisterArchivable(name, true)
-		reg.Actions = append(reg.Actions, archiveActions(name, reg.Roles, reg.OwnershipConfig, reg.Access, *new(O))...)
+		if offersArchive(reg.Access) {
+			reg.Actions = append(reg.Actions, archiveActions(name, reg.Roles, reg.OwnershipConfig, reg.Access, *new(O))...)
+		}
 	}
 
 	// Store custom actions and set up their Layer 1 / Layer 2 access policies.
