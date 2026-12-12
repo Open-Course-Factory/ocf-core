@@ -68,23 +68,26 @@ func TestUserSettings_ModelToDto_IncludesRecordingAcknowledgedAt(t *testing.T) {
 // TestUserSettings_DtoToMap_AcceptsRecordingAcknowledgedAt verifies that an
 // EditUserSettingsInput containing RecordingAcknowledgedAt produces a map entry
 // with key "recording_acknowledged_at" via the registered DtoToMap converter.
-func TestUserSettings_DtoToMap_AcceptsRecordingAcknowledgedAt(t *testing.T) {
+func TestUserSettings_DtoToMap_RecordingAcknowledgedAt_StampsServerTime(t *testing.T) {
 	svc := setupRecordingAckTestService(t)
 
 	ops, ok := svc.GetEntityOps("UserSetting")
 	require.True(t, ok, "UserSettings must be registered")
 
-	now := time.Now().UTC().Truncate(time.Second)
+	backdated := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	editDto := dto.EditUserSettingsInput{
-		RecordingAcknowledgedAt: &now,
+		RecordingAcknowledgedAt: &backdated,
 	}
+	before := time.Now()
 
 	updateMap, err := ops.ConvertEditDtoToMap(editDto)
 	require.NoError(t, err)
 
 	val, present := updateMap["recording_acknowledged_at"]
 	assert.True(t, present, "map must contain key 'recording_acknowledged_at'")
-	assert.Equal(t, now, val)
+	stamped, isTime := val.(time.Time)
+	require.True(t, isTime, "got %T", val)
+	assert.WithinDuration(t, before, stamped, 5*time.Second, "the client's date is ignored")
 }
 
 // TestUserSettings_Model_HasRecordingAcknowledgedAtField verifies via reflection
