@@ -252,7 +252,7 @@ func (f *fakeBrowserBuilds) readyWithLayer(hash string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.status[hash] = map[string]any{"hash": hash, "status": "ready", "message": "Template is ready",
-		"layer": map[string]any{"file": "5tack001/labinux-template-" + hash + "-feed.erofs", "size": 13_000_000, "on": []string{"ba5e", "0e7"}}}
+		"layer": map[string]any{"file": "5tack001/labinux-template-" + hash + "-feed.erofs", "size": 13_000_000, "on": []string{"ba5e", "0e7"}, "sha256": layerSHA256}}
 }
 
 func TestBrowserBuild_Ready_ItsLayerIsKeptUntilItIsLost(t *testing.T) {
@@ -268,7 +268,8 @@ func TestBrowserBuild_Ready_ItsLayerIsKeptUntilItIsLost(t *testing.T) {
 	build := buildOn(db, template.RecipeHash, browserBuildBackend)
 	require.NotNil(t, build)
 	assert.Equal(t, models.TemplateBuildReady, build.Status)
-	assert.Equal(t, models.TemplateLayer{File: "5tack001/labinux-template-" + template.RecipeHash + "-feed.erofs", Size: 13_000_000, On: []string{"ba5e", "0e7"}}, build.Layer)
+	assert.Equal(t, models.TemplateLayer{File: "5tack001/labinux-template-" + template.RecipeHash + "-feed.erofs", Size: 13_000_000, On: []string{"ba5e", "0e7"},
+		SHA256: layerSHA256}, build.Layer, "the page checks the layer's bytes against its SHA-256 before it mounts it")
 
 	delete(browser.status, template.RecipeHash)
 	_, err := services.NewTemplateBuildService(db).RefreshBuilds(template.RecipeHash)
@@ -292,9 +293,12 @@ func newPrebuiltBrowserLab(t *testing.T) (labRunFixture, *fakeBrowserBuilds, str
 	hash := reloadTemplate(t, f.db, router.ID).RecipeHash
 	builds.readyWithLayer(hash)
 	require.NoError(t, models.RecordTemplateLayer(f.db, hash, browserBuildBackend, models.TemplateBuildReady, "",
-		models.TemplateLayer{File: "5tack001/labinux-template-" + hash + "-feed.erofs", Size: 13_000_000, On: []string{"ba5e", "0e7"}}))
+		models.TemplateLayer{File: "5tack001/labinux-template-" + hash + "-feed.erofs", Size: 13_000_000, On: []string{"ba5e", "0e7"}, SHA256: layerSHA256}))
 	return f, builds, hash
 }
+
+// layerSHA256 is the SHA-256 of the fake build service's layers.
+const layerSHA256 = "feed0000feed0000feed0000feed0000feed0000feed0000feed0000feed0000"
 
 func TestLaunchBrowserLab_ReadyBuild_TheMachineIsToBootItsLayer(t *testing.T) {
 	f, builds, hash := newPrebuiltBrowserLab(t)
@@ -590,7 +594,7 @@ func TestRunLab_MachineOfferedABuild_SaysWhichLayerToBoot(t *testing.T) {
 
 	answer, err := json.Marshal(machines["router"].TemplateLayer)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"url":"https://layers.example.org/5tack001/labinux-template-`+hash+`-feed.erofs","size":13000000,"on":["ba5e","0e7"]}`, string(answer))
+	assert.JSONEq(t, `{"url":"https://layers.example.org/5tack001/labinux-template-`+hash+`-feed.erofs","size":13000000,"on":["ba5e","0e7"],"sha256":"`+layerSHA256+`"}`, string(answer))
 	assert.Equal(t, []string{"network"}, machines["router"].Layers)
 	assert.Nil(t, machines[f.lab.MainMachine().Name].TemplateLayer)
 	assert.Empty(t, machines[f.lab.MainMachine().Name].Layers)

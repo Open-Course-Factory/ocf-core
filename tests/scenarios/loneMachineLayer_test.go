@@ -56,7 +56,7 @@ func TestLaunchLoneBrowserMachine_ReadyBuild_TheInfoNamesItsLayer(t *testing.T) 
 	assert.Empty(t, terminal.LabRunID, "it stays a lone machine")
 	assert.Equal(t, []string{"network"}, info.Layers)
 	assert.Equal(t, &dto.TemplateLayer{URL: "https://layers.example.org/5tack001/labinux-template-" + hash + "-feed.erofs",
-		Size: 13_000_000, On: []string{"ba5e", "0e7"}}, info.TemplateLayer)
+		Size: 13_000_000, On: []string{"ba5e", "0e7"}, SHA256: layerSHA256}, info.TemplateLayer)
 }
 
 func TestLaunchLoneBrowserMachine_NoBuildToUse_TheInfoReadsAsBefore(t *testing.T) {

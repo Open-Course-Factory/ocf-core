@@ -39,11 +39,12 @@ type TemplateBuildStatus struct {
 }
 
 // TemplateBuildLayer is the file of an image layer in its bucket, its bytes,
-// and the images it fits.
+// the images it fits, and its whole SHA-256 (hex).
 type TemplateBuildLayer struct {
-	File string   `json:"file"`
-	Size int64    `json:"size"`
-	On   []string `json:"on"`
+	File   string   `json:"file"`
+	Size   int64    `json:"size"`
+	On     []string `json:"on"`
+	SHA256 string   `json:"sha256"`
 }
 
 var (
