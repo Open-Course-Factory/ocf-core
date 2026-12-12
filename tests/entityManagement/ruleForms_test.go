@@ -13,8 +13,9 @@ import (
 )
 
 // Each built-in rule answers in two forms, Scope (SQL, for reads) and Allows
-// (loaded rows, for writes). They must agree on every row, or a caller could
-// write a row they cannot read, or the reverse.
+// (loaded rows, for writes). Through the framework's entry points, which add
+// the administrator bypass, they must agree on every row for every caller, or
+// a caller could write a row they cannot read, or the reverse.
 func TestBuiltinRules_ScopeAndAllows_AgreeOnTheSameRows(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -34,15 +35,20 @@ func TestBuiltinRules_ScopeAndAllows_AgreeOnTheSameRows(t *testing.T) {
 		"owner": rules.Owner("AuthorID"), "array owner": rules.Owner("OwnerIDs"),
 	}
 	for name, rule := range builtins {
-		for _, caller := range []access.Caller{{}, {UserID: "user-A", Roles: []string{"member"}}} {
+		for _, caller := range []access.Caller{
+			{}, // anonymous
+			{UserID: "user-A", Roles: []string{"member"}}, // owns "A one"
+			{UserID: "user-C", Roles: []string{"member"}}, // owns nothing
+			{UserID: "admin-1", Roles: []string{"administrator"}},
+		} {
 			var scoped []ReadRuleNote
-			require.NoError(t, rule.Scope(db.Model(&ReadRuleNote{}), caller).Find(&scoped).Error)
+			require.NoError(t, access.ScopeFor(rule, db.Model(&ReadRuleNote{}), caller).Find(&scoped).Error)
 			inScope := map[string]bool{}
 			for _, row := range scoped {
 				inScope[row.Label] = true
 			}
 
-			allowed, err := rule.Allows(caller, loaded)
+			allowed, err := access.Admits(rule, caller, loaded)
 			require.NoError(t, err)
 			for i, row := range rows {
 				assert.Equal(t, inScope[row.Label], allowed[i], "%s, caller %q, row %q", name, caller.UserID, row.Label)
