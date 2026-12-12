@@ -153,3 +153,20 @@ func documentDeclaredAccess(config *entityManagementInterfaces.EntitySwaggerConf
 		(*op.operation).Security = !rule.AdmitsAnonymous()
 	}
 }
+
+// checkRulesAgainstModel lets each declared rule that reads the model's fields
+// refuse the boot when they do not fit (access.ModelChecker).
+func checkRulesAgainstModel(entityName string, declared *access.EntityAccess, model any) {
+	if declared == nil {
+		return
+	}
+	for _, rule := range []access.Rule{declared.Read, declared.Create, declared.Update, declared.Delete, declared.Write} {
+		checker, ok := rule.(access.ModelChecker)
+		if !ok {
+			continue
+		}
+		if err := checker.CheckModel(model); err != nil {
+			panic(fmt.Sprintf("entity %q: %v", entityName, err))
+		}
+	}
+}

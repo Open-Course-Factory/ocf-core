@@ -142,7 +142,6 @@ func TestDeclaredReadScope_EachBuiltinRule_ListsWhatItAdmits(t *testing.T) {
 		{"owner, anonymous", rules.Owner("AuthorID"), "", nil, []string{}},
 		{"array owner, anonymous", rules.Owner("OwnerIDs"), "", nil, []string{}},
 		{"owner, administrator", rules.Owner("AuthorID"), "admin-1", []string{"administrator"}, []string{"A one", "B one"}},
-		{"owner of an unknown field, member", rules.Owner("NoSuchField"), "user-A", []string{"member"}, []string{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
