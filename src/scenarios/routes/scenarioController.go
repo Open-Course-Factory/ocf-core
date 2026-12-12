@@ -216,6 +216,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession, r
 		response.MachineCPUs = services.LocalMachineCPUs(scenario)
 		boot := services.LocalMachineBootFor(sc.db, scenario)
 		response.MachineBoot = &boot
+		response.CanContinueOnServers = services.MayContinueOnServers(session, &scenario)
 		if scenario.MachineNetwork && terminalModels.RuntimeCapabilities(session.Machine, false).InternetRelay {
 			response.Relay = terminalServices.LocalMachineRelayFor(sc.db, terminalSessionID, readerID)
 		}

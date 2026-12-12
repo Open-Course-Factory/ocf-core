@@ -1450,7 +1450,7 @@ func (sc *scenarioLaunchController) ContinueOnServers(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	if !terminalModels.RuntimeCapabilities(run.Machine, false).NeedsDeviceFit {
+	if !services.RunOnLearnersDevice(run) {
 		ctx.JSON(http.StatusConflict, gin.H{"error_code": http.StatusConflict,
 			"error_message": "This run does not run on your device: it has nowhere else to go.", "reason": reasonNotOnDevice})
 		return
@@ -1458,6 +1458,10 @@ func (sc *scenarioLaunchController) ContinueOnServers(ctx *gin.Context) {
 	var scenario models.Scenario
 	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
+		return
+	}
+	if !services.MayContinueOnServers(run, &scenario) {
+		machineRefusalWithReason(blockReasonLocalMachineUnavailable, services.ErrLocalMachineUnavailable).respond(ctx)
 		return
 	}
 	orgID := sc.runOrganization(run, &scenario)
