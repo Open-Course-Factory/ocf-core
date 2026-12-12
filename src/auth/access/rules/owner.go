@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"reflect"
+	"slices"
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/entityManagement/repositories/filters"
@@ -58,4 +59,38 @@ func (o owner) CheckModel(model any) error {
 		return nil
 	}
 	return fmt.Errorf("owner field %q of %s is a %s, not a string or a string slice", o.field, modelType, field.Type)
+}
+
+// Allows reads the owner field of each loaded row. An anonymous caller owns
+// nothing, so an empty owner never matches an empty caller.
+func (o owner) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	allowed := make([]bool, len(rows))
+	if caller.UserID == "" {
+		return allowed, nil
+	}
+	for i, row := range rows {
+		allowed[i] = slices.Contains(ownerValues(row, o.field), caller.UserID)
+	}
+	return allowed, nil
+}
+
+// ownerValues returns the owner IDs a row's field holds: one for a string,
+// each element for a string slice, none for anything else.
+func ownerValues(row any, field string) []string {
+	value := reflect.Indirect(reflect.ValueOf(row))
+	if value.Kind() != reflect.Struct {
+		return nil
+	}
+	owner := value.FieldByName(field)
+	switch {
+	case owner.Kind() == reflect.String:
+		return []string{owner.String()}
+	case owner.Kind() == reflect.Slice && owner.Type().Elem().Kind() == reflect.String:
+		values := make([]string, owner.Len())
+		for i := range values {
+			values[i] = owner.Index(i).String()
+		}
+		return values
+	}
+	return nil
 }

@@ -20,6 +20,10 @@ type Rule interface {
 	// Scope narrows a query on the entity's table to the rows the caller
 	// passes: the list and GET /:id. Never called for an administrator.
 	Scope(q *gorm.DB, caller Caller) *gorm.DB
+	// Allows answers for rows already loaded (model pointers): the write hooks.
+	// One call per page, so a rule costs one query per page, not per row.
+	// Never called for an administrator.
+	Allows(caller Caller, rows []any) ([]bool, error)
 	// Describe states the rule for the permissions page, in the AccessRule
 	// vocabulary that page and Layer 2 already speak.
 	Describe() AccessRule
@@ -82,4 +86,17 @@ func ScopeFor(rule Rule, q *gorm.DB, caller Caller) *gorm.DB {
 		return q
 	}
 	return rule.Scope(q, caller)
+}
+
+// Admits answers Allows for caller, with the administrator bypass every rule
+// gets: the one place it is applied for loaded rows.
+func Admits(rule Rule, caller Caller, rows []any) ([]bool, error) {
+	if IsAdmin(caller.Roles) {
+		allowed := make([]bool, len(rows))
+		for i := range allowed {
+			allowed[i] = true
+		}
+		return allowed, nil
+	}
+	return rule.Allows(caller, rows)
 }
