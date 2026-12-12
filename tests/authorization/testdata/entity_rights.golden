@@ -1,29 +1,29 @@
 == BillingAddress
-casbin admin /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin admin /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin administrator /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin administrator /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin member /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin member /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin premium_student /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin premium_student /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin student /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin student /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin supervisor /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin supervisor /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin teacher /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin teacher /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin trainer /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin trainer /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-casbin user /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
-casbin user /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
-hook before_create BillingAddressOwnershipHook
+casbin admin /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin admin /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin member /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin member /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin student /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin student /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+casbin user /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
+casbin user /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+hook before_create BillingAddressRuleHook
 hook before_create billing_address_validation
-hook before_delete BillingAddressOwnershipHook
-hook before_update BillingAddressOwnershipHook
+hook before_delete BillingAddressRuleHook
+hook before_update BillingAddressRuleHook
 hook before_update billing_address_validation
-page create={"type":"self_scoped"} read={"type":"entity_owner","entity":"BillingAddress","field":"UserID"} update={"type":"entity_owner","entity":"BillingAddress","field":"UserID"} delete={"type":"entity_owner","entity":"BillingAddress","field":"UserID"}
-read-scope owner:UserID(array=false)
+page create={"type":"self_scoped","description":"Any logged-in user, recorded as the row's owner"} read={"type":"entity_owner","entity":"BillingAddress","field":"UserID","description":"The row's owner"} update={"type":"entity_owner","entity":"BillingAddress","field":"UserID","description":"The row's owner"} delete={"type":"entity_owner","entity":"BillingAddress","field":"UserID","description":"The row's owner"}
+read-scope rule:{"type":"entity_owner","field":"UserID","description":"The row's owner"}
 redactor none
 route DELETE /billing-addresses/:id login
 route GET /billing-addresses login

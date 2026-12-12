@@ -24,6 +24,7 @@ import (
 	"strings"
 	"testing"
 
+	"soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	registration "soli/formations/src/payment/entityRegistration"
@@ -86,6 +87,10 @@ func TestSensitivePaymentEntities_MemberCannotGET(t *testing.T) {
 
 			// An owner "read" scope filters generic GETs to the caller's own rows.
 			if cfg := service.GetOwnershipConfig(entityName); cfg != nil && slices.Contains(cfg.Operations, "read") {
+				return
+			}
+			// So does a declared Read rule narrower than "any member".
+			if declared := service.GetDeclaredAccess(entityName); declared != nil && declared.Read != nil && declared.Read.Describe().Type != access.Public {
 				return
 			}
 
