@@ -170,3 +170,44 @@ func TestComputed_RunsBeforeTheRedactor_SoARedactedFieldStaysHidden(t *testing.T
 	assert.Empty(t, page.Data[0].Label)
 	assert.Empty(t, item.Label)
 }
+
+// The filter is named after a column on purpose: the framework must hand the
+// parameter to the filter, not compare the column with it.
+func nameStartsWithFilter() map[string]entityManagementInterfaces.Filter {
+	return map[string]entityManagementInterfaces.Filter{
+		"name": {
+			Doc: "Rows whose name starts with the value",
+			Scope: func(q *gorm.DB, value string, c *gin.Context) *gorm.DB {
+				return q.Where("computed_things.name LIKE ?", value+"%")
+			},
+		},
+	}
+}
+
+func TestFilters_ClaimedParameter_ScopesThePageAndTheTotal(t *testing.T) {
+	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.Filters = nameStartsWithFilter()
+	})
+	env.create(t, "apple", "apricot", "banana")
+
+	var page computedPage
+	env.get(t, computedBasePath+"?name=ap", &page)
+
+	names := []string{}
+	for _, item := range page.Data {
+		names = append(names, item.Name)
+	}
+	assert.ElementsMatch(t, []string{"apple", "apricot"}, names)
+	assert.Equal(t, int64(2), page.Total)
+}
+
+func TestFilters_Registration_ExposesEachFilterDoc(t *testing.T) {
+	setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.Filters = nameStartsWithFilter()
+	})
+
+	filters := ems.GlobalEntityRegistrationService.GetFilters(computedEntityName)
+
+	require.Contains(t, filters, "name")
+	assert.Equal(t, "Rows whose name starts with the value", filters["name"].Doc)
+}

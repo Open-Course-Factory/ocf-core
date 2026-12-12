@@ -61,4 +61,6 @@ type TypedEntityRegistration[M any, C any, E any, O any] struct {
 	// redactor, so a field the redactor hides cannot come back. Batch the
 	// queries over items; read the database from sqldb.DB.
 	Computed func(c *gin.Context, items []*O) error `json:"-"`
+	// Filters are list query parameters, by name, that the entity turns into SQL.
+	Filters map[string]Filter `json:"-"`
 }

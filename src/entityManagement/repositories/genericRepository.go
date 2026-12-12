@@ -68,6 +68,10 @@ func (o *genericRepository) getFilterManager(entityName string) *filters.FilterM
 	// Owner and visibility read scopes, same sentinel contract as above.
 	manager.AddStrategy(filters.NewFieldScopeFilter())
 
+	// Registered entity filters (TypedEntityRegistration.Filters), same
+	// sentinel contract.
+	manager.AddStrategy(&filters.ScopesFilter{})
+
 	return manager
 }
 

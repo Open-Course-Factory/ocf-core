@@ -88,6 +88,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 	// NEW: Generic membership-based filtering
 	// Apply automatic user-based filtering for any entity with membership configuration
 	entityName := GetEntityNameFromPath(ctx.FullPath())
+	claimRegisteredFilters(ctx, entityName, filters)
 	if ems.GlobalEntityRegistrationService.HasMembershipConfig(entityName) {
 		userID := ctx.GetString("userId")
 		if userID != "" {

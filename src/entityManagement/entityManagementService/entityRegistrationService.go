@@ -57,6 +57,7 @@ type EntityRegistrationService struct {
 	entityActions       map[string][]entityManagementInterfaces.ActionConfig
 	archivable          map[string]bool
 	computed            map[string]ComputedFields
+	filters             map[string]map[string]entityManagementInterfaces.Filter
 }
 
 func NewEntityRegistrationService() *EntityRegistrationService {
@@ -76,6 +77,7 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 		entityActions:       make(map[string][]entityManagementInterfaces.ActionConfig),
 		archivable:          make(map[string]bool),
 		computed:            make(map[string]ComputedFields),
+		filters:             make(map[string]map[string]entityManagementInterfaces.Filter),
 	}
 }
 
@@ -97,6 +99,7 @@ func (s *EntityRegistrationService) Reset() {
 	s.entityActions = make(map[string][]entityManagementInterfaces.ActionConfig)
 	s.archivable = make(map[string]bool)
 	s.computed = make(map[string]ComputedFields)
+	s.filters = make(map[string]map[string]entityManagementInterfaces.Filter)
 }
 
 // UnregisterEntity removes all registrations for a specific entity
@@ -117,6 +120,7 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 	delete(s.entityActions, name)
 	delete(s.archivable, name)
 	delete(s.computed, name)
+	delete(s.filters, name)
 }
 
 func (s *EntityRegistrationService) RegisterEntityInterface(name string, entityType any) {

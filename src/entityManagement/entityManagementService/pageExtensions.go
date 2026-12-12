@@ -20,6 +20,9 @@ func registerPageExtensions[M entityManagementInterfaces.EntityModel, C any, E a
 	if reg.Computed != nil {
 		service.computed[name] = eraseComputed(name, reg.Computed)
 	}
+	if len(reg.Filters) > 0 {
+		service.filters[name] = reg.Filters
+	}
 }
 
 // eraseComputed hands computed pointers to the DTOs and writes the changed
@@ -51,4 +54,10 @@ func eraseComputed[O any](name string, computed func(*gin.Context, []*O) error) 
 func (s *EntityRegistrationService) GetComputed(name string) (ComputedFields, bool) {
 	computed, ok := s.computed[name]
 	return computed, ok
+}
+
+// GetFilters returns the list filters the named entity declares, by query
+// parameter name.
+func (s *EntityRegistrationService) GetFilters(name string) map[string]entityManagementInterfaces.Filter {
+	return s.filters[name]
 }
