@@ -25,13 +25,13 @@ type CourseInput struct {
 	Category            string `binding:"required"`
 	Version             string
 	Title               string `binding:"required"`
-	Subtitle            string
+	Subtitle            string `json:"subtitles" mapstructure:"subtitles"`
 	Header              string `binding:"required"`
 	Footer              string `binding:"required"`
 	Logo                string
 	Description         string
 	Prelude             string          `binding:"required"`
-	LearningObjectives  string          `json:"learning_objectives"`
+	LearningObjectives  string          `json:"learning_objectives" mapstructure:"learning_objectives"`
 	ChaptersInput       []*ChapterInput `json:"chapters"`
 	GitRepository       string
 	GitRepositoryBranch string
@@ -61,21 +61,21 @@ type CourseOutput struct {
 }
 
 // EditCourseInput is a sparse PATCH: a nil field was not sent and is left
-// alone. The json names are the keys ocf-front sends (CourseEditor.vue and the
-// courses store fieldList). Chapters are managed through their own routes and
+// alone. Keys are the ones CourseOutput returns, so a form filled from a GET
+// sends back the same names. Chapters are managed through their own routes and
 // cannot be written here.
 type EditCourseInput struct {
 	Name               *string `json:"name"`
 	Category           *string `json:"category"`
 	Version            *string `json:"version"`
 	Title              *string `json:"title"`
-	Subtitle           *string `json:"subTitle"`
+	Subtitle           *string `json:"subtitles" mapstructure:"subtitles"`
 	Header             *string `json:"header"`
 	Footer             *string `json:"footer"`
 	Logo               *string `json:"logo"`
 	Description        *string `json:"description"`
 	Prelude            *string `json:"prelude"`
-	LearningObjectives *string `json:"learningObjectives"`
+	LearningObjectives *string `json:"learning_objectives" mapstructure:"learning_objectives"`
 }
 
 type CreateCourseFromGitOutput struct {
