@@ -15,35 +15,6 @@ func RegisterFeature(service *ems.EntityRegistrationService) {
 		service,
 		"Feature",
 		entityManagementInterfaces.TypedEntityRegistration[models.Feature, dto.CreateFeatureInput, dto.UpdateFeatureInput, dto.FeatureOutput]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[models.Feature, dto.CreateFeatureInput, dto.UpdateFeatureInput, dto.FeatureOutput]{
-				ModelToDto: func(model *models.Feature) (dto.FeatureOutput, error) {
-					return dto.FeatureOutput{
-						ID:          model.ID,
-						Key:         model.Key,
-						Name:        model.Name,
-						Description: model.Description,
-						Enabled:     model.Enabled,
-						Public:      model.Public,
-						Category:    model.Category,
-						Module:      model.Module,
-						Value:       model.Value,
-						CreatedAt:   model.CreatedAt,
-						UpdatedAt:   model.UpdatedAt,
-					}, nil
-				},
-				DtoToModel: func(input dto.CreateFeatureInput) *models.Feature {
-					return &models.Feature{
-						Key:         input.Key,
-						Name:        input.Name,
-						Description: input.Description,
-						Enabled:     input.Enabled,
-						Public:      input.Public,
-						Category:    input.Category,
-						Module:      input.Module,
-						Value:       input.Value,
-					}
-				},
-			},
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Member): "(" + http.MethodGet + ")",
