@@ -58,8 +58,9 @@ func (s *TemplateBuildService) RequestBuilds(template models.MachineTemplate) {
 }
 
 // MaxBuildingTemplatesPerOrg is how many of an organization's recipes may be
-// building at once, whatever the number of backends building each: each holds a machine at the template's size
-// for up to 40 minutes, outside every plan's budget.
+// building at once, whatever the number of backends building each: each
+// build holds a machine at the template's size for up to 40 minutes, outside
+// every plan's budget.
 //
 // ponytail: one platform constant; a plan field when an offer needs another.
 const MaxBuildingTemplatesPerOrg = 2
