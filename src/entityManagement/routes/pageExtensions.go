@@ -19,10 +19,10 @@ func finishReadDtos(ctx *gin.Context, entityName string, dtos []any, db *gorm.DB
 	return applyDtoRedactor(ctx, entityName, dtos, db)
 }
 
-// claimRegisteredFilters takes the entity's declared filter parameters out of
+// ClaimRegisteredFilters takes the entity's declared filter parameters out of
 // the column filters and stores their scopes, bound to the request's values,
 // under the sentinel key the repository applies.
-func claimRegisteredFilters(ctx *gin.Context, entityName string, filters map[string]any) {
+func ClaimRegisteredFilters(ctx *gin.Context, entityName string, filters map[string]any) {
 	var scopes []filterStrategies.Scope
 	for param, filter := range ems.GlobalEntityRegistrationService.GetFilters(entityName) {
 		delete(filters, param)

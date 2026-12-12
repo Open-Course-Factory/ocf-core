@@ -66,3 +66,8 @@ func (s *EntityRegistrationService) GetComputed(name string) (ComputedFields, bo
 func (s *EntityRegistrationService) GetFilters(name string) map[string]entityManagementInterfaces.Filter {
 	return s.filters[name]
 }
+
+// GetAllFilters returns every entity's declared list filters, by entity name.
+func (s *EntityRegistrationService) GetAllFilters() map[string]map[string]entityManagementInterfaces.Filter {
+	return s.filters
+}
