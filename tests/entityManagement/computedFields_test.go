@@ -1,0 +1,129 @@
+// tests/entityManagement/computedFields_test.go
+//
+// Contract for the page-wide extension points of a typed registration:
+// Computed fills output fields once per page (or once for GET /:id), and
+// Filters claims query parameters and turns them into SQL on the list query.
+package entityManagement_tests
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	access "soli/formations/src/auth/access"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	entityManagementModels "soli/formations/src/entityManagement/models"
+	"soli/formations/src/entityManagement/swagger"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+)
+
+type ComputedThing struct {
+	entityManagementModels.BaseModel
+	Name string `json:"name"`
+}
+
+type ComputedThingInput struct {
+	Name string `json:"name"`
+}
+
+type ComputedThingOutput struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Label string `json:"label"`
+}
+
+const (
+	computedEntityName = "ComputedThing"
+	computedBasePath   = "/api/v1/computed-things"
+)
+
+type computedTestEnv struct {
+	db     *gorm.DB
+	engine *gin.Engine
+}
+
+func setupComputedEnv(t *testing.T, edit func(*entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput])) *computedTestEnv {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService.UnregisterEntity(computedEntityName) })
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&ComputedThing{}))
+
+	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig(computedEntityName, "computed-things")
+	reg := entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]{
+		Converters: entityManagementInterfaces.TypedEntityConverters[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]{
+			ModelToDto: func(e *ComputedThing) (ComputedThingOutput, error) {
+				return ComputedThingOutput{ID: e.ID.String(), Name: e.Name}, nil
+			},
+			DtoToModel: func(in ComputedThingInput) *ComputedThing { return &ComputedThing{Name: in.Name} },
+		},
+		Roles: entityManagementInterfaces.EntityRoles{
+			Roles: map[string]string{access.RoleMember: "(GET)"},
+		},
+		SwaggerConfig: &swaggerCfg,
+	}
+	edit(&reg)
+	ems.RegisterTypedEntity(ems.GlobalEntityRegistrationService, computedEntityName, reg)
+
+	engine := gin.New()
+	engine.Use(injectIdentity("user-1", []string{access.RoleMember}))
+	permissive := func(c *gin.Context) { c.Next() }
+	swagger.NewSwaggerRouteGenerator(db).RegisterDocumentedRoutes(engine.Group("/api/v1"), permissive, permissive)
+	return &computedTestEnv{db: db, engine: engine}
+}
+
+func (env *computedTestEnv) create(t *testing.T, names ...string) []ComputedThing {
+	t.Helper()
+	things := make([]ComputedThing, 0, len(names))
+	for _, name := range names {
+		thing := ComputedThing{Name: name}
+		require.NoError(t, env.db.Create(&thing).Error)
+		things = append(things, thing)
+	}
+	return things
+}
+
+func (env *computedTestEnv) get(t *testing.T, path string, out any) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	env.engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), out))
+}
+
+type computedPage struct {
+	Data  []ComputedThingOutput `json:"data"`
+	Total int64                 `json:"total"`
+}
+
+func TestComputed_ListPage_RunsOnceWithEveryItemAndFillsTheResponse(t *testing.T) {
+	var calls []int
+	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.Computed = func(c *gin.Context, items []*ComputedThingOutput) error {
+			calls = append(calls, len(items))
+			for _, item := range items {
+				item.Label = "label of " + item.Name
+			}
+			return nil
+		}
+	})
+	env.create(t, "a", "b", "c")
+
+	var page computedPage
+	env.get(t, computedBasePath, &page)
+
+	assert.Equal(t, []int{3}, calls)
+	require.Len(t, page.Data, 3)
+	for _, item := range page.Data {
+		assert.Equal(t, "label of "+item.Name, item.Label)
+	}
+}

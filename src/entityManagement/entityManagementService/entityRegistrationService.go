@@ -56,6 +56,7 @@ type EntityRegistrationService struct {
 	listScopes          map[string]ListScope
 	entityActions       map[string][]entityManagementInterfaces.ActionConfig
 	archivable          map[string]bool
+	computed            map[string]ComputedFields
 }
 
 func NewEntityRegistrationService() *EntityRegistrationService {
@@ -74,6 +75,7 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 		listScopes:          make(map[string]ListScope),
 		entityActions:       make(map[string][]entityManagementInterfaces.ActionConfig),
 		archivable:          make(map[string]bool),
+		computed:            make(map[string]ComputedFields),
 	}
 }
 
@@ -94,6 +96,7 @@ func (s *EntityRegistrationService) Reset() {
 	s.listScopes = make(map[string]ListScope)
 	s.entityActions = make(map[string][]entityManagementInterfaces.ActionConfig)
 	s.archivable = make(map[string]bool)
+	s.computed = make(map[string]ComputedFields)
 }
 
 // UnregisterEntity removes all registrations for a specific entity
@@ -113,6 +116,7 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 	delete(s.listScopes, name)
 	delete(s.entityActions, name)
 	delete(s.archivable, name)
+	delete(s.computed, name)
 }
 
 func (s *EntityRegistrationService) RegisterEntityInterface(name string, entityType any) {
@@ -573,6 +577,7 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	service.RegisterOwnershipConfig(name, reg.OwnershipConfig)
 	service.RegisterVisibilityScope(name, reg.VisibilityScope)
 	service.RegisterDefaultIncludes(name, reg.DefaultIncludes)
+	registerPageExtensions(service, name, reg)
 
 	// Swagger config
 	if reg.SwaggerConfig != nil {

@@ -1,6 +1,7 @@
 package entityManagementInterfaces
 
 import (
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	access "soli/formations/src/auth/access"
@@ -53,4 +54,11 @@ type TypedEntityRegistration[M any, C any, E any, O any] struct {
 	// is mounted by the route generator and gets its Layer 1 / Layer 2 policies
 	// registered from Role/Access at registration time.
 	Actions []ActionConfig `json:"-"`
+
+	// Computed fills output fields that need more than the row, once per page:
+	// the generic GET handlers call it with every DTO of a list page, or with
+	// the one DTO of GET /:id. It runs after conversion and before the DTO
+	// redactor, so a field the redactor hides cannot come back. Batch the
+	// queries over items; read the database from sqldb.DB.
+	Computed func(c *gin.Context, items []*O) error `json:"-"`
 }

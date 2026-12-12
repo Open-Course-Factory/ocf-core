@@ -169,7 +169,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		}
 
 		// Apply per-entity DTO redactor if registered.
-		if err := applyDtoRedactor(ctx, entityName, entitiesDto, genericController.db); err != nil {
+		if err := finishReadDtos(ctx, entityName, entitiesDto, genericController.db); err != nil {
 			errors.HandleError(http.StatusInternalServerError, err, ctx)
 			return
 		}
@@ -205,7 +205,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 	}
 
 	// Apply per-entity DTO redactor if registered.
-	if err := applyDtoRedactor(ctx, entityName, entitiesDto, genericController.db); err != nil {
+	if err := finishReadDtos(ctx, entityName, entitiesDto, genericController.db); err != nil {
 		errors.HandleError(http.StatusInternalServerError, err, ctx)
 		return
 	}
