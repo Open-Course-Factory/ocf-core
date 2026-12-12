@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	"soli/formations/src/observability"
 	"soli/formations/src/scenarios/models"
@@ -38,6 +39,8 @@ var ErrRunNotRebuildable = errors.New("run cannot be rebuilt")
 // hints and score are not touched. The returned run is provisioning, in phase
 // "replay", until the build ends.
 //
+// The run's machine_reason holds only while it stays on that runtime.
+//
 // The move is one write guarded on the run still being open on
 // oldTerminalID, so of two resumes racing for the same run only one gets it;
 // the other gets ErrRunNotRebuildable and owns the terminal it created.
@@ -48,6 +51,7 @@ func (s *ScenarioSessionService) ReattachRunToNewTerminal(sessionID uuid.UUID, o
 		Updates(map[string]any{
 			"terminal_session_id":      newTerminalID,
 			"machine":                  MachineOfTerminal(newTerminalID),
+			"machine_reason":           gorm.Expr("CASE WHEN machine = ? THEN machine_reason ELSE '' END", MachineOfTerminal(newTerminalID)),
 			"status":                   statusProvisioning,
 			"provisioning_phase":       provisioningPhaseReplay,
 			"rebuild_from_terminal_id": oldTerminalID,

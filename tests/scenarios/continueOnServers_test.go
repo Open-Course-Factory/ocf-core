@@ -62,6 +62,7 @@ func TestContinueOnServers_BrowserRunMovesKeepingItsProgress(t *testing.T) {
 	require.Equal(t, models.ScenarioMachineLocal, browserRun.Machine)
 	now := time.Now()
 	require.NoError(t, f.db.Create(&models.ScenarioStepProgress{SessionID: browserRun.ID, StepOrder: 0, Status: "completed", CompletedAt: &now}).Error)
+	require.NoError(t, f.db.Model(&browserRun).Update("machine_reason", "quota").Error)
 
 	w := f.continueOnServers(t, f.learner, browserRun)
 
@@ -71,6 +72,7 @@ func TestContinueOnServers_BrowserRunMovesKeepingItsProgress(t *testing.T) {
 	assert.Equal(t, models.ScenarioMachineIncus, moved.Machine)
 	assert.False(t, terminalModels.IsLocalSessionID(*moved.TerminalSessionID))
 	assert.True(t, moved.SelfReported, "what was validated in the browser stays the learner's word")
+	assert.Empty(t, moved.MachineReason, "the quota no longer says where it runs")
 	require.Len(t, f.tt.labBodies, 1, "a lab run on the servers")
 	var kept int64
 	require.NoError(t, f.db.Model(&models.ScenarioStepProgress{}).Where("session_id = ? AND status = ?", moved.ID, "completed").Count(&kept).Error)
