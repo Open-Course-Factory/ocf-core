@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"log/slog"
 	"time"
 
@@ -162,10 +163,21 @@ func ReleaseStalledReplays(db *gorm.DB) ([]string, error) {
 // whether it did; a run that left provisioning meanwhile — finished, or
 // abandoned — is left alone.
 func restoreRunBeforeRebuild(db *gorm.DB, sessionID uuid.UUID) (bool, error) {
+	var run models.ScenarioSession
+	err := db.Select("rebuild_from_terminal_id").
+		Where("id = ? AND status = ? AND rebuild_from_terminal_id IS NOT NULL", sessionID, statusProvisioning).First(&run).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// Guarded on the same terminal: a run reattached meanwhile is left alone.
 	result := db.Model(&models.ScenarioSession{}).
-		Where("id = ? AND status = ? AND rebuild_from_terminal_id IS NOT NULL", sessionID, statusProvisioning).
+		Where("id = ? AND status = ? AND rebuild_from_terminal_id = ?", sessionID, statusProvisioning, *run.RebuildFromTerminalID).
 		Updates(map[string]any{
-			"terminal_session_id":      gorm.Expr("rebuild_from_terminal_id"),
+			"terminal_session_id":      *run.RebuildFromTerminalID,
+			"machine":                  MachineOfTerminal(*run.RebuildFromTerminalID), // a move goes back to its runtime
 			"status":                   statusActive,
 			"provisioning_phase":       "",
 			"rebuild_from_terminal_id": nil,
