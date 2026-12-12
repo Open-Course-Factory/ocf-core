@@ -416,3 +416,28 @@ func TestTemplateBuild_OrganizationAtItsBuildCap_RequestWaits(t *testing.T) {
 	assert.Empty(t, fake.requested(), "no server is asked")
 	assert.Empty(t, storedBuilds(db, template.RecipeHash), "nothing recorded: the sweep finds it missing and asks again")
 }
+
+// The build that waited is asked for by the sweep once the organization has
+// room again.
+func TestTemplateBuild_WaitingBuild_TheSweepAsksOnceThereIsRoom(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", template.ID).Update("prebuild", true).Error)
+	var busy []string
+	for range services.MaxBuildingTemplatesPerOrg {
+		other := models.MachineTemplate{Name: "busy-" + uuid.NewString()[:8], OrganizationID: template.OrganizationID, RecipeHash: "busy-" + uuid.NewString()}
+		require.NoError(t, db.Create(&other).Error)
+		require.NoError(t, models.RecordTemplateBuild(db, other.RecipeHash, "b1", models.TemplateBuildBuilding, ""))
+		busy = append(busy, other.RecipeHash)
+	}
+	services.NewTemplateBuildService(db).RequestBuild(reloadTemplate(t, db, template.ID), "b1")
+	require.Empty(t, fake.requested())
+
+	require.NoError(t, db.Model(&models.TemplateBuild{}).Where("hash = ?", busy[0]).Update("status", models.TemplateBuildReady).Error)
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	requests := fake.requested()
+	require.Len(t, requests, 1)
+	assert.Equal(t, template.RecipeHash, requests[0].Hash)
+}
