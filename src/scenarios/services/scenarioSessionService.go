@@ -201,16 +201,30 @@ type ScenarioSessionService struct {
 	stopTerminal        TerminalStopFunc
 	deleteTerminal      TerminalDeleteFunc
 	buildComplete       TerminalBuildCompleteFunc
-	restartClock        TerminalClockRestartFunc
+	// buildCompleteRetryDelays are the waits before each new try of a
+	// buildComplete that failed (finishBuild).
+	buildCompleteRetryDelays []time.Duration
+	restartClock             TerminalClockRestartFunc
 }
+
+// defaultBuildCompleteRetryDelays: tt-backend answers a build-complete it
+// could not finish with a 500 and expects a retry.
+var defaultBuildCompleteRetryDelays = []time.Duration{time.Second, 3 * time.Second, 10 * time.Second}
 
 // NewScenarioSessionService creates a new session service with its dependencies
 func NewScenarioSessionService(db *gorm.DB, flagService FlagServiceInterface, verificationService VerificationServiceInterface) *ScenarioSessionService {
 	return &ScenarioSessionService{
-		db:                  db,
-		flagService:         flagService,
-		verificationService: verificationService,
+		db:                       db,
+		flagService:              flagService,
+		verificationService:      verificationService,
+		buildCompleteRetryDelays: defaultBuildCompleteRetryDelays,
 	}
+}
+
+// SetBuildCompleteRetryDelays sets the waits before each retry of a failed
+// build-complete.
+func (s *ScenarioSessionService) SetBuildCompleteRetryDelays(delays []time.Duration) {
+	s.buildCompleteRetryDelays = delays
 }
 
 // SetTerminalStopFunc sets the callback used to stop terminal sessions on failure
@@ -245,19 +259,46 @@ func (s *ScenarioSessionService) SetTerminalClockRestartFunc(fn TerminalClockRes
 // attached. A scenario that declared no build features costs one call that
 // removes nothing.
 //
-// Best-effort by design. Failing to close the window must not turn a working
-// scenario into a failed one, so it is logged loudly rather than escalated —
-// the session is usable, just more connected than it should be.
+// It fails closed: a window that stays open after every retry fails the run
+// and stops its machine, which would otherwise keep, say, the internet its
+// setup needed on a plan or in an exam that gives none.
 func (s *ScenarioSessionService) finishBuild(sessionID uuid.UUID, terminalSessionID string) {
 	if s.buildComplete == nil || terminalSessionID == "" {
 		return
 	}
 	for _, terminal := range s.runTerminals(terminalSessionID) {
-		if err := s.buildComplete(terminal); err != nil {
-			slog.Error("scenario build window left open — session still holds its build-time features",
+		if err := s.closeBuildWindow(terminal); err != nil {
+			slog.Error("scenario build window left open: the run fails and its machine stops",
 				"session_id", sessionID, "terminal_session_id", terminal, "err", err)
+			s.failRunWithOpenBuildWindow(sessionID, terminalSessionID)
+			return
 		}
 	}
+}
+
+// closeBuildWindow calls buildComplete on terminal, again after each of the
+// retry delays while it fails; the last error when every try failed.
+func (s *ScenarioSessionService) closeBuildWindow(terminal string) error {
+	err := s.buildComplete(terminal)
+	for _, delay := range s.buildCompleteRetryDelays {
+		if err == nil {
+			return nil
+		}
+		time.Sleep(delay)
+		err = s.buildComplete(terminal)
+	}
+	return err
+}
+
+// failRunWithOpenBuildWindow marks the run failed, built or still building,
+// and stops its machine. A test boot (no run) only stops the machine.
+func (s *ScenarioSessionService) failRunWithOpenBuildWindow(sessionID uuid.UUID, terminalSessionID string) {
+	if sessionID != uuid.Nil {
+		s.db.Model(&models.ScenarioSession{}).
+			Where("id = ? AND status IN ?", sessionID, []string{statusProvisioning, statusActive}).
+			Updates(map[string]any{"status": "setup_failed", "provisioning_phase": ""})
+	}
+	s.tryStopTerminal(terminalSessionID, sessionID)
 }
 
 // tryStopTerminal stops the linked terminal session (best-effort, logs on failure)
