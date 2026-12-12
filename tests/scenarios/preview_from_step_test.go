@@ -66,6 +66,8 @@ type previewTTBackend struct {
 	started []string
 	// failOn makes the exec of any script containing it exit 1.
 	failOn string
+	// refuseBuildComplete answers build-complete 409, a final refusal.
+	refuseBuildComplete bool
 	// onExec, when set, runs as each exec arrives, outside the lock, and
 	// returns the script's stdout. It runs on the server goroutine: assert,
 	// not require.
@@ -160,6 +162,13 @@ func newPreviewTTBackend(t *testing.T) *previewTTBackend {
 			}
 			forward.ServeHTTP(w, r)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/build-complete"):
+			tt.mu.Lock()
+			refuse := tt.refuseBuildComplete
+			tt.mu.Unlock()
+			if refuse {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
 			_, _ = w.Write([]byte(`{}`))
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/stop"):
 			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/1.0/sessions/"), "/stop")

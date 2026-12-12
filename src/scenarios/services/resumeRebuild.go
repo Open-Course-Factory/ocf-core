@@ -109,8 +109,13 @@ func (s *ScenarioSessionService) runRebuild(job buildJob) {
 	}
 
 	// Only a container that is kept loses its build features; one that is
-	// about to be deleted has nothing to close.
-	s.finishBuild(job.sessionID, job.terminalID)
+	// about to be deleted has nothing to close. One whose window stays open
+	// is a failed rebuild: the run goes back to the terminal it had.
+	if err := s.finishBuild(job.terminalID); err != nil {
+		slog.Error("scenario rebuild failed: its build window stays open", "session_id", job.sessionID, "err", err)
+		s.abortRebuild(job.sessionID, job.terminalID)
+		return
+	}
 	result := s.db.Model(&models.ScenarioSession{}).
 		Where("id = ? AND status = ?", job.sessionID, statusProvisioning).
 		Updates(map[string]any{

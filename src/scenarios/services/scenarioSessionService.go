@@ -258,29 +258,40 @@ func (s *ScenarioSessionService) SetTerminalClockRestartFunc(fn TerminalClockRes
 }
 
 // finishBuild closes the provisioning window, taking back any feature the
-// container was given only to be built.
+// container was given only to be built, on every machine of the run. It
+// returns the error of a window that stays open after every retry; the caller
+// decides what becomes of the run (finishBuildOrFail, or a rebuild's abort).
 //
 // Called on every exit from setup — success, setup failure, or panic — because
 // the container outlives a failed setup: the learner sees an error state and
 // the row is torn down later, and until then a NIC nobody intended is still
 // attached. A scenario that declared no build features costs one call that
 // removes nothing.
-//
-// It fails closed: a window that stays open after every retry fails the run
-// and stops its machine, which would otherwise keep, say, the internet its
-// setup needed on a plan or in an exam that gives none.
-func (s *ScenarioSessionService) finishBuild(sessionID uuid.UUID, terminalSessionID string) {
+func (s *ScenarioSessionService) finishBuild(terminalSessionID string) error {
 	if s.buildComplete == nil || terminalSessionID == "" {
-		return
+		return nil
 	}
 	for _, terminal := range s.runTerminals(terminalSessionID) {
 		if err := s.closeBuildWindow(terminal); err != nil {
-			slog.Error("scenario build window left open: the run fails and its machine stops",
-				"session_id", sessionID, "terminal_session_id", terminal, "err", err)
-			s.failRunWithOpenBuildWindow(sessionID, terminalSessionID)
-			return
+			return fmt.Errorf("build window of %s left open: %w", terminal, err)
 		}
 	}
+	return nil
+}
+
+// finishBuildOrFail is finishBuild failing closed: a window that stays open
+// fails the run and deletes its machine, which would otherwise keep, say, the
+// internet its setup needed on a plan or in an exam that gives none. It
+// reports whether the window closed.
+func (s *ScenarioSessionService) finishBuildOrFail(sessionID uuid.UUID, terminalSessionID string) bool {
+	err := s.finishBuild(terminalSessionID)
+	if err == nil {
+		return true
+	}
+	slog.Error("scenario build window left open: the run fails and its machine is deleted",
+		"session_id", sessionID, "terminal_session_id", terminalSessionID, "err", err)
+	s.failRunWithOpenBuildWindow(sessionID, terminalSessionID)
+	return false
 }
 
 // closeBuildWindow calls buildComplete on terminal, again after each of the
@@ -299,14 +310,15 @@ func (s *ScenarioSessionService) closeBuildWindow(terminal string) error {
 }
 
 // failRunWithOpenBuildWindow marks the run failed, built or still building,
-// and stops its machine. A test boot (no run) only stops the machine.
+// and deletes its machine: a failed run is never resumed, so nothing of it is
+// kept. A test boot (no run) only loses its machine.
 func (s *ScenarioSessionService) failRunWithOpenBuildWindow(sessionID uuid.UUID, terminalSessionID string) {
 	if sessionID != uuid.Nil {
 		s.db.Model(&models.ScenarioSession{}).
 			Where("id = ? AND status IN ?", sessionID, []string{statusProvisioning, statusActive}).
-			Updates(map[string]any{"status": "setup_failed", "provisioning_phase": ""})
+			Updates(map[string]any{"status": statusSetupFailed, "provisioning_phase": ""})
 	}
-	s.tryStopTerminal(terminalSessionID, sessionID)
+	s.tryDeleteTerminal(terminalSessionID, sessionID)
 }
 
 // tryStopTerminal stops the linked terminal session (best-effort, logs on failure)
@@ -552,7 +564,9 @@ func (s *ScenarioSessionService) startRun(userID string, scenario *models.Scenar
 			// Nothing ran, but the container was still created with the
 			// build features attached — a scenario can declare them and
 			// have no scripts. Close the window here too.
-			s.finishBuild(session.ID, *session.TerminalSessionID)
+			if !s.finishBuildOrFail(session.ID, *session.TerminalSessionID) {
+				session.Status = statusSetupFailed
+			}
 		}
 	}
 
@@ -642,7 +656,7 @@ func (s *ScenarioSessionService) runLaunchBuild(job buildJob) {
 	// several points — setup failures, an abandoned session, a recovered panic —
 	// and every one of them leaves a container still holding the network its
 	// setup asked for.
-	defer s.finishBuild(job.sessionID, job.terminalID)
+	defer s.finishBuildOrFail(job.sessionID, job.terminalID)
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -3399,7 +3413,7 @@ type MachineSetupResult struct {
 // already: nothing runs. For a test boot: a run of no lab, so no lexicon and
 // no flags.
 func (s *ScenarioSessionService) RunMachineSetup(terminalSessionID string, run *models.Scenario) (MachineSetupResult, error) {
-	defer s.finishBuild(uuid.Nil, terminalSessionID)
+	defer s.finishBuildOrFail(uuid.Nil, terminalSessionID)
 	script, err := s.machineSetupScript(terminalSessionID, run)
 	if err != nil {
 		return MachineSetupResult{}, err
