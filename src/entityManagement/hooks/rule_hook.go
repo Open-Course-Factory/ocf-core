@@ -52,16 +52,20 @@ func (h *ruleHook) Execute(ctx *HookContext) error {
 	if rule == nil {
 		return nil
 	}
+	caller := access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles}
 	row := ctx.NewEntity
 	if ctx.HookType == BeforeUpdate {
 		row = ctx.OldEntity // NewEntity is the patch
 	}
-	allowed, err := access.Admits(rule, access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles}, []any{row})
+	if stamp, ok := rule.(access.CreatorStamp); ok && ctx.HookType == BeforeCreate {
+		stamp.StampCreator(row, caller)
+	}
+	allowed, err := access.Admits(rule, caller, []any{row})
 	if err != nil {
 		return err
 	}
 	if len(allowed) != 1 || !allowed[0] { // a rule answering for no row refuses
-		return entityErrors.NewForbiddenError(fmt.Sprintf("permission denied: %s on this %s", rule.Describe().Description, h.entityName))
+		return entityErrors.NewForbiddenError(fmt.Sprintf("permission denied on this %s, allowed: %s", h.entityName, rule.Describe().Description))
 	}
 	return nil
 }

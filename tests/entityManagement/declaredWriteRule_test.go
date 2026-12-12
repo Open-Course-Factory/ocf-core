@@ -21,8 +21,8 @@ import (
 )
 
 type ruleNoteInput struct {
-	AuthorID string `json:"author_id"`
-	Label    string `json:"label"`
+	AuthorID string `json:"author_id" mapstructure:"author_id"`
+	Label    string `json:"label" mapstructure:"label"`
 }
 
 type ruleNoteEdit struct {
@@ -146,4 +146,29 @@ func TestDeclaredWriteRule_OwnerAndAdministrator_MayPatchAndDelete(t *testing.T)
 	assert.Equal(t, http.StatusNoContent, sendRuleNote(admin, "DELETE", "/api/v1/read-rule-notes/"+theirs.ID.String(), "").Code)
 	_, kept := reloadRuleNote(t, db, theirs)
 	assert.False(t, kept)
+}
+
+func createdRuleNoteAuthor(t *testing.T, db *gorm.DB, r *gin.Engine, body string) string {
+	t.Helper()
+	w := sendRuleNote(r, "POST", "/api/v1/read-rule-notes", body)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created ReadRuleNote
+	require.NoError(t, db.Last(&created).Error)
+	return created.AuthorID
+}
+
+func TestDeclaredWriteRule_MemberCreateNamingAnotherOwner_IsStampedWithTheCaller(t *testing.T) {
+	db := registerWriteRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("AuthorID")})
+
+	author := createdRuleNoteAuthor(t, db, writeRuleNoteRouter(db, "user-A", "member"), `{"author_id":"user-B","label":"forged"}`)
+
+	assert.Equal(t, "user-A", author)
+}
+
+func TestDeclaredWriteRule_AdministratorCreate_KeepsANamedOwnerAndDefaultsToSelf(t *testing.T) {
+	db := registerWriteRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("AuthorID")})
+	admin := writeRuleNoteRouter(db, "admin-1", "administrator")
+
+	assert.Equal(t, "user-B", createdRuleNoteAuthor(t, db, admin, `{"author_id":"user-B","label":"for B"}`))
+	assert.Equal(t, "admin-1", createdRuleNoteAuthor(t, db, admin, `{"label":"for me"}`))
 }

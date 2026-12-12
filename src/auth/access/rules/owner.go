@@ -81,16 +81,37 @@ func ownerValues(row any, field string) []string {
 	if value.Kind() != reflect.Struct {
 		return nil
 	}
-	owner := value.FieldByName(field)
+	ownerField := value.FieldByName(field)
 	switch {
-	case owner.Kind() == reflect.String:
-		return []string{owner.String()}
-	case owner.Kind() == reflect.Slice && owner.Type().Elem().Kind() == reflect.String:
-		values := make([]string, owner.Len())
+	case ownerField.Kind() == reflect.String:
+		return []string{ownerField.String()}
+	case ownerField.Kind() == reflect.Slice && ownerField.Type().Elem().Kind() == reflect.String:
+		values := make([]string, ownerField.Len())
 		for i := range values {
-			values[i] = owner.Index(i).String()
+			values[i] = ownerField.Index(i).String()
 		}
 		return values
 	}
 	return nil
+}
+
+// StampCreator sets the owner field of a new row to the caller: a string field
+// takes the caller's ID, a string slice becomes just the caller.
+func (o owner) StampCreator(row any, caller access.Caller) {
+	value := reflect.Indirect(reflect.ValueOf(row))
+	if value.Kind() != reflect.Struct {
+		return
+	}
+	ownerField := value.FieldByName(o.field)
+	if !ownerField.CanSet() || (access.IsAdmin(caller.Roles) && !ownerField.IsZero()) {
+		return
+	}
+	switch {
+	case ownerField.Kind() == reflect.String:
+		ownerField.SetString(caller.UserID)
+	case ownerField.Kind() == reflect.Slice && ownerField.Type().Elem().Kind() == reflect.String:
+		creator := reflect.MakeSlice(ownerField.Type(), 1, 1)
+		creator.Index(0).SetString(caller.UserID)
+		ownerField.Set(creator)
+	}
 }
