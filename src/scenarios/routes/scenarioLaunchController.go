@@ -644,9 +644,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 		return
 	}
 
-	resp := sc.launchResponse(session)
-	resp.MachineReason = decision.Reason
-	ctx.JSON(http.StatusOK, resp)
+	sc.respondLaunched(ctx, session, decision)
 }
 
 // provisionScenarioTerminal creates the terminal a scenario run is built on:
@@ -1206,6 +1204,17 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 		return
 	}
 
+	sc.respondLaunched(ctx, session, decision)
+}
+
+// respondLaunched answers a started run, and records on it why it went where
+// it did, for the trainer who reads which learners the quota moved.
+func (sc *scenarioLaunchController) respondLaunched(ctx *gin.Context, session *models.ScenarioSession, decision services.MachineDecision) {
+	if decision.Reason != "" {
+		if err := sc.db.Model(session).Update("machine_reason", decision.Reason).Error; err != nil {
+			slog.Warn("could not record why the run went where it did", "session_id", session.ID, "err", err)
+		}
+	}
 	resp := sc.launchResponse(session)
 	resp.MachineReason = decision.Reason
 	ctx.JSON(http.StatusOK, resp)

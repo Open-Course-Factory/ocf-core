@@ -389,6 +389,7 @@ func (s *ScenarioSessionService) startRun(userID string, scenario *models.Scenar
 		UserID:            userID,
 		TerminalSessionID: &terminalSessionID,
 		Machine:           MachineOfTerminal(terminalSessionID),
+		SelfReported:      terminalModels.SessionCapabilities(terminalSessionID).LearnerOwnsMachine,
 		CurrentStep:       startOrder,
 		Status:            "active",
 		StartedAt:         now,

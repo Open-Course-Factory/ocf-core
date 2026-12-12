@@ -46,6 +46,13 @@ type ScenarioSession struct {
 	// It restates the terminal id's prefix (MachineOfTerminal), kept because
 	// clients read it on the session (json "machine"): dropping it changes the API.
 	Machine string `gorm:"type:varchar(20);default:'incus'" json:"machine"`
+	// MachineReason is why the run went to Machine when the plan's table
+	// alone does not say (services.MachineReasonQuota); "" otherwise.
+	MachineReason string `gorm:"type:varchar(20);not null;default:''" json:"machine_reason,omitempty"`
+	// SelfReported: the run started on a machine its learner holds
+	// (Capabilities.LearnerOwnsMachine), where they could fake any check.
+	// Kept when the run moves on: the steps it validated there stay theirs.
+	SelfReported      bool       `gorm:"not null;default:false" json:"self_reported"`
 	CurrentStep       int        `gorm:"default:0" json:"current_step"`
 	Status            string     `gorm:"type:varchar(50);default:'active'" json:"status"` // provisioning, active, completed, abandoned, setup_failed
 	ProvisioningPhase string     `gorm:"type:varchar(50);default:''" json:"provisioning_phase,omitempty"`

@@ -63,6 +63,7 @@ func TestLaunchLab_InTheBrowser_OneLabRunInTheTab(t *testing.T) {
 	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
 	assert.Equal(t, models.ScenarioMachineLocal, run.Machine)
 	assert.Equal(t, main.SessionID, *run.TerminalSessionID)
+	assert.True(t, run.SelfReported, "its checks run on machines the learner holds")
 }
 
 // The page boots a browser lab run from its info: each machine's console in
