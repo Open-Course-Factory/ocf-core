@@ -628,3 +628,24 @@ func TestDeleteScenario_ViaGenericRoute_DeniedLeavesRunsAndAssignments(t *testin
 	assert.Equal(t, int64(1), assignments, "a refused delete must not drop assignments")
 	require.NoError(t, db.First(&models.Scenario{}, "id = ?", scenario.ID).Error, "scenario must still exist")
 }
+
+// Archiving a scenario already archived runs no hook. The outsider must get
+// what GET /scenarios/:id gives them: the redacted scenario, never its setup
+// script or steps.
+func TestArchiveScenario_NoOpByOutsider_AnswersAsGet(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := createTestOrg(t, db, "org-owner")
+	scenario := createTestScenarioForOrg(t, db, orgID, "archive-noop")
+	require.NoError(t, db.Model(scenario).Update("setup_script", "echo secret-setup").Error)
+	require.NoError(t, db.Model(scenario).Update("archived_at", time.Now()).Error)
+
+	router := setupArchiveRouter(t, db, "outsider", []string{"member"})
+	noop := postArchive(t, router, scenario.ID, "archive")
+	get := httptest.NewRecorder()
+	router.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/v1/scenarios/"+scenario.ID.String(), nil))
+
+	assert.Equal(t, get.Code, noop.Code)
+	assert.NotContains(t, noop.Body.String(), "secret-setup")
+	assert.NotContains(t, noop.Body.String(), "Do step 1")
+	assert.JSONEq(t, get.Body.String(), noop.Body.String())
+}
