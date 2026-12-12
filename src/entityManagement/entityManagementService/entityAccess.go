@@ -60,3 +60,10 @@ func describeOperation(entityName, method string, roles entityManagementInterfac
 	}
 	return notOffered
 }
+
+// offersArchive reports whether an archivable entity gets its archive and
+// unarchive actions: they follow the update rule, so an entity that declares
+// Access without one offers no archiving to anyone.
+func offersArchive(declared *access.EntityAccess) bool {
+	return declared == nil || declared.RuleFor("PATCH") != nil
+}

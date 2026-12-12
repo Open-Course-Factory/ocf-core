@@ -105,3 +105,13 @@ func TestRegisterTypedEntity_ArchivableWithAccess_ArchiveActionsFollowTheUpdateR
 		assert.Equal(t, rules.AnyMember().Describe(), route.Access, route.Path)
 	}
 }
+
+func TestRegisterTypedEntity_ArchivableWithoutUpdateRule_OffersNoArchiveAction(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access:     &access.EntityAccess{Read: rules.AnyMember(), Create: rules.AdminOnly()},
+		Archivable: true,
+	})
+
+	assert.Empty(t, ems.GlobalEntityRegistrationService.GetActions("AccessThing"))
+	assert.Empty(t, access.RouteRegistry.GetReference().Categories)
+}
