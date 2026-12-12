@@ -80,6 +80,15 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		}
 	}
 
+	readable, err := genericController.declaredReadAdmits(ctx, entityName, id, entity)
+	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
+		return
+	}
+	if !readable {
+		errors.HandleError(http.StatusNotFound, &errors.APIError{ErrorMessage: "Entity Not Found"}, ctx)
+		return
+	}
+
 	allowed, err := genericController.mayReadItem(ctx, entityName, id, entity)
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return

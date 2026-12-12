@@ -113,3 +113,15 @@ func TestDeclaredReadScope_ArrayOwnerList_HidesOtherUsersRows(t *testing.T) {
 
 	assert.Equal(t, []string{"A one"}, listReadRuleNoteLabels(t, readRuleNoteRouter(db, "user-A", "member")))
 }
+
+func TestDeclaredReadScope_GetOtherUsersRow_Returns404(t *testing.T) {
+	db := registerReadRuleNote(t, rules.Owner("AuthorID"))
+	mine := seedReadRuleNote(t, db, "user-A", "A one")
+	theirs := seedReadRuleNote(t, db, "user-B", "B one")
+	r := readRuleNoteRouter(db, "user-A", "member")
+
+	other := doArrayGET(r, "/api/v1/read-rule-notes/"+theirs.ID.String())
+	assert.Equal(t, http.StatusNotFound, other.Code)
+	assert.NotContains(t, other.Body.String(), "B one")
+	assert.Equal(t, http.StatusOK, doArrayGET(r, "/api/v1/read-rule-notes/"+mine.ID.String()).Code)
+}
