@@ -62,6 +62,10 @@ func (h serverHost) SetPort(run RunRef, machine, port string, connected bool) er
 	return h.proxy.setLabPort(run.LabRunID, machine, port, connected, run.UserAPIKey)
 }
 
+func (h serverHost) SetNetwork(run RunRef, enabled bool) error {
+	return h.proxy.setSessionNetworkInAPI(run.SessionID, enabled)
+}
+
 func (h serverHost) PortStates(run RunRef) (*dto.LabState, error) {
 	return h.proxy.labState(run.LabRunID, run.UserAPIKey)
 }

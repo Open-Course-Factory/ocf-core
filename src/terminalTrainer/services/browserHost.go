@@ -96,6 +96,12 @@ func (h browserHost) SetPort(run RunRef, machine, port string, connected bool) e
 	return nil
 }
 
+// SetNetwork: a machine in the browser reaches the internet through core's
+// relays only, and the recorded cut is what stops them: no new relay token
+// (LocalMachineRelayFor), and the relays close the machine at their next log
+// push (EndedLocalMachines).
+func (browserHost) SetNetwork(RunRef, bool) error { return nil }
+
 // PortStates reads the run's cables from its machines' rows; the page's
 // switch can cut any of them.
 func (h browserHost) PortStates(run RunRef) (*dto.LabState, error) {

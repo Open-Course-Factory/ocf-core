@@ -353,7 +353,7 @@ func (s *ParticipantControlsService) SetNetwork(actor ControlActor, targetUserID
 
 // withTheirLabRunsMachines adds to sessionIDs every other machine of the lab
 // runs they are machines of: a lab run is cut, or restored, as a whole —
-// tt-backend unplugs each machine's internet port in turn.
+// each machine's runtime cuts its internet in turn (MachineHost.SetNetwork).
 func withTheirLabRunsMachines(db *gorm.DB, sessionIDs []string) ([]string, error) {
 	all := make([]string, 0, len(sessionIDs))
 	for _, sessionID := range sessionIDs {
@@ -370,7 +370,8 @@ func (s *ParticipantControlsService) toggleNetwork(t models.Terminal, enabled bo
 	if !enabled {
 		s.dropExposedPorts(t.SessionID)
 	}
-	if err := s.proxy.setSessionNetworkInAPI(t.SessionID, enabled); err != nil {
+	host := newMachineHosts(s.proxy, s.db).ForSession(t.SessionID)
+	if err := host.SetNetwork(RunRefOf(&t), enabled); err != nil {
 		code := "network_toggle_failed"
 		var toggleErr *NetworkToggleError
 		if errors.As(err, &toggleErr) && toggleErr.Code != "" {

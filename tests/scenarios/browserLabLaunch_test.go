@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	auditModels "soli/formations/src/audit/models"
 	configModels "soli/formations/src/configuration/models"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
@@ -366,4 +367,30 @@ func TestLaunchLab_InTheBrowser_TwoDesktops_TheMainMachinesIsShown(t *testing.T)
 		assert.Equal(t, map[string]string{"kind": "in_page"}, router.Console)
 		assert.Empty(t, router.Apps)
 	}
+}
+
+// A trainer's internet cut reaches a browser lab run: no server is asked, the
+// cut is recorded on every machine, and the relay is told to close them all
+// (the relay's log push answers them as ended).
+func TestBrowserLabRun_TrainerCut_RecordedAndTheRelayClosesIt(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	require.NoError(t, f.db.AutoMigrate(&auditModels.AuditLog{}), "a trainer's cut is audited")
+	addInternetGateway(t, f)
+	require.Equal(t, http.StatusOK, f.launch(t).Code, "the run starts")
+	machines := f.labTerminals(t)
+	gateway := machines["gw"]
+
+	results, err := terminalServices.NewParticipantControlsService(f.db).SetNetwork(
+		terminalServices.ControlActor{UserID: "trainer", IsAdmin: true}, f.learner, terminalServices.GlobalControlScope(),
+		false, []string{gateway.SessionID})
+
+	require.NoError(t, err)
+	assert.NotContains(t, f.tt.otherCalls, "POST /1.0/admin/sessions/"+gateway.SessionID+"/network", "no server holds a browser machine")
+	for _, result := range results {
+		assert.True(t, result.OK || result.Skipped, "%+v", result)
+	}
+	var stored terminalModels.Terminal
+	require.NoError(t, f.db.First(&stored, "session_id = ?", gateway.SessionID).Error)
+	assert.True(t, stored.NetworkDisabled, "the cut is recorded")
+	assert.Equal(t, []string{gateway.SessionID}, terminalServices.EndedLocalMachines(f.db, []string{gateway.SessionID}))
 }

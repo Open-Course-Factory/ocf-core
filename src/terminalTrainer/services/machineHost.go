@@ -67,6 +67,9 @@ type MachineHost interface {
 	BuildComplete(run RunRef) error
 	// SetPort plugs or unplugs port of machine in a lab run.
 	SetPort(run RunRef, machine, port string, connected bool) error
+	// SetNetwork cuts (enabled false) or restores a machine's internet where
+	// the runtime holds it. The caller records the cut (Terminal.NetworkDisabled).
+	SetNetwork(run RunRef, enabled bool) error
 	// PortStates is whether each port of each machine of a lab run is
 	// connected, and whether the run's backend lets the learner rewire them.
 	PortStates(run RunRef) (*dto.LabState, error)
