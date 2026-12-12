@@ -170,3 +170,34 @@ func TestContinueOnServers_NoRoomOnTheServers_TheBrowserRunIsLeftAlone(t *testin
 	require.NoError(t, f.db.First(&browserRow, "session_id = ?", *browserRun.TerminalSessionID).Error)
 	assert.Equal(t, terminalModels.StateRunning, browserRow.State)
 }
+
+// canContinueOnServers is what the run info tells the page about the move.
+func (f labRunFixture) canContinueOnServers(t *testing.T) any {
+	t.Helper()
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+f.learnersRun(t).ID.String()+"/info", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	return info["can_continue_on_servers"]
+}
+
+// The page offers "continue on the servers" only where the move works: a run
+// on the learner's device of a lab that may run on a server.
+func TestSessionInfo_SaysWhetherTheRunCanContinueOnServers(t *testing.T) {
+	t.Run("a browser run of a lab for both", func(t *testing.T) {
+		f := newBothRuntimesLab(t)
+		require.Equal(t, http.StatusOK, f.launch(t).Code)
+		assert.Equal(t, true, f.canContinueOnServers(t))
+	})
+	t.Run("a browser run of a lab for the browser only", func(t *testing.T) {
+		f := newBrowserLabFixture(t)
+		require.Equal(t, http.StatusOK, f.launch(t).Code)
+		assert.Equal(t, false, f.canContinueOnServers(t))
+	})
+	t.Run("a run on the servers", func(t *testing.T) {
+		f := newLabRunFixture(t, true)
+		require.Equal(t, http.StatusOK, f.launch(t).Code)
+		assert.Equal(t, false, f.canContinueOnServers(t))
+	})
+}

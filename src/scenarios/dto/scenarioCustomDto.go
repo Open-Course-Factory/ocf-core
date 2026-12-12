@@ -60,6 +60,10 @@ type SessionResponse struct {
 	// Relay is how that machine reaches the internet; absent, it stays
 	// offline (terminalServices.LocalMachineRelayFor).
 	Relay *terminalDto.LocalMachineRelayAccess `json:"relay,omitempty"`
+	// CanContinueOnServers is whether POST /scenario-sessions/:id/continue-on-servers
+	// can move this run (services.MayContinueOnServers); the launch's own
+	// refusals, such as the budget, may still answer it.
+	CanContinueOnServers bool `json:"can_continue_on_servers"`
 	// GroupName, ParentGroupName, OrganizationName and DueAt describe the
 	// assignment the run goes through (services.RunAssignmentOf). Each is
 	// absent when it does not apply, and a run with no assignment has none.

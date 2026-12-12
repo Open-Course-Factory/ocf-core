@@ -332,6 +332,12 @@ func MachineMayRunLocally(machine string) bool {
 	return machine == ScenarioMachineLocal || machine == ScenarioMachineByAccount
 }
 
+// MachineMayRunOnServers is whether a scenario of this Machine value runs on
+// a server, for some plan or device; a Local one only ever runs in the browser.
+func MachineMayRunOnServers(machine string) bool {
+	return machine != ScenarioMachineLocal
+}
+
 // SettingProblem is what is wrong with one of a scenario's settings.
 type SettingProblem struct {
 	Field, Problem string

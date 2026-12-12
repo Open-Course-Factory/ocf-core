@@ -323,3 +323,17 @@ func organizationsAssigningTo(db *gorm.DB, userID string, scenarioID uuid.UUID) 
 		Pluck("COALESCE(class_groups.organization_id, scenario_assignments.organization_id)", &orgIDs).Error
 	return orgIDs, err
 }
+
+// RunOnLearnersDevice is whether run's machines run on the learner's device
+// (Capabilities.NeedsDeviceFit), which may not carry them.
+func RunOnLearnersDevice(run *models.ScenarioSession) bool {
+	return terminalModels.RuntimeCapabilities(run.Machine, false).NeedsDeviceFit
+}
+
+// MayContinueOnServers is whether run of lab may go on on the servers in the
+// same attempt (continue-on-servers): its world may be built again, it runs
+// on the learner's device, and the lab may run on a server. The launch's own
+// refusals (access, plan, budget) still apply when it moves.
+func MayContinueOnServers(run *models.ScenarioSession, lab *models.Scenario) bool {
+	return Reprovisionable(run.Status) && RunOnLearnersDevice(run) && models.MachineMayRunOnServers(lab.Machine)
+}
