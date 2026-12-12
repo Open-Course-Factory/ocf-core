@@ -2,7 +2,6 @@ package payment_tests
 
 import (
 	"fmt"
-	"os"
 	"runtime"
 	"sync"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/services"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -28,21 +28,7 @@ import (
 func setupBulkLicensePostgresDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	env := func(key, def string) string {
-		if v := os.Getenv(key); v != "" {
-			return v
-		}
-		return def
-	}
-	dsn := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s connect_timeout=5",
-		env("POSTGRES_HOST", "localhost"),
-		env("POSTGRES_PORT", "5432"),
-		env("POSTGRES_USER", "postgres"),
-		env("POSTGRES_PASSWORD", "postgres"),
-		env("POSTGRES_DB", "ocf_test"),
-		env("POSTGRES_SSLMODE", "disable"),
-	)
+	dsn := testTools.PostgresDSN()
 
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),

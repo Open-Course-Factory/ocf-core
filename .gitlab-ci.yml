@@ -284,6 +284,8 @@ test:auth:
       echo "Services ready"
   script:
     - go test -v -tags integration -count=1 -timeout=120s ./tests/auth/... > auth_tests.log 2>&1 || TEST_RC=$?
+    # PostgreSQL-only SQL of the entity rules, against this job's postgres-test.
+    - go test -v -count=1 -timeout=120s ./tests/entityRulesPostgres/ >> auth_tests.log 2>&1 || TEST_RC=$?
     - cat auth_tests.log
     - go-junit-report -in auth_tests.log -set-exit-code > auth_report.xml || TEST_RC=${TEST_RC:-1}
     - exit ${TEST_RC:-0}
