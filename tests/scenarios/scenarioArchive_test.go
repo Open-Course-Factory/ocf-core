@@ -628,3 +628,52 @@ func TestDeleteScenario_ViaGenericRoute_DeniedLeavesRunsAndAssignments(t *testin
 	assert.Equal(t, int64(1), assignments, "a refused delete must not drop assignments")
 	require.NoError(t, db.First(&models.Scenario{}, "id = ?", scenario.ID).Error, "scenario must still exist")
 }
+
+// Archiving a scenario already archived runs no hook. The outsider must get
+// what GET /scenarios/:id gives them: the redacted scenario, never its setup
+// script or steps.
+func TestArchiveScenario_NoOpByOutsider_AnswersAsGet(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := createTestOrg(t, db, "org-owner")
+	scenario := createTestScenarioForOrg(t, db, orgID, "archive-noop")
+	require.NoError(t, db.Model(scenario).Update("setup_script", "echo secret-setup").Error)
+	require.NoError(t, db.Model(scenario).Update("archived_at", time.Now()).Error)
+
+	router := setupArchiveRouter(t, db, "outsider", []string{"member"})
+	noop := postArchive(t, router, scenario.ID, "archive")
+	get := httptest.NewRecorder()
+	router.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/v1/scenarios/"+scenario.ID.String(), nil))
+
+	assert.Equal(t, get.Code, noop.Code)
+	assert.NotContains(t, noop.Body.String(), "secret-setup")
+	assert.NotContains(t, noop.Body.String(), "Do step 1")
+	assert.JSONEq(t, get.Body.String(), noop.Body.String())
+}
+
+// Unarchiving an ACTIVE lab, its normal state, is a no-op that runs no hook.
+// It used to return the full scenario, every question's answer and
+// explanation included (#293), to any member who knew the lab's ID.
+func TestUnarchiveScenario_NoOpOnActiveLab_AnswersAsGet(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := createTestOrg(t, db, "org-owner")
+	addOrgMember(t, db, orgID, "org-member", orgModels.OrgRoleMember)
+	scenario := createTestScenarioForOrg(t, db, orgID, "active-graded-lab")
+	require.NoError(t, db.Model(scenario).Update("setup_script", "echo secret-setup").Error)
+	require.NoError(t, db.Create(&models.ScenarioStepQuestion{
+		StepID: scenario.Steps[0].ID, Order: 1, QuestionText: "Which port?", QuestionType: "free_text",
+		CorrectAnswer: "secret-answer", Explanation: "secret-explanation",
+	}).Error)
+
+	for _, caller := range []string{"org-member", "outsider"} {
+		router := setupArchiveRouter(t, db, caller, []string{"member"})
+		noop := postArchive(t, router, scenario.ID, "unarchive")
+		get := httptest.NewRecorder()
+		router.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/v1/scenarios/"+scenario.ID.String(), nil))
+
+		assert.Equal(t, get.Code, noop.Code, caller)
+		assert.Equal(t, get.Body.String(), noop.Body.String(), caller)
+		for _, secret := range []string{"secret-answer", "secret-explanation", "secret-setup"} {
+			assert.NotContains(t, noop.Body.String(), secret, caller)
+		}
+	}
+}

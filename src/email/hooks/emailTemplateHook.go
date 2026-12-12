@@ -32,10 +32,15 @@ func NewEmailTemplateHook() hooks.Hook {
 
 func (h *EmailTemplateHook) Execute(ctx *hooks.HookContext) error {
 	if ctx.HookType == hooks.BeforeDelete {
-		if tmpl, ok := ctx.NewEntity.(*models.EmailTemplate); ok && tmpl.IsSystem {
+		if isSystemTemplate(ctx.NewEntity) {
 			return entityErrors.NewConflictError("cannot delete a system email template")
 		}
 		return nil
+	}
+	if ctx.HookType == hooks.BeforeUpdate && isSystemTemplate(ctx.OldEntity) && deactivates(ctx.NewEntity) {
+		// Password reset and verification mails are only sent from active
+		// templates: deactivating a system one would silently stop them.
+		return entityErrors.NewConflictError("cannot deactivate a system email template")
 	}
 
 	fields := map[string]string{}
@@ -58,6 +63,20 @@ func (h *EmailTemplateHook) Execute(ctx *hooks.HookContext) error {
 		}
 	}
 	return nil
+}
+
+func isSystemTemplate(entity any) bool {
+	tmpl, ok := entity.(*models.EmailTemplate)
+	return ok && tmpl.IsSystem
+}
+
+func deactivates(update any) bool {
+	fields, ok := update.(map[string]any)
+	if !ok {
+		return false
+	}
+	active, set := fields["is_active"].(bool)
+	return set && !active
 }
 
 func (h *EmailTemplateHook) ShouldExecute(ctx *hooks.HookContext) bool {

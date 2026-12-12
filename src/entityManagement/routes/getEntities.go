@@ -91,6 +91,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 	// NEW: Generic membership-based filtering
 	// Apply automatic user-based filtering for any entity with membership configuration
 	entityName := GetEntityNameFromPath(ctx.FullPath())
+	ClaimRegisteredFilters(ctx, entityName, filters)
 	if ems.GlobalEntityRegistrationService.HasMembershipConfig(entityName) {
 		userID := ctx.GetString("userId")
 		if userID != "" {
@@ -135,6 +136,10 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		filters[filterStrategies.VisibilityFieldScopeKey] = filterStrategies.FieldScope{Field: vis.Field, Value: true}
 	}
 
+	if scope := declaredReadScope(ctx, entityName); scope != nil {
+		filters[filterStrategies.ReadScopeKey] = scope
+	}
+
 	// Archive scope: list only. An archivable entity hides its archived rows
 	// unless the caller asks for them; get-by-id never hides one.
 	if archiveReadScope(ctx, entityName) {
@@ -172,7 +177,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		}
 
 		// Apply per-entity DTO redactor if registered.
-		if err := applyDtoRedactor(ctx, entityName, entitiesDto, genericController.db); err != nil {
+		if err := finishReadDtos(ctx, entityName, entitiesDto, genericController.db); err != nil {
 			errors.HandleError(http.StatusInternalServerError, err, ctx)
 			return
 		}
@@ -199,7 +204,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 	}
 
 	// Apply per-entity DTO redactor if registered.
-	if err := applyDtoRedactor(ctx, entityName, entitiesDto, genericController.db); err != nil {
+	if err := finishReadDtos(ctx, entityName, entitiesDto, genericController.db); err != nil {
 		errors.HandleError(http.StatusInternalServerError, err, ctx)
 		return
 	}
@@ -283,7 +288,7 @@ func applyDtoRedactor(ctx *gin.Context, entityName string, entitiesDto []any, db
 func (genericController genericController) getEntities(ctx *gin.Context, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, error) {
 	entityName := GetEntityNameFromPath(ctx.FullPath())
 
-	entitiesDto, total, shouldReturn := genericController.getEntitiesFromName(entityName, page, pageSize, filters, includes)
+	entitiesDto, total, shouldReturn := genericController.getEntitiesFromName(entityName, callerOf(ctx), page, pageSize, filters, includes)
 	if shouldReturn {
 		errors.Respond(ctx, http.StatusNotFound, "Entities not found")
 		return nil, 0, &errors.APIError{
@@ -294,7 +299,7 @@ func (genericController genericController) getEntities(ctx *gin.Context, page in
 	return entitiesDto, total, nil
 }
 
-func (genericController genericController) getEntitiesFromName(entityName string, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, bool) {
+func (genericController genericController) getEntitiesFromName(entityName string, caller access.Caller, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, bool) {
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
 	allEntitiesPages, total, err := genericController.genericService.GetEntities(entityModelInterface, page, pageSize, filters, includes)
 
@@ -307,6 +312,10 @@ func (genericController genericController) getEntitiesFromName(entityName string
 	if shouldReturn {
 		return nil, 0, true
 	}
+	if err := fillRowPermissions(entityName, caller, modelRows(allEntitiesPages), entitiesDto); err != nil {
+		utils.Error("%s", err.Error())
+		return nil, 0, true
+	}
 	return entitiesDto, total, false
 }
 
@@ -314,7 +323,7 @@ func (genericController genericController) getEntitiesFromName(entityName string
 func (genericController genericController) getEntitiesCursor(ctx *gin.Context, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, error) {
 	entityName := GetEntityNameFromPath(ctx.FullPath())
 
-	entitiesDto, nextCursor, hasMore, total, shouldReturn := genericController.getEntitiesCursorFromName(entityName, cursor, limit, filters, includes)
+	entitiesDto, nextCursor, hasMore, total, shouldReturn := genericController.getEntitiesCursorFromName(entityName, callerOf(ctx), cursor, limit, filters, includes)
 	if shouldReturn {
 		errors.Respond(ctx, http.StatusNotFound, "Entities not found")
 		return nil, "", false, 0, &errors.APIError{
@@ -326,7 +335,7 @@ func (genericController genericController) getEntitiesCursor(ctx *gin.Context, c
 }
 
 // getEntitiesCursorFromName retrieves entities by name using cursor-based pagination
-func (genericController genericController) getEntitiesCursorFromName(entityName string, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, bool) {
+func (genericController genericController) getEntitiesCursorFromName(entityName string, caller access.Caller, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, bool) {
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
 	allEntitiesPages, nextCursor, hasMore, total, err := genericController.genericService.GetEntitiesCursor(entityModelInterface, cursor, limit, filters, includes)
 
@@ -337,6 +346,10 @@ func (genericController genericController) getEntitiesCursorFromName(entityName 
 
 	entitiesDto, shouldReturn := genericController.genericService.GetDtoArrayFromEntitiesPages(allEntitiesPages, entityModelInterface, entityName)
 	if shouldReturn {
+		return nil, "", false, 0, true
+	}
+	if err := fillRowPermissions(entityName, caller, modelRows(allEntitiesPages), entitiesDto); err != nil {
+		utils.Error("%s", err.Error())
 		return nil, "", false, 0, true
 	}
 	return entitiesDto, nextCursor, hasMore, total, false

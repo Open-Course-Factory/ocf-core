@@ -58,6 +58,9 @@ type EntityRegistrationService struct {
 	itemReadScoped      map[string]bool
 	entityActions       map[string][]entityManagementInterfaces.ActionConfig
 	archivable          map[string]bool
+	computed            map[string]ComputedFields
+	filters             map[string]map[string]entityManagementInterfaces.Filter
+	declaredAccess      map[string]*access.EntityAccess
 }
 
 func NewEntityRegistrationService() *EntityRegistrationService {
@@ -78,6 +81,9 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 		itemReadScoped:      make(map[string]bool),
 		entityActions:       make(map[string][]entityManagementInterfaces.ActionConfig),
 		archivable:          make(map[string]bool),
+		computed:            make(map[string]ComputedFields),
+		filters:             make(map[string]map[string]entityManagementInterfaces.Filter),
+		declaredAccess:      make(map[string]*access.EntityAccess),
 	}
 }
 
@@ -99,6 +105,9 @@ func (s *EntityRegistrationService) Reset() {
 	s.itemReadScoped = make(map[string]bool)
 	s.entityActions = make(map[string][]entityManagementInterfaces.ActionConfig)
 	s.archivable = make(map[string]bool)
+	s.computed = make(map[string]ComputedFields)
+	s.filters = make(map[string]map[string]entityManagementInterfaces.Filter)
+	s.declaredAccess = make(map[string]*access.EntityAccess)
 }
 
 // UnregisterEntity removes all registrations for a specific entity
@@ -119,6 +128,9 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 	delete(s.itemReadScoped, name)
 	delete(s.entityActions, name)
 	delete(s.archivable, name)
+	delete(s.computed, name)
+	delete(s.filters, name)
+	delete(s.declaredAccess, name)
 }
 
 func (s *EntityRegistrationService) RegisterEntityInterface(name string, entityType any) {
@@ -305,17 +317,19 @@ var memberWriteRoutes = []struct {
 func (s *EntityRegistrationService) MemberWritesWithoutBeforeHook() []string {
 	var unguarded []string
 	for name, roles := range s.entityRoles {
+		if declared := s.declaredAccess[name]; declared != nil {
+			unguarded = append(unguarded, declaredMemberWritesWithoutBeforeHook(name, *declared)...)
+			unguarded = append(unguarded, s.declaredArchivesWithoutBeforeHook(name, *declared)...)
+			continue
+		}
 		config := s.swaggerConfigs[name]
 		if config == nil {
 			continue // no SwaggerConfig, no generic CRUD route mounted
 		}
-		// A member's generic create grants them PATCH and DELETE on that row
-		// (AddDefaultAccessesForEntity), whatever the declared roles say.
 		memberCreates := config.Create != nil && (!config.Create.Security || memberHasMethod(roles, "POST"))
 		for _, route := range memberWriteRoutes {
 			op := route.operation(config)
-			creatorGranted := memberCreates && route.method != "POST"
-			if op == nil || (op.Security && !creatorGranted && !memberHasMethod(roles, route.method)) {
+			if op == nil || !memberMayCall(route.method, !op.Security || memberHasMethod(roles, route.method), memberCreates) {
 				continue
 			}
 			if len(hooks.GlobalHookRegistry.GetHooks(name, route.hookType)) == 0 {
@@ -325,6 +339,14 @@ func (s *EntityRegistrationService) MemberWritesWithoutBeforeHook() []string {
 	}
 	sort.Strings(unguarded)
 	return unguarded
+}
+
+// memberMayCall reports whether a member reaches a mounted write route: the
+// method is granted to members, or they may create rows, since a member's
+// generic create grants them PATCH and DELETE on that row
+// (AddDefaultAccessesForEntity), whatever the declared roles or rules say.
+func memberMayCall(method string, memberGranted, memberCreates bool) bool {
+	return memberGranted || (memberCreates && method != "POST")
 }
 
 // WarnMemberWritesWithoutBeforeHook logs one warning per unguarded member write.
@@ -608,6 +630,7 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	service.RegisterOwnershipConfig(name, reg.OwnershipConfig)
 	service.RegisterVisibilityScope(name, reg.VisibilityScope)
 	service.RegisterDefaultIncludes(name, reg.DefaultIncludes)
+	registerPageExtensions(service, name, reg)
 
 	// Swagger config
 	if reg.SwaggerConfig != nil {
@@ -617,6 +640,13 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 		service.RegisterSwaggerConfig(name, reg.SwaggerConfig)
 	} else {
 		appUtils.Debug("Entity %s registered without Swagger documentation", name)
+	}
+
+	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
+	checkRulesAgainstModel(name, reg.Access, *new(M))
+	if reg.Access != nil {
+		service.declaredAccess[name] = reg.Access
+		documentDeclaredAccess(reg.SwaggerConfig, *reg.Access)
 	}
 
 	// Store entity roles for security admin panel
@@ -629,16 +659,18 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	// only: Layer 2 does not enforce them, the entity's hooks do.
 	access.RouteRegistry.RegisterEntity(access.EntityCRUDPermissions{
 		Entity: name,
-		Create: deriveAccessRule(reg.Roles, "POST", name, reg.OwnershipConfig),
-		Read:   deriveAccessRule(reg.Roles, "GET", name, reg.OwnershipConfig),
-		Update: deriveAccessRule(reg.Roles, "PATCH", name, reg.OwnershipConfig),
-		Delete: deriveAccessRule(reg.Roles, "DELETE", name, reg.OwnershipConfig),
+		Create: describeOperation(name, "POST", reg.Roles, reg.OwnershipConfig, reg.Access),
+		Read:   describeOperation(name, "GET", reg.Roles, reg.OwnershipConfig, reg.Access),
+		Update: describeOperation(name, "PATCH", reg.Roles, reg.OwnershipConfig, reg.Access),
+		Delete: describeOperation(name, "DELETE", reg.Roles, reg.OwnershipConfig, reg.Access),
 	})
 
 	if reg.Archivable {
 		assertModelIsArchivable[M](name)
 		service.RegisterArchivable(name, true)
-		reg.Actions = append(reg.Actions, archiveActions(name, reg.Roles, reg.OwnershipConfig, *new(O))...)
+		if offersArchive(reg.Access) {
+			reg.Actions = append(reg.Actions, archiveActions(name, reg.Roles, reg.OwnershipConfig, reg.Access, *new(O))...)
+		}
 	}
 
 	// Store custom actions and set up their Layer 1 / Layer 2 access policies.
@@ -707,12 +739,18 @@ func SetArchiveActionHandlerFactory(f func(entityName string, archive bool) enti
 // Role and Access are derived from the entity's PATCH permission: whoever may
 // update the row may archive it, at both layers. Entity-specific refusals
 // belong in a BeforeArchive hook.
-func archiveActions(entityName string, roles entityManagementInterfaces.EntityRoles, ownership *access.OwnershipConfig, responseDto any) []entityManagementInterfaces.ActionConfig {
+func archiveActions(entityName string, roles entityManagementInterfaces.EntityRoles, ownership *access.OwnershipConfig, declared *access.EntityAccess, responseDto any) []entityManagementInterfaces.ActionConfig {
 	role := access.RoleAdministrator
 	if memberHasMethod(roles, "PATCH") {
 		role = access.RoleMember
 	}
-	accessRule := deriveAccessRule(roles, "PATCH", entityName, ownership)
+	accessRule := describeOperation(entityName, "PATCH", roles, ownership, declared)
+	if declared != nil {
+		// The entity's rule hook enforces the update rule on BeforeArchive and
+		// BeforeUnarchive; Layer 2 only documents it, so the rule is never
+		// checked from a second copy that could disagree.
+		accessRule = access.AccessRule{Type: access.Public, Description: accessRule.Description}
+	}
 
 	action := func(name, description string, archive bool) entityManagementInterfaces.ActionConfig {
 		return entityManagementInterfaces.ActionConfig{

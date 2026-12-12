@@ -186,18 +186,18 @@ func TestRegisterOwnershipHooks_RealEntities_WireExpectedWriteHooks(t *testing.T
 	terminalRegistration.RegisterTerminal(svc)
 	scenarioRegistration.RegisterScenarioSession(svc)
 	authRegistration.RegisterUserSettings(svc)
-	paymentRegistration.RegisterBillingAddress(svc)
 	paymentRegistration.RegisterPaymentMethod(svc)
 	paymentRegistration.RegisterUserSubscription(svc)
 
 	ems.RegisterOwnershipHooks(db)
 
 	// entityName → the exact set of write hooks it must have after the pass.
+	// Entities that declare Access are checked from their rules instead, by
+	// TestRuleHooks_RealRegistry_GuardExactlyTheNarrowingWrites.
 	expected := map[string][]hooks.HookType{
 		"Terminal":         {hooks.BeforeCreate, hooks.BeforeUpdate},
 		"ScenarioSession":  {}, // read-only for members: runs are created by the launch routes
 		"UserSetting":      {hooks.BeforeUpdate},
-		"BillingAddress":   {hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
 		"PaymentMethod":    {hooks.BeforeUpdate, hooks.BeforeDelete}, // no generic create route
 		"UserSubscription": {hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
 	}

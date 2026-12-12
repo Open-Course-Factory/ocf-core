@@ -42,8 +42,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	entityManagementController "soli/formations/src/entityManagement/routes"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementController "soli/formations/src/entityManagement/routes"
 	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
@@ -87,8 +88,11 @@ func setupScenarioReadAuthzTest(t *testing.T, db *gorm.DB, userID string, roles 
 	scenarioRegistration.RegisterScenario(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioStep(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioStepQuestion(ems.GlobalEntityRegistrationService)
+	originalDB := sqldb.DB
+	sqldb.DB = db
 	t.Cleanup(func() {
 		ems.GlobalEntityRegistrationService = originalSvc
+		sqldb.DB = originalDB
 	})
 
 	gen := entityManagementController.NewGenericController(db, nil)

@@ -1,6 +1,7 @@
 package entityManagementInterfaces
 
 import (
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	access "soli/formations/src/auth/access"
@@ -17,6 +18,12 @@ type TypedEntityConverters[M any, C any, E any, O any] struct {
 	ModelToDto func(*M) (O, error)
 	DtoToModel func(C) *M
 	DtoToMap   func(E) map[string]any
+	// After runs once DtoToModel has built the model, for defaults and
+	// nested rows a field-by-field copy cannot set.
+	After func(C, *M)
+	// Extra adds to the update map the keys that are not columns of M, once
+	// DtoToMap has filled the columns.
+	Extra func(E, map[string]any)
 }
 
 // TypedEntityRegistration holds the full registration config for an entity.
@@ -53,4 +60,18 @@ type TypedEntityRegistration[M any, C any, E any, O any] struct {
 	// is mounted by the route generator and gets its Layer 1 / Layer 2 policies
 	// registered from Role/Access at registration time.
 	Actions []ActionConfig `json:"-"`
+
+	// Computed fills output fields that need more than the row, once per page:
+	// the generic GET handlers call it with every DTO of a list page, or with
+	// the one DTO of GET /:id. It runs after conversion and before the DTO
+	// redactor, so a field the redactor hides cannot come back. Batch the
+	// queries over items; read the database from sqldb.DB.
+	Computed func(c *gin.Context, items []*O) error `json:"-"`
+	// Filters are list query parameters, by name, that the entity turns into SQL.
+	Filters map[string]Filter `json:"-"`
+
+	// Access declares who may do what, once: the Casbin policies, the roles the
+	// security panel shows and the permissions page are derived from it. An
+	// entity sets Access or Roles, never both (refused at boot).
+	Access *access.EntityAccess `json:"-"`
 }

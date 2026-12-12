@@ -4,6 +4,7 @@ package swagger
 import (
 	"fmt"
 	"log"
+	"maps"
 	"reflect"
 	"strings"
 
@@ -45,15 +46,22 @@ func SetPlanChainBuilder(builder func(entityManagementInterfaces.PlanRequirement
 }
 
 // RegisterDocumentedRoutes enregistre toutes les routes documentées. CRUD routes
-// stay gated on the entity having a SwaggerConfig; custom actions are mounted for
-// every entity that declares them, even without a SwaggerConfig.
+// come from the entity's Access rules when it declares them, else they stay
+// gated on its SwaggerConfig; custom actions are mounted for every entity that
+// declares them, even without a SwaggerConfig.
 func (srg *SwaggerRouteGenerator) RegisterDocumentedRoutes(router *gin.RouterGroup, authMiddleware gin.HandlerFunc, identifyMiddleware gin.HandlerFunc) {
 	service := ems.GlobalEntityRegistrationService
 	swaggerConfigs := service.GetAllSwaggerConfigs()
 	allActions := service.GetAllActions()
 
+	declaredAccess := service.GetAllDeclaredAccess()
+	for entityName, declared := range declaredAccess {
+		srg.registerDeclaredEntityRoutes(router, entityName, *declared, authMiddleware, identifyMiddleware)
+	}
 	for entityName, config := range swaggerConfigs {
-		srg.registerEntityRoutes(router, entityName, config, authMiddleware, identifyMiddleware)
+		if declaredAccess[entityName] == nil {
+			srg.registerEntityRoutes(router, entityName, config, authMiddleware, identifyMiddleware)
+		}
 	}
 
 	for entityName, actions := range allActions {
@@ -377,6 +385,14 @@ func (dg *DocumentationGenerator) generateSchemaFromStruct(structInstance any) m
 
 		jsonTag := field.Tag.Get("json")
 		bindingTag := field.Tag.Get("binding")
+
+		// An untagged embedded struct is flattened by encoding/json, so its
+		// fields belong to this schema (e.g. access.WithPermissions).
+		if field.Anonymous && jsonTag == "" && field.Type.Kind() == reflect.Struct {
+			embedded := dg.generateSchemaFromStruct(reflect.New(field.Type).Interface())
+			maps.Copy(properties, embedded["properties"].(map[string]any))
+			continue
+		}
 
 		// Ignorer les champs avec json:"-"
 		if jsonTag == "-" {

@@ -116,10 +116,8 @@ func RegisterScenarioStepQuestion(service *ems.EntityRegistrationService) {
 					Security:    true,
 				},
 			},
+			// A new computed field must run alongside hideQuestionAnswerKeys, never replace it: the answer keys would leak.
+			Computed: hideQuestionAnswerKeys,
 		},
 	)
-
-	// Register the read-time redactor so the generic GET handlers strip
-	// CorrectAnswer + Explanation from non-managers (issue #293).
-	service.RegisterDtoRedactor("ScenarioStepQuestion", scenarioStepQuestionRedactor)
 }

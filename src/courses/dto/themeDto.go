@@ -17,9 +17,11 @@ type ThemeOutput struct {
 	UpdatedAt        string `json:"updatedAt"`
 }
 
+// EditThemeInput is a sparse PATCH: a nil field was not sent and is left alone.
+// The json names are the keys of the themes store fieldList in ocf-front.
 type EditThemeInput struct {
-	Name             string `json:"name"`
-	Repository       string `json:"repository"`
-	RepositoryBranch string `json:"repositoryBranch"`
-	Size             string `json:"size"`
+	Name             *string `json:"name"`
+	Repository       *string `json:"repository"`
+	RepositoryBranch *string `json:"repositoryBranch"`
+	Size             *string `json:"size"`
 }

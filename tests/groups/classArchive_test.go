@@ -645,3 +645,44 @@ func TestClassMigration_LegacyInactiveClassesBecomeArchived(t *testing.T) {
 	require.NoError(t, db.Exec("ALTER TABLE class_groups DROP COLUMN is_active").Error)
 	initialization.MigrateInactiveClassesToArchived(db)
 }
+
+// ---------------------------------------------------------------------------
+// Archiving a class already in that state runs no hook: the caller must still
+// be someone GET /class-groups/:id would answer.
+// ---------------------------------------------------------------------------
+
+func TestClassArchive_NoOpByOutsider_NotFoundWithoutTheClass(t *testing.T) {
+	env := setupClassArchiveEnv(t)
+	archived := seedClass(t, env.db, "secret-archived", "teacher-B", nil)
+	seedClassMember(t, env.db, archived.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
+	active := seedClass(t, env.db, "secret-active", "teacher-B", nil)
+	seedClassMember(t, env.db, active.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
+	env.as("teacher-B")
+	env.archive(t, archived.ID)
+
+	env.as("outsider-A")
+	for path, name := range map[string]string{
+		classGroupsPath + "/" + archived.ID.String() + "/archive": "secret-archived",
+		classGroupsPath + "/" + active.ID.String() + "/unarchive": "secret-active",
+	} {
+		rec := env.do(http.MethodPost, path, nil)
+		assert.Equal(t, http.StatusNotFound, rec.Code, path)
+		assert.NotContains(t, rec.Body.String(), name, path)
+		assert.NotContains(t, rec.Body.String(), "teacher-B", path)
+	}
+}
+
+func TestClassArchive_NoOpByMemberWhoMayReadIt_ReturnsTheClass(t *testing.T) {
+	env := setupClassArchiveEnv(t)
+	class := seedClass(t, env.db, "my-class", "teacher-B", nil)
+	seedClassMember(t, env.db, class.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
+	seedClassMember(t, env.db, class.ID, "learner-C", groupModels.GroupMemberRoleMember)
+	env.as("teacher-B")
+	env.archive(t, class.ID)
+
+	env.as("learner-C")
+	rec := env.do(http.MethodPost, classGroupsPath+"/"+class.ID.String()+"/archive", nil)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "my-class")
+}

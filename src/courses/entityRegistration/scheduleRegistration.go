@@ -28,6 +28,7 @@ func RegisterSchedule(service *ems.EntityRegistrationService) {
 						FrontMatterContent: input.FrontMatterContent,
 					}
 				},
+				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[dto.EditScheduleInput, models.Schedule](),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag: "schedules", EntityName: "Schedule",

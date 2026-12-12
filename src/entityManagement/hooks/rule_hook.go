@@ -1,0 +1,78 @@
+package hooks
+
+import (
+	"fmt"
+
+	access "soli/formations/src/auth/access"
+	entityErrors "soli/formations/src/entityManagement/errors"
+)
+
+// ruleHook enforces an entity's declared write rules (EntityAccess) on the
+// row the operation touches: the loaded row for update, delete, archive and
+// unarchive, the new row for create. It is the Access twin of ownershipHook.
+type ruleHook struct {
+	entityName string
+	rules      map[HookType]access.Rule
+}
+
+// writeHookMethods names the declared rule each Before hook enforces. Archive
+// and unarchive follow the update rule, through this hook rather than a second
+// copy of the rule at Layer 2.
+var writeHookMethods = map[HookType]string{
+	BeforeCreate: "POST", BeforeUpdate: "PATCH", BeforeDelete: "DELETE",
+	BeforeArchive: "PATCH", BeforeUnarchive: "PATCH",
+}
+
+// NewRuleHook guards each declared write whose rule narrows who passes. Only a
+// rule that says it admits every member (access.AdmitsEveryMember: AnyMember,
+// Public) gets no hook: it would refuse no member, and
+// MemberWritesWithoutBeforeHook must keep reporting such a write as
+// unguarded. Any other rule, custom ones included, is guarded.
+func NewRuleHook(entityName string, declared access.EntityAccess) Hook {
+	rules := map[HookType]access.Rule{}
+	for hookType, method := range writeHookMethods {
+		if rule := declared.RuleFor(method); rule != nil && !access.AdmitsEveryMember(rule) {
+			rules[hookType] = rule
+		}
+	}
+	return &ruleHook{entityName: entityName, rules: rules}
+}
+
+func (h *ruleHook) GetName() string { return RuleHookName(h.entityName) }
+
+func (h *ruleHook) GetEntityName() string { return h.entityName }
+
+func (h *ruleHook) GetHookTypes() []HookType {
+	types := make([]HookType, 0, len(h.rules))
+	for hookType := range h.rules {
+		types = append(types, hookType)
+	}
+	return types
+}
+
+func (h *ruleHook) IsEnabled() bool { return true }
+
+func (h *ruleHook) GetPriority() int { return 10 }
+
+func (h *ruleHook) Execute(ctx *HookContext) error {
+	rule := h.rules[ctx.HookType]
+	if rule == nil {
+		return nil
+	}
+	caller := access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles}
+	row := ctx.NewEntity
+	if ctx.HookType == BeforeUpdate {
+		row = ctx.OldEntity // NewEntity is the patch
+	}
+	if stamp, ok := rule.(access.CreatorStamp); ok && ctx.HookType == BeforeCreate {
+		stamp.StampCreator(row, caller)
+	}
+	allowed, err := access.Admits(rule, caller, []any{row})
+	if err != nil {
+		return err
+	}
+	if len(allowed) != 1 || !allowed[0] { // a rule answering for no row refuses
+		return entityErrors.NewForbiddenError(fmt.Sprintf("permission denied on this %s, allowed: %s", h.entityName, rule.Describe().Description))
+	}
+	return nil
+}

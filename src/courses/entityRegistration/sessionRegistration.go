@@ -8,11 +8,11 @@ import (
 )
 
 func RegisterSession(service *ems.EntityRegistrationService) {
-	ems.RegisterTypedEntity[models.Session, dto.CreateSessionInput, dto.CreateSessionInput, dto.CreateSessionOutput](
+	ems.RegisterTypedEntity[models.Session, dto.CreateSessionInput, dto.EditSessionInput, dto.CreateSessionOutput](
 		service,
 		"Session",
-		entityManagementInterfaces.TypedEntityRegistration[models.Session, dto.CreateSessionInput, dto.CreateSessionInput, dto.CreateSessionOutput]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[models.Session, dto.CreateSessionInput, dto.CreateSessionInput, dto.CreateSessionOutput]{
+		entityManagementInterfaces.TypedEntityRegistration[models.Session, dto.CreateSessionInput, dto.EditSessionInput, dto.CreateSessionOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.Session, dto.CreateSessionInput, dto.EditSessionInput, dto.CreateSessionOutput]{
 				ModelToDto: func(model *models.Session) (dto.CreateSessionOutput, error) {
 					return dto.CreateSessionOutput{
 						ID:        model.ID.String(),
@@ -31,6 +31,7 @@ func RegisterSession(service *ems.EntityRegistrationService) {
 						End:       input.EndTime,
 					}
 				},
+				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[dto.EditSessionInput, models.Session](),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag: "sessions", EntityName: "Session",

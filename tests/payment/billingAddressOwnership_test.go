@@ -17,6 +17,10 @@ import (
 	"soli/formations/src/payment/models"
 )
 
+// These tests exercise the legacy ownership hook (hooks.NewOwnershipHook),
+// still live for PaymentMethod, UserSubscription, Terminal and UserSetting,
+// with BillingAddress as the fixture model. BillingAddress itself now declares
+// owner rules: billingAddressAccess_test.go drives its real registration.
 var billingAddressOwnershipConfig = access.OwnershipConfig{
 	OwnerField: "UserID", Operations: []string{"create", "update", "delete"}, AdminBypass: true,
 }

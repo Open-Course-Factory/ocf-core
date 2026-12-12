@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	stdErrors "errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"soli/formations/src/auth/errors"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -288,25 +290,21 @@ func requestFieldKeys(t reflect.Type) []fieldKeys {
 	return out
 }
 
-func (genericController genericController) EditEntity(ctx *gin.Context) {
-	entityName := GetEntityNameFromPath(ctx.FullPath())
+// ErrPatchBodyNotObject refuses a PATCH body that is not a JSON object.
+var ErrPatchBodyNotObject = stdErrors.New("the PATCH body must be a JSON object")
 
-	// Get typed operations for this entity
-	ops, ok := ems.GlobalEntityRegistrationService.GetEntityOps(entityName)
-	if !ok {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "entity not registered: " + entityName})
-		return
+// BuildUpdateMap turns a decoded PATCH body into the update map GORM writes:
+// the entity's DtoToMap converter, or the mapstructure fallback, narrowed to
+// the fields the body names. EditEntity and the converter contract test both
+// go through it, so the test sees exactly what a request would write.
+func BuildUpdateMap(ops entityManagementInterfaces.EntityOperations, body any) (map[string]any, error) {
+	// Any other JSON value would skip the field narrowing below: a `null`
+	// body decoded to a zero DTO and blanked the whole row.
+	inbound, isObject := body.(map[string]any)
+	if !isObject {
+		return nil, ErrPatchBodyNotObject
 	}
-
-	// Get the edit DTO type for this entity (returns empty struct instance)
-	entityPatchDtoInput := ops.NewEditDto()
 	decodedData := ops.NewEditDto()
-
-	// Bind JSON request body - this creates a map[string]any
-	bindError := ctx.BindJSON(&entityPatchDtoInput)
-	if errors.HandleError(http.StatusBadRequest, bindError, ctx) {
-		return
-	}
 
 	// Clean up the input map: drop empty strings ONLY for fields whose
 	// target DTO type is not a string (e.g. *uuid.UUID, *time.Time, *bool).
@@ -317,16 +315,14 @@ func (genericController genericController) EditEntity(ctx *gin.Context) {
 	// semantics require that callers can clear an optional text field by
 	// sending "". Dropping them silently caused issue: a PATCH with
 	// {"description": ""} returned 204 but kept the previous value.
-	if inputMap, ok := entityPatchDtoInput.(map[string]any); ok {
-		stringFields := stringFieldsOf(decodedData)
-		for key, value := range inputMap {
-			strValue, isString := value.(string)
-			if !isString || strValue != "" {
-				continue
-			}
-			if !stringFields[key] {
-				delete(inputMap, key)
-			}
+	stringFields := stringFieldsOf(decodedData)
+	for key, value := range inbound {
+		strValue, isString := value.(string)
+		if !isString || strValue != "" {
+			continue
+		}
+		if !stringFields[key] {
+			delete(inbound, key)
 		}
 	}
 
@@ -343,13 +339,11 @@ func (genericController genericController) EditEntity(ctx *gin.Context) {
 	}
 
 	decoder, err := mapstructure.NewDecoder(config)
-	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
-		return
+	if err != nil {
+		return nil, err
 	}
-
-	errDecode := decoder.Decode(entityPatchDtoInput)
-	if errors.HandleError(http.StatusInternalServerError, errDecode, ctx) {
-		return
+	if err := decoder.Decode(inbound); err != nil {
+		return nil, err
 	}
 
 	var updateMap map[string]any
@@ -374,8 +368,34 @@ func (genericController genericController) EditEntity(ctx *gin.Context) {
 	// Narrow the map to what the caller actually asked to change. Without this a
 	// sparse PATCH writes the whole struct — zero values included — and blanks
 	// every column the request did not mention (#443).
-	if inboundMap, ok := entityPatchDtoInput.(map[string]any); ok {
-		RetainRequestedFields(decodedData, inboundMap, updateMap)
+	RetainRequestedFields(decodedData, inbound, updateMap)
+	return updateMap, nil
+}
+
+func (genericController genericController) EditEntity(ctx *gin.Context) {
+	entityName := GetEntityNameFromPath(ctx.FullPath())
+
+	// Get typed operations for this entity
+	ops, ok := ems.GlobalEntityRegistrationService.GetEntityOps(entityName)
+	if !ok {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "entity not registered: " + entityName})
+		return
+	}
+
+	// Bind JSON request body - this creates a map[string]any
+	body := ops.NewEditDto()
+	bindError := ctx.BindJSON(&body)
+	if errors.HandleError(http.StatusBadRequest, bindError, ctx) {
+		return
+	}
+
+	updateMap, err := BuildUpdateMap(ops, body)
+	status := http.StatusInternalServerError
+	if stdErrors.Is(err, ErrPatchBodyNotObject) {
+		status = http.StatusBadRequest
+	}
+	if errors.HandleError(status, err, ctx) {
+		return
 	}
 
 	// Parse the entity ID from URL

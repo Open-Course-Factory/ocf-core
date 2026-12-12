@@ -28,6 +28,7 @@ func init() {
 func ArchiveActionFactory(entityName string, archive bool) entityManagementInterfaces.ActionHandlerFactory {
 	return func(db *gorm.DB) gin.HandlerFunc {
 		genericService := services.NewGenericService(db, nil)
+		reader := genericController{genericService: genericService, entityRegistrationService: ems.GlobalEntityRegistrationService, db: db}
 		return func(ctx *gin.Context) {
 			id, err := uuid.Parse(ctx.Param("id"))
 			if authErrors.HandleError(http.StatusBadRequest, err, ctx) {
@@ -40,15 +41,25 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 				at = &now
 			}
 
-			entity, err := genericService.SetArchived(entityName, id, at, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"))
+			entity, changed, err := genericService.SetArchived(entityName, id, at, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"))
 			if err != nil {
 				authErrors.HandleError(archiveErrorStatus(err), err, ctx)
+				return
+			}
+			if !changed {
+				// A no-op runs no hook, so nothing checked the caller: answer
+				// exactly as GET /:id does.
+				reader.respondWithReadableEntity(ctx, entityName, id, genericService.GetEntityModelInterface(entityName), entity)
 				return
 			}
 
 			dto, converted := genericService.GetEntityFromResult(entityName, entity)
 			if converted {
 				authErrors.HandleError(http.StatusInternalServerError, errors.New("could not convert entity to its output DTO"), ctx)
+				return
+			}
+			dto, err = rowWithPermissions(ctx, entityName, entity, dto)
+			if authErrors.HandleError(http.StatusInternalServerError, err, ctx) {
 				return
 			}
 			ctx.JSON(http.StatusOK, dto)

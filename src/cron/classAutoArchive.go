@@ -39,7 +39,7 @@ func ArchiveExpiredClasses(db *gorm.DB) {
 	genericService := services.NewGenericService(db, nil)
 	archived := 0
 	for _, id := range expiredIDs {
-		if _, err := genericService.SetArchived("ClassGroup", id, &now, "", nil); err != nil {
+		if _, _, err := genericService.SetArchived("ClassGroup", id, &now, "", nil); err != nil {
 			log.Printf("❌ [CLASS AUTO-ARCHIVE] Failed to archive class %s: %v", id, err)
 			continue
 		}

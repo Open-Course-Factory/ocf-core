@@ -32,6 +32,7 @@ func RegisterTheme(service *ems.EntityRegistrationService) {
 						Size:             input.Size,
 					}
 				},
+				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[dto.EditThemeInput, models.Theme](),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag: "themes", EntityName: "Theme",

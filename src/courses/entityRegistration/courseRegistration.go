@@ -85,6 +85,7 @@ func RegisterCourse(service *ems.EntityRegistrationService) {
 					course.OwnerIDs = append(course.OwnerIDs, input.OwnerID)
 					return course
 				},
+				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[dto.EditCourseInput, models.Course](),
 			},
 			SubEntities: []any{models.Chapter{}},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
