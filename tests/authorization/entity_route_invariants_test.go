@@ -119,3 +119,27 @@ func TestRuleHooks_RealRegistry_GuardExactlyTheNarrowingWrites(t *testing.T) {
 		}
 	}
 }
+
+// Every entity action the real registry declares (archive actions included)
+// uses a rule type Layer 2 can enforce: an unknown type passes every caller.
+// The strict permission guard sees only module routes, not entity actions.
+func TestEntityActions_RealRegistry_UseEnforcedRuleTypes(t *testing.T) {
+	access.RouteRegistry.Reset()
+	access.ResetEnforcers()
+	t.Cleanup(access.RouteRegistry.Reset)
+	t.Cleanup(access.ResetEnforcers)
+	bootProductionEntitiesAndHooks(t)
+	access.RegisterBuiltinEnforcers(&mockEntityLoader{}, &mockMembershipChecker{})
+
+	err := access.ValidatePermissionSetupStrict(newStrictTestRouter())
+	if err == nil {
+		return
+	}
+	for _, category := range access.RouteRegistry.GetReference().Categories {
+		for _, route := range category.Routes {
+			if strings.Contains(err.Error(), string(route.Access.Type)) {
+				t.Errorf("%s: %s %s uses rule type %q, which has no enforcer", category.Name, route.Method, route.Path, route.Access.Type)
+			}
+		}
+	}
+}
