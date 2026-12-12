@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -103,6 +105,7 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 
 	for entity := range ems.GlobalEntityRegistrationService.GetAllEntityRoles() {
 		add(entity, "read-scope "+readScopeMechanism(entity))
+		add(entity, "redactor "+dtoRedactorName(entity))
 		for _, hookType := range allHookTypes {
 			for _, hook := range hooks.GlobalHookRegistry.GetHooks(entity, hookType) {
 				add(entity, fmt.Sprintf("hook %s %s", hookType, hook.GetName()))
@@ -146,6 +149,16 @@ func readScopeMechanism(entity string) string {
 		return "none"
 	}
 	return strings.Join(mechanisms, "+")
+}
+
+// dtoRedactorName names the function that redacts an entity's output DTOs, so
+// removing or swapping a redactor shows in the golden file.
+func dtoRedactorName(entity string) string {
+	redactor, ok := ems.GlobalEntityRegistrationService.GetDtoRedactor(entity)
+	if !ok {
+		return "none"
+	}
+	return runtime.FuncForPC(reflect.ValueOf(redactor).Pointer()).Name()
 }
 
 // entityByPath maps a route path (without /api/v1) to the entity whose base
