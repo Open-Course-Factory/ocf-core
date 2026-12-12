@@ -23,6 +23,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	orgModels "soli/formations/src/organizations/models"
+	testTools "soli/formations/tests/testTools"
 )
 
 // newBrowserLabFixture is the lab run fixture set to run in the learner's
@@ -393,4 +395,22 @@ func TestBrowserLabRun_TrainerCut_RecordedAndTheRelayClosesIt(t *testing.T) {
 	require.NoError(t, f.db.First(&stored, "session_id = ?", gateway.SessionID).Error)
 	assert.True(t, stored.NetworkDisabled, "the cut is recorded")
 	assert.Equal(t, []string{gateway.SessionID}, terminalServices.EndedLocalMachines(f.db, []string{gateway.SessionID}))
+}
+
+// A participant whose internet a trainer cut in the launch's organization
+// starts a browser lab run cut, as on a server.
+func TestBrowserLabRun_CutInTheLaunchOrganization_StartsCut(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	addInternetGateway(t, f)
+	launchOrg := createTestOrg(t, f.db, "cut-owner")
+	addOrgMember(t, f.db, launchOrg, f.learner, orgModels.OrgRoleMember)
+	cutClass := assignToNewClass(t, f.db, f.learner, privateScenario(t, f.db, "cut-holder", &launchOrg).ID, &launchOrg)
+	require.NoError(t, testTools.SeedNetworkCut(f.db, f.learner, cutClass, &launchOrg, "cut-manager"))
+
+	w := f.launchIn(t, launchOrg.String())
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	gateway := f.labTerminals(t)["gw"]
+	assert.True(t, terminalModels.IsLocalSessionID(gateway.SessionID), "the run is in the browser")
+	assert.True(t, gateway.NetworkDisabled, "the machine starts cut")
 }
