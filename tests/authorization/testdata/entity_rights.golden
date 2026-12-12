@@ -239,6 +239,9 @@ casbin trainer /api/v1/features (GET)
 casbin trainer /api/v1/features/:id (GET)
 casbin user /api/v1/features (GET)
 casbin user /api/v1/features/:id (GET)
+hook before_create FeatureRuleHook
+hook before_delete FeatureRuleHook
+hook before_update FeatureRuleHook
 page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"public","description":"Anyone, without logging in"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
 read-scope rule:{"type":"public","description":"Anyone, without logging in"}
 redactor none
@@ -1004,6 +1007,9 @@ casbin trainer /api/v1/ssh-keys (GET)
 casbin trainer /api/v1/ssh-keys/:id (GET)
 casbin user /api/v1/ssh-keys (GET)
 casbin user /api/v1/ssh-keys/:id (GET)
+hook before_create SshKeyRuleHook
+hook before_delete SshKeyRuleHook
+hook before_update SshKeyRuleHook
 page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"entity_owner","entity":"SshKey","field":"OwnerIDs","description":"The row's owner"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
 read-scope rule:{"type":"entity_owner","field":"OwnerIDs","description":"The row's owner"}
 redactor none

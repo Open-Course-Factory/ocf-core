@@ -22,6 +22,8 @@ func (public) AdmitsEveryMember() bool { return true }
 
 func (public) Scope(q *gorm.DB, _ access.Caller) *gorm.DB { return q }
 
+func (public) Allows(_ access.Caller, rows []any) ([]bool, error) { return every(rows, true), nil }
+
 func (public) Describe() access.AccessRule {
 	return access.AccessRule{Type: access.Public, Description: "Anyone, without logging in"}
 }
@@ -38,6 +40,10 @@ func (anyMember) AdmitsAnonymous() bool { return false }
 func (anyMember) AdmitsEveryMember() bool { return true }
 
 func (anyMember) Scope(q *gorm.DB, caller access.Caller) *gorm.DB { return onlyLoggedIn(q, caller) }
+
+func (anyMember) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return every(rows, caller.UserID != ""), nil
+}
 
 // Describe keeps today's "public" type, which Layer 2 and the permissions page
 // read as "the Casbin role check is enough".
@@ -56,6 +62,8 @@ func (adminOnly) AdmitsAnonymous() bool { return false }
 
 func (adminOnly) Scope(q *gorm.DB, _ access.Caller) *gorm.DB { return noRows(q) }
 
+func (adminOnly) Allows(_ access.Caller, rows []any) ([]bool, error) { return every(rows, false), nil }
+
 func (adminOnly) Describe() access.AccessRule {
 	return access.AccessRule{Type: access.AdminOnly, Description: "Platform administrators only"}
 }
@@ -68,4 +76,13 @@ func onlyLoggedIn(q *gorm.DB, caller access.Caller) *gorm.DB {
 		return noRows(q)
 	}
 	return q
+}
+
+// every answers the same for each row.
+func every(rows []any, allowed bool) []bool {
+	answers := make([]bool, len(rows))
+	for i := range answers {
+		answers[i] = allowed
+	}
+	return answers
 }

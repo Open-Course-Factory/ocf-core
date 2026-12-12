@@ -16,6 +16,9 @@ import (
 // A read-only config (Operations: ["read"]) yields no write hook — request-time
 // read scoping in the generic GET handlers covers that case separately.
 //
+// It also wires the write hooks of every entity that declares Access
+// (hooks.NewRuleHook), so the one boot call covers both declarations.
+//
 // Called once at startup from main.go, AFTER all entities are registered (so
 // their configs are stored in GlobalEntityRegistrationService) and AFTER the DB
 // is ready (the update/delete hooks load the persisted owner through a *gorm.DB).
@@ -23,17 +26,24 @@ func RegisterOwnershipHooks(db *gorm.DB) {
 	appUtils.Info("🔗 Initializing ownership hooks from registered OwnershipConfigs...")
 
 	for entityName, config := range GlobalEntityRegistrationService.GetAllOwnershipConfigs() {
-		hook := hooks.NewOwnershipHook(db, entityName, *config)
-		if len(hook.GetHookTypes()) == 0 {
-			// Read-only ownership config: no write op to guard, skip.
-			continue
-		}
-		if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
-			appUtils.Error("❌ Failed to register %s ownership hook: %v", entityName, err)
-		} else {
-			appUtils.Info("✅ %s ownership hook registered", entityName)
-		}
+		registerWriteHook(hooks.NewOwnershipHook(db, entityName, *config))
+	}
+	for entityName, declared := range GlobalEntityRegistrationService.GetAllDeclaredAccess() {
+		registerWriteHook(hooks.NewRuleHook(entityName, *declared))
 	}
 
 	appUtils.Info("🔗 Ownership hooks initialization complete")
+}
+
+// registerWriteHook registers a generated write hook, unless it guards no
+// operation (a read-only ownership config, or rules that narrow no write).
+func registerWriteHook(hook hooks.Hook) {
+	if len(hook.GetHookTypes()) == 0 {
+		return
+	}
+	if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
+		appUtils.Error("❌ Failed to register %s: %v", hook.GetName(), err)
+	} else {
+		appUtils.Info("✅ %s registered", hook.GetName())
+	}
 }
