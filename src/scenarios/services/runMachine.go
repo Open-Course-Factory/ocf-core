@@ -290,26 +290,36 @@ func MachineOfTerminal(terminalSessionID string) string {
 
 // serverRunsRequired is whether an organization that requires server runs
 // (Organization.RequireServerRuns) holds userID's run of scenarioID: the one
-// it is launched in (orgID), or one that assigns the scenario to them,
-// org-wide or through a class of theirs, with the reach of
-// terminalModels.ScenarioNetworkCut.
+// it is launched in (orgID), or one whose assignment of the scenario reaches
+// them (AssignmentsReachingUser), org-wide or through a class of it.
 func serverRunsRequired(db *gorm.DB, userID string, orgID *uuid.UUID, scenarioID uuid.UUID) (bool, error) {
-	assigning := db.Table("scenario_assignments sa").Select("COALESCE(cg.organization_id, sa.organization_id)").
-		Joins(`LEFT JOIN class_groups cg ON sa.scope = 'group' AND cg.id = sa.group_id
-			AND cg.deleted_at IS NULL AND cg.archived_at IS NULL`).
-		Joins(`LEFT JOIN group_members gm ON gm.group_id = cg.id AND gm.user_id = ?
-			AND gm.is_active = true AND gm.deleted_at IS NULL`, userID).
-		Joins(`LEFT JOIN organization_members om ON sa.scope = 'org' AND om.organization_id = sa.organization_id
-			AND om.user_id = ? AND om.is_active = true AND om.deleted_at IS NULL`, userID).
-		Where("sa.scenario_id = ? AND sa.is_active = true AND sa.deleted_at IS NULL", scenarioID).
-		Where("gm.id IS NOT NULL OR om.id IS NOT NULL")
-	query := db.Table("organizations").Where("require_server_runs = ? AND deleted_at IS NULL", true)
+	orgIDs, err := organizationsAssigningTo(db, userID, scenarioID)
+	if err != nil {
+		return false, err
+	}
 	if orgID != nil {
-		query = query.Where("id = ? OR id IN (?)", *orgID, assigning)
-	} else {
-		query = query.Where("id IN (?)", assigning)
+		orgIDs = append(orgIDs, *orgID)
+	}
+	if len(orgIDs) == 0 {
+		return false, nil
 	}
 	var n int64
-	err := query.Count(&n).Error
+	err = db.Table("organizations").Where("id IN ? AND require_server_runs = ? AND deleted_at IS NULL", orgIDs, true).Count(&n).Error
 	return n > 0, err
+}
+
+// organizationsAssigningTo are the organizations whose active assignment of
+// scenarioID reaches userID: the class's for a class assignment.
+func organizationsAssigningTo(db *gorm.DB, userID string, scenarioID uuid.UUID) ([]uuid.UUID, error) {
+	reaching, err := AssignmentsReachingUser(db, userID)
+	if err != nil || reaching == nil {
+		return nil, err
+	}
+	var orgIDs []uuid.UUID
+	err = db.Model(&models.ScenarioAssignment{}).
+		Joins("LEFT JOIN class_groups ON class_groups.id = scenario_assignments.group_id").
+		Where("scenario_assignments.scenario_id = ? AND scenario_assignments.is_active = true", scenarioID).
+		Scopes(reaching).
+		Pluck("COALESCE(class_groups.organization_id, scenario_assignments.organization_id)", &orgIDs).Error
+	return orgIDs, err
 }
