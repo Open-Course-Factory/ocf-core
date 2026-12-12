@@ -495,3 +495,46 @@ func TestSshKeyRead_ListAsOwnerOrAdmin_NeverReturnsPrivateKey(t *testing.T) {
 		})
 	}
 }
+
+// --- Test 11: SshKey GET /:id is mounted by its Read rule, owner only --------
+func TestSshKeyRead_GetOtherUsersKeyById_Returns404(t *testing.T) {
+	t.Setenv("FIELD_ENCRYPTION_SECRET", "test-secret-for-ssh-key-scope")
+
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	hooks.GlobalHookRegistry.DisableAllHooks(true)
+	authRegistration.RegisterSshKey(ems.GlobalEntityRegistrationService)
+	t.Cleanup(func() {
+		ems.GlobalEntityRegistrationService.UnregisterEntity("SshKey")
+	})
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&authModels.SshKey{}))
+	keyB := authModels.SshKey{
+		BaseModel:  entityManagementModels.BaseModel{OwnerIDs: pq.StringArray{"user-B"}},
+		KeyName:    "B-key",
+		PrivateKey: "priv-B",
+	}
+	require.NoError(t, db.Create(&keyB).Error)
+
+	gin.SetMode(gin.TestMode)
+	gc := controller.NewGenericController(db, nil)
+	for _, caller := range []struct {
+		userID, role string
+		want         int
+	}{
+		{"user-A", "member", http.StatusNotFound},
+		{"user-B", "member", http.StatusOK},
+	} {
+		r := gin.New()
+		r.Use(func(c *gin.Context) {
+			c.Set("userId", caller.userID)
+			c.Set("userRoles", []string{caller.role})
+		})
+		r.GET("/api/v1/ssh-keys/:id", gc.GetEntity)
+
+		w := doArrayGET(r, "/api/v1/ssh-keys/"+keyB.ID.String())
+		assert.Equal(t, caller.want, w.Code, caller.userID)
+		assert.NotContains(t, w.Body.String(), "priv-B", caller.userID)
+	}
+}

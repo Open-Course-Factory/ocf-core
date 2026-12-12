@@ -1004,11 +1004,12 @@ casbin trainer /api/v1/ssh-keys (GET)
 casbin trainer /api/v1/ssh-keys/:id (GET)
 casbin user /api/v1/ssh-keys (GET)
 casbin user /api/v1/ssh-keys/:id (GET)
-page create={"type":"admin_only"} read={"type":"entity_owner","entity":"SshKey","field":"OwnerIDs"} update={"type":"admin_only"} delete={"type":"admin_only"}
-read-scope owner:OwnerIDs(array=true)
+page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"entity_owner","entity":"SshKey","field":"OwnerIDs","description":"The row's owner"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
+read-scope none
 redactor none
 route DELETE /ssh-keys/:id login
 route GET /ssh-keys login
+route GET /ssh-keys/:id login
 route PATCH /ssh-keys/:id login
 route POST /ssh-keys login
 swagger DELETE /ssh-keys/{id} bearer
