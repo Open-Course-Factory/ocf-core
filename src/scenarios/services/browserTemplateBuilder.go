@@ -2,7 +2,6 @@ package services
 
 import (
 	"errors"
-	"slices"
 
 	"soli/formations/src/scenarios/models"
 	ttDto "soli/formations/src/terminalTrainer/dto"
@@ -46,12 +45,10 @@ func (b browserTemplateBuilder) BackendsOf(template models.MachineTemplate, back
 	return connectedBackends(backends)
 }
 
-// browserBoots is whether a machine in the browser is template's machine: a
-// container without extra disks, on an image the browser has.
+// browserBoots is whether the browser runs template's machine
+// (LabNetwork.RefusedBy).
 func browserBoots(template models.MachineTemplate) bool {
-	machines := models.MainMachineOn(&template)
-	return !slices.ContainsFunc(machines, isVirtualMachine) && !slices.ContainsFunc(machines, hasExtraDisks) &&
-		models.LabNetwork{Machines: machines}.BootsOn(terminalModels.BrowserCapabilities().Images)
+	return models.LabNetwork{Machines: models.MainMachineOn(&template)}.RefusedBy(terminalModels.BrowserCapabilities()) == ""
 }
 
 func (b browserTemplateBuilder) RequestBuild(template models.MachineTemplate, backend string) (ttServices.TemplateBuildStatus, error) {

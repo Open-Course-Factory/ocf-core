@@ -149,13 +149,10 @@ func (browserRuntime) Provision(lab models.Scenario, _ *uuid.UUID, _ *paymentMod
 // browser (a rebuild keeps the run's runtime) into one the browser cannot run.
 func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
 	network := models.LabNetwork{Machines: spec.Lab.Machines, Switches: spec.Lab.Switches, Cables: spec.Lab.Cables}
-	if !network.BootsOn(r.Capabilities(false).Images) {
-		return nil, ErrNoBrowserImage
+	if refusal := BrowserRefusalError(network.RefusedBy(r.Capabilities(IsLabRun(spec.Lab)))); refusal != nil {
+		return nil, refusal
 	}
 	if IsLabRun(spec.Lab) {
-		if !network.FitsIn(r.Capabilities(true)) {
-			return nil, ErrLabRunNeedsContainers
-		}
 		return r.startLabRun(spec)
 	}
 	input, err := spec.Main.ComposedSessionInput(r.db, spec.UserID, spec.Lab, "", spec.OrgID, spec.Plan)
