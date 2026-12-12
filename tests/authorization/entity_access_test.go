@@ -168,3 +168,15 @@ func TestGenerateOpenAPISpec_Access_DocumentsMountedOperationsAndTheirLogin(t *t
 		"post /access-things":     true,
 	}, documented)
 }
+
+func TestRegisterDocumentedRoutes_AnyMemberRead_RequiresLogin(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access:        &access.EntityAccess{Read: rules.AnyMember()},
+		SwaggerConfig: openSwaggerConfig(),
+	})
+
+	assert.Equal(t, map[string]string{
+		"GET /access-things":     "login",
+		"GET /access-things/:id": "login",
+	}, mountedEntityRoutes(t))
+}
