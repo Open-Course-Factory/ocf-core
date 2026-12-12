@@ -238,3 +238,14 @@ func TestRegisterTypedEntity_OwnerRule_PermissionsPageNamesTheEntity(t *testing.
 	read := access.RouteRegistry.GetReference().Entities[0].Read
 	assert.Equal(t, access.AccessRule{Type: access.EntityOwner, Entity: "AccessThing", Field: "OwnerIDs", Description: "The row's owner"}, read)
 }
+
+func TestRegisterTypedEntity_OwnerRuleOnAFieldThatCannotHoldAnOwner_RefusesToBoot(t *testing.T) {
+	for _, field := range []string{"NoSuchField", "ID", "CreatedAt"} {
+		assert.Panics(t, func() {
+			registerAccessThing(t, accessThingRegistration{Access: &access.EntityAccess{Read: rules.Owner(field)}})
+		}, field)
+	}
+	assert.NotPanics(t, func() {
+		registerAccessThing(t, accessThingRegistration{Access: &access.EntityAccess{Read: rules.Owner("Name"), Write: rules.Owner("OwnerIDs")}})
+	})
+}

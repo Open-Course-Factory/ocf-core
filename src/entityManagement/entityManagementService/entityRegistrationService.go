@@ -598,6 +598,7 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	}
 
 	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
+	checkRulesAgainstModel(name, reg.Access, *new(M))
 	if reg.Access != nil {
 		service.declaredAccess[name] = reg.Access
 		documentDeclaredAccess(reg.SwaggerConfig, *reg.Access)

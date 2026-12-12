@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"reflect"
 
 	"soli/formations/src/auth/access"
@@ -42,4 +43,19 @@ func (o owner) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 		return filters.ArrayColumnContains(q, statement.Table+"."+field.DBName, caller.UserID)
 	}
 	return q.Where(clause.Eq{Column: clause.Column{Table: statement.Table, Name: field.DBName}, Value: caller.UserID})
+}
+
+// CheckModel accepts an owner field of kind string or []string, the only two
+// that Scope, Allows and StampCreator read alike.
+func (o owner) CheckModel(model any) error {
+	modelType := reflect.Indirect(reflect.ValueOf(model)).Type()
+	field, ok := modelType.FieldByName(o.field)
+	if !ok {
+		return fmt.Errorf("owner field %q is not a field of %s", o.field, modelType)
+	}
+	kind := field.Type.Kind()
+	if kind == reflect.String || (kind == reflect.Slice && field.Type.Elem().Kind() == reflect.String) {
+		return nil
+	}
+	return fmt.Errorf("owner field %q of %s is a %s, not a string or a string slice", o.field, modelType, field.Type)
 }

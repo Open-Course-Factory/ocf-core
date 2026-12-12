@@ -25,6 +25,13 @@ type Rule interface {
 	Describe() AccessRule
 }
 
+// ModelChecker is implemented by a rule that reads fields of the model: the
+// framework calls it at registration so a misnamed or mistyped field fails
+// the boot instead of failing closed, or open, at the first request.
+type ModelChecker interface {
+	CheckModel(model any) error
+}
+
 // EntityAccess declares who may do what on a generic entity. An operation
 // without a rule is not offered: no one, administrators included, is granted it.
 type EntityAccess struct {
