@@ -6,8 +6,9 @@ import (
 )
 
 // Filter is a list query parameter an entity turns into SQL itself. When the
-// parameter is present, the generic list chains Scope into the page query and
-// its count; the parameter is never taken as a column filter.
+// parameter has a value, the generic list chains Scope into the page query and
+// its count; an empty value is ignored, like an empty column filter. The
+// parameter is never taken as a column filter.
 type Filter struct {
 	// Doc describes the parameter for the API documentation.
 	Doc   string

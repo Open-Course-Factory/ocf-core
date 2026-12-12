@@ -26,8 +26,8 @@ func claimRegisteredFilters(ctx *gin.Context, entityName string, filters map[str
 	var scopes []filterStrategies.Scope
 	for param, filter := range ems.GlobalEntityRegistrationService.GetFilters(entityName) {
 		delete(filters, param)
-		value, present := ctx.GetQuery(param)
-		if !present {
+		value := ctx.Query(param)
+		if value == "" {
 			continue
 		}
 		scopes = append(scopes, func(q *gorm.DB) *gorm.DB { return filter.Scope(q, value, ctx) })

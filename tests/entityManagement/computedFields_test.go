@@ -211,3 +211,22 @@ func TestFilters_Registration_ExposesEachFilterDoc(t *testing.T) {
 	require.Contains(t, filters, "name")
 	assert.Equal(t, "Rows whose name starts with the value", filters["name"].Doc)
 }
+
+func TestFilters_EmptyParameter_IsIgnoredLikeAnEmptyColumnFilter(t *testing.T) {
+	scoped := false
+	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.Filters = map[string]entityManagementInterfaces.Filter{
+			"name": {Scope: func(q *gorm.DB, value string, c *gin.Context) *gorm.DB {
+				scoped = true
+				return q
+			}},
+		}
+	})
+	env.create(t, "apple")
+
+	var page computedPage
+	env.get(t, computedBasePath+"?name=", &page)
+
+	assert.False(t, scoped)
+	assert.Equal(t, int64(1), page.Total)
+}
