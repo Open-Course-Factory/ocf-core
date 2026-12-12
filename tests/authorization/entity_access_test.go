@@ -271,3 +271,12 @@ func TestMemberWritesWithoutBeforeHook_MemberCreatesAdminUpdates_RuleHookGuardsT
 
 	assert.Equal(t, []string{"AccessThing POST"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }
+
+func TestRegisterTypedEntity_OwnerCreateRule_PermissionsPageSaysSelfScoped(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.Owner("OwnerIDs"), Create: rules.Owner("OwnerIDs")},
+	})
+
+	create := access.RouteRegistry.GetReference().Entities[0].Create
+	assert.Equal(t, access.AccessRule{Type: access.SelfScoped, Description: "Any logged-in user, recorded as the row's owner"}, create)
+}
