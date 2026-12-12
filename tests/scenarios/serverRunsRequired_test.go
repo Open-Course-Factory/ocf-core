@@ -81,6 +81,18 @@ func TestRunMachine_OrganizationRequiresServerRuns(t *testing.T) {
 		require.ErrorIs(t, err, services.ErrServerRunsRequired)
 	})
 
+	t.Run("assigned through one of its classes", func(t *testing.T) {
+		db := freshTestDB(t)
+		switchLocalMachines(t, db, true)
+		orgID := requireServerRuns(t, db, "learner-1")
+		local := browserLabFor(t, db, models.ScenarioMachineLocal)
+		assignToNewClass(t, db, "learner-1", local.ID, &orgID)
+
+		_, err := services.ReadMachineSwitches(db).RunMachine(db, &local, services.RunRequest{Plan: plan, UserID: "learner-1"})
+
+		require.ErrorIs(t, err, services.ErrServerRunsRequired)
+	})
+
 	t.Run("another learner, elsewhere", func(t *testing.T) {
 		db := freshTestDB(t)
 		switchLocalMachines(t, db, true)
