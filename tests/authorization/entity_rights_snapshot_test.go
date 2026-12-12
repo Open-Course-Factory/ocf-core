@@ -1,0 +1,174 @@
+package authorization_tests
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
+	"soli/formations/src/auth/access"
+	"soli/formations/src/auth/casdoor"
+	"soli/formations/src/auth/mocks"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/swagger"
+)
+
+// The golden file records, for every registered entity, what its registration
+// produces: Casbin policies, mounted routes and whether they need a login, the
+// permissions page entry, and the Swagger operations. A change to how entities
+// declare their rights must leave it unchanged, or show the change as a diff.
+//
+// Regenerate with: UPDATE_ENTITY_RIGHTS_SNAPSHOT=1 go test ./tests/authorization/ -run TestEntityRightsSnapshot
+const entityRightsGolden = "testdata/entity_rights.golden"
+
+func snapshotLoginMiddleware(c *gin.Context)    { c.Next() }
+func snapshotIdentifyMiddleware(c *gin.Context) { c.Next() }
+
+func TestEntityRightsSnapshot_RealRegistry_MatchesGolden(t *testing.T) {
+	got := renderEntityRightsSnapshot(t)
+
+	if os.Getenv("UPDATE_ENTITY_RIGHTS_SNAPSHOT") != "" {
+		require.NoError(t, os.MkdirAll("testdata", 0o755))
+		require.NoError(t, os.WriteFile(entityRightsGolden, []byte(got), 0o644))
+		return
+	}
+	want, err := os.ReadFile(entityRightsGolden)
+	require.NoError(t, err, "golden file missing: run with UPDATE_ENTITY_RIGHTS_SNAPSHOT=1")
+	assert.Equal(t, string(want), got, "entity rights changed: review the diff, then regenerate with UPDATE_ENTITY_RIGHTS_SNAPSHOT=1")
+}
+
+func renderEntityRightsSnapshot(t *testing.T) string {
+	t.Helper()
+	access.RouteRegistry.Reset()
+	t.Cleanup(access.RouteRegistry.Reset)
+	bootProductionEntitiesAndHooks(t)
+	enforcer := casdoor.Enforcer.(*mocks.MockEnforcer)
+
+	lines := map[string][]string{}
+	add := func(entity, line string) {
+		if !slices.Contains(lines[entity], line) {
+			lines[entity] = append(lines[entity], line)
+		}
+	}
+	entityOf := entityByPath()
+
+	for _, call := range enforcer.AddPolicyCalls {
+		path := fmt.Sprint(call[1])
+		if entity := entityOf(strings.TrimPrefix(path, "/api/v1")); entity != "" {
+			add(entity, fmt.Sprintf("casbin %v %v %v", call[0], path, call[2]))
+		}
+	}
+	for route, login := range mountedEntityRoutes(t) {
+		method, path, _ := strings.Cut(route, " ")
+		if entity := entityOf(path); entity != "" {
+			add(entity, fmt.Sprintf("route %s %s %s", method, path, login))
+		}
+	}
+	reference := access.RouteRegistry.GetReference()
+	for _, e := range reference.Entities {
+		add(e.Entity, fmt.Sprintf("page create=%s read=%s update=%s delete=%s",
+			describeRule(e.Create), describeRule(e.Read), describeRule(e.Update), describeRule(e.Delete)))
+	}
+	for _, category := range reference.Categories {
+		for _, r := range category.Routes {
+			if entity := entityOf(strings.TrimPrefix(r.Path, "/api/v1")); entity != "" {
+				add(entity, fmt.Sprintf("action %s %s role=%s access=%s", r.Method, r.Path, r.Role, describeRule(r.Access)))
+			}
+		}
+	}
+	for path, item := range swagger.NewDocumentationGenerator().GenerateOpenAPISpec()["paths"].(map[string]any) {
+		entity := entityOf(strings.ReplaceAll(path, "{id}", ":id"))
+		for method, op := range item.(map[string]any) {
+			security := "open"
+			if _, ok := op.(map[string]any)["security"]; ok {
+				security = "bearer"
+			}
+			add(entity, fmt.Sprintf("swagger %s %s %s", strings.ToUpper(method), path, security))
+		}
+	}
+
+	var out strings.Builder
+	for _, entity := range sortedKeys(lines) {
+		sort.Strings(lines[entity])
+		fmt.Fprintf(&out, "== %s\n%s\n", entity, strings.Join(lines[entity], "\n"))
+	}
+	return out.String()
+}
+
+// entityByPath maps a route path (without /api/v1) to the entity whose base
+// path it starts with, the longest base path winning.
+func entityByPath() func(path string) string {
+	bases := map[string]string{}
+	for name := range ems.GlobalEntityRegistrationService.GetAllEntityRoles() {
+		bases[ems.ResourceBasePath(name)] = name
+	}
+	return func(path string) string {
+		best := ""
+		for base := range bases {
+			if (path == base || strings.HasPrefix(path, base+"/")) && len(base) > len(best) {
+				best = base
+			}
+		}
+		return bases[best]
+	}
+}
+
+// mountedEntityRoutes mounts the generic routes the way production does and
+// reports, per "METHOD path", which middleware guards it: login, identify
+// (anonymous allowed, caller recognised when a token is sent) or none.
+func mountedEntityRoutes(t *testing.T) map[string]string {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	guards := map[string]string{}
+	engine.Use(func(c *gin.Context) {
+		guard := "none"
+		for _, name := range c.HandlerNames() {
+			switch {
+			case strings.HasSuffix(name, "snapshotLoginMiddleware"):
+				guard = "login"
+			case strings.HasSuffix(name, "snapshotIdentifyMiddleware"):
+				guard = "identify"
+			}
+		}
+		guards[c.Request.Method+" "+strings.TrimPrefix(c.FullPath(), "/api/v1")] = guard
+		c.AbortWithStatus(http.StatusNoContent)
+	})
+	swagger.NewSwaggerRouteGenerator(db).RegisterDocumentedRoutes(engine.Group("/api/v1"), snapshotLoginMiddleware, snapshotIdentifyMiddleware)
+
+	for _, route := range engine.Routes() {
+		engine.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(route.Method, strings.ReplaceAll(route.Path, ":id", "x"), nil))
+	}
+	require.Len(t, guards, len(engine.Routes()))
+	return guards
+}
+
+// describeRule renders the whole rule, so a field added to AccessRule shows up
+// in the golden file.
+func describeRule(r access.AccessRule) string {
+	out, _ := json.Marshal(r)
+	return string(out)
+}
+
+func sortedKeys(m map[string][]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
