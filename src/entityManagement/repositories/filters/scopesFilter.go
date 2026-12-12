@@ -23,12 +23,14 @@ func (f *ScopesFilter) Matches(key string, value any) bool {
 	return key == ScopesKey
 }
 
-// Apply chains each scope. A caller can send ?__scopes=… as text; only the
+// Apply adds each scope as its own parenthesized group. A scope built on the
+// live query could OR its way past the read scopes, which the repository
+// applies in map order. A caller can send ?__scopes=… as text; only the
 // handler can store functions, so anything else is ignored.
 func (f *ScopesFilter) Apply(query *gorm.DB, key string, value any, tableName string) *gorm.DB {
 	scopes, _ := value.([]Scope)
 	for _, scope := range scopes {
-		query = scope(query)
+		query = query.Where(scope(query.Session(&gorm.Session{NewDB: true})))
 	}
 	return query
 }

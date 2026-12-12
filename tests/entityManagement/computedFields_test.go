@@ -26,7 +26,8 @@ import (
 
 type ComputedThing struct {
 	entityManagementModels.BaseModel
-	Name string `json:"name"`
+	Name    string `json:"name"`
+	OwnerID string `json:"owner_id"`
 }
 
 type ComputedThingInput struct {
@@ -248,4 +249,31 @@ func TestFilters_WithoutScope_PanicsAtRegistration(t *testing.T) {
 			reg.Filters = map[string]entityManagementInterfaces.Filter{"name_starts": {Doc: "no scope"}}
 		})
 	})
+}
+
+// A filter scope that ORs its condition must not reach rows outside the read
+// scope. The repository applies read scopes and filter scopes in map order,
+// so the request is repeated until every order has been seen many times.
+func TestFilters_OrScope_StaysInsideTheOwnerReadScope(t *testing.T) {
+	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.OwnershipConfig = &access.OwnershipConfig{OwnerField: "OwnerID", Operations: []string{"read"}, AdminBypass: true}
+		reg.Filters = map[string]entityManagementInterfaces.Filter{
+			"or_name": {
+				Doc: "Rows named after the value, or anything else in scope",
+				Scope: func(q *gorm.DB, value string, c *gin.Context) *gorm.DB {
+					return q.Or("computed_things.name = ?", value)
+				},
+			},
+		}
+	})
+	require.NoError(t, env.db.Create(&ComputedThing{Name: "mine", OwnerID: "user-1"}).Error)
+	require.NoError(t, env.db.Create(&ComputedThing{Name: "secret", OwnerID: "user-2"}).Error)
+
+	for range 100 {
+		var page computedPage
+		env.get(t, computedBasePath+"?or_name=secret", &page)
+		for _, item := range page.Data {
+			require.NotEqual(t, "secret", item.Name, "user-1 read user-2's row")
+		}
+	}
 }
