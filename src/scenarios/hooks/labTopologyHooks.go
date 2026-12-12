@@ -248,18 +248,27 @@ func networkEditError(problem models.NetworkProblem, editedID uuid.UUID) error {
 	return entityErrors.NewConflictError(problem.Problem)
 }
 
-// RequireLabNetworksSoundAfter refuses (409) a change the labs' networks would
-// not survive (models.NetworkProblems): a machine moved to a template, or a
-// template edited, without the ports their cables plug into. The rule of a
+// RequireLabNetworksSoundAfter refuses a change the labs' networks would not
+// survive: a machine moved to a template, or a template edited, without the
+// ports their cables plug into (models.NetworkProblems, 409), or into one a
+// Local lab's browser run cannot hold (refuseLocalLabRun). The rule of a
 // machine's own template change, for the lab PATCH and the template edit.
 func RequireLabNetworksSoundAfter(db *gorm.DB, labIDs []uuid.UUID, change func(models.LabNetwork) models.LabNetwork) error {
 	for _, labID := range labIDs {
+		var machine string
+		if err := db.Model(&models.Scenario{}).Where("id = ?", labID).Pluck("machine", &machine).Error; err != nil {
+			return err
+		}
 		network, err := models.LoadLabNetwork(db, labID)
 		if err != nil {
 			return err
 		}
-		if problems := change(network).Problems(); len(problems) > 0 {
+		changed := change(network)
+		if problems := changed.Problems(); len(problems) > 0 {
 			return entityErrors.NewConflictError(problems[0].Problem)
+		}
+		if err := refuseLocalLabRun(machine, changed); err != nil {
+			return err
 		}
 	}
 	return nil

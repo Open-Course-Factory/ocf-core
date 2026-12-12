@@ -169,7 +169,7 @@ func (h *ScenarioMachineTemplateHook) repointMainMachine(ctx *hooks.HookContext,
 		return err
 	}
 	var template models.MachineTemplate
-	if err := h.db.First(&template, "id = ?", templateID).Error; err != nil {
+	if err := h.db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", templateID).Error; err != nil {
 		return err
 	}
 	keepsCables := func(network models.LabNetwork) models.LabNetwork { return network.WithMainMachineOn(&template) }

@@ -160,3 +160,31 @@ func TestLabRunLocalPolicy_ALocalLabTakesCablesAndSwitchesUpToWhatTheBrowserHold
 	w = plug(full, lastPort)
 	assert.Equal(t, http.StatusCreated, w.Code, "a server takes it: "+w.Body.String())
 }
+
+// repointMainMachine runs the lab PATCH's hooks that move its main machine to
+// templateID.
+func (f labTopologyFixture) repointMainMachine(t *testing.T, templateID any) error {
+	t.Helper()
+	var lab models.Scenario
+	require.NoError(t, f.db.First(&lab, "id = ?", f.lab.ID).Error)
+	return scenarioHooks.NewScenarioMachineTemplateHook(f.db).Execute(&hooks.HookContext{
+		EntityName: "Scenario", HookType: hooks.BeforeUpdate, OldEntity: &lab,
+		NewEntity: map[string]any{"machine_template_id": templateID}, UserID: f.author, UserRoles: []string{"member"},
+	})
+}
+
+// The lab PATCH that moves a Local lab's main machine is held to the rule the
+// machine routes follow: a template the browser does not boot is refused.
+func TestLabRunLocalPolicy_RepointToAnotherDistribution_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Create(&models.ScenarioInstanceType{MachineTemplateID: &f.template.ID, InstanceType: "alpine", OsType: "apk"}).Error)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)
+	before := labTemplateID(t, f.db, f.lab.ID)
+
+	err := f.repointMainMachine(t, f.template.ID)
+
+	var refusal *entityErrors.EntityError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, models.LocalLabRunNoImage, refusal.Details["reason_key"])
+	assert.Equal(t, before, labTemplateID(t, f.db, f.lab.ID))
+}

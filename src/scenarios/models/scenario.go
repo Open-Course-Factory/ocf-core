@@ -367,28 +367,32 @@ func NeedsDesktopProblem(needsDesktop bool, machines []ScenarioMachine) string {
 }
 
 // Why a lab cannot run in the browser, as the page reads it: a contract with
-// the network editor, which has its own words for each.
+// the network editor, which has its own words for each (LabNetwork.RefusedBy).
 const (
-	LocalLabRunOverLimits = "browser_limits"
-	LocalLabRunNoImage    = "browser_image"
+	LocalLabRunOverLimits  = "browser_limits"
+	LocalLabRunNoImage     = "browser_image"
+	LocalLabRunNeedsServer = "browser_vm_or_disks"
 )
 
-// LocalLabRunProblem refuses a lab whose network a browser run cannot hold
-// the browser as its machine: such a lab runs in containers. It answers one of
-// the LocalLabRun* keys and the sentence, both "" when nothing is wrong.
+// LocalLabRunProblem refuses a Local lab whose network the browser cannot run
+// (LabNetwork.RefusedBy): such a lab runs in containers. It answers one of the
+// LocalLabRun* keys and the sentence, both "" when nothing is wrong.
 func LocalLabRunProblem(machine string, network LabNetwork) (reasonKey, problem string) {
-	browser := terminalModels.BrowserCapabilities()
 	if machine != ScenarioMachineLocal {
 		return "", ""
 	}
-	if !network.BootsOn(browser.Images) {
-		return LocalLabRunNoImage, "a machine of this lab needs a distribution the browser does not have (Debian only): set it to run in containers first"
-	}
-	if !network.FitsIn(browser) {
-		return LocalLabRunOverLimits, fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
+	browser := terminalModels.BrowserCapabilities()
+	reasonKey = network.RefusedBy(browser)
+	switch reasonKey {
+	case LocalLabRunOverLimits:
+		problem = fmt.Sprintf("a lab runs in the browser with at most %d machines, %d switches and %d cables a machine: set it to run in containers first",
 			browser.MaxMachines, browser.MaxSwitches, browser.MaxPortsPerMachine)
+	case LocalLabRunNeedsServer:
+		problem = "a machine of this lab is a virtual machine or has extra disks, which the browser cannot build: set it to run in containers first"
+	case LocalLabRunNoImage:
+		problem = "a machine of this lab needs a distribution the browser does not have (Debian only): set it to run in containers first"
 	}
-	return "", ""
+	return reasonKey, problem
 }
 
 // What a run's machine in the learner's browser shows: a terminal,

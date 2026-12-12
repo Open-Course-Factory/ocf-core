@@ -66,6 +66,24 @@ func (n LabNetwork) BootsOn(images []terminalModels.RuntimeImage) bool {
 	})
 }
 
+// RefusedBy is why a runtime that can do c cannot run the network, one of the
+// LocalLabRun* keys; "" when it can. The one rule of "can the browser run this
+// lab", read by authoring, the launch, the start and the template builds.
+func (n LabNetwork) RefusedBy(c terminalModels.Capabilities) string {
+	if !n.FitsIn(c) {
+		return LocalLabRunOverLimits
+	}
+	if slices.ContainsFunc(n.Machines, func(m ScenarioMachine) bool {
+		return m.MachineTemplate != nil && !m.MachineTemplate.BuildsOn(c)
+	}) {
+		return LocalLabRunNeedsServer
+	}
+	if !n.BootsOn(c.Images) {
+		return LocalLabRunNoImage
+	}
+	return ""
+}
+
 // Problems are the network's problems (NetworkProblems).
 func (n LabNetwork) Problems() []NetworkProblem {
 	return NetworkProblems(n.Machines, n.Switches, n.Cables)
