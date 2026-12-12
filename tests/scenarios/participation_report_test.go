@@ -556,3 +556,16 @@ func TestValidateCourseDays(t *testing.T) {
 	assert.NoError(t, groupModels.ValidateCourseDays([]string{"2026-03-02"}))
 	assert.Error(t, groupModels.ValidateCourseDays([]string{"2026-03-02", "monday"}))
 }
+
+// The report a training organization files says which results the learner
+// reported themselves: runs checked on a machine they held.
+func TestParticipationReport_MarksSelfReportedResults(t *testing.T) {
+	f := newReportFixture(t)
+	run := f.seedRun(t, f.scenario.ID, f.learner, mondayAt9, mondayAt17)
+	require.NoError(t, f.db.Model(run).Update("self_reported", true).Error)
+
+	scenarios := learnerRow(t, f.build(t, noCommands()), f.learner).Scenarios
+
+	require.Len(t, scenarios, 1)
+	assert.True(t, scenarios[0].SelfReported)
+}

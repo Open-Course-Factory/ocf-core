@@ -68,6 +68,19 @@ func TestRunMachine_OrganizationRequiresServerRuns(t *testing.T) {
 		require.ErrorIs(t, err, services.ErrServerRunsRequired)
 	})
 
+	t.Run("launched in another organization, assigned by it", func(t *testing.T) {
+		db := freshTestDB(t)
+		switchLocalMachines(t, db, true)
+		requiring := requireServerRuns(t, db, "learner-1")
+		other := createTestOrg(t, db, "other-owner")
+		local := browserLabFor(t, db, models.ScenarioMachineLocal)
+		require.NoError(t, db.Create(&models.ScenarioAssignment{ScenarioID: local.ID, OrganizationID: &requiring, Scope: "org", IsActive: true, CreatedByID: "org-owner"}).Error)
+
+		_, err := services.ReadMachineSwitches(db).RunMachine(db, &local, services.RunRequest{Plan: plan, UserID: "learner-1", OrgID: &other})
+
+		require.ErrorIs(t, err, services.ErrServerRunsRequired)
+	})
+
 	t.Run("another learner, elsewhere", func(t *testing.T) {
 		db := freshTestDB(t)
 		switchLocalMachines(t, db, true)
