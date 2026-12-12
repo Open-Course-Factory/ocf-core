@@ -3,10 +3,13 @@ package dto
 import (
 	"time"
 
+	"soli/formations/src/auth/access"
+
 	"github.com/google/uuid"
 )
 
 type SshKeyOutput struct {
+	access.WithPermissions
 	Id        uuid.UUID `json:"id"`
 	KeyName   string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
