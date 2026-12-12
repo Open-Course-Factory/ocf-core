@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"strings"
 
 	access "soli/formations/src/auth/access"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
@@ -16,5 +17,32 @@ func rolesOrAccess(entityName string, roles entityManagementInterfaces.EntityRol
 	if len(roles.Roles) > 0 {
 		panic(fmt.Sprintf("entity %q declares both Access and Roles: Roles is derived from Access, drop it", entityName))
 	}
-	return roles
+	return rolesFromAccess(*declared)
+}
+
+// crudMethods is in the order today's Roles strings list them, so derived
+// policies are byte-identical to hand-written ones.
+var crudMethods = []string{"GET", "POST", "PATCH", "DELETE"}
+
+// rolesFromAccess grants administrators every operation that has a rule, and
+// members those whose rule admits them. A role granted nothing gets no key.
+func rolesFromAccess(declared access.EntityAccess) entityManagementInterfaces.EntityRoles {
+	var memberMethods, adminMethods []string
+	for _, method := range crudMethods {
+		rule := declared.RuleFor(method)
+		if rule == nil {
+			continue
+		}
+		adminMethods = append(adminMethods, method)
+		if rule.AdmitsMembers() {
+			memberMethods = append(memberMethods, method)
+		}
+	}
+	roles := map[string]string{}
+	for role, methods := range map[string][]string{access.RoleMember: memberMethods, access.RoleAdministrator: adminMethods} {
+		if len(methods) > 0 {
+			roles[role] = "(" + strings.Join(methods, "|") + ")"
+		}
+	}
+	return entityManagementInterfaces.EntityRoles{Roles: roles}
 }

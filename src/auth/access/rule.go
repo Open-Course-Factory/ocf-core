@@ -21,3 +21,26 @@ type EntityAccess struct {
 	// Write is the rule for Create, Update and Delete when they set none.
 	Write Rule
 }
+
+// RuleFor returns the rule guarding a CRUD operation, named by its HTTP method
+// (GET, POST, PATCH, DELETE), or nil when the operation is not offered.
+func (a EntityAccess) RuleFor(method string) Rule {
+	switch method {
+	case "GET":
+		return a.Read
+	case "POST":
+		return writeRule(a.Create, a.Write)
+	case "PATCH":
+		return writeRule(a.Update, a.Write)
+	case "DELETE":
+		return writeRule(a.Delete, a.Write)
+	}
+	return nil
+}
+
+func writeRule(own, shared Rule) Rule {
+	if own != nil {
+		return own
+	}
+	return shared
+}
