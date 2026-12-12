@@ -50,6 +50,11 @@ func (genericController genericController) AddEntity(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, outputDto)
 }
 
+// addOwnerIDs sets OwnerIDs to the creator alone, after the BeforeCreate
+// hooks ran. It overrides any OwnerIDs the row was created with, an
+// administrator's named owners included, even where an Owner("OwnerIDs")
+// create rule kept them (access.CreatorStamp): the stored owner is always the
+// caller.
 func (genericController genericController) addOwnerIDs(entity any, userId string) (any, error) {
 	// Add owner ID to entity (modifies in-place)
 	if err := utils.AddOwnerIDToEntity(entity, userId); err != nil {
