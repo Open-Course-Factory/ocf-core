@@ -392,12 +392,7 @@ func TestSshKeyReadScope_ListAsNonOwner_ReturnsOnlyOwnKeys(t *testing.T) {
 	// SshKey.BeforeSave encrypts PrivateKey; seeding needs the field key set.
 	t.Setenv("FIELD_ENCRYPTION_SECRET", "test-secret-for-ssh-key-scope")
 
-	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
-	hooks.GlobalHookRegistry.DisableAllHooks(true)
-	authRegistration.RegisterSshKey(ems.GlobalEntityRegistrationService)
-	t.Cleanup(func() {
-		ems.GlobalEntityRegistrationService.UnregisterEntity("SshKey")
-	})
+	useRealSshKeyRegistration(t)
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -419,11 +414,7 @@ func TestSshKeyReadScope_ListAsNonOwner_ReturnsOnlyOwnKeys(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	gc := controller.NewGenericController(db, nil)
 	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		c.Set("userId", "user-A")
-		c.Set("userRoles", []string{"member"})
-		c.Next()
-	})
+	r.Use(injectIdentity("user-A", []string{"member"}))
 	r.GET("/api/v1/ssh-keys/", func(c *gin.Context) { gc.GetEntities(c) })
 
 	w := doArrayGET(r, "/api/v1/ssh-keys/")
@@ -453,12 +444,7 @@ func TestSshKeyReadScope_ListAsNonOwner_ReturnsOnlyOwnKeys(t *testing.T) {
 func TestSshKeyRead_ListAsOwnerOrAdmin_NeverReturnsPrivateKey(t *testing.T) {
 	t.Setenv("FIELD_ENCRYPTION_SECRET", "test-secret-for-ssh-key-scope")
 
-	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
-	hooks.GlobalHookRegistry.DisableAllHooks(true)
-	authRegistration.RegisterSshKey(ems.GlobalEntityRegistrationService)
-	t.Cleanup(func() {
-		ems.GlobalEntityRegistrationService.UnregisterEntity("SshKey")
-	})
+	useRealSshKeyRegistration(t)
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -480,11 +466,7 @@ func TestSshKeyRead_ListAsOwnerOrAdmin_NeverReturnsPrivateKey(t *testing.T) {
 			gin.SetMode(gin.TestMode)
 			gc := controller.NewGenericController(db, nil)
 			r := gin.New()
-			r.Use(func(c *gin.Context) {
-				c.Set("userId", caller.userID)
-				c.Set("userRoles", []string{caller.role})
-				c.Next()
-			})
+			r.Use(injectIdentity(caller.userID, []string{caller.role}))
 			r.GET("/api/v1/ssh-keys/", func(c *gin.Context) { gc.GetEntities(c) })
 
 			w := doArrayGET(r, "/api/v1/ssh-keys/")
@@ -500,12 +482,7 @@ func TestSshKeyRead_ListAsOwnerOrAdmin_NeverReturnsPrivateKey(t *testing.T) {
 func TestSshKeyRead_GetOtherUsersKeyById_Returns404(t *testing.T) {
 	t.Setenv("FIELD_ENCRYPTION_SECRET", "test-secret-for-ssh-key-scope")
 
-	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
-	hooks.GlobalHookRegistry.DisableAllHooks(true)
-	authRegistration.RegisterSshKey(ems.GlobalEntityRegistrationService)
-	t.Cleanup(func() {
-		ems.GlobalEntityRegistrationService.UnregisterEntity("SshKey")
-	})
+	useRealSshKeyRegistration(t)
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -527,14 +504,26 @@ func TestSshKeyRead_GetOtherUsersKeyById_Returns404(t *testing.T) {
 		{"user-B", "member", http.StatusOK},
 	} {
 		r := gin.New()
-		r.Use(func(c *gin.Context) {
-			c.Set("userId", caller.userID)
-			c.Set("userRoles", []string{caller.role})
-		})
+		r.Use(injectIdentity(caller.userID, []string{caller.role}))
 		r.GET("/api/v1/ssh-keys/:id", gc.GetEntity)
 
 		w := doArrayGET(r, "/api/v1/ssh-keys/"+keyB.ID.String())
 		assert.Equal(t, caller.want, w.Code, caller.userID)
 		assert.NotContains(t, w.Body.String(), "priv-B", caller.userID)
 	}
+}
+
+// useRealSshKeyRegistration registers the real SshKey registration in a fresh
+// global registry with hooks disabled, and restores both when the test ends.
+func useRealSshKeyRegistration(t *testing.T) {
+	t.Helper()
+	prev := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	hooks.GlobalHookRegistry.DisableAllHooks(true)
+	t.Cleanup(func() {
+		ems.GlobalEntityRegistrationService = prev
+		hooks.GlobalHookRegistry.DisableAllHooks(false)
+		access.RouteRegistry.Reset()
+	})
+	authRegistration.RegisterSshKey(ems.GlobalEntityRegistrationService)
 }
