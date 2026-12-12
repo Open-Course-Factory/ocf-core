@@ -2,21 +2,29 @@ package entityManagement_tests
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
 
+	"gorm.io/gorm"
 	authRegistration "soli/formations/src/auth/entityRegistration"
 	authModels "soli/formations/src/auth/models"
 	featureRegistration "soli/formations/src/configuration/entityRegistration"
 	configModels "soli/formations/src/configuration/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	controller "soli/formations/src/entityManagement/routes"
 )
 
 var goldenTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -82,10 +90,10 @@ type convProbeAddress struct {
 type convProbeModel struct {
 	entityManagementModels.BaseModel
 	Title   string
-	Tags    []string
-	Labels  pq.StringArray
+	Tags    []string       `gorm:"serializer:json"`
+	Labels  pq.StringArray `gorm:"type:text[]"`
 	Level   int32
-	Address convProbeAddress
+	Address convProbeAddress `gorm:"serializer:json"`
 	Secret  string
 }
 
@@ -155,4 +163,80 @@ func TestDefaultDtoToModel_SetsSameNamedFieldsThenRunsAfter(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, &convProbeModel{Title: "Probe", Secret: "set by Probe"}, model)
+}
+
+// DefaultConvProbe has a column whose name GORM does not derive from the
+// field: the default edit converter must honour the tag.
+type DefaultConvProbe struct {
+	entityManagementModels.BaseModel
+	Title  string
+	Note   string `gorm:"column:remark"`
+	Active bool
+}
+
+type defaultConvProbeInput struct {
+	Title  string `json:"title"`
+	Note   string `json:"note"`
+	Active bool   `json:"active"`
+}
+
+type defaultConvProbeEdit struct {
+	Title  *string `json:"title"`
+	Note   *string `json:"note"`
+	Active *bool   `json:"active"`
+}
+
+type defaultConvProbeOutput struct {
+	ID     uuid.UUID `json:"id"`
+	Title  string    `json:"title"`
+	Note   string    `json:"note"`
+	Active bool      `json:"active"`
+}
+
+// patchDefaultConvProbe sends body through the real generic PATCH handler and
+// returns the row as stored afterwards.
+func patchDefaultConvProbe(t *testing.T, db *gorm.DB, id uuid.UUID, body string) DefaultConvProbe {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	gc := controller.NewGenericController(db, nil)
+	r := gin.New()
+	r.PATCH("/api/v1/default-conv-probes/:id", func(c *gin.Context) { gc.EditEntity(c) })
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/default-conv-probes/"+id.String(), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var stored DefaultConvProbe
+	require.NoError(t, db.First(&stored, "id = ?", id).Error)
+	return stored
+}
+
+func TestDefaultDtoToMap_PatchWritesOnlySentFieldsUnderTheirColumns(t *testing.T) {
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	hooks.GlobalHookRegistry.DisableAllHooks(true)
+	ems.RegisterTypedEntity(ems.GlobalEntityRegistrationService, "DefaultConvProbe",
+		entityManagementInterfaces.TypedEntityRegistration[DefaultConvProbe, defaultConvProbeInput, defaultConvProbeEdit, defaultConvProbeOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[DefaultConvProbe, defaultConvProbeInput, defaultConvProbeEdit, defaultConvProbeOutput]{
+				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[defaultConvProbeEdit, DefaultConvProbe](),
+			},
+		})
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService.UnregisterEntity("DefaultConvProbe") })
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&DefaultConvProbe{}))
+	row := DefaultConvProbe{Title: "Old", Note: "keep", Active: true}
+	require.NoError(t, db.Create(&row).Error)
+
+	stored := patchDefaultConvProbe(t, db, row.ID, `{"title":"New"}`)
+	assert.Equal(t, "New", stored.Title)
+	assert.Equal(t, "keep", stored.Note)
+	assert.True(t, stored.Active)
+
+	stored = patchDefaultConvProbe(t, db, row.ID, `{"note":"changed","active":false}`)
+	assert.Equal(t, "New", stored.Title)
+	assert.Equal(t, "changed", stored.Note)
+	assert.False(t, stored.Active)
 }

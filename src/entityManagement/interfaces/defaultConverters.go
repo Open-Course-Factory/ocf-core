@@ -3,6 +3,9 @@ package entityManagementInterfaces
 import (
 	"fmt"
 	"reflect"
+	"sync"
+
+	"gorm.io/gorm/schema"
 )
 
 // valueCopy writes a source value into a settable destination value.
@@ -44,6 +47,70 @@ func defaultDtoToModel[C any, M any]() func(C) *M {
 		copyFn(reflect.ValueOf(model).Elem(), reflect.ValueOf(input))
 		return model
 	}
+}
+
+// editColumn is one edit DTO field and the column it updates.
+type editColumn struct {
+	index     []int
+	column    string
+	modelType reflect.Type
+	copyValue valueCopy
+}
+
+// DefaultDtoToMap maps each pointer field of E to the column GORM uses for
+// the same-named field of M, and sends it only when it is not nil: a nil
+// pointer, null included, is a field the request did not send.
+//
+// An entity names it as its DtoToMap; a nil DtoToMap keeps the generic PATCH's
+// mapstructure fallback, which writes an explicit null as NULL, so existing
+// entities do not change by accident.
+func DefaultDtoToMap[E any, M any]() func(E) map[string]any {
+	fields := namedFields(reflect.TypeFor[E]())
+	model := parseModelSchema[M]()
+	columns := make([]editColumn, len(fields))
+	for i, f := range fields {
+		columns[i] = editColumnFor(f, model)
+	}
+	return func(input E) map[string]any {
+		updates := map[string]any{}
+		value := reflect.ValueOf(input)
+		for _, col := range columns {
+			sent := value.FieldByIndex(col.index)
+			if sent.IsNil() {
+				continue
+			}
+			converted := reflect.New(col.modelType).Elem()
+			col.copyValue(converted, sent.Elem())
+			updates[col.column] = converted.Interface()
+		}
+		return updates
+	}
+}
+
+func editColumnFor(f reflect.StructField, model *schema.Schema) editColumn {
+	if f.Type.Kind() != reflect.Pointer {
+		panic(fmt.Sprintf("default converter: edit field %s must be a pointer, nil meaning not sent", f.Name))
+	}
+	modelField, ok := model.FieldsByName[f.Name]
+	if !ok || modelField.DBName == "" {
+		panic(fmt.Sprintf("default converter: edit field %s is not a column of %s", f.Name, model.Name))
+	}
+	return editColumn{
+		index:     f.Index,
+		column:    modelField.DBName,
+		modelType: modelField.FieldType,
+		copyValue: copyBetween(modelField.FieldType, f.Type.Elem(), pairBySource),
+	}
+}
+
+// parseModelSchema reads M the way GORM does, so an explicit column tag is
+// honoured. The naming strategy matches the one src/db opens the database with.
+func parseModelSchema[M any]() *schema.Schema {
+	model, err := schema.Parse(new(M), &sync.Map{}, schema.NamingStrategy{})
+	if err != nil {
+		panic(fmt.Sprintf("default converter: cannot read the GORM schema of %s: %v", reflect.TypeFor[M](), err))
+	}
+	return model
 }
 
 func runAfter[C any, M any](build func(C) *M, after func(C, *M)) func(C) *M {
