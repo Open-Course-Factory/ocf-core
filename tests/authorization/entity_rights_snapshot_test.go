@@ -20,7 +20,9 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
+	emailHooks "soli/formations/src/email/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/entityManagement/swagger"
 )
 
@@ -53,6 +55,7 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 	access.RouteRegistry.Reset()
 	t.Cleanup(access.RouteRegistry.Reset)
 	bootProductionEntitiesAndHooks(t)
+	emailHooks.InitEmailHooks(nil) // main.go wires it; the shared boot does not
 	enforcer := casdoor.Enforcer.(*mocks.MockEnforcer)
 
 	lines := map[string][]string{}
@@ -98,12 +101,51 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 		}
 	}
 
+	for entity := range ems.GlobalEntityRegistrationService.GetAllEntityRoles() {
+		add(entity, "read-scope "+readScopeMechanism(entity))
+		for _, hookType := range allHookTypes {
+			for _, hook := range hooks.GlobalHookRegistry.GetHooks(entity, hookType) {
+				add(entity, fmt.Sprintf("hook %s %s", hookType, hook.GetName()))
+			}
+		}
+	}
+
 	var out strings.Builder
 	for _, entity := range sortedKeys(lines) {
 		sort.Strings(lines[entity])
 		fmt.Fprintf(&out, "== %s\n%s\n", entity, strings.Join(lines[entity], "\n"))
 	}
 	return out.String()
+}
+
+var allHookTypes = []hooks.HookType{
+	hooks.BeforeCreate, hooks.AfterCreate, hooks.BeforeUpdate, hooks.AfterUpdate,
+	hooks.BeforeDelete, hooks.AfterDelete, hooks.BeforeArchive, hooks.AfterArchive,
+	hooks.BeforeUnarchive, hooks.AfterUnarchive,
+}
+
+// readScopeMechanism names what narrows an entity's generic reads for a
+// member, so a change of enforcement shows in the golden file and not only a
+// change of declaration.
+func readScopeMechanism(entity string) string {
+	service := ems.GlobalEntityRegistrationService
+	var mechanisms []string
+	if service.HasMembershipConfig(entity) {
+		mechanisms = append(mechanisms, "membership")
+	}
+	if config := service.GetOwnershipConfig(entity); config != nil && slices.Contains(config.Operations, "read") {
+		mechanisms = append(mechanisms, fmt.Sprintf("owner:%s(array=%v)", config.OwnerField, config.ArrayOwner))
+	}
+	if config := service.GetVisibilityScope(entity); config != nil {
+		mechanisms = append(mechanisms, "visibility:"+config.Field)
+	}
+	if _, ok := service.GetListScope(entity); ok {
+		mechanisms = append(mechanisms, "list-scope")
+	}
+	if len(mechanisms) == 0 {
+		return "none"
+	}
+	return strings.Join(mechanisms, "+")
 }
 
 // entityByPath maps a route path (without /api/v1) to the entity whose base

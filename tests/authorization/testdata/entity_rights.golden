@@ -17,7 +17,13 @@ casbin trainer /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
 casbin trainer /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
 casbin user /api/v1/billing-addresses (GET|POST|DELETE|PATCH)
 casbin user /api/v1/billing-addresses/:id (GET|POST|DELETE|PATCH)
+hook before_create BillingAddressOwnershipHook
+hook before_create billing_address_validation
+hook before_delete BillingAddressOwnershipHook
+hook before_update BillingAddressOwnershipHook
+hook before_update billing_address_validation
 page create={"type":"self_scoped"} read={"type":"entity_owner","entity":"BillingAddress","field":"UserID"} update={"type":"entity_owner","entity":"BillingAddress","field":"UserID"} delete={"type":"entity_owner","entity":"BillingAddress","field":"UserID"}
+read-scope owner:UserID(array=false)
 route DELETE /billing-addresses/:id login
 route GET /billing-addresses login
 route GET /billing-addresses/:id login
@@ -37,7 +43,10 @@ casbin administrator /api/v1/challenges (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/challenges/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/challenges/:id/weekly-mail-preview GET
 casbin administrator /api/v1/challenges/:id/weekly-mail-test POST
+hook before_create challenge_scenario
+hook before_update challenge_scenario
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /challenges/:id login
 route GET /challenges login
 route GET /challenges/:id login
@@ -58,6 +67,7 @@ casbin admin /api/v1/challenge-events/:id (GET)
 casbin administrator /api/v1/challenge-events (GET)
 casbin administrator /api/v1/challenge-events/:id (GET)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route GET /challenge-events login
 route GET /challenge-events/:id login
 swagger GET /challenge-events bearer
@@ -68,6 +78,7 @@ casbin admin /api/v1/challenge-mailings/:id (GET)
 casbin administrator /api/v1/challenge-mailings (GET)
 casbin administrator /api/v1/challenge-mailings/:id (GET)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route GET /challenge-mailings login
 route GET /challenge-mailings/:id login
 swagger GET /challenge-mailings bearer
@@ -78,6 +89,7 @@ casbin admin /api/v1/challenge-subscribers/:id (GET)
 casbin administrator /api/v1/challenge-subscribers (GET)
 casbin administrator /api/v1/challenge-subscribers/:id (GET)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route GET /challenge-subscribers login
 route GET /challenge-subscribers/:id login
 swagger GET /challenge-subscribers bearer
@@ -88,12 +100,15 @@ casbin admin /api/v1/challenge-subscriber-results/:id (GET)
 casbin administrator /api/v1/challenge-subscriber-results (GET)
 casbin administrator /api/v1/challenge-subscriber-results/:id (GET)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route GET /challenge-subscriber-results login
 route GET /challenge-subscriber-results/:id login
 swagger GET /challenge-subscriber-results bearer
 swagger GET /challenge-subscriber-results/{id} bearer
 == Chapter
+hook before_delete chapter_cascade_delete
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /chapters/:id login
 route GET /chapters login
 route GET /chapters/:id login
@@ -129,7 +144,18 @@ casbin trainer /api/v1/class-groups (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/class-groups (GET|POST|PATCH|DELETE)
 casbin user /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
+hook after_create group_owner_setup
+hook before_archive group_write_authorization
+hook before_create group_owner_setup
+hook before_create group_placement_validation
+hook before_delete group_cleanup
+hook before_delete group_write_authorization
+hook before_unarchive group_write_authorization
+hook before_update group_course_days_validation
+hook before_update group_placement_validation
+hook before_update group_write_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope membership
 route DELETE /class-groups/:id login
 route GET /class-groups login
 route GET /class-groups/:id login
@@ -147,7 +173,9 @@ swagger POST /class-groups bearer
 swagger POST /class-groups/{id}/archive bearer
 swagger POST /class-groups/{id}/unarchive bearer
 == Course
+hook before_delete course_cascade_delete
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /courses/:id login
 route GET /courses login
 route GET /courses/:id login
@@ -165,7 +193,11 @@ casbin admin /api/v1/email-templates/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/email-templates (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/email-templates/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/email-templates/:id/test POST
+hook before_create email_template_rules
+hook before_delete email_template_rules
+hook before_update email_template_rules
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /email-templates/:id login
 route GET /email-templates login
 route GET /email-templates/:id login
@@ -198,6 +230,7 @@ casbin trainer /api/v1/features/:id (GET)
 casbin user /api/v1/features (GET)
 casbin user /api/v1/features/:id (GET)
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /features/:id login
 route GET /features identify
 route GET /features/:id identify
@@ -209,7 +242,9 @@ swagger GET /features/{id} open
 swagger PATCH /features/{id} bearer
 swagger POST /features bearer
 == Generation
+hook before_create generation_course_required
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope owner:OwnerIDs(array=true)
 == GroupMember
 casbin admin /api/v1/group-members (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/group-members/:id (GET|POST|PATCH|DELETE)
@@ -229,7 +264,14 @@ casbin trainer /api/v1/group-members (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/group-members/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/group-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/group-members/:id (GET|POST|PATCH|DELETE)
+hook after_create group_member_auto_license
+hook after_create group_member_permission
+hook before_create group_archived_GroupMember
+hook before_create group_member_validation
+hook before_delete group_member_cleanup
+hook before_update group_member_role_change
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope membership
 route DELETE /group-members/:id login
 route GET /group-members login
 route GET /group-members/:id login
@@ -260,6 +302,7 @@ casbin trainer /api/v1/invoices/:id ()
 casbin user /api/v1/invoices ()
 casbin user /api/v1/invoices/:id ()
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route GET /invoices login
 route GET /invoices/:id login
 swagger GET /invoices bearer
@@ -284,6 +327,7 @@ casbin trainer /api/v1/local-machine-relays/:id ()
 casbin user /api/v1/local-machine-relays ()
 casbin user /api/v1/local-machine-relays/:id ()
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /local-machine-relays/:id login
 route GET /local-machine-relays login
 route GET /local-machine-relays/:id login
@@ -314,6 +358,7 @@ casbin trainer /api/v1/local-machine-relay-connections/:id ()
 casbin user /api/v1/local-machine-relay-connections ()
 casbin user /api/v1/local-machine-relay-connections/:id ()
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route GET /local-machine-relay-connections login
 route GET /local-machine-relay-connections/:id login
 swagger GET /local-machine-relay-connections bearer
@@ -338,6 +383,7 @@ casbin trainer /api/v1/local-machine-relay-pools/:id ()
 casbin user /api/v1/local-machine-relay-pools ()
 casbin user /api/v1/local-machine-relay-pools/:id ()
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /local-machine-relay-pools/:id login
 route GET /local-machine-relay-pools login
 route GET /local-machine-relay-pools/:id login
@@ -367,7 +413,16 @@ casbin trainer /api/v1/organizations (GET|POST)
 casbin trainer /api/v1/organizations/:id (GET|POST)
 casbin user /api/v1/organizations (GET|POST)
 casbin user /api/v1/organizations/:id (GET|POST)
+hook after_create organization_owner_setup
+hook before_create organization_admin_only_fields
+hook before_create organization_creation_entitlement
+hook before_create organization_owner_setup
+hook before_delete organization_cleanup
+hook before_delete organization_delete_authorization
+hook before_update organization_admin_only_fields
+hook before_update organization_retention_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope membership
 route DELETE /organizations/:id login
 route GET /organizations login
 route GET /organizations/:id login
@@ -397,7 +452,16 @@ casbin trainer /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
+hook after_create organization_member_permission
+hook after_create terminal_key_budget_sync_OrganizationMember
+hook after_delete terminal_key_budget_sync_OrganizationMember
+hook after_update organization_member_permission
+hook after_update terminal_key_budget_sync_OrganizationMember
+hook before_create organization_member_validation
+hook before_delete organization_member_deletion
+hook before_update organization_member_update_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope membership
 route DELETE /organization-members/:id login
 route GET /organization-members login
 route GET /organization-members/:id login
@@ -427,7 +491,13 @@ casbin trainer /api/v1/organization-role-plans ()
 casbin trainer /api/v1/organization-role-plans/:id ()
 casbin user /api/v1/organization-role-plans ()
 casbin user /api/v1/organization-role-plans/:id ()
+hook after_create terminal_key_budget_sync_OrganizationRolePlan
+hook after_delete terminal_key_budget_sync_OrganizationRolePlan
+hook after_update terminal_key_budget_sync_OrganizationRolePlan
+hook before_create organization_role_plan_validation
+hook before_update organization_role_plan_validation
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /organization-role-plans/:id login
 route GET /organization-role-plans login
 route GET /organization-role-plans/:id login
@@ -440,6 +510,7 @@ swagger PATCH /organization-role-plans/{id} bearer
 swagger POST /organization-role-plans bearer
 == Page
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /pages/:id login
 route GET /pages login
 route GET /pages/:id login
@@ -469,7 +540,10 @@ casbin trainer /api/v1/payment-methods (DELETE)
 casbin trainer /api/v1/payment-methods/:id (DELETE)
 casbin user /api/v1/payment-methods (DELETE)
 casbin user /api/v1/payment-methods/:id (DELETE)
+hook before_delete PaymentMethodOwnershipHook
+hook before_update PaymentMethodOwnershipHook
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"entity_owner","entity":"PaymentMethod","field":"UserID"}
+read-scope none
 route DELETE /payment-methods/:id login
 route GET /payment-methods login
 route GET /payment-methods/:id login
@@ -482,6 +556,7 @@ casbin admin /api/v1/project-files/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/project-files (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/project-files/:id (GET|POST|PATCH|DELETE)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /project-files/:id login
 route GET /project-files login
 route GET /project-files/:id login
@@ -515,7 +590,16 @@ casbin trainer /api/v1/scenarios (GET|PATCH|DELETE)
 casbin trainer /api/v1/scenarios/:id (GET|PATCH|DELETE)
 casbin user /api/v1/scenarios (GET|PATCH|DELETE)
 casbin user /api/v1/scenarios/:id (GET|PATCH|DELETE)
+hook after_delete scenario_delete_cleanup
+hook before_archive scenario_archive_authorization
+hook before_create scenario_authorization
+hook before_create scenario_machine
+hook before_delete scenario_authorization
+hook before_unarchive scenario_archive_authorization
+hook before_update scenario_authorization
+hook before_update scenario_machine
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope list-scope
 route DELETE /scenarios/:id login
 route GET /scenarios login
 route GET /scenarios/:id login
@@ -549,7 +633,16 @@ casbin trainer /api/v1/scenario-assignments (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-assignments/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-assignments (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-assignments/:id (GET|POST|PATCH|DELETE)
+hook after_delete scenario_assignment_authorization
+hook before_create group_archived_ScenarioAssignment
+hook before_create scenario_assignment_archived
+hook before_create scenario_assignment_authorization
+hook before_create scenario_assignment_backend
+hook before_delete scenario_assignment_authorization
+hook before_update scenario_assignment_authorization
+hook before_update scenario_assignment_backend
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope list-scope
 route DELETE /scenario-assignments/:id login
 route GET /scenario-assignments login
 route GET /scenario-assignments/:id login
@@ -566,6 +659,7 @@ casbin admin /api/v1/scenario-flags/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/scenario-flags (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/scenario-flags/:id (GET|POST|PATCH|DELETE)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /scenario-flags/:id login
 route GET /scenario-flags login
 route GET /scenario-flags/:id login
@@ -596,6 +690,7 @@ casbin trainer /api/v1/scenario-instance-types/:id (GET)
 casbin user /api/v1/scenario-instance-types (GET)
 casbin user /api/v1/scenario-instance-types/:id (GET)
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /scenario-instance-types/:id login
 route GET /scenario-instance-types login
 route GET /scenario-instance-types/:id login
@@ -625,7 +720,9 @@ casbin trainer /api/v1/scenario-sessions (GET)
 casbin trainer /api/v1/scenario-sessions/:id (GET)
 casbin user /api/v1/scenario-sessions (GET)
 casbin user /api/v1/scenario-sessions/:id (GET)
+hook before_create scenario_session_exam_lock
 page create={"type":"admin_only"} read={"type":"entity_owner","entity":"ScenarioSession","field":"UserID"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope owner:UserID(array=false)
 route DELETE /scenario-sessions/:id login
 route GET /scenario-sessions login
 route GET /scenario-sessions/:id login
@@ -653,7 +750,15 @@ casbin trainer /api/v1/scenario-steps (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-steps/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-steps (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-steps/:id (GET|POST|PATCH|DELETE)
+hook after_update scenario_step_hint_sync
+hook before_create scenario_step_authorization
+hook before_create scenario_step_quiz_scoring
+hook before_delete scenario_step_authorization
+hook before_update scenario_step_authorization
+hook before_update scenario_step_flag
+hook before_update scenario_step_quiz_scoring
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope list-scope
 route DELETE /scenario-steps/:id login
 route GET /scenario-steps login
 route GET /scenario-steps/:id login
@@ -670,6 +775,7 @@ casbin admin /api/v1/scenario-step-hints/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/scenario-step-hints (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/scenario-step-hints/:id (GET|POST|PATCH|DELETE)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /scenario-step-hints/:id login
 route GET /scenario-step-hints login
 route GET /scenario-step-hints/:id login
@@ -686,6 +792,7 @@ casbin admin /api/v1/scenario-step-progresses/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/scenario-step-progresses (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/scenario-step-progresses/:id (GET|POST|PATCH|DELETE)
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /scenario-step-progresses/:id login
 route GET /scenario-step-progresses login
 route GET /scenario-step-progresses/:id login
@@ -715,7 +822,11 @@ casbin trainer /api/v1/scenario-step-questions (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-step-questions/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-step-questions (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-step-questions/:id (GET|POST|PATCH|DELETE)
+hook before_create scenario_step_question_authorization
+hook before_delete scenario_step_question_authorization
+hook before_update scenario_step_question_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope none
 route DELETE /scenario-step-questions/:id login
 route GET /scenario-step-questions login
 route GET /scenario-step-questions/:id login
@@ -745,7 +856,14 @@ casbin trainer /api/v1/scenario-step-translations (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-step-translations/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-step-translations (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-step-translations/:id (GET|POST|PATCH|DELETE)
+hook after_update scenario_step_translation_stamp
+hook before_create scenario_step_translation_authorization
+hook before_create scenario_step_translation_stamp
+hook before_delete scenario_step_translation_authorization
+hook before_update scenario_step_translation_authorization
+hook before_update scenario_step_translation_stamp
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope none
 route DELETE /scenario-step-translations/:id login
 route GET /scenario-step-translations login
 route GET /scenario-step-translations/:id login
@@ -775,7 +893,11 @@ casbin trainer /api/v1/scenario-translations (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-translations/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-translations (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-translations/:id (GET|POST|PATCH|DELETE)
+hook before_create scenario_translation_authorization
+hook before_delete scenario_translation_authorization
+hook before_update scenario_translation_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope none
 route DELETE /scenario-translations/:id login
 route GET /scenario-translations login
 route GET /scenario-translations/:id login
@@ -788,6 +910,7 @@ swagger PATCH /scenario-translations/{id} bearer
 swagger POST /scenario-translations bearer
 == Schedule
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /schedules/:id login
 route GET /schedules login
 route GET /schedules/:id login
@@ -799,7 +922,9 @@ swagger GET /schedules/{id} bearer
 swagger PATCH /schedules/{id} bearer
 swagger POST /schedules bearer
 == Section
+hook before_delete section_cascade_delete
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /sections/:id login
 route GET /sections login
 route GET /sections/:id login
@@ -812,6 +937,7 @@ swagger PATCH /sections/{id} bearer
 swagger POST /sections bearer
 == Session
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /sessions/:id login
 route GET /sessions login
 route GET /sessions/:id login
@@ -842,6 +968,7 @@ casbin trainer /api/v1/ssh-keys/:id (GET)
 casbin user /api/v1/ssh-keys (GET)
 casbin user /api/v1/ssh-keys/:id (GET)
 page create={"type":"admin_only"} read={"type":"entity_owner","entity":"SshKey","field":"OwnerIDs"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope owner:OwnerIDs(array=true)
 route DELETE /ssh-keys/:id login
 route GET /ssh-keys login
 route PATCH /ssh-keys/:id login
@@ -869,7 +996,13 @@ casbin trainer /api/v1/subscription-plans (GET)
 casbin trainer /api/v1/subscription-plans/:id (GET)
 casbin user /api/v1/subscription-plans (GET)
 casbin user /api/v1/subscription-plans/:id (GET)
+hook after_create stripe_subscription_plan_sync
+hook after_delete stripe_subscription_plan_sync
+hook after_update stripe_subscription_plan_sync
+hook before_create subscription_plan_validation
+hook before_update subscription_plan_validation
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope visibility:IsCatalog
 route DELETE /subscription-plans/:id login
 route GET /subscription-plans identify
 route GET /subscription-plans/:id identify
@@ -901,7 +1034,13 @@ casbin trainer /api/v1/terminals (GET|PATCH)
 casbin trainer /api/v1/terminals/:id (GET|PATCH)
 casbin user /api/v1/terminals (GET|PATCH)
 casbin user /api/v1/terminals/:id (GET|PATCH)
+hook after_create terminal_owner_patch_permission
+hook after_delete terminal_permission_cleanup
+hook before_create TerminalOwnershipHook
+hook before_create terminal_budget_enforcement
+hook before_update TerminalOwnershipHook
 page create={"type":"admin_only"} read={"type":"entity_owner","entity":"Terminal","field":"UserID"} update={"type":"entity_owner","entity":"Terminal","field":"UserID"} delete={"type":"admin_only"}
+read-scope owner:UserID(array=false)
 route GET /terminals login
 route GET /terminals/:id login
 route PATCH /terminals/:id login
@@ -912,6 +1051,7 @@ swagger PATCH /terminals/{id} bearer
 swagger POST /terminals/{id}/stop bearer
 == Theme
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route DELETE /themes/:id login
 route GET /themes login
 route GET /themes/:id login
@@ -942,6 +1082,7 @@ casbin trainer /api/v1/usage-metrics/:id ()
 casbin user /api/v1/usage-metrics ()
 casbin user /api/v1/usage-metrics/:id ()
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 route GET /usage-metrics login
 route GET /usage-metrics/:id login
 route PATCH /usage-metrics/:id login
@@ -967,7 +1108,9 @@ casbin trainer /api/v1/user-settings (GET|PATCH)
 casbin trainer /api/v1/user-settings/:id (GET|PATCH)
 casbin user /api/v1/user-settings (GET|PATCH)
 casbin user /api/v1/user-settings/:id (GET|PATCH)
+hook before_update UserSettingOwnershipHook
 page create={"type":"admin_only"} read={"type":"entity_owner","entity":"UserSetting","field":"UserID"} update={"type":"entity_owner","entity":"UserSetting","field":"UserID"} delete={"type":"admin_only"}
+read-scope owner:UserID(array=false)
 route DELETE /user-settings/:id login
 route GET /user-settings login
 route GET /user-settings/:id login
@@ -981,7 +1124,14 @@ casbin admin /api/v1/user-subscriptions (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/user-subscriptions/:id (GET|POST|DELETE|PATCH)
 casbin administrator /api/v1/user-subscriptions (GET|POST|DELETE|PATCH)
 casbin administrator /api/v1/user-subscriptions/:id (GET|POST|DELETE|PATCH)
+hook after_create terminal_key_budget_sync_UserSubscription
+hook after_delete terminal_key_budget_sync_UserSubscription
+hook after_update terminal_key_budget_sync_UserSubscription
+hook before_create UserSubscriptionOwnershipHook
+hook before_delete UserSubscriptionOwnershipHook
+hook before_update UserSubscriptionOwnershipHook
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope none
 == UserTerminalKey
 casbin admin /api/v1/user-terminal-keys (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/user-terminal-keys/:id (GET|POST|DELETE|PATCH)
@@ -1002,5 +1152,6 @@ casbin trainer /api/v1/user-terminal-keys/:id (GET)
 casbin user /api/v1/user-terminal-keys (GET)
 casbin user /api/v1/user-terminal-keys/:id (GET)
 page create={"type":"admin_only"} read={"type":"entity_owner","entity":"UserTerminalKey","field":"UserID"} update={"type":"admin_only"} delete={"type":"admin_only"}
+read-scope owner:UserID(array=false)
 route DELETE /user-terminal-keys/:id login
 swagger DELETE /user-terminal-keys/{id} bearer
