@@ -155,6 +155,11 @@ func readScopeMechanism(entity string) string {
 	if _, ok := service.GetListScope(entity); ok {
 		mechanisms = append(mechanisms, "list-scope")
 	}
+	// RegisterReadScope also holds GET /:id to the list scope: losing that
+	// opens every row to a direct read, so it must show here.
+	if _, ok := service.ItemReadScope(entity); ok {
+		mechanisms = append(mechanisms, "item-scope")
+	}
 	if len(mechanisms) == 0 {
 		return "none"
 	}
