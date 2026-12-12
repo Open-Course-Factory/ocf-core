@@ -162,3 +162,11 @@ func MigrateUniqueActiveSessionIndex(db *gorm.DB) {
 		fmt.Printf("MigrateUniqueActiveSessionIndex: failed to create index: %v\n", err)
 	}
 }
+
+// MarkBrowserRunsSelfReported marks the runs that started in the learner's
+// browser before ScenarioSession.SelfReported was kept: their machine column,
+// still Local, is the only trace of it. Idempotent: a startup migration.
+func MarkBrowserRunsSelfReported(db *gorm.DB) error {
+	return db.Model(&ScenarioSession{}).Where("machine = ? AND self_reported = ?", ScenarioMachineLocal, false).
+		Update("self_reported", true).Error
+}

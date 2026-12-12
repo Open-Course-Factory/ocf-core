@@ -313,6 +313,10 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := DropLabImageForeignKey(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] drop the images' lab foreign key: %v", err)
 	}
+	// Logged, and startup goes on: an unmarked run only lacks its flag.
+	if err := scenarioModels.MarkBrowserRunsSelfReported(db); err != nil {
+		log.Printf("[SELF-REPORTED-BACKFILL] %v", err)
+	}
 	// After MigrateScenarioMachineTemplates, which fills the legacy column this
 	// reads.
 	if err := MigrateLabMainMachines(db); err != nil {
