@@ -128,11 +128,10 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		}
 	}
 
-	dtos := []any{entityDto}
-	if errors.HandleError(http.StatusInternalServerError, fillRowPermissions(entityName, callerOf(ctx), []any{entity}, dtos), ctx) {
+	entityDto, err = rowWithPermissions(ctx, entityName, entity, entityDto)
+	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}
-	entityDto = dtos[0]
 
 	// Apply per-entity DTO redactor if registered (e.g. strip sensitive
 	// step / question content from non-manager users on scenarios). The
