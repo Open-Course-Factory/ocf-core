@@ -198,3 +198,16 @@ func TestSessionPatch_StartTime_IsStored(t *testing.T) {
 	assert.True(t, time.Date(2026, 3, 3, 8, 30, 0, 0, time.UTC).Equal(got.Beginning), got.Beginning)
 	assert.Equal(t, "Day 1", got.Title)
 }
+
+func TestThemePatch_EmptyBody_ChangesNothing(t *testing.T) {
+	db := newEditPatchDB(t, &models.Theme{})
+	theme := models.Theme{Name: "dark", Repository: "r", RepositoryBranch: "main", Size: "16:9"}
+	require.NoError(t, db.Create(&theme).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterTheme, "themes", theme.ID.String(), `{}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Theme
+	require.NoError(t, db.First(&got, "id = ?", theme.ID).Error)
+	assert.Equal(t, []string{"dark", "r", "main", "16:9"}, []string{got.Name, got.Repository, got.RepositoryBranch, got.Size})
+}
