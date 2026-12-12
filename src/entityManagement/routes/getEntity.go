@@ -48,6 +48,13 @@ func (genericController genericController) GetEntity(ctx *gin.Context) {
 		return
 	}
 
+	genericController.respondWithReadableEntity(ctx, entityName, id, entityModelInterface, entity)
+}
+
+// respondWithReadableEntity answers a loaded row the way GET /:id does: a 404
+// unless the caller may read it, then its output DTO through the entity's
+// redactor. The archive no-op path answers through it too.
+func (genericController genericController) respondWithReadableEntity(ctx *gin.Context, entityName string, id uuid.UUID, entityModelInterface any, entity any) {
 	// Owner read-scope: a non-admin caller fetching another user's row gets the
 	// same 404 as a missing row, so ownership is not disclosed and no owner-only
 	// fields leak. Admins bypass per the entity's OwnershipConfig.

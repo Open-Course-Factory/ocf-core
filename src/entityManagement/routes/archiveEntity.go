@@ -9,6 +9,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	entityModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/entityManagement/services"
 
 	"github.com/gin-gonic/gin"
@@ -28,9 +29,18 @@ func init() {
 func ArchiveActionFactory(entityName string, archive bool) entityManagementInterfaces.ActionHandlerFactory {
 	return func(db *gorm.DB) gin.HandlerFunc {
 		genericService := services.NewGenericService(db, nil)
+		reader := genericController{genericService: genericService, entityRegistrationService: ems.GlobalEntityRegistrationService, db: db}
 		return func(ctx *gin.Context) {
 			id, err := uuid.Parse(ctx.Param("id"))
 			if authErrors.HandleError(http.StatusBadRequest, err, ctx) {
+				return
+			}
+
+			// SetArchived runs no hook on a row already in the requested state,
+			// so nothing would check the caller: answer exactly as GET /:id does.
+			model := genericService.GetEntityModelInterface(entityName)
+			if current, err := genericService.GetEntity(id, model, entityName, nil); err == nil && alreadyInArchiveState(current, archive) {
+				reader.respondWithReadableEntity(ctx, entityName, id, model, current)
 				return
 			}
 
@@ -54,6 +64,11 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 			ctx.JSON(http.StatusOK, dto)
 		}
 	}
+}
+
+func alreadyInArchiveState(entity any, archive bool) bool {
+	archivable, ok := entity.(entityModels.ArchivableModel)
+	return ok && archivable.IsArchived() == archive
 }
 
 // archiveErrorStatus maps a SetArchived error to its HTTP status. A hook that
