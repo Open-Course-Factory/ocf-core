@@ -229,3 +229,12 @@ func TestMemberWritesWithoutBeforeHook_NarrowingRuleWithOnlyABusinessHook_Report
 
 	assert.Equal(t, []string{"AccessThing PATCH"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }
+
+func TestRegisterTypedEntity_OwnerRule_PermissionsPageNamesTheEntity(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.Owner("OwnerIDs")},
+	})
+
+	read := access.RouteRegistry.GetReference().Entities[0].Read
+	assert.Equal(t, access.AccessRule{Type: access.EntityOwner, Entity: "AccessThing", Field: "OwnerIDs", Description: "The row's owner"}, read)
+}
