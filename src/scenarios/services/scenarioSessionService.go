@@ -112,6 +112,12 @@ const (
 // has no run to repair.
 var reprovisionableStatuses = []string{statusActive, statusInProgress, statusSetupFailed}
 
+// Reprovisionable is whether a run in status may have its world built again,
+// a step's or the whole of it on a new terminal (reprovisionableStatuses).
+func Reprovisionable(status string) bool {
+	return slices.Contains(reprovisionableStatuses, status)
+}
+
 // ErrSessionNotActive marks a learner action rejected because the session is
 // not in a state that accepts it. Controllers match on it to answer 409 rather
 // than a generic failure, so the frontend can retry instead of giving up.

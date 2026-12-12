@@ -44,7 +44,7 @@ var ErrRunNotRebuildable = errors.New("run cannot be rebuilt")
 func (s *ScenarioSessionService) ReattachRunToNewTerminal(sessionID uuid.UUID, oldTerminalID, newTerminalID string) (*models.ScenarioSession, error) {
 	result := s.db.Model(&models.ScenarioSession{}).
 		Where("id = ? AND terminal_session_id = ? AND status IN ?",
-			sessionID, oldTerminalID, []string{statusActive, statusInProgress}).
+			sessionID, oldTerminalID, reprovisionableStatuses).
 		Updates(map[string]any{
 			"terminal_session_id":      newTerminalID,
 			"machine":                  MachineOfTerminal(newTerminalID),

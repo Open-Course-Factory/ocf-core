@@ -76,8 +76,8 @@ func TestContinueOnServers_BrowserRunMovesKeepingItsProgress(t *testing.T) {
 	require.NoError(t, f.db.Model(&models.ScenarioStepProgress{}).Where("session_id = ? AND status = ?", moved.ID, "completed").Count(&kept).Error)
 	assert.EqualValues(t, 1, kept)
 	var liveInBrowser int64
-	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ? AND state <> ?", *browserRun.TerminalSessionID, terminalModels.StateDeleted).Count(&liveInBrowser).Error)
-	assert.Zero(t, liveInBrowser, "the browser's machines end")
+	require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id LIKE ? AND state <> ?", terminalModels.LocalSessionIDPrefix+"%", terminalModels.StateDeleted).Count(&liveInBrowser).Error)
+	assert.Zero(t, liveInBrowser, "every machine of the browser run ends")
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Equal(t, models.ScenarioMachineIncus, body["machine"])
@@ -117,4 +117,54 @@ func TestContinueOnServers_Refusals(t *testing.T) {
 		assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 		assert.Contains(t, w.Body.String(), `"reason":"not_on_device"`)
 	})
+}
+
+// A run that failed in the browser (its machine never came up, the build was
+// reaped) is the case the move exists for: it goes on on the servers.
+func TestContinueOnServers_ARunThatFailedInTheBrowserMoves(t *testing.T) {
+	f := newBothRuntimesLab(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	require.NoError(t, f.db.Model(&models.ScenarioSession{}).Where("user_id = ?", f.learner).Update("status", "setup_failed").Error)
+
+	w := f.continueOnServers(t, f.learner, f.learnersRun(t))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, models.ScenarioMachineIncus, f.learnersRun(t).Machine)
+	assert.Equal(t, "active", f.learnersRun(t).Status)
+}
+
+// A move whose build fails on the servers puts the run back as it was, in
+// the browser: its runtime always matches its terminal's.
+func TestContinueOnServers_BuildFailsOnTheServers_TheRunStaysABrowserRun(t *testing.T) {
+	f := newBothRuntimesLab(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	browserRun := f.learnersRun(t)
+	require.NoError(t, f.db.Model(&models.ScenarioStep{}).Where("scenario_id = ?", f.lab.ID).Update("background_script", "echo router-step").Error)
+	f.tt.failScript = "router-step"
+
+	f.continueOnServers(t, f.learner, browserRun)
+
+	after := f.learnersRun(t)
+	assert.Equal(t, *browserRun.TerminalSessionID, *after.TerminalSessionID)
+	assert.Equal(t, models.ScenarioMachineLocal, after.Machine, "back on the terminal it came from, and on its runtime")
+}
+
+// With no room left on the servers for the learner's budget, the move is
+// refused as a launch would be, and the browser run is left as it was.
+func TestContinueOnServers_NoRoomOnTheServers_TheBrowserRunIsLeftAlone(t *testing.T) {
+	f := newBothRuntimesLab(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	browserRun := f.learnersRun(t)
+	f.tt.labRefusals = 1
+
+	w := f.continueOnServers(t, f.learner, browserRun)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"reason":"budget_exhausted"`)
+	after := f.learnersRun(t)
+	assert.Equal(t, *browserRun.TerminalSessionID, *after.TerminalSessionID)
+	assert.Equal(t, models.ScenarioMachineLocal, after.Machine)
+	var browserRow terminalModels.Terminal
+	require.NoError(t, f.db.First(&browserRow, "session_id = ?", *browserRun.TerminalSessionID).Error)
+	assert.Equal(t, terminalModels.StateRunning, browserRow.State)
 }

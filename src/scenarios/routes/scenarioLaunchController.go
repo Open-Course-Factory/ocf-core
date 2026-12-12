@@ -1466,7 +1466,7 @@ func (sc *scenarioLaunchController) ContinueOnServers(ctx *gin.Context) {
 		return
 	}
 	placement, refusal, err := sc.judgeLaunch(launchRequest{
-		UserID: run.UserID, Scenario: &scenario, OrgID: orgID, Plan: planResult,
+		UserID: run.UserID, Admin: access.IsAdmin(ctx.GetStringSlice("userRoles")), Scenario: &scenario, OrgID: orgID, Plan: planResult,
 		LocalUnavailable: "device", Horizon: launchMovingRun,
 	})
 	if err != nil {
@@ -1485,8 +1485,9 @@ func (sc *scenarioLaunchController) ContinueOnServers(ctx *gin.Context) {
 // device (Capabilities.NeedsDeviceFit).
 const reasonNotOnDevice = "not_on_device"
 
-// ownOpenRun is the caller's run named in the path, open: it answers and
-// reports false otherwise.
+// ownOpenRun is the caller's run named in the path, one whose world may be
+// built again (services.Reprovisionable), a failed one included: it answers
+// and reports false otherwise.
 func (sc *scenarioLaunchController) ownOpenRun(ctx *gin.Context) (*models.ScenarioSession, bool) {
 	sessionID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -1498,7 +1499,7 @@ func (sc *scenarioLaunchController) ownOpenRun(ctx *gin.Context) (*models.Scenar
 		errors.Respond(ctx, http.StatusNotFound, "Session not found")
 		return nil, false
 	}
-	if run.TerminalSessionID == nil || !slices.Contains([]string{"active", "in_progress"}, run.Status) {
+	if run.TerminalSessionID == nil || !services.Reprovisionable(run.Status) {
 		respondRunOver(ctx)
 		return nil, false
 	}
