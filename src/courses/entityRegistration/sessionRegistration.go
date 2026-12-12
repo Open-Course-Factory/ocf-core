@@ -8,11 +8,11 @@ import (
 )
 
 func RegisterSession(service *ems.EntityRegistrationService) {
-	ems.RegisterTypedEntity[models.Session, dto.CreateSessionInput, dto.CreateSessionInput, dto.CreateSessionOutput](
+	ems.RegisterTypedEntity[models.Session, dto.CreateSessionInput, dto.EditSessionInput, dto.CreateSessionOutput](
 		service,
 		"Session",
-		entityManagementInterfaces.TypedEntityRegistration[models.Session, dto.CreateSessionInput, dto.CreateSessionInput, dto.CreateSessionOutput]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[models.Session, dto.CreateSessionInput, dto.CreateSessionInput, dto.CreateSessionOutput]{
+		entityManagementInterfaces.TypedEntityRegistration[models.Session, dto.CreateSessionInput, dto.EditSessionInput, dto.CreateSessionOutput]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[models.Session, dto.CreateSessionInput, dto.EditSessionInput, dto.CreateSessionOutput]{
 				ModelToDto: func(model *models.Session) (dto.CreateSessionOutput, error) {
 					return dto.CreateSessionOutput{
 						ID:        model.ID.String(),
@@ -30,6 +30,13 @@ func RegisterSession(service *ems.EntityRegistrationService) {
 						Beginning: input.StartTime,
 						End:       input.EndTime,
 					}
+				},
+				DtoToMap: func(input dto.EditSessionInput) map[string]any {
+					updates := map[string]any{}
+					putIfSent(updates, "title", input.Title)
+					putIfSent(updates, "beginning", input.StartTime)
+					putIfSent(updates, "end", input.EndTime)
+					return updates
 				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{

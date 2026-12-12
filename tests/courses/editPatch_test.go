@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -163,4 +164,37 @@ func TestSchedulePatch_FrontMatterOnly_KeepsName(t *testing.T) {
 	require.NoError(t, db.First(&got, "id = ?", schedule.ID).Error)
 	assert.Equal(t, "day", got.Name)
 	assert.Equal(t, []string{"b: 2", "c: 3"}, got.FrontMatterContent)
+}
+
+func TestSessionPatch_TitleOnly_KeepsUnsentFields(t *testing.T) {
+	db := newEditPatchDB(t, &models.Session{})
+	start := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
+	end := start.Add(7 * time.Hour)
+	session := models.Session{CourseId: "course-a", GroupId: "group-a", Title: "Day 1", Beginning: start, End: end}
+	require.NoError(t, db.Create(&session).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterSession, "sessions", session.ID.String(), `{"title":"Day one"}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Session
+	require.NoError(t, db.First(&got, "id = ?", session.ID).Error)
+	assert.Equal(t, "Day one", got.Title)
+	assert.Equal(t, "course-a", got.CourseId)
+	assert.Equal(t, "group-a", got.GroupId)
+	assert.True(t, start.Equal(got.Beginning), got.Beginning)
+	assert.True(t, end.Equal(got.End), got.End)
+}
+
+func TestSessionPatch_StartTime_IsStored(t *testing.T) {
+	db := newEditPatchDB(t, &models.Session{})
+	session := models.Session{Title: "Day 1", Beginning: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
+	require.NoError(t, db.Create(&session).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterSession, "sessions", session.ID.String(), `{"startTime":"2026-03-03T08:30:00Z"}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Session
+	require.NoError(t, db.First(&got, "id = ?", session.ID).Error)
+	assert.True(t, time.Date(2026, 3, 3, 8, 30, 0, 0, time.UTC).Equal(got.Beginning), got.Beginning)
+	assert.Equal(t, "Day 1", got.Title)
 }

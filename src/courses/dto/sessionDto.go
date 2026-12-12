@@ -23,3 +23,11 @@ type CreateSessionInput struct {
 	StartTime time.Time `binding:"required"`
 	EndTime   time.Time `binding:"required"`
 }
+
+// EditSessionInput is a sparse PATCH: a nil field was not sent and is left
+// alone. Moving a session to another course or group is not a PATCH.
+type EditSessionInput struct {
+	Title     *string    `json:"title"`
+	StartTime *time.Time `json:"startTime"`
+	EndTime   *time.Time `json:"endTime"`
+}
