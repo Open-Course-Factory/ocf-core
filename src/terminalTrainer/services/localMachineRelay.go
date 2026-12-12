@@ -43,15 +43,18 @@ func LocalMachineRelayLogRetention(db *gorm.DB) time.Duration {
 }
 
 // LocalMachineRelayFor is the relay access of the machine of terminalID, for
-// a lab that gives the internet, or nil when that machine stays offline: the
-// run has no network (its plan, or a trainer's cut: Terminal.HasNetwork), the
-// platform has no signing key, or the machine's pool has no enabled relay.
-func LocalMachineRelayFor(db *gorm.DB, terminalID string) *dto.LocalMachineRelayAccess {
+// a lab that gives the internet, as readerID reads the run, or nil when that
+// machine stays offline: the run has no network (its plan, or a trainer's cut:
+// Terminal.HasNetwork), the platform has no signing key, or the machine's pool
+// has no enabled relay. Only the machine's learner gets one: the token reaches
+// the internet in their name, so an administrator reading the run gets none.
+func LocalMachineRelayFor(db *gorm.DB, terminalID, readerID string) *dto.LocalMachineRelayAccess {
 	if !models.IsLocalSessionID(terminalID) {
 		return nil
 	}
 	var terminal models.Terminal
-	if err := db.Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || !terminal.IsLive() || !terminal.HasNetwork() {
+	if err := db.Where("session_id = ?", terminalID).First(&terminal).Error; err != nil ||
+		terminal.UserID != readerID || !terminal.IsLive() || !terminal.HasNetwork() {
 		return nil
 	}
 	key := localMachineRelaySigningKey()

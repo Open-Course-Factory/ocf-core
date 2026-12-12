@@ -236,10 +236,10 @@ const networkLayer = "network"
 // DescribeMachineNetworks gives each machine of lab its NICs, from the run's
 // cables whose state is known (the ports the run has), whether one plugs into
 // the internet and, on a runtime that reaches it through relays, its relay
-// access, and, on a runtime that boots image layers, the layers it needs.
+// access as readerID reads the run (LocalMachineRelayFor), and, on a runtime that boots image layers, the layers it needs.
 // The cables' states must be drawn first; an internet cable the run left out
 // is drawn unplugged here, and gives its machine no NIC.
-func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
+func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab, readerID string) {
 	internet := map[string]bool{}
 	for _, sw := range lab.Switches {
 		internet[sw.Name] = sw.Kind == models.SwitchKindInternet
@@ -262,7 +262,7 @@ func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab) {
 		}
 		capabilities := terminalModels.SessionCapabilities(machine.TerminalSessionID)
 		if machine.Internet && capabilities.InternetRelay {
-			machine.Relay = terminalServices.LocalMachineRelayFor(db, machine.TerminalSessionID)
+			machine.Relay = terminalServices.LocalMachineRelayFor(db, machine.TerminalSessionID, readerID)
 		}
 		// A template's layer is built over the network layer's: a machine
 		// that boots it needs both, cabled or not.
