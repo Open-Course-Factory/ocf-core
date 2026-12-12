@@ -57,8 +57,8 @@ func (s *TemplateBuildService) RequestBuilds(template models.MachineTemplate) {
 	}
 }
 
-// MaxBuildingTemplatesPerOrg is how many builds an organization's templates
-// may have in progress at once: each holds a machine at the template's size
+// MaxBuildingTemplatesPerOrg is how many of an organization's recipes may be
+// building at once, whatever the number of backends building each: each holds a machine at the template's size
 // for up to 40 minutes, outside every plan's budget.
 //
 // ponytail: one platform constant; a plan field when an offer needs another.
@@ -92,7 +92,7 @@ func (s *TemplateBuildService) organizationBuildsAtCap(orgID *uuid.UUID) bool {
 		return false
 	}
 	var building int64
-	err := s.db.Model(&models.TemplateBuild{}).Where("status = ?", models.TemplateBuildBuilding).
+	err := s.db.Model(&models.TemplateBuild{}).Distinct("hash").Where("status = ?", models.TemplateBuildBuilding).
 		Where("hash IN (?)", s.db.Model(&models.MachineTemplate{}).Select("recipe_hash").Where("organization_id = ?", *orgID)).
 		Count(&building).Error
 	if err != nil {
