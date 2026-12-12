@@ -69,6 +69,10 @@ type editColumn struct {
 // An entity names it as its DtoToMap; a nil DtoToMap keeps the generic PATCH's
 // mapstructure fallback, which writes an explicit null as NULL, so existing
 // entities do not change by accident.
+//
+// ponytail: JsonEncodeSerializedFields finds serializer:json values by the
+// model's json tag first; such a field whose json tag differs from its column
+// reaches GORM unencoded. Key that helper on the column when one turns up.
 func DefaultDtoToMap[E any, M any]() func(E) map[string]any {
 	fields := namedFields(reflect.TypeFor[E]())
 	model := parseModelSchema[M]()
@@ -100,11 +104,14 @@ func editColumnFor(f reflect.StructField, model *schema.Schema) editColumn {
 	if !ok || modelField.DBName == "" {
 		panic(fmt.Sprintf("default converter: edit field %s is not a column of %s", f.Name, model.Name))
 	}
+	// A nullable column (*time.Time) takes the pointed-to value: GORM writes
+	// it the same way. ponytail: nil means "not sent", so the default cannot
+	// set a column back to NULL; an entity that needs it adds Extra.
 	return editColumn{
 		index:     f.Index,
 		column:    modelField.DBName,
-		modelType: modelField.FieldType,
-		copyValue: copyBetween(modelField.FieldType, f.Type.Elem(), pairBySource),
+		modelType: modelField.IndirectFieldType,
+		copyValue: copyBetween(modelField.IndirectFieldType, f.Type.Elem(), pairBySource),
 	}
 }
 
@@ -155,6 +162,8 @@ func defaultModelToDto[M any, O any]() func(*M) (O, error) {
 
 // copyBetween picks how one value type is copied into another. The cases do
 // not overlap, so their order carries no meaning.
+// ponytail: a pointer to a nested DTO of another type (*AddressOutput from
+// *Address) fails at boot; add a pointer case when an entity needs one.
 func copyBetween(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
 	bothSlices := dstT.Kind() == reflect.Slice && srcT.Kind() == reflect.Slice
 	bothStructs := dstT.Kind() == reflect.Struct && srcT.Kind() == reflect.Struct

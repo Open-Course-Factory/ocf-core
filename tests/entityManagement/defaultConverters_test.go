@@ -64,7 +64,7 @@ func TestFeatureOutput_MatchesGoldenJSON(t *testing.T) {
 		Key:       "terminals", Name: "Terminals", Category: "modules", Module: "terminals",
 	}
 
-	assert.JSONEq(t, `{"id":"0190a000-0000-7000-8000-000000000001","key":"labs","name":"Labs","description":"Labs module","enabled":true,"public":true,"category":"modules","module":"labs","value":"42","created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T04:04:05Z"}`,
+	assert.Equal(t, `{"id":"0190a000-0000-7000-8000-000000000001","key":"labs","name":"Labs","description":"Labs module","enabled":true,"public":true,"category":"modules","module":"labs","value":"42","created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T04:04:05Z"}`,
 		registeredOutputJSON(t, featureRegistration.RegisterFeature, "Feature", withValue))
 	assert.Equal(t, `{"id":"0190a000-0000-7000-8000-000000000002","key":"terminals","name":"Terminals","description":"","enabled":false,"public":false,"category":"modules","module":"terminals","created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T04:04:05Z"}`,
 		registeredOutputJSON(t, featureRegistration.RegisterFeature, "Feature", withoutValue))
@@ -172,6 +172,7 @@ type DefaultConvProbe struct {
 	Title  string
 	Note   string `gorm:"column:remark"`
 	Active bool
+	DueAt  *time.Time
 }
 
 type defaultConvProbeInput struct {
@@ -181,9 +182,10 @@ type defaultConvProbeInput struct {
 }
 
 type defaultConvProbeEdit struct {
-	Title  *string `json:"title"`
-	Note   *string `json:"note"`
-	Active *bool   `json:"active"`
+	Title  *string    `json:"title"`
+	Note   *string    `json:"note"`
+	Active *bool      `json:"active"`
+	DueAt  *time.Time `json:"due_at" mapstructure:"due_at"`
 }
 
 type defaultConvProbeOutput struct {
@@ -235,10 +237,12 @@ func TestDefaultDtoToMap_PatchWritesOnlySentFieldsUnderTheirColumns(t *testing.T
 	assert.Equal(t, "keep", stored.Note)
 	assert.True(t, stored.Active)
 
-	stored = patchDefaultConvProbe(t, db, row.ID, `{"note":"changed","active":false}`)
+	stored = patchDefaultConvProbe(t, db, row.ID, `{"note":"changed","active":false,"due_at":"2026-01-02T03:04:05Z"}`)
 	assert.Equal(t, "New", stored.Title)
 	assert.Equal(t, "changed", stored.Note)
 	assert.False(t, stored.Active)
+	require.NotNil(t, stored.DueAt)
+	assert.True(t, goldenTime.Equal(*stored.DueAt))
 }
 
 func TestDefaultDtoToMap_ExtraAddsKeysThatAreNotColumns(t *testing.T) {
@@ -270,4 +274,16 @@ func TestSshKeyPatch_EmptyName_IsIgnored(t *testing.T) {
 
 	assert.Empty(t, empty)
 	assert.Equal(t, map[string]any{"key_name": "laptop"}, renamed)
+}
+
+// Every entity with no DtoToMap, pointer-only edit DTO or not, keeps the
+// generic PATCH's mapstructure fallback: it writes an explicit null as NULL,
+// and the default converter would not.
+func TestNoDtoToMap_KeepsTheLegacyFallback(t *testing.T) {
+	ops := defaultProbeOps()
+	title := "New"
+
+	_, err := ops.ConvertEditDtoToMap(convProbeEdit{Title: &title})
+
+	assert.EqualError(t, err, "no DtoToMap converter registered")
 }
