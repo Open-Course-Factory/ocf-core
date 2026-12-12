@@ -89,12 +89,13 @@ func TestCoursePatch_CourseModalBody_StoresEveryKeyItSends(t *testing.T) {
 	course.Chapters = []*models.Chapter{{Title: "intro"}}
 	require.NoError(t, db.Create(&course).Error)
 
-	// The body EntityModal sends from the courses store fieldList, plus a
-	// chapters key that must not reach the association.
+	// The body EntityModal sends from the courses store fieldList (keyed as
+	// CourseOutput returns them), plus a chapters key that must not reach the
+	// association.
 	w := patchThroughGenericHandler(t, db, registration.RegisterCourse, "courses", course.ID.String(), `{
-		"id":"`+course.ID.String()+`","name":"linux2","authorEmail":"a@example.org","category":"devops",
-		"version":"3","title":"T","subTitle":"S","header":"H","footer":"F","logo":"L",
-		"description":"D","prelude":"P","learningObjectives":"O","chapters":[]}`)
+		"id":"`+course.ID.String()+`","name":"linux2","author_email":"a@example.org","category":"devops",
+		"version":"3","title":"T","subtitles":"S","header":"H","footer":"F","logo":"L",
+		"description":"D","prelude":"P","learning_objectives":"O","chapters":[]}`)
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 
 	var got models.Course
@@ -112,7 +113,7 @@ func TestCoursePatch_EmptyString_ClearsThatFieldOnly(t *testing.T) {
 	course := fullCourse()
 	require.NoError(t, db.Create(&course).Error)
 
-	w := patchThroughGenericHandler(t, db, registration.RegisterCourse, "courses", course.ID.String(), `{"subTitle":""}`)
+	w := patchThroughGenericHandler(t, db, registration.RegisterCourse, "courses", course.ID.String(), `{"subtitles":""}`)
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 
 	var got models.Course
@@ -210,4 +211,32 @@ func TestThemePatch_EmptyBody_ChangesNothing(t *testing.T) {
 	var got models.Theme
 	require.NoError(t, db.First(&got, "id = ?", theme.ID).Error)
 	assert.Equal(t, []string{"dark", "r", "main", "16:9"}, []string{got.Name, got.Repository, got.RepositoryBranch, got.Size})
+}
+
+func TestCoursePost_CourseModalBody_StoresSubtitleAndObjectives(t *testing.T) {
+	db := newEditPatchDB(t, &models.Page{}, &models.Section{}, &models.Chapter{}, &models.Course{}, &models.CourseChapters{})
+	prevSvc, prevHooks := ems.GlobalEntityRegistrationService, hooks.GlobalHookRegistry
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	hooks.GlobalHookRegistry = hooks.NewHookRegistry()
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService, hooks.GlobalHookRegistry = prevSvc, prevHooks })
+	registration.RegisterCourse(ems.GlobalEntityRegistrationService)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	gc := controller.NewGenericController(db, nil)
+	r.POST("/api/v1/courses", func(c *gin.Context) { gc.AddEntity(c) })
+	// The creation body EntityModal sends, keyed as CourseOutput returns them.
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/courses", bytes.NewBufferString(`{
+		"name":"linux","author_email":"a@example.org","category":"c","version":"1","title":"T",
+		"subtitles":"S","header":"H","footer":"F","logo":"L","description":"D","prelude":"P",
+		"learning_objectives":"O"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+
+	var got models.Course
+	require.NoError(t, db.First(&got, "name = ?", "linux").Error)
+	assert.Equal(t, "S", got.Subtitle)
+	assert.Equal(t, "O", got.LearningObjectives)
 }
