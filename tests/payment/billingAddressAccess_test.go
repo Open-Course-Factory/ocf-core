@@ -18,27 +18,11 @@ import (
 	"soli/formations/src/auth/access"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
-	entityManagementModels "soli/formations/src/entityManagement/models"
 	controller "soli/formations/src/entityManagement/routes"
 	registration "soli/formations/src/payment/entityRegistration"
 	paymentHooks "soli/formations/src/payment/hooks"
 	"soli/formations/src/payment/models"
 )
-
-// createTestBillingAddress inserts a BillingAddress owned by the given userID
-func createTestBillingAddress(t *testing.T, userID string) *models.BillingAddress {
-	t.Helper()
-	address := &models.BillingAddress{
-		BaseModel:  entityManagementModels.BaseModel{ID: uuid.New()},
-		UserID:     userID,
-		Line1:      "123 Main St",
-		City:       "Paris",
-		PostalCode: "75001",
-		Country:    "FR",
-	}
-	require.NoError(t, sharedTestDB.Create(address).Error)
-	return address
-}
 
 // wireRealBillingAddress registers the real BillingAddress in a fresh
 // registry with its hooks, and restores the globals when the test ends.
