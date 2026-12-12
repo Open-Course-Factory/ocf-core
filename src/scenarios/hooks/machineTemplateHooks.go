@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
@@ -336,8 +337,9 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 }
 
 // requireLabsStillRun refuses an edit the labs that run on the template would
-// not survive (RequireLabNetworksSoundAfter): a port one of their cables plugs
-// into dropped, or a machine a Local lab's browser cannot run any more.
+// not survive: a port one of their cables plugs into dropped
+// (RequireLabNetworksSoundAfter, only when the ports change), or a machine a
+// Local lab's browser cannot run any more (RequireBrowserRunsLabsAfter).
 func (h *machineTemplateSaveHook) requireLabsStillRun(old *models.MachineTemplate, updates map[string]any, newImages *[]models.ScenarioInstanceType) error {
 	edited, err := old.WithEdit(updates)
 	if err != nil {
@@ -353,6 +355,9 @@ func (h *machineTemplateSaveHook) requireLabsStillRun(old *models.MachineTemplat
 		return err
 	}
 	runsEdited := func(network models.LabNetwork) models.LabNetwork { return network.RunningTemplate(&edited) }
+	if slices.Equal(old.PortNames(), edited.PortNames()) {
+		return RequireBrowserRunsLabsAfter(h.db, labIDs, runsEdited)
+	}
 	return RequireLabNetworksSoundAfter(h.db, labIDs, runsEdited)
 }
 

@@ -88,19 +88,26 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 }
 
 // writeLabsOwnMachine writes the machine edit to the template of the lab's
-// main machine, which only this lab runs on (refuseSharedTemplate), and
-// records it when it changes the machine.
+// main machine, which only this lab runs on (refuseSharedTemplate), unless a
+// Local lab's browser could not run the edited machine, and records it when
+// it changes the machine.
 func (h *ScenarioMachineTemplateHook) writeLabsOwnMachine(ctx *hooks.HookContext, lab *models.Scenario, machine map[string]any) error {
 	templateID, err := models.MainMachineTemplateID(h.db, lab.ID)
 	if err != nil {
 		return err
 	}
 	var template models.MachineTemplate
-	if err := h.db.First(&template, "id = ?", templateID).Error; err != nil {
+	if err := h.db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", templateID).Error; err != nil {
 		return err
 	}
 	edited, err := template.WithEdit(machine)
 	changes := err != nil || !template.SameAs(edited)
+	if err == nil {
+		runsEdited := func(network models.LabNetwork) models.LabNetwork { return network.RunningTemplate(&edited) }
+		if err := RequireBrowserRunsLabsAfter(h.db, []uuid.UUID{lab.ID}, runsEdited); err != nil {
+			return err
+		}
+	}
 	if err := models.UpdateScenarioTemplate(h.db, lab, machine); err != nil {
 		return err
 	}
