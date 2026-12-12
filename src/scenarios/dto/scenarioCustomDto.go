@@ -693,7 +693,7 @@ type AvailableScenarioOutput struct {
 	// the card (local) or launches it in a container (by_account).
 	MachineSetting string `json:"machine_setting"`
 	// MachineCount is how many machines the lab has, its main one included.
-	MachineCount int  `json:"machine_count"`
+	MachineCount int `json:"machine_count"`
 	// Preparation is what a launch would prepare, for the page to show while
 	// the launch is answered.
 	Preparation *RunPreparation `json:"preparation,omitempty"`
