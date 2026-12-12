@@ -418,6 +418,44 @@ swagger GET /local-machine-relay-pools bearer
 swagger GET /local-machine-relay-pools/{id} bearer
 swagger PATCH /local-machine-relay-pools/{id} bearer
 swagger POST /local-machine-relay-pools bearer
+== MachineTemplate
+casbin admin /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin admin /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin member /api/v1/machine-templates (GET|PATCH|DELETE)
+casbin member /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+casbin premium_student /api/v1/machine-templates (GET|PATCH|DELETE)
+casbin premium_student /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+casbin student /api/v1/machine-templates (GET|PATCH|DELETE)
+casbin student /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+casbin supervisor /api/v1/machine-templates (GET|PATCH|DELETE)
+casbin supervisor /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+casbin teacher /api/v1/machine-templates (GET|PATCH|DELETE)
+casbin teacher /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+casbin trainer /api/v1/machine-templates (GET|PATCH|DELETE)
+casbin trainer /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+casbin user /api/v1/machine-templates (GET|PATCH|DELETE)
+casbin user /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+hook before_create machine_template_authorization
+hook before_create machine_template_shape
+hook before_delete machine_template_authorization
+hook before_update machine_template_authorization
+hook before_update machine_template_save
+hook before_update machine_template_shape
+page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
+read-scope list-scope+item-scope
+redactor soli/formations/src/scenarios/entityRegistration.settleMachineTemplateCanManage
+route DELETE /machine-templates/:id login
+route GET /machine-templates login
+route GET /machine-templates/:id login
+route PATCH /machine-templates/:id login
+route POST /machine-templates login
+swagger DELETE /machine-templates/{id} bearer
+swagger GET /machine-templates bearer
+swagger GET /machine-templates/{id} bearer
+swagger PATCH /machine-templates/{id} bearer
+swagger POST /machine-templates bearer
 == Organization
 casbin admin /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
@@ -628,6 +666,7 @@ hook before_delete scenario_authorization
 hook before_unarchive scenario_archive_authorization
 hook before_update scenario_authorization
 hook before_update scenario_machine
+hook before_update scenario_machine_template
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope
 redactor soli/formations/src/scenarios/entityRegistration.scenarioRedactor
