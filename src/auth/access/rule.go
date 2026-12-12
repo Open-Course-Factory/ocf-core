@@ -36,6 +36,14 @@ type ModelChecker interface {
 	CheckModel(model any) error
 }
 
+// CreatorStamp is implemented by a rule that names a row's creator (Owner):
+// on create, the framework stamps the caller onto the new row before checking
+// it, as OwnershipConfig's "create" operation does. An administrator may name
+// another owner; an empty owner becomes the administrator.
+type CreatorStamp interface {
+	StampCreator(row any, caller Caller)
+}
+
 // EntityAccess declares who may do what on a generic entity. An operation
 // without a rule is not offered: no one, administrators included, is granted it.
 type EntityAccess struct {
