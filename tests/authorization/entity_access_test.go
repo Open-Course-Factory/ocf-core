@@ -280,3 +280,20 @@ func TestRegisterTypedEntity_OwnerCreateRule_PermissionsPageSaysSelfScoped(t *te
 	create := access.RouteRegistry.GetReference().Entities[0].Create
 	assert.Equal(t, access.AccessRule{Type: access.SelfScoped, Description: "Any logged-in user, recorded as the row's owner"}, create)
 }
+
+type squattingRuleHook struct{ accessThingBusinessHook }
+
+func (squattingRuleHook) GetName() string { return hooks.RuleHookName("AccessThing") }
+
+// A rule hook that cannot be registered leaves its writes unguarded: the boot
+// must stop rather than log.
+func TestRegisterOwnershipHooks_RuleHookRegistrationFails_RefusesToBoot(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("OwnerIDs")},
+	})
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(squattingRuleHook{}))
+
+	assert.Panics(t, func() { ems.RegisterOwnershipHooks(nil) })
+}
