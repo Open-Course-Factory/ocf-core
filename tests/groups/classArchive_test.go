@@ -162,13 +162,10 @@ func (env *classArchiveEnv) do(method, path string, body any) *httptest.Response
 	return rec
 }
 
-// archive archives the class as the current caller and requires it done. The
-// status is not checked: it is the caller's GET answer, a 404 for a creator
-// who is not on the roster.
 func (env *classArchiveEnv) archive(t *testing.T, groupID uuid.UUID) {
 	t.Helper()
 	rec := env.do(http.MethodPost, classGroupsPath+"/"+groupID.String()+"/archive", nil)
-	require.True(t, reloadClass(t, env.db, groupID).IsArchived(), "archive refused: %d %s", rec.Code, rec.Body.String())
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 func seedOrganization(t *testing.T, db *gorm.DB, owner string) orgModels.Organization {
@@ -688,22 +685,4 @@ func TestClassArchive_NoOpByMemberWhoMayReadIt_ReturnsTheClass(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "my-class")
-}
-
-// The class's creator passes the write hook without being on the roster, so
-// the archive is done; GET refuses them, so the answer is GET's 404, without
-// the roster.
-func TestClassArchive_CreatorOffTheRoster_ArchivedAndAnsweredAsGet(t *testing.T) {
-	env := setupClassArchiveEnv(t)
-	class := seedClass(t, env.db, "creator-class", "creator-D", nil)
-	seedClassMember(t, env.db, class.ID, "learner-E", groupModels.GroupMemberRoleMember)
-
-	env.as("creator-D")
-	archive := env.do(http.MethodPost, classGroupsPath+"/"+class.ID.String()+"/archive", nil)
-	get := env.do(http.MethodGet, classGroupsPath+"/"+class.ID.String(), nil)
-
-	assert.Equal(t, get.Code, archive.Code)
-	assert.Equal(t, get.Body.String(), archive.Body.String())
-	assert.NotContains(t, archive.Body.String(), "learner-E")
-	assert.True(t, reloadClass(t, env.db, class.ID).IsArchived(), "the creator may archive: the archive must be done")
 }

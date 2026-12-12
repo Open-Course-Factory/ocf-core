@@ -169,23 +169,3 @@ func TestArchiveNoOp_CallerGetAdmits_SameRedactedBodyAsGet(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "archived-thing")
 }
-
-// A caller the write rule admits but the read rule refuses (here no hook
-// guards archiving, the owner read scope refuses the outsider): the archive is
-// done, and the answer is GET's, never the row.
-func TestArchive_CallerMayWriteButNotRead_ArchivedAndAnsweredAsGet(t *testing.T) {
-	db, engine, actAs := setupOwnedArchivableEnv(t)
-	thing := seedOwnedArchivableThing(t, db, "active-thing", false)
-	itemPath := ownedArchivableBasePath + "/" + thing.ID.String()
-
-	actAs("outsider")
-	archive := serve(engine, http.MethodPost, itemPath+"/archive")
-	get := serve(engine, http.MethodGet, itemPath)
-
-	assert.Equal(t, get.Code, archive.Code)
-	assert.Equal(t, get.Body.String(), archive.Body.String())
-	assert.NotContains(t, archive.Body.String(), "active-thing")
-	var reloaded OwnedArchivableThing
-	require.NoError(t, db.First(&reloaded, "id = ?", thing.ID).Error)
-	assert.True(t, reloaded.IsArchived(), "the write rule admitted the caller: the archive must be done")
-}

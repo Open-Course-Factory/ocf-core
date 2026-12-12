@@ -9,6 +9,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	entityModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/entityManagement/services"
 
 	"github.com/gin-gonic/gin"
@@ -22,12 +23,9 @@ func init() {
 
 // ArchiveActionFactory builds the handler behind the synthesized
 // POST /{entities}/:id/archive (archive=true) and /unarchive (archive=false)
-// actions. Once the row is in the requested state it answers exactly as
-// GET /:id does, so a caller who may archive but not read gets GET's 404, and
-// a no-op (which runs no hook) checks the caller all the same. It answers 404
-// for an unknown id, 403 when a Before* hook refused with the
-// permission-denied error, and 409 when a Before* hook refused for any other
-// reason.
+// actions. It answers 200 with the entity's output DTO, 404 for an unknown id,
+// 403 when a Before* hook refused with the permission-denied error, and 409
+// when a Before* hook refused for any other reason.
 func ArchiveActionFactory(entityName string, archive bool) entityManagementInterfaces.ActionHandlerFactory {
 	return func(db *gorm.DB) gin.HandlerFunc {
 		genericService := services.NewGenericService(db, nil)
@@ -35,6 +33,14 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 		return func(ctx *gin.Context) {
 			id, err := uuid.Parse(ctx.Param("id"))
 			if authErrors.HandleError(http.StatusBadRequest, err, ctx) {
+				return
+			}
+
+			// SetArchived runs no hook on a row already in the requested state,
+			// so nothing would check the caller: answer exactly as GET /:id does.
+			model := genericService.GetEntityModelInterface(entityName)
+			if current, err := genericService.GetEntity(id, model, entityName, nil); err == nil && alreadyInArchiveState(current, archive) {
+				reader.respondWithReadableEntity(ctx, entityName, id, model, current)
 				return
 			}
 
@@ -50,9 +56,19 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 				return
 			}
 
-			reader.respondWithReadableEntity(ctx, entityName, id, genericService.GetEntityModelInterface(entityName), entity)
+			dto, converted := genericService.GetEntityFromResult(entityName, entity)
+			if converted {
+				authErrors.HandleError(http.StatusInternalServerError, errors.New("could not convert entity to its output DTO"), ctx)
+				return
+			}
+			ctx.JSON(http.StatusOK, dto)
 		}
 	}
+}
+
+func alreadyInArchiveState(entity any, archive bool) bool {
+	archivable, ok := entity.(entityModels.ArchivableModel)
+	return ok && archivable.IsArchived() == archive
 }
 
 // archiveErrorStatus maps a SetArchived error to its HTTP status. A hook that
