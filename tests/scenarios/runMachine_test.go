@@ -289,8 +289,7 @@ func localLabOf(t *testing.T, db *gorm.DB, machines int) models.Scenario {
 // started without them; set to By account, it goes to Incus.
 func TestScenarioMachine_RefusesAMachineTheBrowserCannotBuild(t *testing.T) {
 	for name, ctx := range map[string]services.MachineContext{
-		"virtual machine": {VM: true},
-		"extra disks":     {ExtraDisks: true},
+		"virtual machine or extra disks": {BrowserRefusal: models.LocalLabRunNeedsServer},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx.SwitchOn, ctx.PlanSetting = true, paymentModels.LocalMachinesByAccountDefault

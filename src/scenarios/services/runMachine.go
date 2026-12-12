@@ -113,15 +113,9 @@ type MachineContext struct {
 	Assigned bool
 	// What the learner could fake if they owned the machine.
 	Exam, CrashTraps bool
-	// Machines and Switches are the lab's, and PortsPerMachine the most
-	// cables on one of its machines, which a browser run must hold.
-	Machines, Switches, PortsPerMachine int
-	// VM and ExtraDisks: a machine of the lab is a virtual machine, or has
-	// extra disks, which a browser run must be able to build.
-	VM, ExtraDisks bool
-	// NeedsOtherImage: a machine of the lab runs on no image the browser
-	// boots (LabNetwork.BootsOn).
-	NeedsOtherImage bool
+	// BrowserRefusal is why the browser cannot run the lab's network
+	// (LabNetwork.RefusedBy), "" when it can.
+	BrowserRefusal string
 	// LocalMachineUnavailable is why the learner's browser cannot run a
 	// machine (LocalMachineUnavailableReasons); empty when it can.
 	LocalMachineUnavailable string
@@ -163,15 +157,8 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 
 // localRefusal says why a run that would go local cannot, nil when it can.
 func localRefusal(ctx MachineContext) error {
-	browser := terminalModels.BrowserCapabilities()
-	if !browser.Holds(ctx.Machines, ctx.Switches, ctx.PortsPerMachine) {
-		return ErrLabRunNeedsContainers
-	}
-	if (ctx.VM && !browser.VMs) || (ctx.ExtraDisks && !browser.ExtraDisks) {
-		return ErrMachineNeedsServer
-	}
-	if ctx.NeedsOtherImage {
-		return ErrNoBrowserImage
+	if ctx.BrowserRefusal != "" {
+		return BrowserRefusalError(ctx.BrowserRefusal)
 	}
 	if ctx.Exam || ctx.CrashTraps {
 		return ErrScenarioNeedsContainer
@@ -208,12 +195,17 @@ func budgetDecides(ctx MachineContext) bool {
 		ctx.PlanSetting == paymentModels.LocalMachinesAllowed
 }
 
-func isVirtualMachine(m models.ScenarioMachine) bool {
-	return m.MachineTemplate != nil && m.MachineTemplate.InstanceKind == models.InstanceKindVM
-}
-
-func hasExtraDisks(m models.ScenarioMachine) bool {
-	return m.MachineTemplate != nil && len(m.MachineTemplate.Disks) > 0
+// BrowserRefusalError is the launch's error for a LabNetwork.RefusedBy key.
+func BrowserRefusalError(reasonKey string) error {
+	switch reasonKey {
+	case models.LocalLabRunOverLimits:
+		return ErrLabRunNeedsContainers
+	case models.LocalLabRunNeedsServer:
+		return ErrMachineNeedsServer
+	case models.LocalLabRunNoImage:
+		return ErrNoBrowserImage
+	}
+	return nil
 }
 
 // RunRequest is what a new run brings to the machine decision.
@@ -243,12 +235,7 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		ScenarioMachine: scenario.Machine,
 		Assigned:        req.Assigned,
 		CrashTraps:      scenario.CrashTraps,
-		Machines:        len(network.Machines),
-		Switches:        len(network.Switches),
-		PortsPerMachine: network.MostCablesOnAMachine(),
-		VM:              slices.ContainsFunc(scenario.Machines, isVirtualMachine),
-		ExtraDisks:      slices.ContainsFunc(scenario.Machines, hasExtraDisks),
-		NeedsOtherImage: !network.BootsOn(terminalModels.BrowserCapabilities().Images),
+		BrowserRefusal:  network.RefusedBy(terminalModels.BrowserCapabilities()),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
 	}
