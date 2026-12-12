@@ -393,14 +393,8 @@ func (c *terminalComposer) prepareComposedSession(userID string, input dto.Creat
 	if err := models.SessionStartRefusal(c.db, userID, orgID); err != nil {
 		return input, nil, err
 	}
-	// A participant whose internet a trainer cut in this organization starts
-	// without it, whatever the request composes.
-	if !input.NetworkDisabled {
-		cut, err := models.IsNetworkCutIn(c.db, userID, orgID)
-		if err != nil {
-			return input, nil, fmt.Errorf("failed to check network cuts: %w", err)
-		}
-		input.NetworkDisabled = cut
+	if input.NetworkDisabled, err = c.networkCutFor(userID, orgID, input.NetworkDisabled); err != nil {
+		return input, nil, err
 	}
 
 	// Resolve effective persistence mode (free tier hard-fails; empty defaults to ephemeral).
@@ -578,6 +572,9 @@ func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComp
 	if err != nil {
 		return nil, err
 	}
+	if input.NetworkDisabled, err = c.networkCutFor(userID, orgID, input.NetworkDisabled); err != nil {
+		return nil, err
+	}
 	session, err := localSessionRow(userID, orgID, userKey, input, plan)
 	if err != nil {
 		return nil, err
@@ -586,6 +583,20 @@ func (c *terminalComposer) StartLocalSession(userID string, input dto.CreateComp
 		return nil, err
 	}
 	return dto.StartedSessionResponse(session, ""), nil
+}
+
+// networkCutFor is whether userID's session in orgID starts without the
+// internet: the request already says so (cut), or a trainer cut the
+// participant in this organization, whatever the request composes.
+func (c *terminalComposer) networkCutFor(userID string, orgID *uuid.UUID, cut bool) (bool, error) {
+	if cut {
+		return true, nil
+	}
+	cut, err := models.IsNetworkCutIn(c.db, userID, orgID)
+	if err != nil {
+		return false, fmt.Errorf("failed to check network cuts: %w", err)
+	}
+	return cut, nil
 }
 
 // StartLocalLabRun starts a lab run whose machines all run in the learner's
@@ -616,6 +627,9 @@ func (c *terminalComposer) StartLocalLabRun(userID string, run dto.LabRunInput, 
 	labRunID := uuid.NewString()
 	sessions := make([]*models.Terminal, 0, len(run.Machines))
 	for _, machine := range run.Machines {
+		if machine.Session.NetworkDisabled, err = c.networkCutFor(userID, orgID, machine.Session.NetworkDisabled); err != nil {
+			return nil, err
+		}
 		session, err := localSessionRow(userID, orgID, userKey, machine.Session, plan)
 		if err != nil {
 			return nil, fmt.Errorf("machine %s: %w", machine.Name, err)
