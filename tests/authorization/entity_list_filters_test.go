@@ -60,10 +60,24 @@ func namesModelColumn(t *testing.T, entityName, param string) bool {
 	return isColumn
 }
 
+// reservedListParams are the parameters the generic list reads itself. Same
+// list as excludedParams in GetEntities (src/entityManagement/routes/getEntities.go).
+var reservedListParams = []string{"page", "size", "cursor", "limit", "include", "include_archived"}
+
+func namesRelationshipFilter(entityName, param string) bool {
+	for _, relationship := range ems.GlobalEntityRegistrationService.GetRelationshipFilters(entityName) {
+		if relationship.FilterName == param {
+			return true
+		}
+	}
+	return false
+}
+
 // TestListFilters_RealRegistry_EveryDeclaredParameterIsClaimedAndDocumented
 // walks every entity's declared list filters: the generic list must never
 // take one of them for a column filter, each must be exposed with the Doc the
-// API documentation reads, and none may share a column's name.
+// API documentation reads, and none may share its name with a column, a
+// relationship filter or a list parameter the framework reads.
 func TestListFilters_RealRegistry_EveryDeclaredParameterIsClaimedAndDocumented(t *testing.T) {
 	bootProductionEntitiesAndHooks(t)
 	registerFilteredThing()
@@ -84,6 +98,8 @@ func TestListFilters_RealRegistry_EveryDeclaredParameterIsClaimedAndDocumented(t
 			require.Contains(t, columnFilters, filterStrategies.ScopesKey, "%s filter %q was not turned into a scope", entityName, param)
 			assert.Contains(t, ems.GlobalEntityRegistrationService.GetFilters(entityName), param, "%s filter %q is not exposed by GetFilters", entityName, param)
 			assert.False(t, namesModelColumn(t, entityName, param), "%s filter %q has the name of a column: it silently hides that column filter", entityName, param)
+			assert.NotContains(t, reservedListParams, param, "%s filter %q has the name of a list parameter the framework reads", entityName, param)
+			assert.False(t, namesRelationshipFilter(entityName, param), "%s filter %q has the name of one of its relationship filters", entityName, param)
 		}
 	}
 	assert.Positive(t, walked)
