@@ -53,3 +53,23 @@ func TestUserSettingsGenericPatch_BackdatedConsent_StoresServerTime(t *testing.T
 	assert.Equal(t, "dark", stored.Theme)
 	assert.Equal(t, "en", stored.PreferredLanguage, "fields the request did not name stay as they were")
 }
+
+// A null leaves the consent date as it is: a user cannot erase their
+// consent record through either route.
+func TestRecordingConsent_NullOnEitherRoute_KeepsTheRecord(t *testing.T) {
+	r, db := setupMySettingsRoutes(t)
+	code, _ := callMySettings(t, r, http.MethodPatch, "consent-user", `{"recording_acknowledged_at": "`+backdatedConsent+`"}`)
+	require.Equal(t, http.StatusOK, code)
+	var first authModels.UserSettings
+	require.NoError(t, db.First(&first, "user_id = ?", "consent-user").Error)
+	require.NotNil(t, first.RecordingAcknowledgedAt)
+
+	code, body := callMySettings(t, r, http.MethodPatch, "consent-user", `{"recording_acknowledged_at": null}`)
+	require.Equal(t, http.StatusOK, code, "body: %v", body)
+	patchUserSettingsGeneric(t, db, first.ID.String(), "consent-user", `{"recording_acknowledged_at": null}`)
+
+	var after authModels.UserSettings
+	require.NoError(t, db.First(&after, "user_id = ?", "consent-user").Error)
+	require.NotNil(t, after.RecordingAcknowledgedAt, "a null must not erase the consent record")
+	assert.True(t, after.RecordingAcknowledgedAt.Equal(*first.RecordingAcknowledgedAt))
+}
