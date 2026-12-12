@@ -109,3 +109,41 @@ func TestDeclaredWriteRule_PatchOtherUsersRow_Returns403AndKeepsRow(t *testing.T
 	got, _ := reloadRuleNote(t, db, theirs)
 	assert.Equal(t, "B one", got.Label)
 }
+
+func TestDeclaredWriteRule_DeleteOtherUsersRow_Returns403AndKeepsRow(t *testing.T) {
+	db := registerWriteRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("OwnerIDs")})
+	theirs := seedReadRuleNote(t, db, "user-B", "B one")
+
+	w := sendRuleNote(writeRuleNoteRouter(db, "user-A", "member"), "DELETE", "/api/v1/read-rule-notes/"+theirs.ID.String(), "")
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	_, kept := reloadRuleNote(t, db, theirs)
+	assert.True(t, kept)
+}
+
+func TestDeclaredWriteRule_AnonymousPatchOfAnOwnerlessRow_Returns403(t *testing.T) {
+	db := registerWriteRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("AuthorID")})
+	ownerless := seedReadRuleNote(t, db, "", "nobody's")
+
+	w := sendRuleNote(writeRuleNoteRouter(db, ""), "PATCH", "/api/v1/read-rule-notes/"+ownerless.ID.String(), `{"label":"hijacked"}`)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	got, _ := reloadRuleNote(t, db, ownerless)
+	assert.Equal(t, "nobody's", got.Label)
+}
+
+func TestDeclaredWriteRule_OwnerAndAdministrator_MayPatchAndDelete(t *testing.T) {
+	db := registerWriteRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("AuthorID")})
+	mine := seedReadRuleNote(t, db, "user-A", "A one")
+	theirs := seedReadRuleNote(t, db, "user-B", "B one")
+
+	owner := writeRuleNoteRouter(db, "user-A", "member")
+	assert.Equal(t, http.StatusNoContent, sendRuleNote(owner, "PATCH", "/api/v1/read-rule-notes/"+mine.ID.String(), `{"label":"edited"}`).Code)
+	got, _ := reloadRuleNote(t, db, mine)
+	assert.Equal(t, "edited", got.Label)
+
+	admin := writeRuleNoteRouter(db, "admin-1", "administrator")
+	assert.Equal(t, http.StatusNoContent, sendRuleNote(admin, "DELETE", "/api/v1/read-rule-notes/"+theirs.ID.String(), "").Code)
+	_, kept := reloadRuleNote(t, db, theirs)
+	assert.False(t, kept)
+}
