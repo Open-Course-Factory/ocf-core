@@ -67,6 +67,10 @@ func describeOperation(entityName, method string, roles entityManagementInterfac
 	if rule == nil {
 		return notOffered
 	}
+	if _, stamps := rule.(access.CreatorStamp); stamps && method == "POST" {
+		// Create forces the owner to the caller, so any member may create.
+		return access.AccessRule{Type: access.SelfScoped, Description: "Any logged-in user, recorded as the row's owner"}
+	}
 	description := rule.Describe()
 	if description.Type == access.EntityOwner {
 		// A rule does not know the entity it guards; Layer 2's owner check
