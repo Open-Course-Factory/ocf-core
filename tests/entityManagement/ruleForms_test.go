@@ -1,11 +1,14 @@
 package entityManagement_tests
 
 import (
+	"fmt"
 	"testing"
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
+	entityManagementModels "soli/formations/src/entityManagement/models"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -23,6 +26,10 @@ func TestBuiltinRules_ScopeAndAllows_AgreeOnTheSameRows(t *testing.T) {
 	seedReadRuleNote(t, db, "user-A", "A one")
 	seedReadRuleNote(t, db, "user-B", "B one")
 	seedReadRuleNote(t, db, "", "nobody's")
+	seedReadRuleNote(t, db, "USER-A", "upper")
+	for _, owners := range []pq.StringArray{nil, {}, {"user-B", "user-A"}} {
+		require.NoError(t, db.Create(&ReadRuleNote{BaseModel: entityManagementModels.BaseModel{OwnerIDs: owners}, Label: fmt.Sprint(owners)}).Error)
+	}
 	var rows []ReadRuleNote
 	require.NoError(t, db.Find(&rows).Error)
 	loaded := make([]any, len(rows))
@@ -39,6 +46,7 @@ func TestBuiltinRules_ScopeAndAllows_AgreeOnTheSameRows(t *testing.T) {
 			{}, // anonymous
 			{UserID: "user-A", Roles: []string{"member"}}, // owns "A one"
 			{UserID: "user-C", Roles: []string{"member"}}, // owns nothing
+			{UserID: "user_A", Roles: []string{"member"}}, // a LIKE pattern for "user-A"
 			{UserID: "admin-1", Roles: []string{"administrator"}},
 		} {
 			var scoped []ReadRuleNote
