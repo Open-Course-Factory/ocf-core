@@ -99,6 +99,7 @@ var scenariosAuditEntityOwnerRoutes = []scenariosAuditRoute{
 	{method: "POST", registeredPath: "/api/v1/scenario-sessions/:id/machines/:name/ports/:port", requestPath: "/api/v1/scenario-sessions/sess-audit-port/machines/router/ports/eth0", scopeID: "sess-audit-port", ruleType: access.EntityOwner, entity: "ScenarioSession", field: "UserID", paramName: "id"},
 	{method: "POST", registeredPath: "/api/v1/scenario-sessions/:id/skip-to-step", requestPath: "/api/v1/scenario-sessions/sess-audit-skip/skip-to-step", scopeID: "sess-audit-skip", ruleType: access.EntityOwner, entity: "ScenarioSession", field: "UserID", paramName: "id"},
 	{method: "POST", registeredPath: "/api/v1/scenario-sessions/:id/resume", requestPath: "/api/v1/scenario-sessions/sess-audit-resume/resume", scopeID: "sess-audit-resume", ruleType: access.EntityOwner, entity: "ScenarioSession", field: "UserID", paramName: "id"},
+	{method: "POST", registeredPath: "/api/v1/scenario-sessions/:id/continue-on-servers", requestPath: "/api/v1/scenario-sessions/sess-audit-move/continue-on-servers", scopeID: "sess-audit-move", ruleType: access.EntityOwner, entity: "ScenarioSession", field: "UserID", paramName: "id"},
 }
 
 // scenariosAuditGroupRoutes — 13 GroupRole(manager) routes. All key off

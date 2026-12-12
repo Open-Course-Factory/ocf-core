@@ -417,6 +417,7 @@ func TestSetupScenarioPermissions_MemberRoutes(t *testing.T) {
 		{"/api/v1/scenario-sessions/:id/machines/:name/ports/:port", "POST"},
 		{"/api/v1/scenario-sessions/:id/skip-to-step", "POST"},
 		{"/api/v1/scenario-sessions/:id/resume", "POST"},
+		{"/api/v1/scenario-sessions/:id/continue-on-servers", "POST"},
 		{"/api/v1/scenario-sessions/:id/agent", "GET"},
 		// NEW: Missing session routes
 		{"/api/v1/scenario-sessions/available", "GET"},
