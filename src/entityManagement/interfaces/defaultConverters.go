@@ -1,0 +1,131 @@
+package entityManagementInterfaces
+
+import (
+	"fmt"
+	"reflect"
+)
+
+// valueCopy writes a source value into a settable destination value.
+type valueCopy func(dst, src reflect.Value)
+
+// fieldPairing decides which side of a struct copy names the fields: every
+// field of that side must find a same-named field on the other one.
+type fieldPairing func(dstT, srcT reflect.Type) []fieldPair
+
+type fieldPair struct {
+	dstIndex []int
+	srcIndex []int
+	dstType  reflect.Type
+	srcType  reflect.Type
+}
+
+// withDefaultConverters fills each nil converter with one derived from field
+// names. The reflection plan is built here, once per entity at registration,
+// and panics on a field it cannot map so the mistake stops the boot.
+func withDefaultConverters[M any, C any, E any, O any](c TypedEntityConverters[M, C, E, O]) TypedEntityConverters[M, C, E, O] {
+	if c.ModelToDto == nil {
+		c.ModelToDto = defaultModelToDto[M, O]()
+	}
+	return c
+}
+
+func defaultModelToDto[M any, O any]() func(*M) (O, error) {
+	copyFn := copyBetween(reflect.TypeFor[O](), reflect.TypeFor[M](), pairByDestination)
+	return func(model *M) (O, error) {
+		var out O
+		copyFn(reflect.ValueOf(&out).Elem(), reflect.ValueOf(model).Elem())
+		return out, nil
+	}
+}
+
+// copyBetween picks how one value type is copied into another. The cases do
+// not overlap, so their order carries no meaning.
+func copyBetween(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
+	bothSlices := dstT.Kind() == reflect.Slice && srcT.Kind() == reflect.Slice
+	bothStructs := dstT.Kind() == reflect.Struct && srcT.Kind() == reflect.Struct
+	// ConvertibleTo also turns an int into a one-rune string: refuse any
+	// conversion to or from a string.
+	convertible := srcT.ConvertibleTo(dstT) && (dstT.Kind() == reflect.String) == (srcT.Kind() == reflect.String)
+	switch {
+	case bothSlices:
+		return copySlice(dstT, srcT, pairing)
+	case !bothSlices && dstT == srcT:
+		return func(dst, src reflect.Value) { dst.Set(src) }
+	case !bothSlices && dstT != srcT && bothStructs:
+		return copyStruct(dstT, srcT, pairing)
+	case !bothSlices && dstT != srcT && !bothStructs && convertible:
+		return func(dst, src reflect.Value) { dst.Set(src.Convert(dstT)) }
+	}
+	panic(fmt.Sprintf("default converter: cannot copy %s into %s", srcT, dstT))
+}
+
+// copySlice turns a nil slice into an empty one, so the API sends [] and not
+// null, and converts the elements when the slice types differ.
+func copySlice(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
+	if dstT == srcT {
+		return func(dst, src reflect.Value) {
+			if src.IsNil() {
+				dst.Set(reflect.MakeSlice(dstT, 0, 0))
+				return
+			}
+			dst.Set(src)
+		}
+	}
+	copyElem := copyBetween(dstT.Elem(), srcT.Elem(), pairing)
+	return func(dst, src reflect.Value) {
+		out := reflect.MakeSlice(dstT, src.Len(), src.Len())
+		for i := range src.Len() {
+			copyElem(out.Index(i), src.Index(i))
+		}
+		dst.Set(out)
+	}
+}
+
+func copyStruct(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
+	pairs := pairing(dstT, srcT)
+	copies := make([]valueCopy, len(pairs))
+	for i, p := range pairs {
+		copies[i] = copyBetween(p.dstType, p.srcType, pairing)
+	}
+	return func(dst, src reflect.Value) {
+		for i, p := range pairs {
+			copies[i](dst.FieldByIndex(p.dstIndex), src.FieldByIndex(p.srcIndex))
+		}
+	}
+}
+
+// pairByDestination names fields from the output DTO: each must have a source
+// on the model, unless tagged ems:"computed" for code that fills it later.
+func pairByDestination(dstT, srcT reflect.Type) []fieldPair {
+	var pairs []fieldPair
+	for _, f := range namedFields(dstT) {
+		if f.Tag.Get("ems") == "computed" {
+			continue
+		}
+		src := sameNamedField(f, dstT, srcT)
+		pairs = append(pairs, fieldPair{dstIndex: f.Index, srcIndex: src.Index, dstType: f.Type, srcType: src.Type})
+	}
+	return pairs
+}
+
+// sameNamedField finds the field of other named like f, declared on owner.
+func sameNamedField(f reflect.StructField, owner, other reflect.Type) reflect.StructField {
+	match, ok := other.FieldByName(f.Name)
+	if !ok || !match.IsExported() {
+		panic(fmt.Sprintf("default converter: %s.%s has no field %s on %s", owner, f.Name, f.Name, other))
+	}
+	return match
+}
+
+// namedFields lists the exported fields of t, promoted ones included; the
+// embedded structs themselves are skipped, their fields stand for them.
+func namedFields(t reflect.Type) []reflect.StructField {
+	var out []reflect.StructField
+	for _, f := range reflect.VisibleFields(t) {
+		if f.Anonymous || !f.IsExported() {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}

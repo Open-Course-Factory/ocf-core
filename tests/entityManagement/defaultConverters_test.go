@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +15,7 @@ import (
 	featureRegistration "soli/formations/src/configuration/entityRegistration"
 	configModels "soli/formations/src/configuration/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 )
 
@@ -71,4 +73,74 @@ func TestSshKeyOutput_MatchesGoldenJSONWithoutPrivateKey(t *testing.T) {
 
 	assert.Equal(t, `{"id":"0190a000-0000-7000-8000-000000000003","name":"laptop","created_at":"2026-01-02T03:04:05Z"}`, got)
 	assert.NotContains(t, got, "secret")
+}
+
+type convProbeAddress struct {
+	City string
+}
+
+type convProbeModel struct {
+	entityManagementModels.BaseModel
+	Title   string
+	Tags    []string
+	Labels  pq.StringArray
+	Level   int32
+	Address convProbeAddress
+	Secret  string
+}
+
+type convProbeAddressOutput struct {
+	City string `json:"city"`
+}
+
+type convProbeOutput struct {
+	ID        uuid.UUID              `json:"id"`
+	Title     string                 `json:"title"`
+	Tags      []string               `json:"tags"`
+	Labels    []string               `json:"labels"`
+	Level     int64                  `json:"level"`
+	Address   convProbeAddressOutput `json:"address"`
+	CreatedAt time.Time              `json:"created_at"`
+	Score     int                    `json:"score" ems:"computed"`
+}
+
+type convProbeCreate struct {
+	Title string
+}
+
+type convProbeEdit struct {
+	Title *string
+}
+
+func defaultProbeOps() entityManagementInterfaces.EntityOperations {
+	return entityManagementInterfaces.NewTypedEntityOps(
+		entityManagementInterfaces.TypedEntityConverters[convProbeModel, convProbeCreate, convProbeEdit, convProbeOutput]{})
+}
+
+func TestDefaultModelToDto_CopiesSameNamedFieldsAndEmptiesNilSlices(t *testing.T) {
+	model := &convProbeModel{
+		BaseModel: goldenBase("0190a000-0000-7000-8000-000000000004"),
+		Title:     "Probe", Labels: pq.StringArray{"a"}, Level: 3,
+		Address: convProbeAddress{City: "Lyon"}, Secret: "never",
+	}
+
+	out, err := defaultProbeOps().ConvertModelToDto(model)
+	require.NoError(t, err)
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+
+	assert.Equal(t, `{"id":"0190a000-0000-7000-8000-000000000004","title":"Probe","tags":[],"labels":["a"],"level":3,"address":{"city":"Lyon"},"created_at":"2026-01-02T03:04:05Z","score":0}`, string(raw))
+}
+
+type convProbeOrphanOutput struct {
+	Missing string
+}
+
+func TestDefaultModelToDto_OutputFieldWithoutSource_FailsAtRegistration(t *testing.T) {
+	assert.PanicsWithValue(t,
+		"default converter: entityManagement_tests.convProbeOrphanOutput.Missing has no field Missing on entityManagement_tests.convProbeModel",
+		func() {
+			entityManagementInterfaces.NewTypedEntityOps(
+				entityManagementInterfaces.TypedEntityConverters[convProbeModel, convProbeCreate, convProbeEdit, convProbeOrphanOutput]{})
+		})
 }

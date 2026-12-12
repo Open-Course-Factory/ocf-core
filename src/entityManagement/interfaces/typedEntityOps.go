@@ -19,6 +19,7 @@ type typedEntityOps[M EntityModel, C any, E any, O any] struct {
 func NewTypedEntityOps[M EntityModel, C any, E any, O any](
 	converters TypedEntityConverters[M, C, E, O],
 ) EntityOperations {
+	converters = withDefaultConverters(converters)
 	return &typedEntityOps[M, C, E, O]{
 		modelToDto: converters.ModelToDto,
 		dtoToModel: converters.DtoToModel,
