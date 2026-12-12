@@ -119,3 +119,33 @@ func TestCoursePatch_EmptyString_ClearsThatFieldOnly(t *testing.T) {
 	assert.Empty(t, got.Subtitle)
 	assert.Equal(t, "head", got.Header)
 }
+
+func TestThemePatch_NameOnly_KeepsUnsentFields(t *testing.T) {
+	db := newEditPatchDB(t, &models.Theme{})
+	theme := models.Theme{Name: "dark", Repository: "https://git.example.org/theme", RepositoryBranch: "main", Size: "16:9"}
+	require.NoError(t, db.Create(&theme).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterTheme, "themes", theme.ID.String(), `{"name":"light"}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Theme
+	require.NoError(t, db.First(&got, "id = ?", theme.ID).Error)
+	assert.Equal(t, "light", got.Name)
+	assert.Equal(t, "https://git.example.org/theme", got.Repository)
+	assert.Equal(t, "main", got.RepositoryBranch)
+	assert.Equal(t, "16:9", got.Size)
+}
+
+func TestThemePatch_ThemeModalBody_StoresEveryKeyItSends(t *testing.T) {
+	db := newEditPatchDB(t, &models.Theme{})
+	theme := models.Theme{Name: "dark", Repository: "r", RepositoryBranch: "main", Size: "16:9"}
+	require.NoError(t, db.Create(&theme).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterTheme, "themes", theme.ID.String(),
+		`{"id":"`+theme.ID.String()+`","name":"light","repository":"r2","repositoryBranch":"dev","size":"4:3"}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Theme
+	require.NoError(t, db.First(&got, "id = ?", theme.ID).Error)
+	assert.Equal(t, []string{"light", "r2", "dev", "4:3"}, []string{got.Name, got.Repository, got.RepositoryBranch, got.Size})
+}
