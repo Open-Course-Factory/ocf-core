@@ -25,15 +25,17 @@ type UserSettingsOutput struct {
 }
 
 // EditUserSettingsInput for partial updates (all fields optional)
+// The generic PATCH decodes the body with mapstructure, so every multi-word
+// field needs a mapstructure tag matching its json tag (#695).
 type EditUserSettingsInput struct {
-	DefaultLandingPage      *string    `json:"default_landing_page"`
-	PreferredLanguage       *string    `json:"preferred_language"`
-	Timezone                *string    `json:"timezone"`
-	Theme                   *string    `json:"theme"`
-	CompactMode             *bool      `json:"compact_mode"`
-	EmailNotifications      *bool      `json:"email_notifications"`
-	DesktopNotifications    *bool      `json:"desktop_notifications"`
-	RecordingAcknowledgedAt *time.Time `json:"recording_acknowledged_at,omitempty"`
+	DefaultLandingPage      *string    `json:"default_landing_page" mapstructure:"default_landing_page"`
+	PreferredLanguage       *string    `json:"preferred_language" mapstructure:"preferred_language"`
+	Timezone                *string    `json:"timezone" mapstructure:"timezone"`
+	Theme                   *string    `json:"theme" mapstructure:"theme"`
+	CompactMode             *bool      `json:"compact_mode" mapstructure:"compact_mode"`
+	EmailNotifications      *bool      `json:"email_notifications" mapstructure:"email_notifications"`
+	DesktopNotifications    *bool      `json:"desktop_notifications" mapstructure:"desktop_notifications"`
+	RecordingAcknowledgedAt *time.Time `json:"recording_acknowledged_at,omitempty" mapstructure:"recording_acknowledged_at"`
 }
 
 // ChangePasswordInput for password change endpoint
