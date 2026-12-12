@@ -118,7 +118,8 @@ type RowPermissions struct {
 // WithPermissions opts an output DTO into a "permissions" field: embed it, and
 // the generic read handlers fill it from the entity's declared rules.
 type WithPermissions struct {
-	Permissions RowPermissions `json:"permissions"`
+	// ems:"computed": the default converters leave it to the read handlers.
+	Permissions RowPermissions `json:"permissions" ems:"computed"`
 }
 
 // SetPermissions is how the read handlers fill an embedding DTO.

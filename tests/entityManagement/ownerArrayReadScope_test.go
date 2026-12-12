@@ -527,3 +527,42 @@ func useRealSshKeyRegistration(t *testing.T) {
 	})
 	authRegistration.RegisterSshKey(ems.GlobalEntityRegistrationService)
 }
+
+// --- Test 12: SshKey tells each key's permissions -----------------------------
+func TestSshKeyRead_List_TellsPermissionsFromTheRules(t *testing.T) {
+	t.Setenv("FIELD_ENCRYPTION_SECRET", "test-secret-for-ssh-key-scope")
+	useRealSshKeyRegistration(t)
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&authModels.SshKey{}))
+	require.NoError(t, db.Create(&authModels.SshKey{
+		BaseModel: entityManagementModels.BaseModel{OwnerIDs: pq.StringArray{"user-A"}},
+		KeyName:   "A-key", PrivateKey: "priv-A",
+	}).Error)
+
+	for _, caller := range []struct {
+		userID, role string
+		want         access.RowPermissions
+	}{
+		{"user-A", "member", access.RowPermissions{}},
+		{"admin-1", "administrator", access.RowPermissions{Update: true, Delete: true}},
+	} {
+		gin.SetMode(gin.TestMode)
+		gc := controller.NewGenericController(db, nil)
+		r := gin.New()
+		r.Use(injectIdentity(caller.userID, []string{caller.role}))
+		r.GET("/api/v1/ssh-keys/", gc.GetEntities)
+
+		w := doArrayGET(r, "/api/v1/ssh-keys/")
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var page struct {
+			Data []struct {
+				Permissions access.RowPermissions `json:"permissions"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+		require.Len(t, page.Data, 1, caller.role)
+		assert.Equal(t, caller.want, page.Data[0].Permissions, caller.role)
+	}
+}

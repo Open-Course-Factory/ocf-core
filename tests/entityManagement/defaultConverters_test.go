@@ -80,7 +80,8 @@ func TestSshKeyOutput_MatchesGoldenJSONWithoutPrivateKey(t *testing.T) {
 
 	got := registeredOutputJSON(t, authRegistration.RegisterSshKey, "SshKey", key)
 
-	assert.Equal(t, `{"id":"0190a000-0000-7000-8000-000000000003","name":"laptop","created_at":"2026-01-02T03:04:05Z"}`, got)
+	// permissions is filled by the read handlers, not by the converter.
+	assert.Equal(t, `{"permissions":{"update":false,"delete":false},"id":"0190a000-0000-7000-8000-000000000003","name":"laptop","created_at":"2026-01-02T03:04:05Z"}`, got)
 	assert.NotContains(t, got, "secret")
 }
 
