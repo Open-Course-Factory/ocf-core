@@ -395,7 +395,9 @@ func TestBrowserLabRun_TrainerCut_RecordedAndTheRelayClosesIt(t *testing.T) {
 	var stored terminalModels.Terminal
 	require.NoError(t, f.db.First(&stored, "session_id = ?", gateway.SessionID).Error)
 	assert.True(t, stored.NetworkDisabled, "the cut is recorded")
-	assert.Equal(t, []string{gateway.SessionID}, terminalServices.EndedLocalMachines(f.db, []string{gateway.SessionID}))
+	ended, err := terminalServices.EndedLocalMachines(f.db, []string{gateway.SessionID})
+	require.NoError(t, err)
+	assert.Equal(t, []string{gateway.SessionID}, ended)
 }
 
 // A participant whose internet a trainer cut in the launch's organization

@@ -95,7 +95,7 @@ const maxRelayLogPushBytes = 4 << 20
 // PushLogs godoc
 //
 //	@Summary		Push relay connection logs
-//	@Description	A local machine relay pushes the connections it closed or refused, authenticated by its own key (X-Relay-Key), at most 1000 records at a time. The answer lists the active terminals the relay must close: ended, unknown, or with their network cut.
+//	@Description	A local machine relay pushes the connections it closed or refused, authenticated by its own key (X-Relay-Key), at most 1000 records at a time. The answer lists the active terminals the relay must close: ended, unknown, or with their network cut. A push without records is the relay's check at a connection: 503 when core cannot read the terminals, and the relay refuses the connection.
 //	@Tags			local-machine-relays
 //	@Accept			json
 //	@Produce		json
@@ -105,6 +105,7 @@ const maxRelayLogPushBytes = 4 << 20
 //	@Failure		400			{object}	errors.APIError
 //	@Failure		401			{object}	errors.APIError
 //	@Failure		413			{object}	errors.APIError
+//	@Failure		503			{object}	errors.APIError
 //	@Router			/local-machine-relays/logs [post]
 func (c *LocalMachineRelayController) PushLogs(ctx *gin.Context) {
 	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, maxRelayLogPushBytes)
@@ -127,5 +128,18 @@ func (c *LocalMachineRelayController) PushLogs(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Could not store the connection records")
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.LocalMachineRelayLogAnswer{EndedTerminals: terminalServices.EndedLocalMachines(c.db, push.ActiveTerminals)})
+	ended, err := terminalServices.EndedLocalMachines(c.db, push.ActiveTerminals)
+	// A push with records closes nothing on a failed read: they are stored,
+	// and an error would make the relay push them again; the next push asks
+	// again. A push without any is the relay's check at a connection, which
+	// it refuses unless core answers.
+	if err != nil && len(push.Records) == 0 {
+		utils.Error("relay connection check: %v", err)
+		errors.Respond(ctx, http.StatusServiceUnavailable, "Cannot tell which machines may use the relay right now")
+		return
+	}
+	if err != nil {
+		utils.Error("relay log push: %v", err)
+	}
+	ctx.JSON(http.StatusOK, dto.LocalMachineRelayLogAnswer{EndedTerminals: ended})
 }
