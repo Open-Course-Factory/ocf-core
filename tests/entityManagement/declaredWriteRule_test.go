@@ -165,3 +165,21 @@ func TestRowPermissions_List_TellEachRowsUpdateAndDeleteFromTheRules(t *testing.
 		"B one": {Update: false, Delete: false},
 	}, listedPermissions(t, db, "/api/v1/read-rule-notes", "user-A", "member"))
 }
+
+func TestRowPermissions_GetById_TellsTheRowsPermissions(t *testing.T) {
+	db := registerRuleNoteWithPermissions(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("AuthorID")})
+	mine := seedReadRuleNote(t, db, "user-A", "A one")
+	theirs := seedReadRuleNote(t, db, "user-B", "B one")
+	r := readRuleNoteRouter(db, "user-A", "member")
+
+	for note, want := range map[string]access.RowPermissions{
+		mine.ID.String():   {Update: true, Delete: true},
+		theirs.ID.String(): {},
+	} {
+		w := doArrayGET(r, "/api/v1/read-rule-notes/"+note)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var got ruleNoteWithPermissions
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		assert.Equal(t, want, got.Permissions, note)
+	}
+}
