@@ -125,3 +125,45 @@ func TestDeclaredReadScope_GetOtherUsersRow_Returns404(t *testing.T) {
 	assert.NotContains(t, other.Body.String(), "B one")
 	assert.Equal(t, http.StatusOK, doArrayGET(r, "/api/v1/read-rule-notes/"+mine.ID.String()).Code)
 }
+
+func TestDeclaredReadScope_EachBuiltinRule_ListsWhatItAdmits(t *testing.T) {
+	cases := []struct {
+		name   string
+		read   access.Rule
+		userID string
+		roles  []string
+		want   []string
+	}{
+		{"public, anonymous", rules.Public(), "", nil, []string{"A one", "B one"}},
+		{"any member, anonymous", rules.AnyMember(), "", nil, []string{}},
+		{"any member, member", rules.AnyMember(), "user-A", []string{"member"}, []string{"A one", "B one"}},
+		{"admin only, member", rules.AdminOnly(), "user-A", []string{"member"}, []string{}},
+		{"admin only, administrator", rules.AdminOnly(), "admin-1", []string{"administrator"}, []string{"A one", "B one"}},
+		{"owner, anonymous", rules.Owner("AuthorID"), "", nil, []string{}},
+		{"array owner, anonymous", rules.Owner("OwnerIDs"), "", nil, []string{}},
+		{"owner, administrator", rules.Owner("AuthorID"), "admin-1", []string{"administrator"}, []string{"A one", "B one"}},
+		{"owner of an unknown field, member", rules.Owner("NoSuchField"), "user-A", []string{"member"}, []string{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			db := registerReadRuleNote(t, c.read)
+			seedReadRuleNote(t, db, "user-A", "A one")
+			seedReadRuleNote(t, db, "user-B", "B one")
+
+			assert.ElementsMatch(t, c.want, listReadRuleNoteLabels(t, readRuleNoteRouter(db, c.userID, c.roles...)))
+		})
+	}
+}
+
+func TestOwnerRule_QueryJoiningATableWithTheSameColumns_StaysUnambiguous(t *testing.T) {
+	db := registerReadRuleNote(t, rules.AnyMember())
+	seedReadRuleNote(t, db, "user-A", "A one")
+	caller := access.Caller{UserID: "user-A", Roles: []string{"member"}}
+
+	for _, field := range []string{"AuthorID", "OwnerIDs"} {
+		joined := db.Model(&ReadRuleNote{}).Joins("JOIN read_rule_notes AS twin ON twin.id = read_rule_notes.id")
+		var count int64
+		require.NoError(t, rules.Owner(field).Scope(joined, caller).Count(&count).Error, field)
+		assert.EqualValues(t, 1, count, field)
+	}
+}
