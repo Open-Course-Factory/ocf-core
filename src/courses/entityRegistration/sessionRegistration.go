@@ -31,13 +31,7 @@ func RegisterSession(service *ems.EntityRegistrationService) {
 						End:       input.EndTime,
 					}
 				},
-				DtoToMap: func(input dto.EditSessionInput) map[string]any {
-					updates := map[string]any{}
-					putIfSent(updates, "title", input.Title)
-					putIfSent(updates, "beginning", input.StartTime)
-					putIfSent(updates, "end", input.EndTime)
-					return updates
-				},
+				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[dto.EditSessionInput, models.Session](),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag: "sessions", EntityName: "Session",

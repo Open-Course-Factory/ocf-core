@@ -25,9 +25,11 @@ type CreateSessionInput struct {
 }
 
 // EditSessionInput is a sparse PATCH: a nil field was not sent and is left
-// alone. Moving a session to another course or group is not a PATCH.
+// alone. Moving a session to another course or group is not a PATCH. Fields
+// are named after the model so DefaultDtoToMap pairs them with their column;
+// the request keys stay startTime and endTime.
 type EditSessionInput struct {
 	Title     *string    `json:"title"`
-	StartTime *time.Time `json:"startTime"`
-	EndTime   *time.Time `json:"endTime"`
+	Beginning *time.Time `json:"startTime" mapstructure:"startTime"`
+	End       *time.Time `json:"endTime" mapstructure:"endTime"`
 }
