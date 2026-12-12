@@ -32,6 +32,14 @@ func RegisterTheme(service *ems.EntityRegistrationService) {
 						Size:             input.Size,
 					}
 				},
+				DtoToMap: func(input dto.EditThemeInput) map[string]any {
+					updates := map[string]any{}
+					putIfSent(updates, "name", input.Name)
+					putIfSent(updates, "repository", input.Repository)
+					putIfSent(updates, "repository_branch", input.RepositoryBranch)
+					putIfSent(updates, "size", input.Size)
+					return updates
+				},
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag: "themes", EntityName: "Theme",
