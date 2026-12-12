@@ -35,32 +35,60 @@ type readRuleNoteDto struct {
 	Label string `json:"label"`
 }
 
-func registerReadRuleNote(t *testing.T, read access.Rule) *gorm.DB {
+type noteInput struct {
+	AuthorID string `json:"author_id" mapstructure:"author_id"`
+	Label    string `json:"label" mapstructure:"label"`
+}
+
+type noteEdit struct {
+	Label *string `json:"label"`
+}
+
+// registerRuleNote registers ReadRuleNote with the given Access and output
+// DTO, and wires its generated hooks the way main.go does. It restores the
+// global registry and hooks when the test ends.
+func registerRuleNote[O any](t *testing.T, declared access.EntityAccess, toOutput func(*ReadRuleNote) O) *gorm.DB {
 	t.Helper()
 	prev := ems.GlobalEntityRegistrationService
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
-	hooks.GlobalHookRegistry.DisableAllHooks(true)
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	hooks.GlobalHookRegistry.DisableAllHooks(false)
 	t.Cleanup(func() {
 		ems.GlobalEntityRegistrationService = prev
-		hooks.GlobalHookRegistry.DisableAllHooks(false)
+		hooks.GlobalHookRegistry.ClearAllHooks()
 		access.RouteRegistry.Reset()
 	})
 
 	ems.RegisterTypedEntity(ems.GlobalEntityRegistrationService, "ReadRuleNote",
-		entityManagementInterfaces.TypedEntityRegistration[ReadRuleNote, readRuleNoteDto, readRuleNoteDto, readRuleNoteDto]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[ReadRuleNote, readRuleNoteDto, readRuleNoteDto, readRuleNoteDto]{
-				ModelToDto: func(e *ReadRuleNote) (readRuleNoteDto, error) {
-					return readRuleNoteDto{ID: e.ID.String(), Label: e.Label}, nil
+		entityManagementInterfaces.TypedEntityRegistration[ReadRuleNote, noteInput, noteEdit, O]{
+			Converters: entityManagementInterfaces.TypedEntityConverters[ReadRuleNote, noteInput, noteEdit, O]{
+				ModelToDto: func(e *ReadRuleNote) (O, error) { return toOutput(e), nil },
+				DtoToModel: func(in noteInput) *ReadRuleNote { return &ReadRuleNote{AuthorID: in.AuthorID, Label: in.Label} },
+				DtoToMap: func(in noteEdit) map[string]any {
+					updates := map[string]any{}
+					if in.Label != nil {
+						updates["label"] = *in.Label
+					}
+					return updates
 				},
-				DtoToModel: func(d readRuleNoteDto) *ReadRuleNote { return &ReadRuleNote{Label: d.Label} },
 			},
-			Access: &access.EntityAccess{Read: read},
+			Access: &declared,
 		})
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&ReadRuleNote{}))
+	ems.RegisterOwnershipHooks(db)
 	return db
+}
+
+func readRuleNoteOutput(e *ReadRuleNote) readRuleNoteDto {
+	return readRuleNoteDto{ID: e.ID.String(), Label: e.Label}
+}
+
+func registerReadRuleNote(t *testing.T, read access.Rule) *gorm.DB {
+	t.Helper()
+	return registerRuleNote(t, access.EntityAccess{Read: read}, readRuleNoteOutput)
 }
 
 func seedReadRuleNote(t *testing.T, db *gorm.DB, owner, label string) ReadRuleNote {
@@ -74,18 +102,18 @@ func seedReadRuleNote(t *testing.T, db *gorm.DB, owner, label string) ReadRuleNo
 	return note
 }
 
+// readRuleNoteRouter mounts the real generic handlers of ReadRuleNote behind the
+// identity the auth middleware would stamp.
 func readRuleNoteRouter(db *gorm.DB, userID string, roles ...string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	gc := controller.NewGenericController(db, nil)
 	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		if userID != "" {
-			c.Set("userId", userID)
-		}
-		c.Set("userRoles", roles)
-	})
+	r.Use(injectIdentity(userID, roles))
 	r.GET("/api/v1/read-rule-notes", gc.GetEntities)
 	r.GET("/api/v1/read-rule-notes/:id", gc.GetEntity)
+	r.POST("/api/v1/read-rule-notes", gc.AddEntity)
+	r.PATCH("/api/v1/read-rule-notes/:id", gc.EditEntity)
+	r.DELETE("/api/v1/read-rule-notes/:id", func(c *gin.Context) { gc.DeleteEntity(c, true) })
 	return r
 }
 
