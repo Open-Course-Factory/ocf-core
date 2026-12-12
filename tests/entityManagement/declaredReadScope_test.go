@@ -167,3 +167,20 @@ func TestOwnerRule_QueryJoiningATableWithTheSameColumns_StaysUnambiguous(t *test
 		assert.EqualValues(t, 1, count, field)
 	}
 }
+
+func TestDeclaredReadScope_CursorList_HidesOtherUsersRows(t *testing.T) {
+	db := registerReadRuleNote(t, rules.Owner("OwnerIDs"))
+	seedReadRuleNote(t, db, "user-A", "A one")
+	seedReadRuleNote(t, db, "user-B", "B one")
+
+	w := doArrayGET(readRuleNoteRouter(db, "user-A", "member"), "/api/v1/read-rule-notes?cursor=")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data  []readRuleNoteDto `json:"data"`
+		Total int64             `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	require.Len(t, page.Data, 1)
+	assert.Equal(t, "A one", page.Data[0].Label)
+	assert.EqualValues(t, 1, page.Total)
+}
