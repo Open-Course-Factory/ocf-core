@@ -103,3 +103,26 @@ func TestDeclaredWriteRule_AdministratorCreate_KeepsANamedOwnerAndDefaultsToSelf
 	assert.Equal(t, "user-B", createdRuleNoteAuthor(t, db, admin, `{"author_id":"user-B","label":"for B"}`))
 	assert.Equal(t, "admin-1", createdRuleNoteAuthor(t, db, admin, `{"label":"for me"}`))
 }
+
+// describedAs keeps a rule's behaviour but states it as another AccessRule.
+type describedAs struct {
+	access.Rule
+	description access.AccessRule
+}
+
+func (d describedAs) Describe() access.AccessRule { return d.description }
+
+// Whether a write gets its rule hook depends on what the rule does, not on
+// how it describes itself: an owner rule stated as "public" still guards.
+func TestDeclaredWriteRule_NarrowingRuleDescribedAsPublic_StillRefusesOtherUsers(t *testing.T) {
+	custom := describedAs{Rule: rules.Owner("AuthorID"), description: access.AccessRule{Type: access.Public, Description: "custom"}}
+	db := registerRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: custom}, readRuleNoteOutput)
+	theirs := seedReadRuleNote(t, db, "user-B", "B one")
+	attacker := readRuleNoteRouter(db, "user-A", "member")
+
+	assert.Equal(t, http.StatusForbidden, sendRuleNote(attacker, "PATCH", "/api/v1/read-rule-notes/"+theirs.ID.String(), `{"label":"hijacked"}`).Code)
+	assert.Equal(t, http.StatusForbidden, sendRuleNote(attacker, "DELETE", "/api/v1/read-rule-notes/"+theirs.ID.String(), "").Code)
+	got, kept := reloadRuleNote(t, db, theirs)
+	assert.True(t, kept)
+	assert.Equal(t, "B one", got.Label)
+}

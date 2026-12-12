@@ -90,7 +90,7 @@ func TestSensitivePaymentEntities_MemberCannotGET(t *testing.T) {
 				return
 			}
 			// So does a declared Read rule narrower than "any member".
-			if declared := service.GetDeclaredAccess(entityName); declared != nil && declared.Read != nil && declared.Read.Describe().Type != access.Public {
+			if declared := service.GetDeclaredAccess(entityName); declared != nil && declared.Read != nil && !access.AdmitsEveryMember(declared.Read) {
 				return
 			}
 
