@@ -43,6 +43,9 @@ const (
 	timeAsString      = "the output formats the time as a string"
 	notCopied         = "suspected omission: the hand converter does not copy it"
 	nullWritten       = "an explicit null is written as NULL, where other entities read it as not sent"
+	labMachineField   = "a machine field: ScenarioMachineTemplateHook moves it onto the lab's main machine template, it is not a scenarios column"
+	templateHookKey   = "not a column: the template hooks take it out of the update"
+	objectList        = "a list of objects, which the contract has no PATCH sample for"
 )
 
 var editContractExceptions = []converterException{
@@ -70,11 +73,27 @@ var editContractExceptions = []converterException{
 	{"Section", "HiddenPages", caseZero, "suspected bug: the converter drops an empty list, so a PATCH cannot show every page again"},
 	{"Terminal", "State", "*", "only the name is editable: state is synced from tt-backend"},
 	{"Terminal", "PersistenceMode", "*", "only the name is editable: persistence mode is fixed at launch"},
+	{"Scenario", "InstanceType", "*", labMachineField},
+	{"Scenario", "Hostname", "*", labMachineField},
+	{"Scenario", "ShellPrompt", "*", labMachineField},
+	{"Scenario", "OsType", "*", labMachineField},
+	{"Scenario", "RequiredFeatures", "*", labMachineField},
+	{"Scenario", "SetupScript", "*", labMachineField},
+	{"Scenario", "MachineApps", "*", labMachineField},
+	{"Scenario", "MachineDisplay", "*", labMachineField},
+	{"Scenario", "MachineBoot", "*", labMachineField},
+	{"Scenario", "MachineTemplateID", "*", labMachineField},
+	{"MachineTemplate", "Mode", "*", templateHookKey},
+	{"MachineTemplate", "CompatibleInstanceTypes", "*", templateHookKey},
+	{"MachineTemplate", "Ports", "*", objectList},
+	{"MachineTemplate", "Disks", "*", objectList},
+	{"MachineTemplate", "CategoryID", "*", "null and \"\" both take the category off: the converter writes \"\", the category hook turns it into NULL"},
 }
 
 var outputContractExceptions = []converterException{
 	{"GroupMember", "*", "*", "the converter calls Casdoor for the user"},
 	{"Organization", "*", "*", "the converter queries the database for counts"},
+	{"Scenario", "*", "*", "the converter reads the main machine's template, which a bare model does not carry"},
 	{"Chapter", "CreatedAt", "*", "suspected omission: the output string is left empty"},
 	{"Chapter", "UpdatedAt", "*", "suspected omission: the output string is left empty"},
 	{"Course", "Category", "*", notCopied},
