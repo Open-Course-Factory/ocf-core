@@ -249,3 +249,14 @@ func TestRegisterTypedEntity_OwnerRuleOnAFieldThatCannotHoldAnOwner_RefusesToBoo
 		registerAccessThing(t, accessThingRegistration{Access: &access.EntityAccess{Read: rules.Owner("Name"), Write: rules.Owner("OwnerIDs")}})
 	})
 }
+
+func TestMemberWritesWithoutBeforeHook_RuleHooksWired_ReportsOnlyWritesOpenToEveryMember(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Create: rules.AnyMember(), Write: rules.Owner("OwnerIDs")},
+	})
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
+	ems.RegisterOwnershipHooks(nil)
+
+	assert.Equal(t, []string{"AccessThing POST"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
+}
