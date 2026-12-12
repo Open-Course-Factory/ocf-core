@@ -1,0 +1,121 @@
+package courses_test
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
+	registration "soli/formations/src/courses/entityRegistration"
+	"soli/formations/src/courses/models"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
+	controller "soli/formations/src/entityManagement/routes"
+)
+
+// patchThroughGenericHandler sends body to the real generic EditEntity handler,
+// with only the given registration loaded, and returns the response.
+func patchThroughGenericHandler(t *testing.T, db *gorm.DB, register func(*ems.EntityRegistrationService), resource, id, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	prevSvc, prevHooks := ems.GlobalEntityRegistrationService, hooks.GlobalHookRegistry
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	hooks.GlobalHookRegistry = hooks.NewHookRegistry()
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService, hooks.GlobalHookRegistry = prevSvc, prevHooks })
+	register(ems.GlobalEntityRegistrationService)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	gc := controller.NewGenericController(db, nil)
+	r.PATCH("/api/v1/"+resource+"/:id", func(c *gin.Context) { gc.EditEntity(c) })
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/"+resource+"/"+id, bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func newEditPatchDB(t *testing.T, entities ...any) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(entities...))
+	return db
+}
+
+func fullCourse() models.Course {
+	return models.Course{
+		Name: "linux", Category: "sysadmin", Version: "1", Title: "Linux",
+		Subtitle: "Basics", Header: "head", Footer: "foot", Logo: "logo.png",
+		Description: "desc", Prelude: "prelude", LearningObjectives: "objectives",
+	}
+}
+
+func TestCoursePatch_EditorBody_KeepsUnsentFields(t *testing.T) {
+	db := newEditPatchDB(t, &models.Course{})
+	course := fullCourse()
+	require.NoError(t, db.Create(&course).Error)
+
+	// The body CourseEditor.vue sends when a course node is saved.
+	w := patchThroughGenericHandler(t, db, registration.RegisterCourse, "courses", course.ID.String(),
+		`{"title":"Linux 2","name":"linux","version":"2","content":"","description":"new desc"}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Course
+	require.NoError(t, db.First(&got, "id = ?", course.ID).Error)
+	assert.Equal(t, "Linux 2", got.Title)
+	assert.Equal(t, "2", got.Version)
+	assert.Equal(t, "new desc", got.Description)
+	assert.Equal(t, "sysadmin", got.Category)
+	assert.Equal(t, "Basics", got.Subtitle)
+	assert.Equal(t, "head", got.Header)
+	assert.Equal(t, "foot", got.Footer)
+	assert.Equal(t, "logo.png", got.Logo)
+	assert.Equal(t, "prelude", got.Prelude)
+	assert.Equal(t, "objectives", got.LearningObjectives)
+}
+
+func TestCoursePatch_CourseModalBody_StoresEveryKeyItSends(t *testing.T) {
+	// Same order as AutoMigrateAll: the join table carries an order column.
+	db := newEditPatchDB(t, &models.Page{}, &models.Section{}, &models.Chapter{}, &models.Course{}, &models.CourseChapters{})
+	require.NoError(t, db.SetupJoinTable(&models.Course{}, "Chapters", &models.CourseChapters{}))
+	course := fullCourse()
+	course.Chapters = []*models.Chapter{{Title: "intro"}}
+	require.NoError(t, db.Create(&course).Error)
+
+	// The body EntityModal sends from the courses store fieldList, plus a
+	// chapters key that must not reach the association.
+	w := patchThroughGenericHandler(t, db, registration.RegisterCourse, "courses", course.ID.String(), `{
+		"id":"`+course.ID.String()+`","name":"linux2","authorEmail":"a@example.org","category":"devops",
+		"version":"3","title":"T","subTitle":"S","header":"H","footer":"F","logo":"L",
+		"description":"D","prelude":"P","learningObjectives":"O","chapters":[]}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Course
+	require.NoError(t, db.Preload("Chapters").First(&got, "id = ?", course.ID).Error)
+	assert.Equal(t, models.Course{Name: "linux2", Category: "devops", Version: "3", Title: "T", Subtitle: "S",
+		Header: "H", Footer: "F", Logo: "L", Description: "D", Prelude: "P", LearningObjectives: "O"},
+		models.Course{Name: got.Name, Category: got.Category, Version: got.Version, Title: got.Title, Subtitle: got.Subtitle,
+			Header: got.Header, Footer: got.Footer, Logo: got.Logo, Description: got.Description, Prelude: got.Prelude,
+			LearningObjectives: got.LearningObjectives})
+	require.Len(t, got.Chapters, 1, "a PATCH must not touch the chapters association")
+}
+
+func TestCoursePatch_EmptyString_ClearsThatFieldOnly(t *testing.T) {
+	db := newEditPatchDB(t, &models.Course{})
+	course := fullCourse()
+	require.NoError(t, db.Create(&course).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterCourse, "courses", course.ID.String(), `{"subTitle":""}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Course
+	require.NoError(t, db.First(&got, "id = ?", course.ID).Error)
+	assert.Empty(t, got.Subtitle)
+	assert.Equal(t, "head", got.Header)
+}

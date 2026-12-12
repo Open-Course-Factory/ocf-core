@@ -52,6 +52,30 @@ func pageInputToModel(input *dto.PageInput) *models.Page {
 	return page
 }
 
+func courseEditToMap(input dto.EditCourseInput) map[string]any {
+	updates := map[string]any{}
+	putIfSent(updates, "name", input.Name)
+	putIfSent(updates, "category", input.Category)
+	putIfSent(updates, "version", input.Version)
+	putIfSent(updates, "title", input.Title)
+	putIfSent(updates, "subtitle", input.Subtitle)
+	putIfSent(updates, "header", input.Header)
+	putIfSent(updates, "footer", input.Footer)
+	putIfSent(updates, "logo", input.Logo)
+	putIfSent(updates, "description", input.Description)
+	putIfSent(updates, "prelude", input.Prelude)
+	putIfSent(updates, "learning_objectives", input.LearningObjectives)
+	return updates
+}
+
+// putIfSent adds a PATCH field to the update map only when the request sent it,
+// so a sparse PATCH leaves the other columns untouched (#694).
+func putIfSent[T any](updates map[string]any, column string, value *T) {
+	if value != nil {
+		updates[column] = *value
+	}
+}
+
 func RegisterCourse(service *ems.EntityRegistrationService) {
 	ems.RegisterTypedEntity[models.Course, dto.CourseInput, dto.EditCourseInput, dto.CourseOutput](
 		service,
@@ -85,6 +109,7 @@ func RegisterCourse(service *ems.EntityRegistrationService) {
 					course.OwnerIDs = append(course.OwnerIDs, input.OwnerID)
 					return course
 				},
+				DtoToMap: courseEditToMap,
 			},
 			SubEntities: []any{models.Chapter{}},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
