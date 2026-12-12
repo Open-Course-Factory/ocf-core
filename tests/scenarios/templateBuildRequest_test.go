@@ -441,3 +441,20 @@ func TestTemplateBuild_WaitingBuild_TheSweepAsksOnceThereIsRoom(t *testing.T) {
 	require.Len(t, requests, 1)
 	assert.Equal(t, template.RecipeHash, requests[0].Hash)
 }
+
+// The cap counts templates being built, not backends: one recipe built on
+// two servers is one build in progress.
+func TestTemplateBuild_ARecipeBuiltOnSeveralBackendsCountsOnce(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	busy := models.MachineTemplate{Name: "busy-" + uuid.NewString()[:8], OrganizationID: template.OrganizationID, RecipeHash: "busy-" + uuid.NewString()}
+	require.NoError(t, db.Create(&busy).Error)
+	for _, backend := range []string{"b1", "b2"} {
+		require.NoError(t, models.RecordTemplateBuild(db, busy.RecipeHash, backend, models.TemplateBuildBuilding, ""))
+	}
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	assert.Len(t, fake.requested(), 1, "room is left for a second template")
+}
