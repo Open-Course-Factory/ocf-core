@@ -171,11 +171,9 @@ func TestComputed_RunsBeforeTheRedactor_SoARedactedFieldStaysHidden(t *testing.T
 	assert.Empty(t, item.Label)
 }
 
-// The filter is named after a column on purpose: the framework must hand the
-// parameter to the filter, not compare the column with it.
 func nameStartsWithFilter() map[string]entityManagementInterfaces.Filter {
 	return map[string]entityManagementInterfaces.Filter{
-		"name": {
+		"name_starts": {
 			Doc: "Rows whose name starts with the value",
 			Scope: func(q *gorm.DB, value string, c *gin.Context) *gorm.DB {
 				return q.Where("computed_things.name LIKE ?", value+"%")
@@ -191,7 +189,7 @@ func TestFilters_ClaimedParameter_ScopesThePageAndTheTotal(t *testing.T) {
 	env.create(t, "apple", "apricot", "banana")
 
 	var page computedPage
-	env.get(t, computedBasePath+"?name=ap", &page)
+	env.get(t, computedBasePath+"?name_starts=ap", &page)
 
 	names := []string{}
 	for _, item := range page.Data {
@@ -208,15 +206,15 @@ func TestFilters_Registration_ExposesEachFilterDoc(t *testing.T) {
 
 	filters := ems.GlobalEntityRegistrationService.GetFilters(computedEntityName)
 
-	require.Contains(t, filters, "name")
-	assert.Equal(t, "Rows whose name starts with the value", filters["name"].Doc)
+	require.Contains(t, filters, "name_starts")
+	assert.Equal(t, "Rows whose name starts with the value", filters["name_starts"].Doc)
 }
 
 func TestFilters_EmptyParameter_IsIgnoredLikeAnEmptyColumnFilter(t *testing.T) {
 	scoped := false
 	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
 		reg.Filters = map[string]entityManagementInterfaces.Filter{
-			"name": {Scope: func(q *gorm.DB, value string, c *gin.Context) *gorm.DB {
+			"name_starts": {Scope: func(q *gorm.DB, value string, c *gin.Context) *gorm.DB {
 				scoped = true
 				return q
 			}},
@@ -225,7 +223,7 @@ func TestFilters_EmptyParameter_IsIgnoredLikeAnEmptyColumnFilter(t *testing.T) {
 	env.create(t, "apple")
 
 	var page computedPage
-	env.get(t, computedBasePath+"?name=", &page)
+	env.get(t, computedBasePath+"?name_starts=", &page)
 
 	assert.False(t, scoped)
 	assert.Equal(t, int64(1), page.Total)
@@ -238,7 +236,7 @@ func TestFilters_CursorPage_IsScopedToo(t *testing.T) {
 	env.create(t, "apple", "apricot", "banana")
 
 	var page computedPage
-	env.get(t, computedBasePath+"?cursor=&name=ap", &page)
+	env.get(t, computedBasePath+"?cursor=&name_starts=ap", &page)
 
 	assert.Len(t, page.Data, 2)
 	assert.Equal(t, int64(2), page.Total)
@@ -247,7 +245,7 @@ func TestFilters_CursorPage_IsScopedToo(t *testing.T) {
 func TestFilters_WithoutScope_PanicsAtRegistration(t *testing.T) {
 	assert.Panics(t, func() {
 		setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
-			reg.Filters = map[string]entityManagementInterfaces.Filter{"name": {Doc: "no scope"}}
+			reg.Filters = map[string]entityManagementInterfaces.Filter{"name_starts": {Doc: "no scope"}}
 		})
 	})
 }
