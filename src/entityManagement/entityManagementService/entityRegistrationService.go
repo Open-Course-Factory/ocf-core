@@ -596,10 +596,10 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	// only: Layer 2 does not enforce them, the entity's hooks do.
 	access.RouteRegistry.RegisterEntity(access.EntityCRUDPermissions{
 		Entity: name,
-		Create: deriveAccessRule(reg.Roles, "POST", name, reg.OwnershipConfig),
-		Read:   deriveAccessRule(reg.Roles, "GET", name, reg.OwnershipConfig),
-		Update: deriveAccessRule(reg.Roles, "PATCH", name, reg.OwnershipConfig),
-		Delete: deriveAccessRule(reg.Roles, "DELETE", name, reg.OwnershipConfig),
+		Create: describeOperation(name, "POST", reg.Roles, reg.OwnershipConfig, reg.Access),
+		Read:   describeOperation(name, "GET", reg.Roles, reg.OwnershipConfig, reg.Access),
+		Update: describeOperation(name, "PATCH", reg.Roles, reg.OwnershipConfig, reg.Access),
+		Delete: describeOperation(name, "DELETE", reg.Roles, reg.OwnershipConfig, reg.Access),
 	})
 
 	if reg.Archivable {
