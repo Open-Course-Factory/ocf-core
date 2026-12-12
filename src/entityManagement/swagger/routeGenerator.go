@@ -4,6 +4,7 @@ package swagger
 import (
 	"fmt"
 	"log"
+	"maps"
 	"reflect"
 	"strings"
 
@@ -384,6 +385,14 @@ func (dg *DocumentationGenerator) generateSchemaFromStruct(structInstance any) m
 
 		jsonTag := field.Tag.Get("json")
 		bindingTag := field.Tag.Get("binding")
+
+		// An untagged embedded struct is flattened by encoding/json, so its
+		// fields belong to this schema (e.g. access.WithPermissions).
+		if field.Anonymous && jsonTag == "" && field.Type.Kind() == reflect.Struct {
+			embedded := dg.generateSchemaFromStruct(reflect.New(field.Type).Interface())
+			maps.Copy(properties, embedded["properties"].(map[string]any))
+			continue
+		}
 
 		// Ignorer les champs avec json:"-"
 		if jsonTag == "-" {

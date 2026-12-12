@@ -9,6 +9,9 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	"soli/formations/src/entityManagement/swagger"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -182,4 +185,15 @@ func TestRowPermissions_GetById_TellsTheRowsPermissions(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
 		assert.Equal(t, want, got.Permissions, note)
 	}
+}
+
+func TestRowPermissions_OutputSchema_DocumentsThePermissionsField(t *testing.T) {
+	registerRuleNoteWithPermissions(t, access.EntityAccess{Read: rules.AnyMember()})
+	ems.GlobalEntityRegistrationService.RegisterSwaggerConfig("ReadRuleNote", &entityManagementInterfaces.EntitySwaggerConfig{Tag: "read-rule-notes"})
+
+	schemas := swagger.NewDocumentationGenerator().GenerateOpenAPISpec()["components"].(map[string]any)["schemas"].(map[string]any)
+	properties := schemas["ReadRuleNoteOutput"].(map[string]any)["properties"].(map[string]any)
+
+	assert.Contains(t, properties, "permissions")
+	assert.NotContains(t, properties, "WithPermissions")
 }
