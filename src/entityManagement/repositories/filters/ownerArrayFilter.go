@@ -55,7 +55,7 @@ func (f *OwnerArrayFilter) Apply(
 // must therefore be an ID carrying no `%`, `_` or `"`. column is SQL text: pass
 // a schema-derived name, never caller input.
 func ArrayColumnContains(query *gorm.DB, column, value string) *gorm.DB {
-	if query.Dialector.Name() == "postgres" {
+	if query.Name() == "postgres" {
 		return query.Where(column+" && ARRAY[?]", value)
 	}
 	return query.Where(column+" LIKE ?", `%"`+value+`"%`)
