@@ -58,7 +58,7 @@ type GenericService interface {
 	DeleteEntityWithUser(id uuid.UUID, entity any, scoped bool, userID string, userRoles ...string) error
 	EditEntity(id uuid.UUID, entityName string, entity any, data any) error
 	EditEntityWithUser(id uuid.UUID, entityName string, entity any, data any, userID string, userRoles ...string) error
-	SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (any, error)
+	SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (entity any, changed bool, err error)
 	GetEntityModelInterface(entityName string) any
 	ExtractUuidFromReflectEntity(entity any) uuid.UUID
 	GetDtoArrayFromEntitiesPages(allEntitiesPages []any, entityModelInterface any, entityName string) ([]any, bool)
@@ -325,46 +325,48 @@ func (g *genericService) EditEntityWithUser(id uuid.UUID, entityName string, ent
 // of an archivable entity, running the Before/After Archive or Unarchive hooks
 // around the write. A Before* error aborts and leaves the row untouched. The
 // call is idempotent: a row already in the requested state is returned as is
-// and no hook runs, so cascades never fire twice.
-func (g *genericService) SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (any, error) {
+// and no hook runs, so cascades never fire twice. changed is false for such a
+// no-op: no hook checked the caller, so the archive handler answers it as
+// GET /:id would.
+func (g *genericService) SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (entity any, changed bool, err error) {
 	ops, ok := ems.GlobalEntityRegistrationService.GetEntityOps(entityName)
 	if !ok {
-		return nil, entityErrors.NewEntityNotRegistered(entityName)
+		return nil, false, entityErrors.NewEntityNotRegistered(entityName)
 	}
-	entity, err := g.GetEntity(id, ops.NewModelInstance(), entityName, nil)
+	entity, err = g.GetEntity(id, ops.NewModelInstance(), entityName, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	archivable, ok := entity.(models.ArchivableModel)
 	if !ok {
-		return nil, entityErrors.NewInvalidInputError("entityName", entityName, "entity is not archivable")
+		return nil, false, entityErrors.NewInvalidInputError("entityName", entityName, "entity is not archivable")
 	}
 
 	archive := at != nil
 	if archivable.IsArchived() == archive {
-		return entity, nil
+		return entity, false, nil
 	}
 	before, after := archiveHookTypes(archive)
 
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(before, entityName, id, entity, userID, userRoles)); err != nil {
-		return nil, entityErrors.WrapHookError(string(before), entityName, err)
+		return nil, false, entityErrors.WrapHookError(string(before), entityName, err)
 	}
 
 	// A fresh model instance, not the loaded one: GORM writes the updated
 	// column back through the pointer it is given, which would rewrite the
 	// entity the BeforeArchive hooks just saw.
 	if err := g.genericRepository.SetArchivedAt(id, entityName, ops.NewModelInstance(), at); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	updated, err := g.GetEntity(id, ops.NewModelInstance(), entityName, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(after, entityName, id, updated, userID, userRoles)); err != nil {
 		appUtils.Warn("%s hooks failed for %s: %v", after, entityName, err)
 	}
-	return updated, nil
+	return updated, true, nil
 }
 
 // archiveHookTypes returns the Before/After pair for an archive (true) or an

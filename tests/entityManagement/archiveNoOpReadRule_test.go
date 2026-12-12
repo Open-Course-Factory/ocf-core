@@ -19,6 +19,7 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	"soli/formations/src/entityManagement/services"
 	"soli/formations/src/entityManagement/swagger"
 
 	"github.com/gin-gonic/gin"
@@ -168,4 +169,26 @@ func TestArchiveNoOp_CallerGetAdmits_SameRedactedBodyAsGet(t *testing.T) {
 	rec := serve(engine, http.MethodPost, ownedArchivableBasePath+"/"+archived.ID.String()+"/archive")
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "archived-thing")
+}
+
+// SetArchived reports whether it changed the row, so the archive handler
+// answers a no-op through the read path without checking the state itself
+// first: a row reaching the requested state between two checks cannot slip by.
+func TestSetArchived_ReportsWhetherTheRowChanged(t *testing.T) {
+	db, _, _ := setupOwnedArchivableEnv(t)
+	thing := seedOwnedArchivableThing(t, db, "thing", false)
+	svc := services.NewGenericService(db, nil)
+	now := time.Now()
+
+	_, changed, err := svc.SetArchived(ownedArchivableEntityName, thing.ID, &now, "owner-1", []string{access.RoleMember})
+	require.NoError(t, err)
+	assert.True(t, changed, "archiving an active row changes it")
+
+	_, changed, err = svc.SetArchived(ownedArchivableEntityName, thing.ID, &now, "owner-1", []string{access.RoleMember})
+	require.NoError(t, err)
+	assert.False(t, changed, "archiving an archived row is a no-op")
+
+	_, changed, err = svc.SetArchived(ownedArchivableEntityName, thing.ID, nil, "owner-1", []string{access.RoleMember})
+	require.NoError(t, err)
+	assert.True(t, changed, "unarchiving an archived row changes it")
 }
