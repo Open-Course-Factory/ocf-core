@@ -57,9 +57,22 @@ func (s *TemplateBuildService) RequestBuilds(template models.MachineTemplate) {
 	}
 }
 
+// MaxBuildingTemplatesPerOrg is how many builds an organization's templates
+// may have in progress at once: each holds a machine at the template's size
+// for up to 40 minutes, outside every plan's budget.
+//
+// ponytail: one platform constant; a plan field when an offer needs another.
+const MaxBuildingTemplatesPerOrg = 2
+
 // RequestBuild asks one backend to build template's recipe, and records its
-// answer.
+// answer. A template whose organization has MaxBuildingTemplatesPerOrg builds
+// in progress is left unrecorded: the sweep finds it missing and asks again.
 func (s *TemplateBuildService) RequestBuild(template models.MachineTemplate, backend string) {
+	if s.organizationBuildsAtCap(template.OrganizationID) {
+		slog.Info("template builds: the organization has its builds in progress, this one waits for the sweep",
+			"template_id", template.ID, "backend", backend)
+		return
+	}
 	answer, err := s.builderOf(backend).RequestBuild(template, backend)
 	if errors.Is(err, ErrDeclaredImageUnavailable) {
 		message := "This terminal server does not offer the template's images (" + imageNames(template) + ")"
@@ -69,6 +82,24 @@ func (s *TemplateBuildService) RequestBuild(template models.MachineTemplate, bac
 		return
 	}
 	s.record(template.RecipeHash, backend, answer, err)
+}
+
+// organizationBuildsAtCap is whether orgID's templates have
+// MaxBuildingTemplatesPerOrg builds in progress. A platform template (no
+// organization) has no cap: only administrators make one.
+func (s *TemplateBuildService) organizationBuildsAtCap(orgID *uuid.UUID) bool {
+	if orgID == nil {
+		return false
+	}
+	var building int64
+	err := s.db.Model(&models.TemplateBuild{}).Where("status = ?", models.TemplateBuildBuilding).
+		Where("hash IN (?)", s.db.Model(&models.MachineTemplate{}).Select("recipe_hash").Where("organization_id = ?", *orgID)).
+		Count(&building).Error
+	if err != nil {
+		slog.Error("template builds: cannot count the organization's builds, this one waits", "organization_id", *orgID, "err", err)
+		return true
+	}
+	return building >= MaxBuildingTemplatesPerOrg
 }
 
 // record keeps tt-backend's answer on backend's build of hash, counting a

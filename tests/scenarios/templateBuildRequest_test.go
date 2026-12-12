@@ -397,3 +397,22 @@ func TestTemplateBuild_FailedBuildNamingAnAddress_AddressRedacted(t *testing.T) 
 	assert.NotContains(t, message, "10.0.0.5")
 	assert.Contains(t, message, "Failed to create the build")
 }
+
+// An organization has at most services.MaxBuildingTemplatesPerOrg builds in
+// progress: a build asked beyond waits for the sweep, which asks again once
+// one has finished. Each build holds a server for up to 40 minutes.
+func TestTemplateBuild_OrganizationAtItsBuildCap_RequestWaits(t *testing.T) {
+	db := freshTestDB(t)
+	fake := newFakeTemplateBuildTT(t)
+	_, template := prebuildableTemplate(t, db)
+	for i := range services.MaxBuildingTemplatesPerOrg {
+		other := models.MachineTemplate{Name: "busy-" + uuid.NewString()[:8], OrganizationID: template.OrganizationID, RecipeHash: "busy-" + uuid.NewString()}
+		require.NoError(t, db.Create(&other).Error)
+		require.NoError(t, models.RecordTemplateBuild(db, other.RecipeHash, "b1", models.TemplateBuildBuilding, ""), i)
+	}
+
+	services.NewTemplateBuildService(db).RequestBuild(template, "b1")
+
+	assert.Empty(t, fake.requested(), "no server is asked")
+	assert.Empty(t, storedBuilds(db, template.RecipeHash), "nothing recorded: the sweep finds it missing and asks again")
+}
