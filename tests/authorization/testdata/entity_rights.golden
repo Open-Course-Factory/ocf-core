@@ -239,7 +239,7 @@ casbin trainer /api/v1/features (GET)
 casbin trainer /api/v1/features/:id (GET)
 casbin user /api/v1/features (GET)
 casbin user /api/v1/features/:id (GET)
-page create={"type":"admin_only"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
+page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"public","description":"Anyone, without logging in"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
 read-scope none
 redactor none
 route DELETE /features/:id login
