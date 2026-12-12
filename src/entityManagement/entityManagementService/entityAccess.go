@@ -63,10 +63,17 @@ func describeOperation(entityName, method string, roles entityManagementInterfac
 	if declared == nil {
 		return deriveAccessRule(roles, method, entityName, ownership)
 	}
-	if rule := declared.RuleFor(method); rule != nil {
-		return rule.Describe()
+	rule := declared.RuleFor(method)
+	if rule == nil {
+		return notOffered
 	}
-	return notOffered
+	description := rule.Describe()
+	if description.Type == access.EntityOwner {
+		// A rule does not know the entity it guards; Layer 2's owner check
+		// loads the row through this name when an archive action reuses it.
+		description.Entity = entityName
+	}
+	return description
 }
 
 // offersArchive reports whether an archivable entity gets its archive and
