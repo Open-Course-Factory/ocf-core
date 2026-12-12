@@ -102,3 +102,17 @@ func TestOrganizationCreate_Member_GetsTheTeamLimits(t *testing.T) {
 	assert.Equal(t, models.DefaultTeamMaxGroups, org.MaxGroups)
 	assert.Equal(t, models.DefaultTeamMaxMembers, org.MaxMembers)
 }
+
+// An organization's managers may require its learners' runs on the servers,
+// and lift it again, through the organization PATCH.
+func TestOrganizationPatch_Manager_SetsAndLiftsRequireServerRuns(t *testing.T) {
+	db, orgID := seedGenericWritesOrg(t)
+
+	rec := patchOrganization(t, db, orgID, "manager-1", platformMember, `{"require_server_runs": true}`)
+	require.Less(t, rec.Code, 300, rec.Body.String())
+	assert.True(t, loadOrganization(t, db, orgID).RequireServerRuns)
+
+	rec = patchOrganization(t, db, orgID, "manager-1", platformMember, `{"require_server_runs": false}`)
+	require.Less(t, rec.Code, 300, rec.Body.String())
+	assert.False(t, loadOrganization(t, db, orgID).RequireServerRuns)
+}
