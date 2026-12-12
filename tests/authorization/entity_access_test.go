@@ -297,3 +297,17 @@ func TestRegisterOwnershipHooks_RuleHookRegistrationFails_RefusesToBoot(t *testi
 
 	assert.Panics(t, func() { ems.RegisterOwnershipHooks(nil) })
 }
+
+// Archive and unarchive follow the update rule: when it admits every member,
+// a member reaches them and some Before hook must guard them, as for PATCH.
+func TestMemberWritesWithoutBeforeHook_ArchivableWithEveryMemberUpdate_ReportsArchiveActions(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access:     &access.EntityAccess{Read: rules.AnyMember(), Update: rules.AnyMember()},
+		Archivable: true,
+	})
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
+
+	assert.Equal(t, []string{"AccessThing PATCH", "AccessThing archive", "AccessThing unarchive"},
+		ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
+}

@@ -305,6 +305,7 @@ func (s *EntityRegistrationService) MemberWritesWithoutBeforeHook() []string {
 	for name, roles := range s.entityRoles {
 		if declared := s.declaredAccess[name]; declared != nil {
 			unguarded = append(unguarded, declaredMemberWritesWithoutBeforeHook(name, *declared)...)
+			unguarded = append(unguarded, s.declaredArchivesWithoutBeforeHook(name, *declared)...)
 			continue
 		}
 		config := s.swaggerConfigs[name]

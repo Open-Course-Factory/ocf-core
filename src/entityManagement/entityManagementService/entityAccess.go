@@ -174,3 +174,21 @@ func checkRulesAgainstModel(entityName string, declared *access.EntityAccess, mo
 		}
 	}
 }
+
+// declaredArchivesWithoutBeforeHook lists the archive actions of an archivable
+// Access entity a member may call while no Before hook guards them. They
+// follow the update rule: a narrowing one needs the rule hook, one that
+// admits every member needs some business hook.
+func (s *EntityRegistrationService) declaredArchivesWithoutBeforeHook(entityName string, declared access.EntityAccess) []string {
+	update := declared.RuleFor("PATCH")
+	if !s.IsArchivable(entityName) || update == nil || !update.AdmitsMembers() {
+		return nil
+	}
+	var unguarded []string
+	for action, hookType := range map[string]hooks.HookType{"archive": hooks.BeforeArchive, "unarchive": hooks.BeforeUnarchive} {
+		if !writeIsGuarded(entityName, hookType, update) {
+			unguarded = append(unguarded, entityName+" "+action)
+		}
+	}
+	return unguarded
+}
