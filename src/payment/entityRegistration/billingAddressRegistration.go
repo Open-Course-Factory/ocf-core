@@ -1,10 +1,8 @@
 package registration
 
 import (
-	"net/http"
-
 	access "soli/formations/src/auth/access"
-	authModels "soli/formations/src/auth/models"
+	"soli/formations/src/auth/access/rules"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/payment/dto"
@@ -51,16 +49,9 @@ func RegisterBillingAddress(service *ems.EntityRegistrationService) {
 				},
 				DtoToMap: nil,
 			},
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodDelete + "|" + http.MethodPatch + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodDelete + "|" + http.MethodPatch + ")",
-				},
-			},
-			OwnershipConfig: &access.OwnershipConfig{
-				OwnerField:  "UserID",
-				Operations:  []string{"create", "read", "update", "delete"},
-				AdminBypass: true,
+			Access: &access.EntityAccess{
+				Read:  rules.Owner("UserID"),
+				Write: rules.Owner("UserID"),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "billing-addresses",
