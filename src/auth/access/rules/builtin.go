@@ -17,3 +17,14 @@ func (anyMember) AdmitsMembers() bool { return true }
 func (anyMember) Describe() access.AccessRule {
 	return access.AccessRule{Type: access.Public, Description: "Any logged-in user"}
 }
+
+type adminOnly struct{}
+
+// AdminOnly admits platform administrators only.
+func AdminOnly() access.Rule { return adminOnly{} }
+
+func (adminOnly) AdmitsMembers() bool { return false }
+
+func (adminOnly) Describe() access.AccessRule {
+	return access.AccessRule{Type: access.AdminOnly, Description: "Platform administrators only"}
+}

@@ -53,3 +53,25 @@ func TestRegisterTypedEntity_AccessAndRoles_RefusesToBoot(t *testing.T) {
 		})
 	})
 }
+
+func TestRegisterTypedEntity_Access_DerivesCasbinRolesFromRules(t *testing.T) {
+	enforcer := registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Write: rules.AdminOnly()},
+	})
+
+	assert.Equal(t, map[string]string{
+		access.RoleMember:        "(GET)",
+		access.RoleAdministrator: "(GET|POST|PATCH|DELETE)",
+	}, ems.GlobalEntityRegistrationService.GetAllEntityRoles()["AccessThing"].Roles)
+	assert.Contains(t, enforcer.AddPolicyCalls, []any{access.RoleMember, "/api/v1/access-things/:id", "(GET)"})
+	assert.NotContains(t, enforcer.AddPolicyCalls, []any{access.RoleMember, "/api/v1/access-things/:id", "(GET|POST|PATCH|DELETE)"})
+}
+
+func TestRegisterTypedEntity_AccessWithoutRuleForAnOperation_GrantsItToNoOne(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AdminOnly()},
+	})
+
+	assert.Equal(t, map[string]string{access.RoleAdministrator: "(GET)"},
+		ems.GlobalEntityRegistrationService.GetAllEntityRoles()["AccessThing"].Roles)
+}
