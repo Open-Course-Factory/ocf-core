@@ -16,8 +16,10 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
+	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -205,4 +207,23 @@ func TestLabRunLocalPolicy_TemplateEditToAVirtualMachine_Refused(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assertRefusedByTheBrowser(t, answer, models.LocalLabRunNeedsServer, nil)
 	assert.NotEqual(t, models.InstanceKindVM, reloadTemplate(t, f.db, templateID).InstanceKind)
+}
+
+// A file is held to the rule too: a Local lab with more machines than the
+// browser holds is refused, and nothing of it is written.
+func TestLabRunLocalPolicy_ImportBeyondTheBrowser_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	input := networkLabInput()
+	local := models.ScenarioMachineLocal
+	input.Machine = &local
+	for order := len(input.Topology.Machines); order <= terminalModels.BrowserCapabilities().MaxMachines; order++ {
+		input.Topology.Machines = append(input.Topology.Machines, dto.SeedLabMachineInput{Name: fmt.Sprintf("pc%d", order), Order: order, Template: "public-router"})
+	}
+
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+
+	var contentErr *services.ScenarioContentError
+	require.ErrorAs(t, err, &contentErr)
+	assert.Zero(t, countLabRows(t, db, &models.Scenario{}), "nothing of the file is written")
 }

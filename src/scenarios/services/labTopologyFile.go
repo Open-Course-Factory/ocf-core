@@ -212,7 +212,27 @@ func applyFileTopology(tx *gorm.DB, lab *models.Scenario, topology *dto.SeedTopo
 	if err := requireDesktopTheLabNeeds(tx, lab.ID); err != nil {
 		return err
 	}
+	if err := requireBrowserRunsTheLab(tx, lab.ID); err != nil {
+		return err
+	}
 	return requireStepsOnLabMachines(tx, lab.ID)
+}
+
+// requireBrowserRunsTheLab refuses the file when the lab, as written, runs in
+// the browser with a network the browser cannot run (models.LocalLabRunProblem).
+func requireBrowserRunsTheLab(tx *gorm.DB, labID uuid.UUID) error {
+	var machine string
+	if err := tx.Model(&models.Scenario{}).Where("id = ?", labID).Pluck("machine", &machine).Error; err != nil {
+		return fmt.Errorf("load the lab as written: %w", err)
+	}
+	network, err := models.LoadLabNetwork(tx, labID)
+	if err != nil {
+		return err
+	}
+	if _, problem := models.LocalLabRunProblem(machine, network); problem != "" {
+		return contentErrorOrNil([]string{"topology: " + problem})
+	}
+	return nil
 }
 
 // requireDesktopTheLabNeeds refuses the file when the lab, as written, needs a
