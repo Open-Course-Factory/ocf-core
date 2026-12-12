@@ -2,6 +2,7 @@ package scenarios_test
 
 import (
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	ttServices "soli/formations/src/terminalTrainer/services"
 )
 
 // startBuiltScenario starts a scenario whose machine has a setup script, so
@@ -73,4 +75,19 @@ func TestFinishBuild_ALabMachinesWindowNeverCloses_TheRunStops(t *testing.T) {
 	require.NoError(t, db.First(&final, "id = ?", session.ID).Error)
 	assert.Equal(t, "setup_failed", final.Status)
 	assert.Equal(t, []string{"terminal-build"}, stopped.CalledWith(), "the run's own terminal, which ends the lab run")
+}
+
+// tt-backend's refusal (a 4xx) is final: no retry, the run fails at once.
+func TestFinishBuild_TerminalServerRefuses_NoRetry(t *testing.T) {
+	var tries atomic.Int32
+	db, session, stopped := startBuiltScenario(t, func(string) error {
+		tries.Add(1)
+		return fmt.Errorf("build-complete failed: %w", ttServices.ErrBuildCompleteRefused)
+	})
+
+	require.Eventually(t, func() bool { return stopped.CallCount() > 0 }, 3*time.Second, 10*time.Millisecond)
+	var final models.ScenarioSession
+	require.NoError(t, db.First(&final, "id = ?", session.ID).Error)
+	assert.EqualValues(t, 1, tries.Load())
+	assert.Equal(t, "setup_failed", final.Status)
 }

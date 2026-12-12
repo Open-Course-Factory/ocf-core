@@ -624,6 +624,10 @@ func (p *terminalProxyClient) getAdminBackends() ([]adminBackendEntry, error) {
 	return backends, nil
 }
 
+// ErrBuildCompleteRefused is tt-backend refusing a build-complete (a 4xx):
+// final, unlike a 5xx, which it answers when a retry may succeed.
+var ErrBuildCompleteRefused = errors.New("tt-backend refused the build-complete")
+
 // buildCompleteInAPI calls POST /sessions/{id}/build-complete on tt-backend,
 // which removes the features the container was given only to be provisioned.
 //
@@ -638,11 +642,18 @@ func (p *terminalProxyClient) buildCompleteInAPI(sessionID, userAPIKey string) (
 	opts := utils.DefaultHTTPClientOptions()
 	utils.ApplyOptions(&opts, utils.WithAPIKey(userAPIKey))
 
+	answer, err := utils.MakeExternalAPIRequest("Terminal Trainer", "POST", url, nil, opts)
+	if err != nil {
+		if answer != nil && answer.StatusCode >= 400 && answer.StatusCode < 500 {
+			return nil, fmt.Errorf("%w: %w", ErrBuildCompleteRefused, err)
+		}
+		return nil, err
+	}
 	var resp struct {
 		DroppedProfiles []string `json:"dropped_profiles"`
 	}
-	if err := utils.MakeExternalAPIJSONRequest("Terminal Trainer", "POST", url, nil, &resp, opts); err != nil {
-		return nil, err
+	if err := answer.DecodeJSON(&resp); err != nil {
+		return nil, fmt.Errorf("decode the build-complete answer: %w", err)
 	}
 	return resp.DroppedProfiles, nil
 }

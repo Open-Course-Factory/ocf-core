@@ -24,6 +24,7 @@ import (
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 // FlagServiceInterface defines what ScenarioSessionService needs from FlagService
@@ -283,12 +284,13 @@ func (s *ScenarioSessionService) finishBuild(sessionID uuid.UUID, terminalSessio
 }
 
 // closeBuildWindow calls buildComplete on terminal, again after each of the
-// retry delays while it fails; the last error when every try failed.
+// retry delays while it fails, unless the refusal is final
+// (ErrBuildCompleteRefused); the last error when every try failed.
 func (s *ScenarioSessionService) closeBuildWindow(terminal string) error {
 	err := s.buildComplete(terminal)
 	for _, delay := range s.buildCompleteRetryDelays {
-		if err == nil {
-			return nil
+		if err == nil || errors.Is(err, terminalServices.ErrBuildCompleteRefused) {
+			return err
 		}
 		time.Sleep(delay)
 		err = s.buildComplete(terminal)
