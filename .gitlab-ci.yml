@@ -361,7 +361,7 @@ deploy:staging:
 # left to test (see .code_change_rules).
 .release:
   stage: release
-  image: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/alpine:3.22
+  image: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/alpine:3.25
   # The push below starts a new main pipeline, which would cancel this job.
   interruptible: false
   rules:
@@ -388,7 +388,7 @@ release:minor:
 request-deploy:
   stage: .post
   image:
-    name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/curlimages/curl:8.23.0
+    name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/curlimages/curl:8.24.0
     entrypoint: [""]
   needs: [build-docker]
   rules:
