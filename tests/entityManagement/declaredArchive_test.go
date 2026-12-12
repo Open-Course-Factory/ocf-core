@@ -1,6 +1,7 @@
 package entityManagement_tests
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -30,6 +31,7 @@ type ArchivableRuleNote struct {
 }
 
 type archivableRuleNoteDto struct {
+	access.WithPermissions
 	ID    string `json:"id"`
 	Label string `json:"label"`
 }
@@ -138,4 +140,16 @@ func TestDeclaredArchive_RowOutsideTheReadRule_Returns404(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.NotContains(t, w.Body.String(), "user-B")
+}
+
+func TestDeclaredArchive_Response_TellsTheRowsPermissions(t *testing.T) {
+	db, base := registerArchivableRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Update: rules.Owner("AuthorID"), Delete: rules.AdminOnly()})
+	mine := seedArchivableRuleNote(t, db, "user-A")
+
+	w := sendRuleNote(archiveEngine(db, "user-A", "member"), "POST", base+"/"+mine.ID.String()+"/archive", "")
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var archived archivableRuleNoteDto
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &archived))
+	assert.Equal(t, access.RowPermissions{Update: true, Delete: false}, archived.Permissions)
 }

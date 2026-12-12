@@ -58,6 +58,10 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 				authErrors.HandleError(http.StatusInternalServerError, errors.New("could not convert entity to its output DTO"), ctx)
 				return
 			}
+			dto, err = rowWithPermissions(ctx, entityName, entity, dto)
+			if authErrors.HandleError(http.StatusInternalServerError, err, ctx) {
+				return
+			}
 			ctx.JSON(http.StatusOK, dto)
 		}
 	}

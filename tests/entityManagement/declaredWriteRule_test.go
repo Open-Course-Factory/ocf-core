@@ -223,3 +223,14 @@ func TestRowPermissions_List_AsksEachRuleOncePerPage(t *testing.T) {
 	assert.Equal(t, 1, updates)
 	assert.Equal(t, 1, deletes)
 }
+
+func TestRowPermissions_CreateResponse_TellsTheNewRowsPermissions(t *testing.T) {
+	db := registerRuleNoteWithPermissions(t, access.EntityAccess{Read: rules.AnyMember(), Create: rules.AnyMember(), Update: rules.Owner("AuthorID"), Delete: rules.AdminOnly()})
+
+	w := sendRuleNote(readRuleNoteRouter(db, "user-A", "member"), "POST", "/api/v1/read-rule-notes", `{"author_id":"user-A","label":"mine"}`)
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created ruleNoteWithPermissions
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+	assert.Equal(t, access.RowPermissions{Update: true, Delete: false}, created.Permissions)
+}

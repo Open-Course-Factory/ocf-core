@@ -128,10 +128,11 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		}
 	}
 
-	dtos := []any{entityDto}
-	if errors.HandleError(http.StatusInternalServerError, fillRowPermissions(entityName, callerOf(ctx), []any{entity}, dtos), ctx) {
+	entityDto, err = rowWithPermissions(ctx, entityName, entity, entityDto)
+	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}
+	dtos := []any{entityDto}
 	if err := finishReadDtos(ctx, entityName, dtos, genericController.db); err != nil {
 		errors.HandleError(http.StatusInternalServerError, err, ctx)
 		return

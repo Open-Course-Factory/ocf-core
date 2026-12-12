@@ -40,6 +40,11 @@ func (genericController genericController) AddEntity(ctx *gin.Context) {
 		}
 	}
 
+	outputDto, err := rowWithPermissions(ctx, entityName, entity, outputDto)
+	if authErrors.HandleError(http.StatusInternalServerError, err, ctx) {
+		return
+	}
+
 	resourceName := GetResourceNameFromPath(ctx.FullPath())
 	errorSettingDefaultAccesses := genericController.genericService.AddDefaultAccessesForEntity(resourceName, entity, userId)
 	if errorSettingDefaultAccesses != nil {

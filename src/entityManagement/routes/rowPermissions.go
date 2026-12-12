@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/gin-gonic/gin"
+
 	"soli/formations/src/auth/access"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 )
@@ -87,4 +89,12 @@ func modelRows(pages []any) []any {
 		}
 	}
 	return rows
+}
+
+// rowWithPermissions is fillRowPermissions for one row and its DTO, as GET
+// /:id, create and archive answer.
+func rowWithPermissions(ctx *gin.Context, entityName string, entity, dto any) (any, error) {
+	dtos := []any{dto}
+	err := fillRowPermissions(entityName, callerOf(ctx), []any{entity}, dtos)
+	return dtos[0], err
 }
