@@ -8,8 +8,12 @@
 package email_tests
 
 import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +29,7 @@ import (
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	controller "soli/formations/src/entityManagement/routes"
 	entityServices "soli/formations/src/entityManagement/services"
 )
 
@@ -231,4 +236,44 @@ func TestEmailTemplateGeneric_DeleteSystemTemplate_Conflict409(t *testing.T) {
 	err := svc.DeleteEntityWithUser(id, &emailModels.EmailTemplate{}, true, "admin-1", "administrator")
 
 	requireClientError(t, err, 409)
+}
+
+// patchEmailTemplate drives the real generic PATCH handler, which decodes the
+// body with mapstructure before the registration's DtoToMap runs (#695).
+// Call setupEmailTemplateEntity first: it truncates the table.
+func patchEmailTemplate(t *testing.T, id uuid.UUID, body string) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	gc := controller.NewGenericController(sharedTestDB, nil)
+	r.PATCH("/api/v1/email-templates/:id", func(c *gin.Context) { gc.EditEntity(c) })
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/email-templates/"+id.String(), bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
+
+func TestEmailTemplatePatch_EditorBody_SavesEveryField(t *testing.T) {
+	setupEmailTemplateEntity(t)
+	id := seedEmailTemplate(t, "welcome_custom", false)
+
+	patchEmailTemplate(t, id, `{
+		"name": "welcome_custom",
+		"display_name": "New display",
+		"description": "New description",
+		"subject": "Bonjour {{.Name}}",
+		"html_body": "<p>Bonjour {{.Name}}</p>",
+		"variables": "[\"Name\"]",
+		"is_active": false
+	}`)
+
+	var got emailModels.EmailTemplate
+	require.NoError(t, sharedTestDB.First(&got, "id = ?", id).Error)
+	assert.Equal(t, "New display", got.DisplayName)
+	assert.Equal(t, "New description", got.Description)
+	assert.Equal(t, "Bonjour {{.Name}}", got.Subject)
+	assert.Equal(t, "<p>Bonjour {{.Name}}</p>", got.HTMLBody)
+	assert.Equal(t, `["Name"]`, got.Variables)
+	assert.False(t, got.IsActive)
 }

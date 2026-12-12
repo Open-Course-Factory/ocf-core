@@ -19,13 +19,15 @@ type CreateTemplateInput struct {
 }
 
 // UpdateTemplateInput represents the input for updating an email template
+// The generic PATCH decodes the body with mapstructure, so every multi-word
+// field needs a mapstructure tag matching its json tag (#695).
 type UpdateTemplateInput struct {
-	DisplayName string `json:"display_name"`
-	Description string `json:"description"`
-	Subject     string `json:"subject"`
-	HTMLBody    string `json:"html_body"`
-	Variables   string `json:"variables"`
-	IsActive    *bool  `json:"is_active"` // Pointer to allow null
+	DisplayName string `json:"display_name" mapstructure:"display_name"`
+	Description string `json:"description" mapstructure:"description"`
+	Subject     string `json:"subject" mapstructure:"subject"`
+	HTMLBody    string `json:"html_body" mapstructure:"html_body"`
+	Variables   string `json:"variables" mapstructure:"variables"`
+	IsActive    *bool  `json:"is_active" mapstructure:"is_active"` // Pointer to allow null
 }
 
 // EmailTemplateOutput represents the output DTO for email templates
