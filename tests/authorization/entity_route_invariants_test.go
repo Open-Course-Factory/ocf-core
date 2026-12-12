@@ -1,0 +1,96 @@
+package authorization_tests
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"soli/formations/src/auth/access"
+	"soli/formations/src/auth/casdoor"
+	"soli/formations/src/auth/mocks"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+)
+
+// Every generic route the real registry mounts follows its entity's
+// declaration: a route of an Access entity has a rule, needs a login unless
+// that rule admits anonymous callers, and is open to members in Casbin iff the
+// rule admits them; a route of a Roles entity needs a login unless its
+// SwaggerOperation says Security: false. Action routes always need a login.
+// A new entity is covered without a test of its own. Member writes are
+// checked by TestMemberWritesWithoutBeforeHook_RealRegistry_ReportsNone.
+func TestEntityRoutes_RealRegistry_FollowTheirDeclaration(t *testing.T) {
+	bootProductionEntitiesAndHooks(t)
+	routes := mountedEntityRoutes(t)
+	enforcer := casdoor.Enforcer.(*mocks.MockEnforcer)
+	service := ems.GlobalEntityRegistrationService
+	entityOf := entityByPath()
+	declaredAccess := service.GetAllDeclaredAccess()
+
+	for route, guard := range routes {
+		method, path, _ := strings.Cut(route, " ")
+		entity := entityOf(path)
+		if entity == "" {
+			continue
+		}
+		base := ems.ResourceBasePath(entity)
+		if path != base && path != base+"/:id" {
+			assert.Equal(t, "login", guard, "%s: action %s is mounted without login", entity, route)
+			continue
+		}
+		if declared := declaredAccess[entity]; declared != nil {
+			assertRouteFollowsRule(t, enforcer, entity, route, guard, declared.RuleFor(method))
+			continue
+		}
+		op := swaggerOperation(service.GetSwaggerConfig(entity), method, path == base)
+		if assert.NotNil(t, op, "%s: %s is mounted without a SwaggerOperation", entity, route) {
+			assert.Equal(t, op.Security, guard == "login", "%s: %s login does not match Security: %v", entity, route, op.Security)
+		}
+	}
+}
+
+func assertRouteFollowsRule(t *testing.T, enforcer *mocks.MockEnforcer, entity, route, guard string, rule access.Rule) {
+	t.Helper()
+	if !assert.NotNil(t, rule, "%s: %s is mounted without a rule", entity, route) {
+		return
+	}
+	wantGuard := "login"
+	if rule.AdmitsAnonymous() {
+		wantGuard = "identify"
+	}
+	assert.Equal(t, wantGuard, guard, "%s: %s guard does not match its rule (%s)", entity, route, rule.Describe().Description)
+
+	method, path, _ := strings.Cut(route, " ")
+	assert.Equal(t, rule.AdmitsMembers(), memberGrantedMethod(enforcer, "/api/v1"+path, method),
+		"%s: %s member Casbin policy does not match its rule (%s)", entity, route, rule.Describe().Description)
+}
+
+func memberGrantedMethod(enforcer *mocks.MockEnforcer, path, method string) bool {
+	for _, call := range enforcer.AddPolicyCalls {
+		if call[0] == access.RoleMember && call[1] == path && strings.Contains(fmt.Sprint(call[2]), method) {
+			return true
+		}
+	}
+	return false
+}
+
+func swaggerOperation(config *entityManagementInterfaces.EntitySwaggerConfig, method string, list bool) *entityManagementInterfaces.SwaggerOperation {
+	if config == nil {
+		return nil
+	}
+	switch {
+	case method == "GET" && list:
+		return config.GetAll
+	case method == "GET" && !list:
+		return config.GetOne
+	case method == "POST":
+		return config.Create
+	case method == "PATCH":
+		return config.Update
+	case method == "DELETE":
+		return config.Delete
+	}
+	return nil
+}
