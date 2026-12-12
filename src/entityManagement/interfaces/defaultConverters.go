@@ -26,7 +26,32 @@ func withDefaultConverters[M any, C any, E any, O any](c TypedEntityConverters[M
 	if c.ModelToDto == nil {
 		c.ModelToDto = defaultModelToDto[M, O]()
 	}
+	// A create DTO without fields (struct{}) means the entity takes no
+	// create: it keeps no converter, as before.
+	if c.DtoToModel == nil && reflect.TypeFor[C]().NumField() > 0 {
+		c.DtoToModel = defaultDtoToModel[C, M]()
+	}
+	if c.After != nil && c.DtoToModel != nil {
+		c.DtoToModel = runAfter(c.DtoToModel, c.After)
+	}
 	return c
+}
+
+func defaultDtoToModel[C any, M any]() func(C) *M {
+	copyFn := copyBetween(reflect.TypeFor[M](), reflect.TypeFor[C](), pairBySource)
+	return func(input C) *M {
+		model := new(M)
+		copyFn(reflect.ValueOf(model).Elem(), reflect.ValueOf(input))
+		return model
+	}
+}
+
+func runAfter[C any, M any](build func(C) *M, after func(C, *M)) func(C) *M {
+	return func(input C) *M {
+		model := build(input)
+		after(input, model)
+		return model
+	}
 }
 
 func defaultModelToDto[M any, O any]() func(*M) (O, error) {
@@ -104,6 +129,16 @@ func pairByDestination(dstT, srcT reflect.Type) []fieldPair {
 		}
 		src := sameNamedField(f, dstT, srcT)
 		pairs = append(pairs, fieldPair{dstIndex: f.Index, srcIndex: src.Index, dstType: f.Type, srcType: src.Type})
+	}
+	return pairs
+}
+
+// pairBySource names fields from the create DTO: each must set a model field.
+func pairBySource(dstT, srcT reflect.Type) []fieldPair {
+	var pairs []fieldPair
+	for _, f := range namedFields(srcT) {
+		dst := sameNamedField(f, srcT, dstT)
+		pairs = append(pairs, fieldPair{dstIndex: dst.Index, srcIndex: f.Index, dstType: dst.Type, srcType: f.Type})
 	}
 	return pairs
 }

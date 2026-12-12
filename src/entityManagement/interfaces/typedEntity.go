@@ -18,6 +18,9 @@ type TypedEntityConverters[M any, C any, E any, O any] struct {
 	ModelToDto func(*M) (O, error)
 	DtoToModel func(C) *M
 	DtoToMap   func(E) map[string]any
+	// After runs once DtoToModel has built the model, for defaults and
+	// nested rows a field-by-field copy cannot set.
+	After func(C, *M)
 }
 
 // TypedEntityRegistration holds the full registration config for an entity.

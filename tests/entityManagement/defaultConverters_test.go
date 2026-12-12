@@ -144,3 +144,15 @@ func TestDefaultModelToDto_OutputFieldWithoutSource_FailsAtRegistration(t *testi
 				entityManagementInterfaces.TypedEntityConverters[convProbeModel, convProbeCreate, convProbeEdit, convProbeOrphanOutput]{})
 		})
 }
+
+func TestDefaultDtoToModel_SetsSameNamedFieldsThenRunsAfter(t *testing.T) {
+	ops := entityManagementInterfaces.NewTypedEntityOps(
+		entityManagementInterfaces.TypedEntityConverters[convProbeModel, convProbeCreate, convProbeEdit, convProbeOutput]{
+			After: func(input convProbeCreate, model *convProbeModel) { model.Secret = "set by " + input.Title },
+		})
+
+	model, err := ops.ConvertDtoToModel(convProbeCreate{Title: "Probe"})
+	require.NoError(t, err)
+
+	assert.Equal(t, &convProbeModel{Title: "Probe", Secret: "set by Probe"}, model)
+}
