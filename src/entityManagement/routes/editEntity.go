@@ -290,11 +290,20 @@ func requestFieldKeys(t reflect.Type) []fieldKeys {
 	return out
 }
 
+// ErrPatchBodyNotObject refuses a PATCH body that is not a JSON object.
+var ErrPatchBodyNotObject = stdErrors.New("the PATCH body must be a JSON object")
+
 // BuildUpdateMap turns a decoded PATCH body into the update map GORM writes:
 // the entity's DtoToMap converter, or the mapstructure fallback, narrowed to
 // the fields the body names. EditEntity and the converter contract test both
 // go through it, so the test sees exactly what a request would write.
 func BuildUpdateMap(ops entityManagementInterfaces.EntityOperations, body any) (map[string]any, error) {
+	// Any other JSON value would skip the field narrowing below: a `null`
+	// body decoded to a zero DTO and blanked the whole row.
+	inbound, isObject := body.(map[string]any)
+	if !isObject {
+		return nil, ErrPatchBodyNotObject
+	}
 	decodedData := ops.NewEditDto()
 
 	// Clean up the input map: drop empty strings ONLY for fields whose
@@ -306,16 +315,14 @@ func BuildUpdateMap(ops entityManagementInterfaces.EntityOperations, body any) (
 	// semantics require that callers can clear an optional text field by
 	// sending "". Dropping them silently caused issue: a PATCH with
 	// {"description": ""} returned 204 but kept the previous value.
-	if inputMap, ok := body.(map[string]any); ok {
-		stringFields := stringFieldsOf(decodedData)
-		for key, value := range inputMap {
-			strValue, isString := value.(string)
-			if !isString || strValue != "" {
-				continue
-			}
-			if !stringFields[key] {
-				delete(inputMap, key)
-			}
+	stringFields := stringFieldsOf(decodedData)
+	for key, value := range inbound {
+		strValue, isString := value.(string)
+		if !isString || strValue != "" {
+			continue
+		}
+		if !stringFields[key] {
+			delete(inbound, key)
 		}
 	}
 
@@ -335,7 +342,7 @@ func BuildUpdateMap(ops entityManagementInterfaces.EntityOperations, body any) (
 	if err != nil {
 		return nil, err
 	}
-	if err := decoder.Decode(body); err != nil {
+	if err := decoder.Decode(inbound); err != nil {
 		return nil, err
 	}
 
@@ -361,9 +368,7 @@ func BuildUpdateMap(ops entityManagementInterfaces.EntityOperations, body any) (
 	// Narrow the map to what the caller actually asked to change. Without this a
 	// sparse PATCH writes the whole struct — zero values included — and blanks
 	// every column the request did not mention (#443).
-	if inboundMap, ok := body.(map[string]any); ok {
-		RetainRequestedFields(decodedData, inboundMap, updateMap)
-	}
+	RetainRequestedFields(decodedData, inbound, updateMap)
 	return updateMap, nil
 }
 
@@ -384,15 +389,12 @@ func (genericController genericController) EditEntity(ctx *gin.Context) {
 		return
 	}
 
-	// Any other JSON value skips the field narrowing below: a `null` body
-	// decoded to a zero DTO and blanked the whole row.
-	if _, isObject := body.(map[string]any); !isObject {
-		errors.HandleError(http.StatusBadRequest, stdErrors.New("the PATCH body must be a JSON object"), ctx)
-		return
-	}
-
 	updateMap, err := BuildUpdateMap(ops, body)
-	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
+	status := http.StatusInternalServerError
+	if stdErrors.Is(err, ErrPatchBodyNotObject) {
+		status = http.StatusBadRequest
+	}
+	if errors.HandleError(status, err, ctx) {
 		return
 	}
 

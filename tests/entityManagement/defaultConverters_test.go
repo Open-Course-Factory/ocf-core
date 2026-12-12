@@ -373,3 +373,17 @@ func TestDefaultModelToDto_SameShapeNestedStruct_IsCopiedFieldByField(t *testing
 
 	assert.Equal(t, `{"addr":{"lines":[],"note":""}}`, string(raw))
 }
+
+// Any caller of BuildUpdateMap, not only the PATCH handler, must refuse a body
+// that is not a JSON object: a null body decoded to a zero DTO and blanked the row.
+func TestBuildUpdateMap_BodyNotAnObject_IsRefused(t *testing.T) {
+	service := ems.NewEntityRegistrationService()
+	authRegistration.RegisterSshKey(service)
+	ops, ok := service.GetEntityOps("SshKey")
+	require.True(t, ok)
+
+	for _, body := range []any{nil, []any{"name"}, "name", float64(1)} {
+		_, err := controller.BuildUpdateMap(ops, body)
+		assert.ErrorIs(t, err, controller.ErrPatchBodyNotObject, "body %#v", body)
+	}
+}
