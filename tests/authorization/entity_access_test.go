@@ -16,6 +16,7 @@ import (
 
 type AccessThing struct {
 	entityManagementModels.BaseModel
+	entityManagementModels.Archivable
 	Name string
 }
 
@@ -89,4 +90,18 @@ func TestRegisterTypedEntity_Access_PermissionsPageStatesTheRules(t *testing.T) 
 		Update: access.AccessRule{Type: access.AdminOnly, Description: "No one: the operation is not offered"},
 		Delete: access.AccessRule{Type: access.AdminOnly, Description: "No one: the operation is not offered"},
 	}}, entities)
+}
+
+func TestRegisterTypedEntity_ArchivableWithAccess_ArchiveActionsFollowTheUpdateRule(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access:     &access.EntityAccess{Read: rules.AnyMember(), Update: rules.AnyMember()},
+		Archivable: true,
+	})
+
+	routes := access.RouteRegistry.GetReference().Categories[0].Routes
+	assert.Len(t, routes, 2)
+	for _, route := range routes {
+		assert.Equal(t, access.RoleMember, route.Role, route.Path)
+		assert.Equal(t, rules.AnyMember().Describe(), route.Access, route.Path)
+	}
 }
