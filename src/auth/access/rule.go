@@ -1,5 +1,13 @@
 package access
 
+import "gorm.io/gorm"
+
+// Caller is who makes a request: anonymous when UserID is empty.
+type Caller struct {
+	UserID string
+	Roles  []string
+}
+
 // Rule is one authorization rule an entity declares for an operation. The
 // framework derives every enforcement point of that operation from it.
 type Rule interface {
@@ -9,6 +17,9 @@ type Rule interface {
 	// AdmitsAnonymous says whether a caller without a token can pass: the
 	// operation's route then identifies the caller instead of requiring a login.
 	AdmitsAnonymous() bool
+	// Scope narrows a query on the entity's table to the rows the caller
+	// passes: the list and GET /:id. Never called for an administrator.
+	Scope(q *gorm.DB, caller Caller) *gorm.DB
 	// Describe states the rule for the permissions page, in the AccessRule
 	// vocabulary that page and Layer 2 already speak.
 	Describe() AccessRule

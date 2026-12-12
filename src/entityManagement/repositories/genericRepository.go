@@ -68,6 +68,9 @@ func (o *genericRepository) getFilterManager(entityName string) *filters.FilterM
 	// Owner and visibility read scopes, same sentinel contract as above.
 	manager.AddStrategy(filters.NewFieldScopeFilter())
 
+	// Declared Access read rule, same sentinel contract as above.
+	manager.AddStrategy(filters.ReadScopeFilter{})
+
 	return manager
 }
 

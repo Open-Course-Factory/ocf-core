@@ -132,6 +132,10 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		filters[filterStrategies.VisibilityFieldScopeKey] = filterStrategies.FieldScope{Field: vis.Field, Value: true}
 	}
 
+	if scope := declaredReadScope(ctx, entityName); scope != nil {
+		filters[filterStrategies.ReadScopeKey] = scope
+	}
+
 	// Archive scope: list only. An archivable entity hides its archived rows
 	// unless the caller asks for them; get-by-id never hides one.
 	if archiveReadScope(ctx, entityName) {
