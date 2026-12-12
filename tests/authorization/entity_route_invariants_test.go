@@ -2,6 +2,7 @@ package authorization_tests
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 )
 
@@ -93,4 +95,27 @@ func swaggerOperation(config *entityManagementInterfaces.EntitySwaggerConfig, me
 		return config.Delete
 	}
 	return nil
+}
+
+// Every declared entity of the real registry has its rule hook exactly on
+// the writes whose rule narrows who may pass, archive and unarchive following
+// the update rule. An entity that moves to Access is covered without a table
+// to edit.
+func TestRuleHooks_RealRegistry_GuardExactlyTheNarrowingWrites(t *testing.T) {
+	bootProductionEntitiesAndHooks(t)
+	ruleOf := map[hooks.HookType]string{
+		hooks.BeforeCreate: "POST", hooks.BeforeUpdate: "PATCH", hooks.BeforeDelete: "DELETE",
+		hooks.BeforeArchive: "PATCH", hooks.BeforeUnarchive: "PATCH",
+	}
+
+	for entity, declared := range ems.GlobalEntityRegistrationService.GetAllDeclaredAccess() {
+		for hookType, method := range ruleOf {
+			rule := declared.RuleFor(method)
+			narrows := rule != nil && !access.AdmitsEveryMember(rule)
+			hasRuleHook := slices.ContainsFunc(hooks.GlobalHookRegistry.GetHooks(entity, hookType), func(h hooks.Hook) bool {
+				return h.GetName() == hooks.RuleHookName(entity)
+			})
+			assert.Equal(t, narrows, hasRuleHook, "%s: rule hook on %s", entity, hookType)
+		}
+	}
 }
