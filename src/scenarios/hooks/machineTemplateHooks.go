@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"time"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
@@ -295,7 +294,7 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 	if !freeze {
-		if err := h.requireLabsKeepTheirCables(old, updates); err != nil {
+		if err := h.requireLabsStillRun(old, updates, newImages); err != nil {
 			return err
 		}
 	}
@@ -336,12 +335,17 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 	return err
 }
 
-// requireLabsKeepTheirCables refuses an edit of the ports under the labs that
-// run on the template (RequireLabNetworksSoundAfter) when one of their cables
-// plugs into a port the edit drops.
-func (h *machineTemplateSaveHook) requireLabsKeepTheirCables(old *models.MachineTemplate, updates map[string]any) error {
+// requireLabsStillRun refuses an edit the labs that run on the template would
+// not survive (RequireLabNetworksSoundAfter): a port one of their cables plugs
+// into dropped, or a machine a Local lab's browser cannot run any more.
+func (h *machineTemplateSaveHook) requireLabsStillRun(old *models.MachineTemplate, updates map[string]any, newImages *[]models.ScenarioInstanceType) error {
 	edited, err := old.WithEdit(updates)
-	if err != nil || slices.Equal(old.PortNames(), edited.PortNames()) {
+	if err != nil {
+		return err
+	}
+	if newImages != nil {
+		edited.CompatibleInstanceTypes = *newImages
+	} else if err := h.db.Where("machine_template_id = ?", old.ID).Find(&edited.CompatibleInstanceTypes).Error; err != nil {
 		return err
 	}
 	var labIDs []uuid.UUID
