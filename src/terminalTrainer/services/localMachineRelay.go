@@ -231,17 +231,16 @@ func connectionRows(relayID uuid.UUID, push dto.LocalMachineRelayLogPush) []mode
 
 // EndedLocalMachines is the part of terminalIDs whose machine may no longer
 // use a relay: ended, unknown, or with its network cut (Terminal.HasNetwork).
-// A failed read closes nothing: the records are stored by then, and an error
-// would make the relay push them again; the next push asks again.
-func EndedLocalMachines(db *gorm.DB, terminalIDs []string) []string {
+// The error of a failed read comes with an empty list: the caller decides
+// whether that closes nothing (LocalMachineRelayLogAnswer).
+func EndedLocalMachines(db *gorm.DB, terminalIDs []string) ([]string, error) {
 	ended := []string{}
 	if len(terminalIDs) == 0 {
-		return ended
+		return ended, nil
 	}
 	var terminals []models.Terminal
 	if err := db.Where("session_id IN ?", terminalIDs).Find(&terminals).Error; err != nil {
-		utils.Error("reading the terminals a relay serves: %v", err)
-		return ended
+		return ended, fmt.Errorf("read the terminals a relay serves: %w", err)
 	}
 	online := map[string]bool{}
 	for _, t := range terminals {
@@ -252,5 +251,5 @@ func EndedLocalMachines(db *gorm.DB, terminalIDs []string) []string {
 			ended = append(ended, id)
 		}
 	}
-	return ended
+	return ended, nil
 }

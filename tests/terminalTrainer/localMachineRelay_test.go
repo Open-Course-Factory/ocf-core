@@ -478,3 +478,18 @@ func TestLocalMachineRelayConnections_List_FiltersByTerminalAndTimeRange(t *test
 	assert.Equal(t, "inside.example.org", page.Data[0].DestName)
 	assert.Equal(t, int64(1), page.Total)
 }
+
+// The relay asks at each connection, with no records, whether the machine may
+// still go out: when core cannot tell, it says so (503) and the relay refuses,
+// rather than an empty list that would let a cut machine back on.
+func TestLocalMachineRelayLogs_ConnectCheckCoreCannotRead_Unavailable(t *testing.T) {
+	db := relayTestDB()
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	relay := createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	require.NoError(t, db.Migrator().DropTable(&models.Terminal{}))
+
+	w := pushRelayLogs(t, relayRoutesRouter(db), relay.Key, map[string]any{"records": []any{}, "active_terminals": []string{"local-x"}})
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
+}
