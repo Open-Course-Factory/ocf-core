@@ -66,6 +66,25 @@ func listQuestionsQueryCount(t *testing.T, questionsOnPage int) int {
 	})
 }
 
+// listQuestionsByID lists the questions through the router, keyed by ID.
+func listQuestionsByID(t *testing.T, router http.Handler) map[string]map[string]any {
+	t.Helper()
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/api/v1/scenario-step-questions", nil)
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	var page struct {
+		Data []map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	byID := map[string]map[string]any{}
+	for _, q := range page.Data {
+		byID[q["id"].(string)] = q
+	}
+	return byID
+}
+
 func TestListScenarioStepQuestions_QueryCount_DoesNotGrowWithThePage(t *testing.T) {
 	small := listQuestionsQueryCount(t, 2)
 	large := listQuestionsQueryCount(t, 10)
@@ -89,21 +108,25 @@ func TestListScenarioStepQuestions_MixedPage_SettlesEachQuestionByItsOwnScenario
 	require.NoError(t, db.Create(&orphan).Error)
 	router := setupExtendedReadAuthzTest(t, db, callerID, []string{"member"})
 
-	w := httptest.NewRecorder()
-	req, _ := http.NewRequest("GET", "/api/v1/scenario-step-questions", nil)
-	router.ServeHTTP(w, req)
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-
-	var page struct {
-		Data []map[string]any `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
-	byID := map[string]map[string]any{}
-	for _, q := range page.Data {
-		byID[q["id"].(string)] = q
-	}
+	byID := listQuestionsByID(t, router)
 	require.Len(t, byID, 3)
 	assertQuestionBodyHasFullContent(t, byID[ownQuestion.ID.String()])
 	assertQuestionBodyStripped(t, byID[foreignQuestion.ID.String()])
 	assertQuestionBodyStripped(t, byID[orphan.ID.String()])
+}
+
+// The page check reuses one verdict per organisation; authorship still has to
+// be settled per scenario.
+func TestListScenarioStepQuestions_SameOrganisation_AuthorshipStillDecidesPerScenario(t *testing.T) {
+	db := freshTestDB(t)
+	callerID := "author-same-org"
+	orgID := uuid.New()
+	_, _, ownQuestion := buildLeakyScenarioWithSetupScript(t, db, "same-org-own", callerID, &orgID)
+	_, _, foreignQuestion := buildLeakyScenarioWithSetupScript(t, db, "same-org-foreign", "someone-else", &orgID)
+	router := setupExtendedReadAuthzTest(t, db, callerID, []string{"member"})
+
+	byID := listQuestionsByID(t, router)
+	require.Len(t, byID, 2)
+	assertQuestionBodyHasFullContent(t, byID[ownQuestion.ID.String()])
+	assertQuestionBodyStripped(t, byID[foreignQuestion.ID.String()])
 }
