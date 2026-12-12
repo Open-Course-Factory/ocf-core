@@ -1,9 +1,8 @@
 package entityRegistration
 
 import (
-	"net/http"
-
-	authModels "soli/formations/src/auth/models"
+	"soli/formations/src/auth/access"
+	"soli/formations/src/auth/access/rules"
 	"soli/formations/src/configuration/dto"
 	"soli/formations/src/configuration/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
@@ -15,11 +14,9 @@ func RegisterFeature(service *ems.EntityRegistrationService) {
 		service,
 		"Feature",
 		entityManagementInterfaces.TypedEntityRegistration[models.Feature, dto.CreateFeatureInput, dto.UpdateFeatureInput, dto.FeatureOutput]{
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-				},
+			Access: &access.EntityAccess{
+				Read:  rules.Public(),
+				Write: rules.AdminOnly(),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "features",
