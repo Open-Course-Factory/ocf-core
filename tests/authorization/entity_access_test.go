@@ -75,3 +75,18 @@ func TestRegisterTypedEntity_AccessWithoutRuleForAnOperation_GrantsItToNoOne(t *
 	assert.Equal(t, map[string]string{access.RoleAdministrator: "(GET)"},
 		ems.GlobalEntityRegistrationService.GetAllEntityRoles()["AccessThing"].Roles)
 }
+
+func TestRegisterTypedEntity_Access_PermissionsPageStatesTheRules(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Create: rules.AdminOnly()},
+	})
+
+	entities := access.RouteRegistry.GetReference().Entities
+	assert.Equal(t, []access.EntityCRUDPermissions{{
+		Entity: "AccessThing",
+		Read:   access.AccessRule{Type: access.Public, Description: "Any logged-in user"},
+		Create: access.AccessRule{Type: access.AdminOnly, Description: "Platform administrators only"},
+		Update: access.AccessRule{Type: access.AdminOnly, Description: "No one: the operation is not offered"},
+		Delete: access.AccessRule{Type: access.AdminOnly, Description: "No one: the operation is not offered"},
+	}}, entities)
+}

@@ -46,3 +46,17 @@ func rolesFromAccess(declared access.EntityAccess) entityManagementInterfaces.En
 	}
 	return entityManagementInterfaces.EntityRoles{Roles: roles}
 }
+
+var notOffered = access.AccessRule{Type: access.AdminOnly, Description: "No one: the operation is not offered"}
+
+// describeOperation states who may call a CRUD operation: from its declared
+// rule when the entity has Access, else derived from Roles and ownership.
+func describeOperation(entityName, method string, roles entityManagementInterfaces.EntityRoles, ownership *access.OwnershipConfig, declared *access.EntityAccess) access.AccessRule {
+	if declared == nil {
+		return deriveAccessRule(roles, method, entityName, ownership)
+	}
+	if rule := declared.RuleFor(method); rule != nil {
+		return rule.Describe()
+	}
+	return notOffered
+}
