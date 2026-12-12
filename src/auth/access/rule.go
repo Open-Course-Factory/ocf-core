@@ -108,3 +108,20 @@ func Admits(rule Rule, caller Caller, rows []any) ([]bool, error) {
 	}
 	return rule.Allows(caller, rows)
 }
+
+// RowPermissions tells the caller what they may do with one row.
+type RowPermissions struct {
+	Update bool `json:"update"`
+	Delete bool `json:"delete"`
+}
+
+// WithPermissions opts an output DTO into a "permissions" field: embed it, and
+// the generic read handlers fill it from the entity's declared rules.
+type WithPermissions struct {
+	Permissions RowPermissions `json:"permissions"`
+}
+
+// SetPermissions is how the read handlers fill an embedding DTO.
+func (w *WithPermissions) SetPermissions(permissions RowPermissions) {
+	w.Permissions = permissions
+}

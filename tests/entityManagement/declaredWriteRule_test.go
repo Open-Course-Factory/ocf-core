@@ -1,6 +1,7 @@
 package entityManagement_tests
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -125,4 +126,42 @@ func TestDeclaredWriteRule_NarrowingRuleDescribedAsPublic_StillRefusesOtherUsers
 	got, kept := reloadRuleNote(t, db, theirs)
 	assert.True(t, kept)
 	assert.Equal(t, "B one", got.Label)
+}
+
+type ruleNoteWithPermissions struct {
+	access.WithPermissions
+	Label string `json:"label"`
+}
+
+func registerRuleNoteWithPermissions(t *testing.T, declared access.EntityAccess) *gorm.DB {
+	t.Helper()
+	return registerRuleNote(t, declared, func(e *ReadRuleNote) ruleNoteWithPermissions {
+		return ruleNoteWithPermissions{Label: e.Label}
+	})
+}
+
+func listedPermissions(t *testing.T, db *gorm.DB, path, userID string, roles ...string) map[string]access.RowPermissions {
+	t.Helper()
+	w := doArrayGET(readRuleNoteRouter(db, userID, roles...), path)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []ruleNoteWithPermissions `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	byLabel := map[string]access.RowPermissions{}
+	for _, note := range page.Data {
+		byLabel[note.Label] = note.Permissions
+	}
+	return byLabel
+}
+
+func TestRowPermissions_List_TellEachRowsUpdateAndDeleteFromTheRules(t *testing.T) {
+	db := registerRuleNoteWithPermissions(t, access.EntityAccess{Read: rules.AnyMember(), Update: rules.Owner("AuthorID"), Delete: rules.AdminOnly()})
+	seedReadRuleNote(t, db, "user-A", "A one")
+	seedReadRuleNote(t, db, "user-B", "B one")
+
+	assert.Equal(t, map[string]access.RowPermissions{
+		"A one": {Update: true, Delete: false},
+		"B one": {Update: false, Delete: false},
+	}, listedPermissions(t, db, "/api/v1/read-rule-notes", "user-A", "member"))
 }
