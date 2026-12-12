@@ -60,21 +60,22 @@ type CourseOutput struct {
 	ChaptersOutput     []ChapterOutput `json:"chapters"`
 }
 
+// EditCourseInput is a sparse PATCH: a nil field was not sent and is left
+// alone. The json names are the keys ocf-front sends (CourseEditor.vue and the
+// courses store fieldList). Chapters are managed through their own routes and
+// cannot be written here.
 type EditCourseInput struct {
-	Name               string `binding:"required"`
-	Format             *int   `binding:"required,gte=0,lte=1"`
-	AuthorEmail        string `binding:"required"`
-	Category           string `binding:"required"`
-	Version            string
-	Title              string `binding:"required"`
-	Subtitle           string
-	Header             string `binding:"required"`
-	Footer             string `binding:"required"`
-	Logo               string
-	Description        string
-	Prelude            string            `binding:"required"`
-	LearningObjectives string            `json:"learning_objectives"`
-	Chapters           []*models.Chapter `json:"chapters"`
+	Name               *string `json:"name"`
+	Category           *string `json:"category"`
+	Version            *string `json:"version"`
+	Title              *string `json:"title"`
+	Subtitle           *string `json:"subTitle"`
+	Header             *string `json:"header"`
+	Footer             *string `json:"footer"`
+	Logo               *string `json:"logo"`
+	Description        *string `json:"description"`
+	Prelude            *string `json:"prelude"`
+	LearningObjectives *string `json:"learningObjectives"`
 }
 
 type CreateCourseFromGitOutput struct {
