@@ -16,20 +16,20 @@ func callerOf(ctx *gin.Context) access.Caller {
 }
 
 // declaredReadScope returns the Read rule of an entity that declares Access,
-// bound to the caller, or nil when the entity has no Access or the caller is an
-// administrator, who passes every rule. An Access entity without a Read rule
-// has no mounted read route; should one be reached, it hides every row.
+// bound to the caller (administrators pass, through access.ScopeFor), or nil
+// when the entity has no Access. An Access entity without a Read rule has no
+// mounted read route; should one be reached, it hides every row.
 func declaredReadScope(ctx *gin.Context, entityName string) filters.ReadScope {
 	declared := ems.GlobalEntityRegistrationService.GetDeclaredAccess(entityName)
-	caller := callerOf(ctx)
-	if declared == nil || access.IsAdmin(caller.Roles) {
+	if declared == nil {
 		return nil
 	}
 	read := declared.Read
 	if read == nil {
 		return func(q *gorm.DB) *gorm.DB { return q.Where("1 = 0") }
 	}
-	return func(q *gorm.DB) *gorm.DB { return read.Scope(q, caller) }
+	caller := callerOf(ctx)
+	return func(q *gorm.DB) *gorm.DB { return access.ScopeFor(read, q, caller) }
 }
 
 // declaredReadAdmits holds GET /:id to the list's read scope, so a row can be

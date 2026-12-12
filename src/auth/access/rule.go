@@ -67,3 +67,12 @@ func AdmitsEveryMember(rule Rule) bool {
 	everyMember, ok := rule.(interface{ AdmitsEveryMember() bool })
 	return ok && everyMember.AdmitsEveryMember()
 }
+
+// ScopeFor narrows a query to the rows caller may read under rule, with the
+// administrator bypass every rule gets: the one place it is applied in SQL.
+func ScopeFor(rule Rule, q *gorm.DB, caller Caller) *gorm.DB {
+	if IsAdmin(caller.Roles) {
+		return q
+	}
+	return rule.Scope(q, caller)
+}
