@@ -350,15 +350,15 @@ func (h *machineTemplateSaveHook) requireLabsStillRun(old *models.MachineTemplat
 	} else if err := h.db.Where("machine_template_id = ?", old.ID).Find(&edited.CompatibleInstanceTypes).Error; err != nil {
 		return err
 	}
-	var labIDs []uuid.UUID
-	if err := models.LabsRunningOn(h.db, old.ID).Pluck("scenarios.id", &labIDs).Error; err != nil {
+	var labs []models.Scenario
+	if err := models.LabsRunningOn(h.db, old.ID).Select("scenarios.id", "scenarios.machine").Find(&labs).Error; err != nil {
 		return err
 	}
 	runsEdited := func(network models.LabNetwork) models.LabNetwork { return network.RunningTemplate(&edited) }
 	if slices.Equal(old.PortNames(), edited.PortNames()) {
-		return RequireBrowserRunsLabsAfter(h.db, labIDs, runsEdited)
+		return RequireBrowserRunsLabsAfter(h.db, labs, runsEdited)
 	}
-	return RequireLabNetworksSoundAfter(h.db, labIDs, runsEdited)
+	return RequireLabNetworksSoundAfter(h.db, labs, runsEdited)
 }
 
 // freezeIfLabsSeeIt is freezeFirst for an edit a lab would run differently.

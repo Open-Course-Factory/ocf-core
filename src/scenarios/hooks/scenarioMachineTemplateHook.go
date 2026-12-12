@@ -61,6 +61,9 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 	}
 	// Every check below is about the lab as it will be after the edit.
 	lab := *old
+	if policy, sets := updates["machine"].(string); sets {
+		lab.Machine = policy
+	}
 	if movesOrg {
 		lab.OrganizationID = &newOrg
 	}
@@ -104,7 +107,7 @@ func (h *ScenarioMachineTemplateHook) writeLabsOwnMachine(ctx *hooks.HookContext
 	changes := err != nil || !template.SameAs(edited)
 	if err == nil {
 		runsEdited := func(network models.LabNetwork) models.LabNetwork { return network.RunningTemplate(&edited) }
-		if err := RequireBrowserRunsLabsAfter(h.db, []uuid.UUID{lab.ID}, runsEdited); err != nil {
+		if err := RequireBrowserRunsLabsAfter(h.db, []models.Scenario{*lab}, runsEdited); err != nil {
 			return err
 		}
 	}
@@ -180,7 +183,7 @@ func (h *ScenarioMachineTemplateHook) repointMainMachine(ctx *hooks.HookContext,
 		return err
 	}
 	keepsCables := func(network models.LabNetwork) models.LabNetwork { return network.WithMainMachineOn(&template) }
-	if err := RequireLabNetworksSoundAfter(h.db, []uuid.UUID{lab.ID}, keepsCables); err != nil {
+	if err := RequireLabNetworksSoundAfter(h.db, []models.Scenario{*lab}, keepsCables); err != nil {
 		return err
 	}
 	var main models.ScenarioMachine

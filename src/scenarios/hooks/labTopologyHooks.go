@@ -253,8 +253,10 @@ func networkEditError(problem models.NetworkProblem, editedID uuid.UUID) error {
 // ports their cables plug into (models.NetworkProblems, 409), or into one a
 // Local lab's browser run cannot hold (RequireBrowserRunsLabsAfter). The rule
 // of a machine's own template change, for the lab PATCH and the template edit.
-func RequireLabNetworksSoundAfter(db *gorm.DB, labIDs []uuid.UUID, change func(models.LabNetwork) models.LabNetwork) error {
-	return eachLabAfter(db, labIDs, change, func(machine string, network models.LabNetwork) error {
+// Each lab is judged under its Machine policy as given: a lab PATCH passes the
+// one it sets.
+func RequireLabNetworksSoundAfter(db *gorm.DB, labs []models.Scenario, change func(models.LabNetwork) models.LabNetwork) error {
+	return eachLabAfter(db, labs, change, func(machine string, network models.LabNetwork) error {
 		if problems := network.Problems(); len(problems) > 0 {
 			return entityErrors.NewConflictError(problems[0].Problem)
 		}
@@ -265,23 +267,19 @@ func RequireLabNetworksSoundAfter(db *gorm.DB, labIDs []uuid.UUID, change func(m
 // RequireBrowserRunsLabsAfter refuses a change after which a Local lab's
 // browser run could not hold its network (refuseLocalLabRun): an edit of a
 // template that keeps its ports.
-func RequireBrowserRunsLabsAfter(db *gorm.DB, labIDs []uuid.UUID, change func(models.LabNetwork) models.LabNetwork) error {
-	return eachLabAfter(db, labIDs, change, refuseLocalLabRun)
+func RequireBrowserRunsLabsAfter(db *gorm.DB, labs []models.Scenario, change func(models.LabNetwork) models.LabNetwork) error {
+	return eachLabAfter(db, labs, change, refuseLocalLabRun)
 }
 
 // eachLabAfter runs check on each lab's machine policy and its network as
 // change leaves it, and stops at the first refusal.
-func eachLabAfter(db *gorm.DB, labIDs []uuid.UUID, change func(models.LabNetwork) models.LabNetwork, check func(machine string, network models.LabNetwork) error) error {
-	for _, labID := range labIDs {
-		var machine string
-		if err := db.Model(&models.Scenario{}).Where("id = ?", labID).Pluck("machine", &machine).Error; err != nil {
-			return err
-		}
-		network, err := models.LoadLabNetwork(db, labID)
+func eachLabAfter(db *gorm.DB, labs []models.Scenario, change func(models.LabNetwork) models.LabNetwork, check func(machine string, network models.LabNetwork) error) error {
+	for _, lab := range labs {
+		network, err := models.LoadLabNetwork(db, lab.ID)
 		if err != nil {
 			return err
 		}
-		if err := check(machine, change(network)); err != nil {
+		if err := check(lab.Machine, change(network)); err != nil {
 			return err
 		}
 	}
