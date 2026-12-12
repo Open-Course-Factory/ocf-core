@@ -188,3 +188,21 @@ func TestLabRunLocalPolicy_RepointToAnotherDistribution_Refused(t *testing.T) {
 	assert.Equal(t, models.LocalLabRunNoImage, refusal.Details["reason_key"])
 	assert.Equal(t, before, labTemplateID(t, f.db, f.lab.ID))
 }
+
+// A template edit made under every lab that runs it (mode all) is held to the
+// rule too: a Local lab's machine cannot become a virtual machine.
+func TestLabRunLocalPolicy_TemplateEditToAVirtualMachine_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)
+	templateID := labTemplateID(t, f.db, f.lab.ID)
+	r := machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+templateID.String(),
+		map[string]any{"instance_kind": models.InstanceKindVM, "mode": "all"})
+
+	var answer map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assertRefusedByTheBrowser(t, answer, models.LocalLabRunNeedsServer, nil)
+	assert.NotEqual(t, models.InstanceKindVM, reloadTemplate(t, f.db, templateID).InstanceKind)
+}
