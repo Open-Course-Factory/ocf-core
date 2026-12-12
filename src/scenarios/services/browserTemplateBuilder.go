@@ -46,9 +46,9 @@ func (b browserTemplateBuilder) BackendsOf(template models.MachineTemplate, back
 }
 
 // browserBoots is whether the browser runs template's machine
-// (LabNetwork.RefusedBy).
+// (MachineTemplate.BrowserRefusal).
 func browserBoots(template models.MachineTemplate) bool {
-	return models.LabNetwork{Machines: models.MainMachineOn(&template)}.RefusedBy(terminalModels.BrowserCapabilities()) == ""
+	return template.BrowserRefusal() == ""
 }
 
 func (b browserTemplateBuilder) RequestBuild(template models.MachineTemplate, backend string) (ttServices.TemplateBuildStatus, error) {

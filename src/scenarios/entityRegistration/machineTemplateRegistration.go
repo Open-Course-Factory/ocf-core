@@ -297,6 +297,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		Ports:                   orEmpty(model.Ports),
 		InstanceKind:            model.InstanceKind,
 		BrowserReady:            model.BrowserReady,
+		BrowserRefusal:          model.BrowserRefusal(),
 		Prebuild:                model.Prebuild,
 		Disks:                   orEmpty(model.Disks),
 		FrozenAt:                model.FrozenAt,
