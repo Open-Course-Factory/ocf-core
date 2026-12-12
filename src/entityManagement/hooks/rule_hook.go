@@ -8,14 +8,20 @@ import (
 )
 
 // ruleHook enforces an entity's declared write rules (EntityAccess) on the
-// row the operation touches: the loaded row for update and delete, the new
-// row for create. It is the Access twin of ownershipHook.
+// row the operation touches: the loaded row for update, delete, archive and
+// unarchive, the new row for create. It is the Access twin of ownershipHook.
 type ruleHook struct {
 	entityName string
 	rules      map[HookType]access.Rule
 }
 
-var writeHookMethods = map[HookType]string{BeforeCreate: "POST", BeforeUpdate: "PATCH", BeforeDelete: "DELETE"}
+// writeHookMethods names the declared rule each Before hook enforces. Archive
+// and unarchive follow the update rule, through this hook rather than a second
+// copy of the rule at Layer 2.
+var writeHookMethods = map[HookType]string{
+	BeforeCreate: "POST", BeforeUpdate: "PATCH", BeforeDelete: "DELETE",
+	BeforeArchive: "PATCH", BeforeUnarchive: "PATCH",
+}
 
 // NewRuleHook guards each declared write whose rule narrows who passes. Only a
 // rule that says it admits every member (access.AdmitsEveryMember: AnyMember,

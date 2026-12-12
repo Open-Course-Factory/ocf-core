@@ -17,9 +17,11 @@ casbin trainer /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/billing-addresses (GET|POST|PATCH|DELETE)
 casbin user /api/v1/billing-addresses/:id (GET|POST|PATCH|DELETE)
+hook before_archive BillingAddressRuleHook
 hook before_create BillingAddressRuleHook
 hook before_create billing_address_validation
 hook before_delete BillingAddressRuleHook
+hook before_unarchive BillingAddressRuleHook
 hook before_update BillingAddressRuleHook
 hook before_update billing_address_validation
 page create={"type":"self_scoped","description":"Any logged-in user, recorded as the row's owner"} read={"type":"entity_owner","entity":"BillingAddress","field":"UserID","description":"The row's owner"} update={"type":"entity_owner","entity":"BillingAddress","field":"UserID","description":"The row's owner"} delete={"type":"entity_owner","entity":"BillingAddress","field":"UserID","description":"The row's owner"}
@@ -239,8 +241,10 @@ casbin trainer /api/v1/features (GET)
 casbin trainer /api/v1/features/:id (GET)
 casbin user /api/v1/features (GET)
 casbin user /api/v1/features/:id (GET)
+hook before_archive FeatureRuleHook
 hook before_create FeatureRuleHook
 hook before_delete FeatureRuleHook
+hook before_unarchive FeatureRuleHook
 hook before_update FeatureRuleHook
 page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"public","description":"Anyone, without logging in"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
 read-scope rule:{"type":"public","description":"Anyone, without logging in"}
@@ -1007,8 +1011,10 @@ casbin trainer /api/v1/ssh-keys (GET)
 casbin trainer /api/v1/ssh-keys/:id (GET)
 casbin user /api/v1/ssh-keys (GET)
 casbin user /api/v1/ssh-keys/:id (GET)
+hook before_archive SshKeyRuleHook
 hook before_create SshKeyRuleHook
 hook before_delete SshKeyRuleHook
+hook before_unarchive SshKeyRuleHook
 hook before_update SshKeyRuleHook
 page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"entity_owner","entity":"SshKey","field":"OwnerIDs","description":"The row's owner"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
 read-scope rule:{"type":"entity_owner","field":"OwnerIDs","description":"The row's owner"}

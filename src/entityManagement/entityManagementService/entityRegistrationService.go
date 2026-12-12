@@ -700,6 +700,12 @@ func archiveActions(entityName string, roles entityManagementInterfaces.EntityRo
 		role = access.RoleMember
 	}
 	accessRule := describeOperation(entityName, "PATCH", roles, ownership, declared)
+	if declared != nil {
+		// The entity's rule hook enforces the update rule on BeforeArchive and
+		// BeforeUnarchive; Layer 2 only documents it, so the rule is never
+		// checked from a second copy that could disagree.
+		accessRule = access.AccessRule{Type: access.Public, Description: accessRule.Description}
+	}
 
 	action := func(name, description string, archive bool) entityManagementInterfaces.ActionConfig {
 		return entityManagementInterfaces.ActionConfig{
