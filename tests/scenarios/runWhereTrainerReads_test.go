@@ -46,3 +46,22 @@ func TestGetScenarioResults_SaysWhereEachRunRanAndWhetherItsResultsAreSelfReport
 	assert.True(t, byUser["browser-learner"].SelfReported)
 	assert.Equal(t, services.MachineReasonQuota, byUser["browser-learner"].MachineReason)
 }
+
+// Runs started in the browser before self_reported existed are marked once:
+// their checks ran on a machine the learner held. Running it again changes
+// nothing.
+func TestMarkBrowserRunsSelfReported_BackfillsOldBrowserRuns(t *testing.T) {
+	db := freshTestDB(t)
+	browser := models.ScenarioSession{ScenarioID: uuid.New(), UserID: "l1", Machine: models.ScenarioMachineLocal, Status: "completed", StartedAt: time.Now()}
+	server := models.ScenarioSession{ScenarioID: uuid.New(), UserID: "l2", Machine: models.ScenarioMachineIncus, Status: "completed", StartedAt: time.Now()}
+	require.NoError(t, db.Create(&browser).Error)
+	require.NoError(t, db.Create(&server).Error)
+
+	require.NoError(t, models.MarkBrowserRunsSelfReported(db))
+	require.NoError(t, models.MarkBrowserRunsSelfReported(db))
+
+	require.NoError(t, db.First(&browser, "id = ?", browser.ID).Error)
+	require.NoError(t, db.First(&server, "id = ?", server.ID).Error)
+	assert.True(t, browser.SelfReported)
+	assert.False(t, server.SelfReported)
+}
