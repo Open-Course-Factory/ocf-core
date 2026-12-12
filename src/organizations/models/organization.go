@@ -67,6 +67,11 @@ type Organization struct {
 	// Whether org owners/managers can access the Incus infrastructure UI
 	IncusUIEnabled bool `gorm:"default:false" json:"incus_ui_enabled"`
 
+	// RequireServerRuns keeps the runs of the organization's learners on the
+	// servers, never in their browser, where results are self-reported:
+	// launched in it or assigned by it (scenarios' serverRunsRequired).
+	RequireServerRuns bool `gorm:"not null;default:false" json:"require_server_runs"`
+
 	// Terminal backend assignment (admin-managed, independent of subscription plan)
 	AllowedBackends []string `gorm:"serializer:json" json:"allowed_backends"`            // Backend IDs allowed (empty = all)
 	DefaultBackend  string   `gorm:"type:varchar(255);default:''" json:"default_backend"` // Default backend for this org

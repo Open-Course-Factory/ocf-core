@@ -391,7 +391,7 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 		}
 	}
 	backend, assigned := j.assignedServers[s.ID]
-	req := services.RunRequest{Plan: j.plan, Assigned: assigned}
+	req := services.RunRequest{Plan: j.plan, Assigned: assigned, UserID: j.userID, OrgID: j.orgID}
 	if j.quota != nil {
 		req.ContainerFits = j.sc.containerFits(remainingBudgetFits(j.quota, j.userID, j.plan), s, j.orgID, j.plan, backend)
 	}
@@ -426,6 +426,9 @@ func machineBlockReason(err error) string {
 	if stderrors.Is(err, services.ErrNoBrowserImage) {
 		return blockReasonNoDistribution
 	}
+	if stderrors.Is(err, services.ErrServerRunsRequired) {
+		return blockReasonServersRequired
+	}
 	return ""
 }
 
@@ -448,6 +451,9 @@ const (
 	blockReasonLocalMachineBusy = "local_machine_busy"
 	// A Local exam or crash-trap scenario: its checks need a container.
 	blockReasonNeedsContainer = "needs_container"
+	// A Local lab for a learner whose organization requires server runs
+	// (services.ErrServerRunsRequired).
+	blockReasonServersRequired = "servers_required"
 	// A lab that needs its desktop, where none can be shown: on a server, or
 	// while the platform's desktop switch is off.
 	blockReasonDesktopUnavailable = "desktop_unavailable"
@@ -1140,7 +1146,7 @@ func (sc *scenarioLaunchController) PreviewScenario(ctx *gin.Context) {
 	// same question of the same owner rather than composing one of its own.
 	// The author previews as a learner launching on their own would.
 	decision, ok := sc.decideMachine(ctx, &scenario, services.RunRequest{
-		Plan: planResult.Plan, LocalUnavailable: body.LocalMachineUnavailable,
+		Plan: planResult.Plan, LocalUnavailable: body.LocalMachineUnavailable, UserID: userID, OrgID: previewOrgID,
 		ContainerFits: sc.containerFits(remainingBudgetFits(sc.quotaService(), userID, planResult.Plan), scenario, previewOrgID, planResult.Plan, backend),
 	})
 	if !ok {

@@ -34,6 +34,7 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 						MaxMembers:                  org.MaxMembers,
 						IsActive:                    org.IsActive,
 						IncusUIEnabled:              org.IncusUIEnabled,
+						RequireServerRuns:           org.RequireServerRuns,
 						Metadata:                    org.Metadata,
 						AllowedBackends:             org.AllowedBackends,
 						DefaultBackend:              org.DefaultBackend,
@@ -156,6 +157,9 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 					}
 					if input.IncusUIEnabled != nil {
 						updates["incus_ui_enabled"] = *input.IncusUIEnabled
+					}
+					if input.RequireServerRuns != nil {
+						updates["require_server_runs"] = *input.RequireServerRuns
 					}
 					if input.Metadata != nil {
 						updates["metadata"] = *input.Metadata

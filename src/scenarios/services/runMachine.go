@@ -34,6 +34,11 @@ var ErrNoBrowserImage = errors.New("this lab's machines need a distribution your
 // the browser cannot build: a virtual machine, or one with extra disks.
 var ErrMachineNeedsServer = errors.New("this lab's machine is a virtual machine or has extra disks: it runs on a server only, not in your browser")
 
+// ErrServerRunsRequired refuses a run in the learner's browser of a Local lab
+// for an organization that requires its learners' runs on the servers
+// (Organization.RequireServerRuns).
+var ErrServerRunsRequired = errors.New("your organization requires your labs to run on its servers, and this one runs in your browser only")
+
 // ErrScenarioNeedsDesktop refuses a new run of a lab that needs its desktop
 // (Scenario.NeedsDesktop) where none can be shown: on a server, or while the
 // platform's desktop switch is off.
@@ -114,6 +119,9 @@ type MachineContext struct {
 	Assigned bool
 	// What the learner could fake if they owned the machine.
 	Exam, CrashTraps bool
+	// ServersRequired: an organization of the run requires it on the
+	// servers (serverRunsRequired).
+	ServersRequired bool
 	// BrowserRefusal is why the browser cannot run the lab's network
 	// (LabNetwork.RefusedBy), "" when it can.
 	BrowserRefusal string
@@ -163,6 +171,9 @@ func localRefusal(ctx MachineContext) error {
 	}
 	if ctx.Exam || ctx.CrashTraps {
 		return ErrScenarioNeedsContainer
+	}
+	if ctx.ServersRequired {
+		return ErrServerRunsRequired
 	}
 	if ctx.LocalMachineUnavailable != "" {
 		return ErrLocalMachineUnavailable
@@ -221,6 +232,10 @@ type RunRequest struct {
 	// ContainerFits says whether a container of the run fits the learner's
 	// budget. Asked only when that decides the machine; nil reads as fits.
 	ContainerFits func() (bool, error)
+	// UserID is the learner and OrgID the organization the run is launched
+	// in, nil for none: an organization of theirs may require servers.
+	UserID string
+	OrgID  *uuid.UUID
 }
 
 // RunMachine decides where a new run of scenario goes, and refuses one that
@@ -256,6 +271,9 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 			return MachineDecision{}, err
 		}
 		ctx.Exam = exams[scenario.ID]
+		if ctx.ServersRequired, err = serverRunsRequired(db, req.UserID, req.OrgID, scenario.ID); err != nil {
+			return MachineDecision{}, err
+		}
 	}
 	decision, err := ScenarioMachine(ctx)
 	if err == nil && scenario.NeedsDesktop && len(sw.ShownDesktops(scenario.Machines, decision.Machine)) == 0 {
@@ -268,4 +286,30 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 // created the session named it.
 func MachineOfTerminal(terminalSessionID string) string {
 	return terminalServices.RuntimeOfSession(terminalSessionID)
+}
+
+// serverRunsRequired is whether an organization that requires server runs
+// (Organization.RequireServerRuns) holds userID's run of scenarioID: the one
+// it is launched in (orgID), or one that assigns the scenario to them,
+// org-wide or through a class of theirs, with the reach of
+// terminalModels.ScenarioNetworkCut.
+func serverRunsRequired(db *gorm.DB, userID string, orgID *uuid.UUID, scenarioID uuid.UUID) (bool, error) {
+	assigning := db.Table("scenario_assignments sa").Select("COALESCE(cg.organization_id, sa.organization_id)").
+		Joins(`LEFT JOIN class_groups cg ON sa.scope = 'group' AND cg.id = sa.group_id
+			AND cg.deleted_at IS NULL AND cg.archived_at IS NULL`).
+		Joins(`LEFT JOIN group_members gm ON gm.group_id = cg.id AND gm.user_id = ?
+			AND gm.is_active = true AND gm.deleted_at IS NULL`, userID).
+		Joins(`LEFT JOIN organization_members om ON sa.scope = 'org' AND om.organization_id = sa.organization_id
+			AND om.user_id = ? AND om.is_active = true AND om.deleted_at IS NULL`, userID).
+		Where("sa.scenario_id = ? AND sa.is_active = true AND sa.deleted_at IS NULL", scenarioID).
+		Where("gm.id IS NOT NULL OR om.id IS NOT NULL")
+	query := db.Table("organizations").Where("require_server_runs = ? AND deleted_at IS NULL", true)
+	if orgID != nil {
+		query = query.Where("id = ? OR id IN (?)", *orgID, assigning)
+	} else {
+		query = query.Where("id IN (?)", assigning)
+	}
+	var n int64
+	err := query.Count(&n).Error
+	return n > 0, err
 }

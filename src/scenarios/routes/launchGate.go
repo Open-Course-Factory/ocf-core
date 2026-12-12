@@ -191,7 +191,7 @@ func (sc *scenarioLaunchController) placeLaunch(req launchRequest) (launchPlacem
 	}
 	plan := req.Plan.Plan
 	decision, refusal, err := sc.machineFor(req.Scenario, services.RunRequest{
-		Plan: plan, Assigned: assigned, LocalUnavailable: req.LocalUnavailable,
+		Plan: plan, Assigned: assigned, LocalUnavailable: req.LocalUnavailable, UserID: req.UserID, OrgID: req.OrgID,
 		ContainerFits: sc.containerFits(sc.sizeFits(req), *req.Scenario, req.OrgID, plan, backend),
 	})
 	if refusal != nil || err != nil {
@@ -312,6 +312,9 @@ func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req se
 	}
 	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
 		return decision, machineRefusalWithReason(blockReasonDesktopUnavailable, err), nil
+	}
+	if stderrors.Is(err, services.ErrServerRunsRequired) {
+		return decision, machineRefusalWithReason(blockReasonServersRequired, err), nil
 	}
 	// No image for the lab is answered as the servers answer it.
 	if stderrors.Is(err, services.ErrNoBrowserImage) {

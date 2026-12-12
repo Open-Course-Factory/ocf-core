@@ -670,7 +670,7 @@ func (s *TeacherDashboardService) memberMachine(run bulkStartRun, userID string)
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve subscription plan: %w", err)
 	}
-	decision, err := run.switches.RunMachine(s.db, &run.scenario, RunRequest{Plan: planResult.Plan, Assigned: true})
+	decision, err := run.switches.RunMachine(s.db, &run.scenario, RunRequest{Plan: planResult.Plan, Assigned: true, UserID: userID, OrgID: run.orgID})
 	return decision.Machine, err
 }
 
