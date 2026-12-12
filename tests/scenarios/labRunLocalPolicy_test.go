@@ -227,3 +227,22 @@ func TestLabRunLocalPolicy_ImportBeyondTheBrowser_Refused(t *testing.T) {
 	require.ErrorAs(t, err, &contentErr)
 	assert.Zero(t, countLabRows(t, db, &models.Scenario{}), "nothing of the file is written")
 }
+
+// The lab PATCH that edits a Local lab's own machine is held to the rule too:
+// its machine cannot move to a distribution the browser does not boot.
+func TestLabRunLocalPolicy_LabPatchOfItsMachineToAnotherDistribution_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)
+	var lab models.Scenario
+	require.NoError(t, f.db.First(&lab, "id = ?", f.lab.ID).Error)
+
+	err := scenarioHooks.NewScenarioMachineTemplateHook(f.db).Execute(&hooks.HookContext{
+		EntityName: "Scenario", HookType: hooks.BeforeUpdate, OldEntity: &lab,
+		NewEntity: map[string]any{"os_type": "apk"}, UserID: f.author, UserRoles: []string{"member"},
+	})
+
+	var refusal *entityErrors.EntityError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, models.LocalLabRunNoImage, refusal.Details["reason_key"])
+	assert.NotEqual(t, "apk", reloadTemplate(t, f.db, labTemplateID(t, f.db, f.lab.ID)).OsType)
+}
