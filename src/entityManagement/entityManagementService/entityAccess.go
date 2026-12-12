@@ -19,6 +19,11 @@ func rolesOrAccess(entityName string, roles entityManagementInterfaces.EntityRol
 	if len(roles.Roles) > 0 {
 		panic(fmt.Sprintf("entity %q declares both Access and Roles: Roles is derived from Access, drop it", entityName))
 	}
+	for _, method := range []string{"POST", "PATCH", "DELETE"} {
+		if rule := declared.RuleFor(method); rule != nil && rule.AdmitsAnonymous() {
+			panic(fmt.Sprintf("entity %q: its %s rule admits anonymous callers; a write needs at least a logged-in member", entityName, method))
+		}
+	}
 	return rolesFromAccess(*declared)
 }
 

@@ -192,3 +192,14 @@ func TestMemberWritesWithoutBeforeHook_MemberCreatesAdminUpdates_ReportsCreatorG
 
 	assert.Equal(t, []string{"AccessThing PATCH", "AccessThing POST"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }
+
+func TestRegisterTypedEntity_PublicWriteRule_RefusesToBoot(t *testing.T) {
+	for name, declared := range map[string]access.EntityAccess{
+		"create": {Create: rules.Public()},
+		"update": {Update: rules.Public()},
+		"delete": {Delete: rules.Public()},
+		"write":  {Write: rules.Public()},
+	} {
+		assert.Panics(t, func() { registerAccessThing(t, accessThingRegistration{Access: &declared}) }, name)
+	}
+}
