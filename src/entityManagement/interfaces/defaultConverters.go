@@ -106,7 +106,9 @@ func editColumnFor(f reflect.StructField, model *schema.Schema) editColumn {
 	}
 	// A nullable column (*time.Time) takes the pointed-to value: GORM writes
 	// it the same way. ponytail: nil means "not sent", so the default cannot
-	// set a column back to NULL; an entity that needs it adds Extra.
+	// set a column back to NULL, and neither can Extra, which sees the same
+	// decoded DTO. An entity that needs it keeps a hand-written DtoToMap that
+	// writes nil and lets RetainRequestedFields drop the fields not sent.
 	return editColumn{
 		index:     f.Index,
 		column:    modelField.DBName,
