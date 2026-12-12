@@ -1,6 +1,7 @@
 package terminalTrainer_tests
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,4 +37,23 @@ func TestBuildComplete_DeletedMachine_NothingToClose(t *testing.T) {
 
 	assert.NoError(t, services.NewTerminalTrainerService(db).BuildComplete(terminal.SessionID))
 	assert.Zero(t, asked.Load(), "no server is asked")
+}
+
+// A 4xx from tt-backend is final (ErrBuildCompleteRefused); a 5xx is worth a
+// retry, so it is not.
+func TestBuildComplete_ARefusalIsFinal_AFailureIsNot(t *testing.T) {
+	for status, final := range map[int]bool{http.StatusConflict: true, http.StatusInternalServerError: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		t.Cleanup(srv.Close)
+		configureTTServer(t, srv.URL)
+		db := freshTestDB(t)
+		terminal := models.Terminal{SessionID: "built-" + uuid.NewString(), UserID: "learner-1", Name: "built", State: models.StateRunning,
+			ExpiresAt: time.Now().Add(time.Hour), UserTerminalKeyID: uuid.New()}
+		require.NoError(t, db.Create(&terminal).Error)
+
+		err := services.NewTerminalTrainerService(db).BuildComplete(terminal.SessionID)
+
+		require.Error(t, err, status)
+		assert.Equal(t, final, errors.Is(err, services.ErrBuildCompleteRefused), status)
+	}
 }
