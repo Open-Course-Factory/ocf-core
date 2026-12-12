@@ -572,7 +572,7 @@ func runLab(t *testing.T, f labRunFixture, main string) map[string]dto.RunLabMac
 	t.Helper()
 	lab, err := services.RunLabOf(f.db, f.lab.ID, main)
 	require.NoError(t, err)
-	services.DescribeMachineNetworks(f.db, lab)
+	services.DescribeMachineNetworks(f.db, lab, "")
 	machines := map[string]dto.RunLabMachine{}
 	for _, machine := range lab.Machines {
 		machines[machine.Name] = machine

@@ -126,8 +126,9 @@ func (sc *scenarioController) GetSessionByTerminal(ctx *gin.Context) {
 // on one path and not the other.
 //
 // It fails when the session's scenario has no machine template: the player
-// would open the console with no hostname, user or display.
-func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (dto.SessionResponse, error) {
+// would open the console with no hostname, user or display. readerID is who
+// reads it: only the run's learner gets relay tokens (LocalMachineRelayFor).
+func (sc *scenarioController) sessionResponse(session *models.ScenarioSession, readerID string) (dto.SessionResponse, error) {
 	terminalSessionID := ""
 	if session.TerminalSessionID != nil {
 		terminalSessionID = *session.TerminalSessionID
@@ -178,7 +179,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		}
 		if lab != nil {
 			sc.drawCableStates(lab, *session.TerminalSessionID)
-			services.DescribeMachineNetworks(sc.db, lab)
+			services.DescribeMachineNetworks(sc.db, lab, readerID)
 		}
 		response.Lab = lab
 	}
@@ -216,7 +217,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 		boot := services.LocalMachineBootFor(sc.db, scenario)
 		response.MachineBoot = &boot
 		if scenario.MachineNetwork && terminalModels.RuntimeCapabilities(session.Machine, false).InternetRelay {
-			response.Relay = terminalServices.LocalMachineRelayFor(sc.db, terminalSessionID)
+			response.Relay = terminalServices.LocalMachineRelayFor(sc.db, terminalSessionID, readerID)
 		}
 		prose := services.ResolveScenarioText(sc.db, scenario, session.Locale)
 		response.ScenarioText = &dto.SessionScenarioText{
@@ -231,16 +232,11 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession) (
 
 // respondSession answers with sessionResponse, or a 500 when it fails.
 func (sc *scenarioController) respondSession(ctx *gin.Context, session *models.ScenarioSession) {
-	response, err := sc.sessionResponse(session)
+	response, err := sc.sessionResponse(session, ctx.GetString("userId"))
 	if err != nil {
 		slog.Error("cannot describe the scenario session", "session_id", session.ID, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load the scenario session")
 		return
-	}
-	// The relay token lets its holder reach the internet in the learner's
-	// name and log: an administrator reading the run must not get one.
-	if session.UserID != ctx.GetString("userId") {
-		response.Relay = nil
 	}
 	ctx.JSON(http.StatusOK, response)
 }

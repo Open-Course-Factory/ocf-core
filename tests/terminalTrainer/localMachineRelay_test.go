@@ -19,6 +19,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	terminalRegistration "soli/formations/src/terminalTrainer/entityRegistration"
+	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
 	terminalController "soli/formations/src/terminalTrainer/routes"
 	"soli/formations/src/terminalTrainer/services"
@@ -135,6 +136,25 @@ func onlineLocalTerminal(t *testing.T, db *gorm.DB, orgID *uuid.UUID) models.Ter
 	return terminal
 }
 
+// relayForItsLearner is the relay access terminal's learner reads.
+func relayForItsLearner(db *gorm.DB, terminal models.Terminal) *dto.LocalMachineRelayAccess {
+	return services.LocalMachineRelayFor(db, terminal.SessionID, terminal.UserID)
+}
+
+// Anyone else reading the run, an administrator included, gets no relay: the
+// token reaches the internet in the learner's name.
+func TestLocalMachineRelayFor_SomeoneElseThanTheLearner_GetsNone(t *testing.T) {
+	db := relayTestDB()
+	useRelaySigningKey(t)
+	pool := models.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, db.Create(&pool).Error)
+	createRelay(t, db, pool.ID, "wss://relay-a.example.org/", true)
+	terminal := onlineLocalTerminal(t, db, nil)
+
+	assert.Nil(t, services.LocalMachineRelayFor(db, terminal.SessionID, "admin-1"))
+	assert.NotNil(t, relayForItsLearner(db, terminal))
+}
+
 func createRelay(t *testing.T, db *gorm.DB, poolID uuid.UUID, url string, enabled bool) models.LocalMachineRelay {
 	t.Helper()
 	relay := models.LocalMachineRelay{PoolID: poolID, URL: url, Enabled: enabled}
@@ -153,7 +173,7 @@ func TestLocalMachineRelayFor_OnlineMachine_GetsEveryEnabledRelayAndASignedToken
 	orgID := uuid.New()
 	terminal := onlineLocalTerminal(t, db, &orgID)
 
-	access := services.LocalMachineRelayFor(db, terminal.SessionID)
+	access := relayForItsLearner(db, terminal)
 	require.NotNil(t, access)
 	assert.ElementsMatch(t, []string{"wss://relay-a.example.org/", "wss://relay-b.example.org/"}, access.URLs)
 
@@ -184,7 +204,7 @@ func TestLocalMachineRelayFor_CapsComeFromPlatformSettings(t *testing.T) {
 		require.NoError(t, db.Create(&configModels.Feature{Key: key, Name: key, Enabled: true, Value: value}).Error)
 	}
 
-	access := services.LocalMachineRelayFor(db, onlineLocalTerminal(t, db, nil).SessionID)
+	access := relayForItsLearner(db, onlineLocalTerminal(t, db, nil))
 	require.NotNil(t, access)
 	claims := jwt.MapClaims{}
 	_, err := jwt.ParseWithClaims(access.Token, claims, func(*jwt.Token) (any, error) { return verifyKey, nil })
@@ -233,7 +253,7 @@ func TestLocalMachineRelayFor_MachineStaysOffline(t *testing.T) {
 			terminal := onlineLocalTerminal(t, db, &orgID)
 
 			arrange(t, db, &terminal)
-			assert.Nil(t, services.LocalMachineRelayFor(db, terminal.SessionID))
+			assert.Nil(t, relayForItsLearner(db, terminal))
 		})
 	}
 }
@@ -247,7 +267,7 @@ func TestLocalMachineRelayFor_ContainerTerminal_GetsNoRelay(t *testing.T) {
 	terminal := onlineLocalTerminal(t, db, nil)
 	require.NoError(t, db.Model(&terminal).Update("session_id", "incus-"+uuid.NewString()).Error)
 
-	assert.Nil(t, services.LocalMachineRelayFor(db, terminal.SessionID))
+	assert.Nil(t, relayForItsLearner(db, terminal))
 }
 
 func TestLocalMachineRelayFor_OrganizationWithItsOwnPool_GetsOnlyItsRelays(t *testing.T) {
@@ -262,7 +282,7 @@ func TestLocalMachineRelayFor_OrganizationWithItsOwnPool_GetsOnlyItsRelays(t *te
 	createRelay(t, db, client.ID, "wss://client.example.org/", true)
 	createRelay(t, db, client.ID, "wss://client-off.example.org/", false)
 
-	access := services.LocalMachineRelayFor(db, onlineLocalTerminal(t, db, &orgID).SessionID)
+	access := relayForItsLearner(db, onlineLocalTerminal(t, db, &orgID))
 	require.NotNil(t, access)
 	assert.Equal(t, []string{"wss://client.example.org/"}, access.URLs)
 	_, err := jwt.Parse(access.Token, func(*jwt.Token) (any, error) { return verifyKey, nil }, jwt.WithAudience(client.ID.String()))
