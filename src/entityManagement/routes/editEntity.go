@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	stdErrors "errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -305,6 +306,12 @@ func (genericController genericController) EditEntity(ctx *gin.Context) {
 	// Bind JSON request body - this creates a map[string]any
 	bindError := ctx.BindJSON(&entityPatchDtoInput)
 	if errors.HandleError(http.StatusBadRequest, bindError, ctx) {
+		return
+	}
+	// Any other JSON value skips the field narrowing below: a `null` body
+	// decoded to a zero DTO and blanked the whole row.
+	if _, isObject := entityPatchDtoInput.(map[string]any); !isObject {
+		errors.HandleError(http.StatusBadRequest, stdErrors.New("the PATCH body must be a JSON object"), ctx)
 		return
 	}
 
