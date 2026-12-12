@@ -94,8 +94,9 @@ func main() {
 	// Initialize database connection
 	sqldb.InitDBConnection(envFile)
 
-	// Perform all database migrations
-	initialization.AutoMigrateAll(sqldb.DB)
+	// Perform all database migrations, one replica at a time: two pods
+	// starting together would otherwise race the data migrations.
+	cron.OnePodAtATime(sqldb.DB, "ocf-core migrations", func() { initialization.AutoMigrateAll(sqldb.DB) })
 
 	// Initialize Casdoor enforcer
 	casdoor.InitCasdoorEnforcer(sqldb.DB, "")

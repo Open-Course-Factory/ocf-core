@@ -87,3 +87,26 @@ func onOnePodOutsideATransaction(db *gorm.DB, name string, fn func()) {
 		log.Printf("❌ %s: taking its lock: %v", name, err)
 	}
 }
+
+// OnePodAtATime runs fn under a PostgreSQL session advisory lock on name,
+// waiting for a replica that holds it: work every replica must do, but never
+// two at once, such as the startup migrations. Elsewhere (the tests' SQLite)
+// fn just runs. The lock lives on one pinned connection while fn uses the
+// pool, and dies with the process if fn exits it.
+func OnePodAtATime(db *gorm.DB, name string, fn func()) {
+	if db == nil || db.Name() != "postgres" {
+		fn()
+		return
+	}
+	err := db.Connection(func(conn *gorm.DB) error {
+		if err := conn.Exec("SELECT pg_advisory_lock(hashtext(?))", name).Error; err != nil {
+			return err
+		}
+		defer conn.Exec("SELECT pg_advisory_unlock(hashtext(?))", name)
+		fn()
+		return nil
+	})
+	if err != nil {
+		log.Fatalf("❌ %s: taking its lock: %v", name, err)
+	}
+}
