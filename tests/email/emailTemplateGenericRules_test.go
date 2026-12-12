@@ -277,3 +277,16 @@ func TestEmailTemplatePatch_EditorBody_SavesEveryField(t *testing.T) {
 	assert.Equal(t, `["Name"]`, got.Variables)
 	assert.False(t, got.IsActive)
 }
+
+// Password reset and verification mails are only sent from active templates:
+// deactivating a system template would silently stop them.
+func TestEmailTemplateGeneric_DeactivateSystemTemplate_Conflict409(t *testing.T) {
+	svc := setupEmailTemplateEntity(t)
+	id := seedEmailTemplate(t, "password_reset", true)
+
+	err := svc.EditEntityWithUser(id, "EmailTemplate", &emailModels.EmailTemplate{},
+		map[string]any{"is_active": false}, "admin-1", "administrator")
+
+	requireClientError(t, err, 409)
+	assert.Equal(t, int64(1), countTemplates(t, "id = ? AND is_active = ?", id, true), "a system template must stay active")
+}
