@@ -197,3 +197,29 @@ func TestRowPermissions_OutputSchema_DocumentsThePermissionsField(t *testing.T) 
 	assert.Contains(t, properties, "permissions")
 	assert.NotContains(t, properties, "WithPermissions")
 }
+
+// countingRule admits every member and counts its Allows calls.
+type countingRule struct{ calls *int }
+
+func (countingRule) AdmitsMembers() bool                        { return true }
+func (countingRule) AdmitsAnonymous() bool                      { return false }
+func (countingRule) Describe() access.AccessRule                { return access.AccessRule{Type: access.Public} }
+func (countingRule) Scope(q *gorm.DB, _ access.Caller) *gorm.DB { return q }
+func (r countingRule) Allows(_ access.Caller, rows []any) ([]bool, error) {
+	*r.calls++
+	return make([]bool, len(rows)), nil
+}
+
+func TestRowPermissions_List_AsksEachRuleOncePerPage(t *testing.T) {
+	updates, deletes := 0, 0
+	db := registerRuleNoteWithPermissions(t, access.EntityAccess{
+		Read: rules.AnyMember(), Update: countingRule{&updates}, Delete: countingRule{&deletes},
+	})
+	for _, label := range []string{"one", "two", "three"} {
+		seedReadRuleNote(t, db, "user-A", label)
+	}
+
+	assert.Len(t, listedPermissions(t, db, "/api/v1/read-rule-notes", "user-A", "member"), 3)
+	assert.Equal(t, 1, updates)
+	assert.Equal(t, 1, deletes)
+}
