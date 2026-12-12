@@ -69,4 +69,9 @@ type TypedEntityRegistration[M any, C any, E any, O any] struct {
 	Computed func(c *gin.Context, items []*O) error `json:"-"`
 	// Filters are list query parameters, by name, that the entity turns into SQL.
 	Filters map[string]Filter `json:"-"`
+
+	// Access declares who may do what, once: the Casbin policies, the roles the
+	// security panel shows and the permissions page are derived from it. An
+	// entity sets Access or Roles, never both (refused at boot).
+	Access *access.EntityAccess `json:"-"`
 }
