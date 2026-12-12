@@ -32,6 +32,10 @@ type EditOrganizationInput struct {
 	AllowedBackends    *[]string               `json:"allowed_backends,omitempty" mapstructure:"allowed_backends"`
 	DefaultBackend     *string                 `json:"default_backend,omitempty" mapstructure:"default_backend"`
 
+	// RequireServerRuns keeps the learners' runs on the servers
+	// (Organization.RequireServerRuns).
+	RequireServerRuns *bool `json:"require_server_runs,omitempty" mapstructure:"require_server_runs"`
+
 	// Idle window overrides — nullable. Nil/omitted = inherit global tt-backend default.
 	IdleWindowEphemeralSeconds  *int `json:"idle_window_ephemeral_seconds,omitempty" mapstructure:"idle_window_ephemeral_seconds"`
 	IdleWindowPersistentSeconds *int `json:"idle_window_persistent_seconds,omitempty" mapstructure:"idle_window_persistent_seconds"`
@@ -72,6 +76,8 @@ type OrganizationOutput struct {
 	Metadata           map[string]any `json:"metadata,omitempty"`
 	AllowedBackends    []string               `json:"allowed_backends"`
 	DefaultBackend     string                 `json:"default_backend"`
+
+	RequireServerRuns bool `json:"require_server_runs"`
 
 	// Idle window overrides (nil = inherits global default)
 	IdleWindowEphemeralSeconds  *int `json:"idle_window_ephemeral_seconds,omitempty"`

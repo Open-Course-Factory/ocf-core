@@ -49,3 +49,18 @@ func TestOrganizationEdit_TrainingIdentityOmitted_IsLeftAlone(t *testing.T) {
 	assert.NotContains(t, updates, "siret")
 	assert.NotContains(t, updates, "training_declaration_number")
 }
+
+// An organization's managers may require its learners' runs on the servers,
+// where results are not self-reported; omitted, it is left alone.
+func TestOrganizationEdit_RequireServerRuns_SetOrLeftAlone(t *testing.T) {
+	ops := organizationOps(t)
+	required := true
+
+	updates, err := ops.ConvertEditDtoToMap(dto.EditOrganizationInput{RequireServerRuns: &required})
+	require.NoError(t, err)
+	assert.Equal(t, true, updates["require_server_runs"])
+
+	updates, err = ops.ConvertEditDtoToMap(dto.EditOrganizationInput{})
+	require.NoError(t, err)
+	assert.NotContains(t, updates, "require_server_runs")
+}
