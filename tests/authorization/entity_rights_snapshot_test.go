@@ -142,6 +142,9 @@ func readScopeMechanism(entity string) string {
 	if config := service.GetVisibilityScope(entity); config != nil {
 		mechanisms = append(mechanisms, "visibility:"+config.Field)
 	}
+	if declared := service.GetDeclaredAccess(entity); declared != nil && declared.Read != nil {
+		mechanisms = append(mechanisms, "rule:"+describeRule(declared.Read.Describe()))
+	}
 	if _, ok := service.GetListScope(entity); ok {
 		mechanisms = append(mechanisms, "list-scope")
 	}

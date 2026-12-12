@@ -240,7 +240,7 @@ casbin trainer /api/v1/features/:id (GET)
 casbin user /api/v1/features (GET)
 casbin user /api/v1/features/:id (GET)
 page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"public","description":"Anyone, without logging in"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
-read-scope none
+read-scope rule:{"type":"public","description":"Anyone, without logging in"}
 redactor none
 route DELETE /features/:id login
 route GET /features identify
@@ -1005,7 +1005,7 @@ casbin trainer /api/v1/ssh-keys/:id (GET)
 casbin user /api/v1/ssh-keys (GET)
 casbin user /api/v1/ssh-keys/:id (GET)
 page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"entity_owner","entity":"SshKey","field":"OwnerIDs","description":"The row's owner"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
-read-scope none
+read-scope rule:{"type":"entity_owner","field":"OwnerIDs","description":"The row's owner"}
 redactor none
 route DELETE /ssh-keys/:id login
 route GET /ssh-keys login
