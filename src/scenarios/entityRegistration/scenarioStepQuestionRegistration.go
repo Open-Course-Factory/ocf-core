@@ -116,6 +116,7 @@ func RegisterScenarioStepQuestion(service *ems.EntityRegistrationService) {
 					Security:    true,
 				},
 			},
+			// A new computed field must run alongside hideQuestionAnswerKeys, never replace it: the answer keys would leak.
 			Computed: hideQuestionAnswerKeys,
 		},
 	)
