@@ -175,10 +175,12 @@ func copyBetween(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
 		return copySlice(dstT, srcT, pairing)
 	case !bothSlices && dstT == srcT:
 		return func(dst, src reflect.Value) { dst.Set(src) }
-	case !bothSlices && dstT != srcT && bothStructs:
-		return copyStruct(dstT, srcT, pairing)
-	case !bothSlices && dstT != srcT && !bothStructs && convertible:
+	// A named struct type (type Day time.Time) converts as a whole: walking
+	// its fields would find none exported and copy a silent zero.
+	case !bothSlices && dstT != srcT && convertible:
 		return func(dst, src reflect.Value) { dst.Set(src.Convert(dstT)) }
+	case !bothSlices && dstT != srcT && !convertible && bothStructs:
+		return copyStruct(dstT, srcT, pairing)
 	}
 	panic(fmt.Sprintf("default converter: cannot copy %s into %s", srcT, dstT))
 }
@@ -207,6 +209,9 @@ func copySlice(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
 
 func copyStruct(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
 	pairs := pairing(dstT, srcT)
+	if len(pairs) == 0 {
+		panic(fmt.Sprintf("default converter: %s shares no exported field with %s, nothing would be copied", dstT, srcT))
+	}
 	copies := make([]valueCopy, len(pairs))
 	for i, p := range pairs {
 		copies[i] = copyBetween(p.dstType, p.srcType, pairing)

@@ -1,6 +1,7 @@
 package entityManagement_tests
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -286,4 +287,55 @@ func TestNoDtoToMap_KeepsTheLegacyFallback(t *testing.T) {
 	_, err := ops.ConvertEditDtoToMap(convProbeEdit{Title: &title})
 
 	assert.EqualError(t, err, "no DtoToMap converter registered")
+}
+
+// probeDay is a named time.Time, as a model may declare one: Go converts it to
+// time.Time, so the default must convert it rather than walk its fields.
+type probeDay time.Time
+
+type convProbeDayModel struct {
+	entityManagementModels.BaseModel
+	Due  probeDay
+	Seen sql.NullTime
+}
+
+type convProbeDueOutput struct {
+	Due time.Time
+}
+
+type convProbeSeenOutput struct {
+	Seen time.Time
+}
+
+func TestDefaultModelToDto_ConvertibleStructType_CopiesTheValue(t *testing.T) {
+	ops := entityManagementInterfaces.NewTypedEntityOps(
+		entityManagementInterfaces.TypedEntityConverters[convProbeDayModel, struct{}, convProbeEdit, convProbeDueOutput]{})
+
+	out, err := ops.ConvertModelToDto(&convProbeDayModel{Due: probeDay(goldenTime)})
+	require.NoError(t, err)
+
+	assert.True(t, goldenTime.Equal(out.(convProbeDueOutput).Due), "got %v", out)
+}
+
+// sql.NullTime cannot convert to time.Time and shares no exported field with
+// it: copying it field by field would write a zero time without a word.
+func TestDefaultModelToDto_StructSharingNoField_FailsAtRegistration(t *testing.T) {
+	assert.Panics(t, func() {
+		entityManagementInterfaces.NewTypedEntityOps(
+			entityManagementInterfaces.TypedEntityConverters[convProbeDayModel, struct{}, convProbeEdit, convProbeSeenOutput]{})
+	})
+}
+
+type convProbeDueCreate struct {
+	Due time.Time
+}
+
+func TestDefaultDtoToModel_ConvertibleStructType_CopiesTheValue(t *testing.T) {
+	ops := entityManagementInterfaces.NewTypedEntityOps(
+		entityManagementInterfaces.TypedEntityConverters[convProbeDayModel, convProbeDueCreate, convProbeEdit, convProbeDueOutput]{})
+
+	model, err := ops.ConvertDtoToModel(convProbeDueCreate{Due: goldenTime})
+	require.NoError(t, err)
+
+	assert.True(t, goldenTime.Equal(time.Time(model.(*convProbeDayModel).Due)))
 }
