@@ -2,6 +2,7 @@ package registration
 
 import (
 	"net/http"
+	"time"
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/dto"
@@ -43,8 +44,11 @@ func RegisterUserSettings(service *ems.EntityRegistrationService) {
 					if input.DesktopNotifications != nil {
 						updateMap["desktop_notifications"] = *input.DesktopNotifications
 					}
+					// The date is consent evidence (RGPD): the server stamps its own
+					// time, never the client's. A null leaves it as it is, so a
+					// user cannot erase their consent record.
 					if input.RecordingAcknowledgedAt != nil {
-						updateMap["recording_acknowledged_at"] = *input.RecordingAcknowledgedAt
+						updateMap["recording_acknowledged_at"] = time.Now().UTC()
 					}
 					return updateMap
 				},
