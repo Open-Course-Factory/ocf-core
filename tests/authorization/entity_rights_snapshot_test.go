@@ -106,6 +106,13 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 	for entity := range ems.GlobalEntityRegistrationService.GetAllEntityRoles() {
 		add(entity, "read-scope "+readScopeMechanism(entity))
 		add(entity, "redactor "+dtoRedactorName(entity))
+		if _, ok := ems.GlobalEntityRegistrationService.GetComputed(entity); ok {
+			// Computed may hide fields too (ScenarioStepQuestion's answer keys).
+			add(entity, "computed declared")
+		}
+		for param := range ems.GlobalEntityRegistrationService.GetFilters(entity) {
+			add(entity, "filter "+param)
+		}
 		for _, hookType := range allHookTypes {
 			for _, hook := range hooks.GlobalHookRegistry.GetHooks(entity, hookType) {
 				add(entity, fmt.Sprintf("hook %s %s", hookType, hook.GetName()))

@@ -853,12 +853,13 @@ casbin trainer /api/v1/scenario-step-questions (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-step-questions/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-step-questions (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-step-questions/:id (GET|POST|PATCH|DELETE)
+computed declared
 hook before_create scenario_step_question_authorization
 hook before_delete scenario_step_question_authorization
 hook before_update scenario_step_question_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope none
-redactor soli/formations/src/scenarios/entityRegistration.scenarioStepQuestionRedactor
+redactor none
 route DELETE /scenario-step-questions/:id login
 route GET /scenario-step-questions login
 route GET /scenario-step-questions/:id login
