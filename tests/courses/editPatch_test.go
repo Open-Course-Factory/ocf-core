@@ -149,3 +149,18 @@ func TestThemePatch_ThemeModalBody_StoresEveryKeyItSends(t *testing.T) {
 	require.NoError(t, db.First(&got, "id = ?", theme.ID).Error)
 	assert.Equal(t, []string{"light", "r2", "dev", "4:3"}, []string{got.Name, got.Repository, got.RepositoryBranch, got.Size})
 }
+
+func TestSchedulePatch_FrontMatterOnly_KeepsName(t *testing.T) {
+	db := newEditPatchDB(t, &models.Schedule{})
+	schedule := models.Schedule{Name: "day", FrontMatterContent: []string{"a: 1"}}
+	require.NoError(t, db.Create(&schedule).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterSchedule, "schedules", schedule.ID.String(),
+		`{"front_matter_content":["b: 2","c: 3"]}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Schedule
+	require.NoError(t, db.First(&got, "id = ?", schedule.ID).Error)
+	assert.Equal(t, "day", got.Name)
+	assert.Equal(t, []string{"b: 2", "c: 3"}, got.FrontMatterContent)
+}
