@@ -1,6 +1,8 @@
 package services
 
 import (
+	"fmt"
+
 	"soli/formations/src/entityManagement/hooks"
 	appUtils "soli/formations/src/utils"
 
@@ -26,10 +28,15 @@ func RegisterOwnershipHooks(db *gorm.DB) {
 	appUtils.Info("🔗 Initializing ownership hooks from registered OwnershipConfigs...")
 
 	for entityName, config := range GlobalEntityRegistrationService.GetAllOwnershipConfigs() {
-		registerWriteHook(hooks.NewOwnershipHook(db, entityName, *config))
+		if err := registerWriteHook(hooks.NewOwnershipHook(db, entityName, *config)); err != nil {
+			appUtils.Error("❌ %v", err)
+		}
 	}
 	for entityName, declared := range GlobalEntityRegistrationService.GetAllDeclaredAccess() {
-		registerWriteHook(hooks.NewRuleHook(entityName, *declared))
+		if err := registerWriteHook(hooks.NewRuleHook(entityName, *declared)); err != nil {
+			// Without its rule hook, an entity's narrowed writes are open.
+			panic(err)
+		}
 	}
 
 	appUtils.Info("🔗 Ownership hooks initialization complete")
@@ -37,13 +44,13 @@ func RegisterOwnershipHooks(db *gorm.DB) {
 
 // registerWriteHook registers a generated write hook, unless it guards no
 // operation (a read-only ownership config, or rules that narrow no write).
-func registerWriteHook(hook hooks.Hook) {
+func registerWriteHook(hook hooks.Hook) error {
 	if len(hook.GetHookTypes()) == 0 {
-		return
+		return nil
 	}
 	if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
-		appUtils.Error("❌ Failed to register %s: %v", hook.GetName(), err)
-	} else {
-		appUtils.Info("✅ %s registered", hook.GetName())
+		return fmt.Errorf("failed to register %s: %w", hook.GetName(), err)
 	}
+	appUtils.Info("✅ %s registered", hook.GetName())
+	return nil
 }
