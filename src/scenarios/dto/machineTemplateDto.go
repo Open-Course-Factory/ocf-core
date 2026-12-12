@@ -131,6 +131,11 @@ type MachineTemplateOutput struct {
 	CreatedAt               time.Time                    `json:"created_at"`
 	UpdatedAt               time.Time                    `json:"updated_at"`
 
+	// BrowserRefusal is why the learner's browser cannot run the template's
+	// machine, one of browser_limits, browser_image, browser_vm_or_disks
+	// (models.MachineTemplate.BrowserRefusal); "" when it can.
+	BrowserRefusal string `json:"browser_refusal"`
+
 	// Distribution is the catalogue distribution a launch of the template
 	// would get now (services.TemplateDistribution); absent when the
 	// catalogue cannot tell. A lab's own template names only a size and an

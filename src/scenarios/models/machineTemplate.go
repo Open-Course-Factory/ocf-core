@@ -615,6 +615,13 @@ func (t *MachineTemplate) AcceptsOsType(osType string) bool {
 	return t.OsType == "" || t.OsType == osType
 }
 
+// BrowserRefusal is why the learner's browser cannot run the template's
+// machine alone, one of the LocalLabRun* keys (LabNetwork.RefusedBy); "" when
+// it can. The template's images must be loaded.
+func (t *MachineTemplate) BrowserRefusal() string {
+	return LabNetwork{Machines: MainMachineOn(t)}.RefusedBy(terminalModels.BrowserCapabilities())
+}
+
 // BuildsOn is whether a runtime that can do c builds the template's machine:
 // a virtual machine needs VMs, extra disks need ExtraDisks.
 func (t *MachineTemplate) BuildsOn(c terminalModels.Capabilities) bool {
