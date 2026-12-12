@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	access "soli/formations/src/auth/access"
@@ -92,11 +93,24 @@ func declaredMemberWritesWithoutBeforeHook(entityName string, declared access.En
 		if rule == nil || !memberMayCall(route.method, rule.AdmitsMembers(), memberCreates) {
 			continue
 		}
-		if len(hooks.GlobalHookRegistry.GetHooks(entityName, route.hookType)) == 0 {
+		if !writeIsGuarded(entityName, route.hookType, rule) {
 			unguarded = append(unguarded, entityName+" "+route.method)
 		}
 	}
 	return unguarded
+}
+
+// writeIsGuarded: a write whose rule narrows who may pass is guarded only by
+// the entity's rule hook, which enforces that rule; a write open to every
+// member needs some Before hook, as for entities without Access.
+func writeIsGuarded(entityName string, hookType hooks.HookType, rule access.Rule) bool {
+	registered := hooks.GlobalHookRegistry.GetHooks(entityName, hookType)
+	if access.AdmitsEveryMember(rule) {
+		return len(registered) > 0
+	}
+	return slices.ContainsFunc(registered, func(hook hooks.Hook) bool {
+		return hook.GetName() == hooks.RuleHookName(entityName)
+	})
 }
 
 // documentDeclaredAccess makes an Access entity's Swagger tell what its rules

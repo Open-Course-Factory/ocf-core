@@ -14,6 +14,8 @@ func (public) AdmitsMembers() bool { return true }
 
 func (public) AdmitsAnonymous() bool { return true }
 
+func (public) AdmitsEveryMember() bool { return true }
+
 func (public) Describe() access.AccessRule {
 	return access.AccessRule{Type: access.Public, Description: "Anyone, without logging in"}
 }
@@ -26,6 +28,8 @@ func AnyMember() access.Rule { return anyMember{} }
 func (anyMember) AdmitsMembers() bool { return true }
 
 func (anyMember) AdmitsAnonymous() bool { return false }
+
+func (anyMember) AdmitsEveryMember() bool { return true }
 
 // Describe keeps today's "public" type, which Layer 2 and the permissions page
 // read as "the Casbin role check is enough".

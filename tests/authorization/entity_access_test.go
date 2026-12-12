@@ -4,12 +4,14 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/entityManagement/swagger"
@@ -202,4 +204,28 @@ func TestRegisterTypedEntity_PublicWriteRule_RefusesToBoot(t *testing.T) {
 	} {
 		assert.Panics(t, func() { registerAccessThing(t, accessThingRegistration{Access: &declared}) }, name)
 	}
+}
+
+type accessThingBusinessHook struct{}
+
+func (accessThingBusinessHook) GetName() string       { return "access_thing_business_hook" }
+func (accessThingBusinessHook) GetEntityName() string { return "AccessThing" }
+func (accessThingBusinessHook) GetHookTypes() []hooks.HookType {
+	return []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete}
+}
+func (accessThingBusinessHook) IsEnabled() bool                  { return true }
+func (accessThingBusinessHook) GetPriority() int                 { return 50 }
+func (accessThingBusinessHook) Execute(*hooks.HookContext) error { return nil }
+
+// A business hook is no substitute for the rule hook of a write whose rule
+// narrows who may pass: only the rule hook enforces that rule.
+func TestMemberWritesWithoutBeforeHook_NarrowingRuleWithOnlyABusinessHook_ReportsTheWrite(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Create: rules.AnyMember(), Update: rules.AdminOnly()},
+	})
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(accessThingBusinessHook{}))
+
+	assert.Equal(t, []string{"AccessThing PATCH"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }

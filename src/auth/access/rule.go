@@ -47,3 +47,12 @@ func writeRule(own, shared Rule) Rule {
 	}
 	return shared
 }
+
+// AdmitsEveryMember reports whether a rule lets every logged-in member pass
+// (AnyMember, Public). It is decided by behaviour, not by Describe(): a rule
+// that does not say so narrows who passes, and its writes need the generated
+// rule hook. Unknown rules fail closed.
+func AdmitsEveryMember(rule Rule) bool {
+	everyMember, ok := rule.(interface{ AdmitsEveryMember() bool })
+	return ok && everyMember.AdmitsEveryMember()
+}
