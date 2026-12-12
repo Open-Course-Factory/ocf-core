@@ -60,15 +60,38 @@ func MigrateScenarioMachineTemplates(db *gorm.DB) error {
 			}
 		}
 		migrated = len(rows)
-		return tx.Exec(`UPDATE scenario_instance_types SET machine_template_id =
+		if err := tx.Exec(`UPDATE scenario_instance_types SET machine_template_id =
 			(SELECT machine_template_id FROM scenarios WHERE scenarios.id = scenario_instance_types.scenario_id)
-			WHERE machine_template_id IS NULL`).Error
+			WHERE machine_template_id IS NULL`).Error; err != nil {
+			return err
+		}
+		// Each new template got its hash when created, before its images were
+		// moved to it.
+		return RefreshRecipeHashes(tx)
 	})
 	if err != nil {
 		return fmt.Errorf("give scenarios their machine templates: %w", err)
 	}
 	if migrated > 0 {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] %d scenarios got a machine template", migrated)
+	}
+	return nil
+}
+
+// RefreshRecipeHashes recomputes every template's stored recipe hash. A
+// deploy can change what goes into a recipe (ScriptAsRun's prelude, which
+// every build bakes) without any template being edited: re-keyed, the
+// recipes get new builds from the build sweep instead of copying stale ones.
+// Idempotent: an unchanged hash is not written.
+func RefreshRecipeHashes(db *gorm.DB) error {
+	var templateIDs []uuid.UUID
+	if err := db.Model(&scenarioModels.MachineTemplate{}).Pluck("id", &templateIDs).Error; err != nil {
+		return err
+	}
+	for _, templateID := range templateIDs {
+		if err := scenarioModels.RefreshRecipeHash(db, templateID); err != nil {
+			return fmt.Errorf("template %s: %w", templateID, err)
+		}
 	}
 	return nil
 }

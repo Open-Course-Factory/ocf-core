@@ -22,8 +22,8 @@ var ErrNoLabToFreezeFor = errors.New("no lab runs on this machine template any m
 func FreezeForItsLabs(db *gorm.DB, template *MachineTemplate, now time.Time) (uuid.UUID, error) {
 	var frozenID uuid.UUID
 	err := db.Transaction(func(tx *gorm.DB) error {
-		var images []ScenarioInstanceType
-		if err := tx.Where("machine_template_id = ?", template.ID).Order("priority").Find(&images).Error; err != nil {
+		images, err := ImagesForACopy(tx, template.ID)
+		if err != nil {
 			return err
 		}
 		frozen := frozenVersionOf(template, images, now)
@@ -58,8 +58,16 @@ func frozenVersionOf(template *MachineTemplate, images []ScenarioInstanceType, n
 	// reading the version they ran on.
 	frozen.IsPublic = template.IsPublic
 	frozen.LabOwned = true // kept for its labs, managed through them
-	frozen.CompatibleInstanceTypes = PreferenceOrderedImages(images)
+	frozen.CompatibleInstanceTypes = images
 	return frozen
+}
+
+// ImagesForACopy is the template's images as new rows, for a copy of the
+// template to take: the one image copy, whatever makes the copy.
+func ImagesForACopy(tx *gorm.DB, templateID uuid.UUID) ([]ScenarioInstanceType, error) {
+	var images []ScenarioInstanceType
+	err := tx.Where("machine_template_id = ?", templateID).Order("priority").Find(&images).Error
+	return PreferenceOrderedImages(images), err
 }
 
 // ReplaceTemplateImages makes images the template's images, cleaned like a
@@ -72,13 +80,16 @@ func ReplaceTemplateImages(db *gorm.DB, templateID, addedBy uuid.UUID, images []
 		}
 		rows := PreferenceOrderedImages(images)
 		if len(rows) == 0 {
-			return nil
+			return RefreshRecipeHash(tx, templateID)
 		}
 		for i := range rows {
 			rows[i].MachineTemplateID = &templateID
 			rows[i].ScenarioID = addedBy
 		}
-		return tx.Create(&rows).Error
+		if err := tx.Create(&rows).Error; err != nil {
+			return err
+		}
+		return RefreshRecipeHash(tx, templateID)
 	})
 }
 

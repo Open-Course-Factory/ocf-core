@@ -30,6 +30,8 @@ import (
 // mockTerminalTrainerService implements services.TerminalTrainerService.
 // Only StartComposedSession is set up; all other methods panic if called.
 type mockTerminalTrainerService struct {
+	// The methods this test never calls panic on the nil interface.
+	services.TerminalTrainerService
 	mock.Mock
 }
 

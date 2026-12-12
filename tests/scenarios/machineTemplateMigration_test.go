@@ -173,6 +173,7 @@ func runMachineTemplateMigrationContract(t *testing.T, db *gorm.DB) {
 	assert.Equal(t, "desktop", machine.MachineDisplay)
 	assert.Equal(t, `{"memory_mib":512}`, machine.MachineBoot)
 	require.Len(t, machine.CompatibleInstanceTypes, 1, "the lab's images move with its machine")
+	assert.Equal(t, machine.ComputeRecipeHash(), machine.RecipeHash, "the recipe hash counts the images moved after the template")
 	assert.Equal(t, "debian-13", machine.CompatibleInstanceTypes[0].InstanceType)
 
 	var archivedScenario models.Scenario

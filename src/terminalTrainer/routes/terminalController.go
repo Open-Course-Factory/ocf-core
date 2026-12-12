@@ -1732,7 +1732,7 @@ func (tc *terminalController) MyTerminalUsage(ctx *gin.Context) {
 	// Org context is set by InjectOrgContext middleware when ?organization_id
 	// is present. Passed as the RESOLUTION input; GetUserTerminalUsage derives the
 	// budget pool from the plan that resolves, not from this (#457).
-	usage, err := tc.service.GetUserTerminalUsage(userID, orgContextID(ctx))
+	usage, err := tc.service.GetUserTerminalUsage(userID, paymentMiddleware.OrgContextID(ctx))
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to get terminal usage")
 		return
@@ -2102,7 +2102,7 @@ func (tc *terminalController) CapacityCheck(ctx *gin.Context) {
 	}
 	plan, _ := planInterface.(*paymentModels.SubscriptionPlan)
 
-	policy, err := tc.service.BackendPolicyFor(orgContextID(ctx), plan)
+	policy, err := tc.service.BackendPolicyFor(paymentMiddleware.OrgContextID(ctx), plan)
 	if err != nil {
 		ctx.JSON(http.StatusOK, services.CapacityResult{Status: services.CapacityStatusUnknown, Reason: "policy_unavailable"})
 		return
@@ -2116,13 +2116,3 @@ func (tc *terminalController) CapacityCheck(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, tc.service.LaunchCapacity(candidates, ctx.Query("distribution"), plan, ctx.Query("size")))
 }
 
-// orgContextID returns the organization InjectOrgContext put in the context,
-// or nil when there is none.
-func orgContextID(ctx *gin.Context) *uuid.UUID {
-	orgStr, _ := ctx.Value("org_context_id").(string)
-	parsed, err := uuid.Parse(orgStr)
-	if err != nil {
-		return nil
-	}
-	return &parsed
-}

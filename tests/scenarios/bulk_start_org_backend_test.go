@@ -28,6 +28,8 @@ import (
 // so we can assert on the fields sent to the terminal trainer.
 
 type capturingTTService struct {
+	// The methods this test never calls panic on the nil interface.
+	ttServices.TerminalTrainerService
 	// Bulk start runs learners in parallel: every method its workers call
 	// holds mu.
 	mu              sync.Mutex

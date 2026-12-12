@@ -1,4 +1,4 @@
-package services
+package models
 
 import (
 	"testing"
@@ -61,7 +61,7 @@ func TestParseShebang(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := parseShebang(tt.script)
+			result := ParseShebang(tt.script)
 			assert.Equal(t, tt.expected, result)
 		})
 	}

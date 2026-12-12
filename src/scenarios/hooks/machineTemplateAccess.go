@@ -27,6 +27,22 @@ func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
 	return ids, err
 }
 
+// ReadsTemplateScripts is whether the reader of a template sees its setup
+// script and its builds' output, which may hold the answers to the labs
+// running on it: an administrator, or one who authors labs in its
+// organization, or in any organization for a template of none.
+func ReadsTemplateScripts(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) bool {
+	if access.IsAdmin(roles) {
+		return true
+	}
+	authoringOrgs := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms)
+	if orgID != nil {
+		authoringOrgs = authoringOrgs.Where("om.organization_id = ?", *orgID)
+	}
+	var count int64
+	return authoringOrgs.Count(&count).Error == nil && count > 0
+}
+
 // CanReadMachineTemplate says whether the template exists and the caller may
 // read it: an administrator any, others by readableMachineTemplates.
 func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, templateID uuid.UUID) (bool, error) {
@@ -100,4 +116,22 @@ func CanApplyEditToAllLabs(db *gorm.DB, userID string, roles []string, template 
 	}
 	managesOrg, err := access.NewGormMembershipChecker(db).CheckOrgRole(template.OrganizationID.String(), userID, access.RoleManager)
 	return err == nil && managesOrg
+}
+
+// StartableMachineTemplates is the one rule for the templates userID may
+// start a session of in orgID (nil: a personal session): those usable there
+// (models.TemplatesUsableIn) and in the library (no lab's own), public ones
+// only for one who does not author templates there (CanAuthorMachineTemplates). A
+// library template's disk is the starting state of the labs running on it,
+// so a learner starts none of their organization's. None while the
+// platform's machine templates are switched off.
+func StartableMachineTemplates(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) *gorm.DB {
+	templates := models.TemplatesUsableIn(db, orgID).Where("machine_templates.lab_owned = ?", false)
+	if !ttServices.MachineTemplatesEnabled(db) {
+		return templates.Where("1 = 0")
+	}
+	if !ttServices.CanAuthorMachineTemplates(db, userID, roles, orgID) {
+		return templates.Where("machine_templates.is_public = ?", true)
+	}
+	return templates
 }

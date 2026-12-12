@@ -285,7 +285,7 @@ func (sc *scenarioLaunchController) sessionStartRefusal(req launchRequest, provi
 
 // compositionRefusal refuses a main machine whose size or features the
 // learner's plan does not cover, as the session's own start would
-// (ValidateComposition), with the answer that start gets. Anything else the
+// (CheckCompositionAllowed), with the answer that start gets. Anything else the
 // start refuses there — a key the catalog lacks, options it cannot read — is
 // left to the start.
 func (sc *scenarioLaunchController) compositionRefusal(plan *paymentModels.SubscriptionPlan, provisioning services.ScenarioProvisioning) *launchRefusal {
@@ -297,7 +297,7 @@ func (sc *scenarioLaunchController) compositionRefusal(plan *paymentModels.Subsc
 		slog.Warn("could not read the session options a launch is checked against", "distribution", provisioning.Distribution, "err", err)
 		return nil
 	}
-	if err := terminalServices.ValidateComposition(options, provisioning.Size, provisioning.Features); err != nil && httperrors.IsPlanRefusal(err) {
+	if err := terminalServices.CheckCompositionAllowed(options, provisioning.Size, provisioning.Features); err != nil && httperrors.IsPlanRefusal(err) {
 		return refuseWithBody(http.StatusForbidden, blockReasonNotInPlan, notInPlanBody())
 	}
 	return nil

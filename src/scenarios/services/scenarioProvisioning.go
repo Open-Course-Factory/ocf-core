@@ -2,7 +2,6 @@ package services
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -90,7 +89,7 @@ const localMachineDefaultSize = "s"
 // LocalMachineRelayFor) — no host to place it on, no build features: the
 // machine has the mirror while its world is built.
 func LocalProvisioning(scenario models.Scenario) ScenarioProvisioning {
-	size := strings.ToLower(scenario.MainTemplate().InstanceType)
+	size := catalog.NormalizeSizeKey(scenario.MainTemplate().InstanceType)
 	if _, known := catalog.LookupSize(size); !known {
 		size = localMachineDefaultSize
 	}
@@ -151,6 +150,7 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 	}
 	if templateID := machine.ID; templateID != uuid.Nil {
 		input.MachineTemplateID = &templateID
+		input.MachineTemplateRecipeHash = machine.RecipeHash
 	}
 	if orgID != nil {
 		input.OrganizationID = orgID.String()

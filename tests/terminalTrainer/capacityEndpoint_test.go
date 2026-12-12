@@ -27,6 +27,8 @@ import (
 // programmable ServerMetricsResponse. Used to drive the capacity-check
 // endpoint in unit tests without standing up a fake tt-backend.
 type metricsAwareMockService struct {
+	// The methods this test never calls panic on the nil interface.
+	services.TerminalTrainerService
 	metrics    *dto.ServerMetricsResponse
 	metricsErr error
 	// policy, when set, replaces the single-default-host policy.

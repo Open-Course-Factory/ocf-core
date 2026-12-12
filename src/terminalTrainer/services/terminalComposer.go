@@ -435,7 +435,7 @@ func (c *terminalComposer) prepareComposedSession(userID string, input dto.Creat
 	// Store the distribution prefix for console URL and InstanceType
 	input.DistributionPrefix = options.Distribution.Prefix
 
-	if err := ValidateComposition(options, input.Size, input.Features); err != nil {
+	if err := CheckCompositionAllowed(options, input.Size, input.Features); err != nil {
 		return input, nil, err
 	}
 
@@ -464,45 +464,64 @@ func (c *terminalComposer) prepareComposedSession(userID string, input dto.Creat
 	return input, orgID, nil
 }
 
-// ValidateComposition refuses a size or a feature the session options do
-// not allow: the plan's refusals (httperrors.IsPlanRefusal reads them) and
-// keys the catalog does not hold. A session's start asks it; so does the
-// scenario launch gate, before anything is built.
-func ValidateComposition(options *dto.SessionOptionsResponse, size string, features map[string]bool) error {
-	if err := validateCompositionSize(options.AllowedSizes, size); err != nil {
+// CheckCompositionAllowed refuses a size or a feature the session options
+// (GetSessionOptions, computed for a plan) do not allow, with a
+// *CompositionRefusal. Sessions, template builds and the scenario launch gate
+// all go through it, so a build never gets what its author's session would be
+// refused, and catalogues read its Reason, so they never offer what a start
+// refuses.
+func CheckCompositionAllowed(options *dto.SessionOptionsResponse, size string, features map[string]bool) error {
+	if err := checkSizeAllowed(options.AllowedSizes, size); err != nil {
 		return err
 	}
 	allowed := make(map[string]dto.SessionOptionFeature, len(options.AllowedFeatures))
 	for _, feature := range options.AllowedFeatures {
 		allowed[feature.Key] = feature
 	}
-	for featureKey, enabled := range features {
+	for key, enabled := range features {
 		if !enabled {
 			continue
 		}
-		opt, exists := allowed[featureKey]
+		feature, exists := allowed[key]
 		if !exists {
-			return fmt.Errorf("feature '%s' not found in catalog", featureKey)
+			return &CompositionRefusal{Reason: CompositionUnknownFeature, message: fmt.Sprintf("feature '%s' not found in catalog", key)}
 		}
-		if !opt.Allowed {
-			return fmt.Errorf("feature '%s' is not allowed: %s", featureKey, opt.Reason)
+		if !feature.Allowed {
+			return &CompositionRefusal{Reason: feature.Reason, message: fmt.Sprintf("feature '%s' is not allowed: %s", key, feature.Reason)}
 		}
 	}
 	return nil
 }
 
-func validateCompositionSize(sizes []dto.SessionOptionSize, size string) error {
-	requested := NormalizeSizeKey(size)
+// CompositionRefusal is why the session options refuse a composition: Reason
+// is a size's or feature's own reason from ComputeSessionOptions, or one of
+// the Composition* codes below.
+type CompositionRefusal struct {
+	Reason  string
+	message string
+}
+
+func (r *CompositionRefusal) Error() string { return r.message }
+
+const (
+	// CompositionMinSize: the size is not among the distribution's options,
+	// which start at its minimum size.
+	CompositionMinSize = "min_size"
+	// CompositionUnknownFeature: the catalog has no such feature.
+	CompositionUnknownFeature = "unknown_feature"
+)
+
+func checkSizeAllowed(sizes []dto.SessionOptionSize, size string) error {
 	for _, s := range sizes {
-		if NormalizeSizeKey(s.Key) != requested {
+		if catalog.NormalizeSizeKey(s.Key) != catalog.NormalizeSizeKey(size) {
 			continue
 		}
 		if !s.Allowed {
-			return fmt.Errorf("size '%s' is not allowed: %s", size, s.Reason)
+			return &CompositionRefusal{Reason: s.Reason, message: fmt.Sprintf("size '%s' is not allowed: %s", size, s.Reason)}
 		}
 		return nil
 	}
-	return fmt.Errorf("size '%s' not found in catalog", size)
+	return &CompositionRefusal{Reason: CompositionMinSize, message: fmt.Sprintf("size '%s' not found in catalog", size)}
 }
 
 // applyPlanLimits stamps on a session about to start what its plan decides:
@@ -742,6 +761,8 @@ func newTerminalRow(userID string, orgID *uuid.UUID, userKey *models.UserTermina
 		SizeCPU:              input.SizeCPU,
 		SizeMemoryMB:         input.SizeMemoryMB,
 		MachineTemplateID:    input.MachineTemplateID,
+		// Which version of that template: an edit keeps its id, not its recipe.
+		MachineTemplateRecipeHash: input.MachineTemplateRecipeHash,
 		// Only a session composed with the network feature has internet to
 		// cut; tt-backend ignores the flag on the others.
 		NetworkDisabled: input.NetworkDisabled && input.Features["network"],
@@ -767,7 +788,7 @@ func composedSessionBody(input dto.CreateComposedSessionInput, plan *paymentMode
 	// Build POST body for tt-backend
 	body := map[string]any{
 		"distribution":           input.Distribution,
-		"size":                   strings.ToLower(input.Size),
+		"size":                   catalog.NormalizeSizeKey(input.Size),
 		"features":               input.Features,
 		"terms":                  termsHash,
 		"expiry":                 input.Expiry,
@@ -812,6 +833,9 @@ func composedSessionBody(input dto.CreateComposedSessionInput, plan *paymentMode
 	}
 	if len(input.Disks) > 0 {
 		body["disks"] = input.Disks
+	}
+	if input.TemplateBuild != "" {
+		body["template_build"] = input.TemplateBuild
 	}
 	// Forward the plan's storage quota so tt-backend sizes the persistent
 	// volume. Only meaningful for a persistent session; a zero/absent quota
@@ -977,6 +1001,10 @@ func (c *terminalComposer) startComposedSession(
 	reservation.State = models.StateRunning
 	reservation.ExpiresAt = expiresAt
 	reservation.Backend = sessionResp.Backend
+	// tt-backend's answer, not the request: one that does not know template
+	// builds builds the machine from its distribution, and the run must then
+	// run the setup script.
+	reservation.TemplateBuild = sessionResp.AppliedConfig.TemplateBuild
 
 	if err := c.repository.FinalizeReservation(reservation); err != nil {
 		c.releaseReservation(reservation.ID)

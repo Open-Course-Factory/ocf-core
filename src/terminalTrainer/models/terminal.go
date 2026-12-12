@@ -454,10 +454,19 @@ type Terminal struct {
 	// lone session.
 	LabRunID   string `gorm:"type:varchar(64);default:'';index" json:"lab_run_id,omitempty"`
 	LabMachine string `gorm:"type:varchar(63);default:''" json:"lab_machine,omitempty"`
-	// MachineTemplateID is the machine template a lab's session was built
-	// from, nil for a session no lab composed: the record of which machine
-	// the learner had, kept with the row after the session ends.
+	// MachineTemplateID is the machine template a lab's or a template's
+	// session was built from, nil for a session composed by hand: the record
+	// of which machine the learner had, kept with the row after the session
+	// ends.
 	MachineTemplateID *uuid.UUID `gorm:"type:uuid" json:"machine_template_id,omitempty"`
+	// MachineTemplateRecipeHash is the template's recipe hash when the
+	// session started: which version of it the learner had. An edit applied
+	// to every lab keeps the template's id, so the id alone cannot tell.
+	MachineTemplateRecipeHash string `gorm:"type:varchar(16);default:''" json:"-"`
+	// TemplateBuild is the template build tt-backend copied the container
+	// from: its setup script has already run in it. Empty for a container
+	// built from its distribution.
+	TemplateBuild string `gorm:"type:varchar(16);default:''" json:"-"`
 	// The tab of a local session holds a socket on one ocf-core replica;
 	// what every replica must know of it lives here (scenarios/services
 	// LocalAgents). All are empty for a container.

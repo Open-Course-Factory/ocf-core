@@ -2,6 +2,7 @@ package scenarioHooks
 
 import (
 	"log"
+	"slices"
 
 	"soli/formations/src/entityManagement/hooks"
 	ttServices "soli/formations/src/terminalTrainer/services"
@@ -104,7 +105,7 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario machine template hook registered")
 	}
 
-	for _, hook := range NewMachineTemplateHooks(db) {
+	for _, hook := range slices.Concat(NewMachineTemplateHooks(db), []hooks.Hook{NewScenarioImageRecipeHook(db)}, NewMachineTemplateCategoryHooks(db)) {
 		if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
 			log.Printf("Failed to register %s hook: %v", hook.GetName(), err)
 		}

@@ -34,7 +34,7 @@ func TestReprovisionCurrentStep_RerunsTheCurrentStepsScript(t *testing.T) {
 	assert.Equal(t, "active", result.Status)
 
 	require.Len(t, verifySvc.execCalls, 1)
-	assert.Equal(t, []string{"/bin/sh", "-c", "set -e\necho setup level"}, verifySvc.execCalls[0].command)
+	assert.Equal(t, []string{"/bin/sh", "-c", asRun("echo setup level")}, verifySvc.execCalls[0].command)
 }
 
 func TestReprovisionCurrentStep_Force_ExportsForceFlagIntoTheScript(t *testing.T) {
@@ -53,7 +53,7 @@ func TestReprovisionCurrentStep_Force_ExportsForceFlagIntoTheScript(t *testing.T
 	require.NoError(t, err)
 
 	require.Len(t, verifySvc.execCalls, 1)
-	assert.Equal(t, []string{"/bin/bash", "-c", "#!/bin/bash\nset -e\nexport FORCE=1\necho setup level"},
+	assert.Equal(t, []string{"/bin/bash", "-c", "#!/bin/bash\n" + asRun("export FORCE=1\necho setup level")},
 		verifySvc.execCalls[0].command,
 		"FORCE lands after the shebang, so the interpreter is still resolved from it")
 }

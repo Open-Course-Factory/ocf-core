@@ -131,17 +131,42 @@ func TestMachineTemplateRead_TeacherSeesTheirOrgsAndPublicOnes(t *testing.T) {
 		"a known id does not reveal another organization's template")
 }
 
-// A learner of the organization runs its labs; the setup scripts in its
-// templates may hold the answers, so they read public templates only.
-func TestMachineTemplateRead_LearnerSeesPublicOnesOnly(t *testing.T) {
+// A learner of the organization runs its labs; the setup scripts of the
+// templates they run on may hold the answers, so they read public templates
+// only, and those without their script or builds.
+func TestMachineTemplateRead_LearnerSeesPublicOnesOnlyWithoutScripts(t *testing.T) {
 	db := freshTestDB(t)
 	learner, orgID := seedTemplateAuthor(t, db, "member", false)
 	exam := makeTemplate(t, db, "exam-machine", &orgID, false)
-	makeTemplate(t, db, "shared-debian", nil, true)
+	public := makeTemplate(t, db, "shared-debian", nil, true)
 	r := machineTemplateRouter(t, db, learner, []string{"member"})
 
 	assert.ElementsMatch(t, []string{"shared-debian"}, listedTemplateNames(t, r))
 	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodGet, "/machine-templates/"+exam.ID.String(), nil).Code)
+	for _, path := range []string{"/machine-templates", "/machine-templates/" + public.ID.String()} {
+		w := callTemplates(t, r, http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.NotContains(t, w.Body.String(), "setup_script")
+		assert.NotContains(t, w.Body.String(), "echo shared-debian", "the script's text, under any key")
+	}
+}
+
+// A public template is copied by every organization's authors, so they read
+// its script, whichever organization it came from.
+func TestMachineTemplateRead_TeacherKeepsTheScripts(t *testing.T) {
+	db := freshTestDB(t)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", false)
+	_, otherOrg := seedTemplateAuthor(t, db, "teacher", false)
+	template := makeTemplate(t, db, "org-router", &orgID, false)
+	public := makeTemplate(t, db, "shared-debian", nil, true)
+	theirsPublished := makeTemplate(t, db, "their-published", &otherOrg, true)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	for _, id := range []uuid.UUID{template.ID, public.ID, theirsPublished.ID} {
+		w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+id.String(), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Contains(t, w.Body.String(), `"setup_script":"echo `)
+	}
 }
 
 func reloadTemplate(t *testing.T, db *gorm.DB, id uuid.UUID) models.MachineTemplate {

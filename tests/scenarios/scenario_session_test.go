@@ -650,7 +650,7 @@ func TestScenarioSessionService_StartScenario_ExecutesBackgroundScript(t *testin
 
 	require.Len(t, verifySvc.execCalls, 1)
 	assert.Equal(t, "test-terminal", verifySvc.execCalls[0].sessionID)
-	assert.Equal(t, []string{"/bin/sh", "-c", "set -e\necho setup"}, verifySvc.execCalls[0].command)
+	assert.Equal(t, []string{"/bin/sh", "-c", asRun("echo setup")}, verifySvc.execCalls[0].command)
 	assert.Equal(t, 300, verifySvc.execCalls[0].timeout) // step 0 gets 5-minute timeout
 }
 
@@ -736,7 +736,7 @@ func TestScenarioSessionService_VerifyAndAdvance_ExecutesNextBackgroundScript(t 
 	require.NotNil(t, result.NextStep)
 	assert.Equal(t, 1, *result.NextStep)
 	require.True(t, len(verifySvc.execCalls) >= 1)
-	assert.Equal(t, []string{"/bin/sh", "-c", "set -e\necho step1-init"}, verifySvc.execCalls[len(verifySvc.execCalls)-1].command)
+	assert.Equal(t, []string{"/bin/sh", "-c", asRun("echo step1-init")}, verifySvc.execCalls[len(verifySvc.execCalls)-1].command)
 	assert.Equal(t, 30, verifySvc.execCalls[len(verifySvc.execCalls)-1].timeout)
 }
 
@@ -846,7 +846,7 @@ func TestScenarioSessionService_SubmitFlag_AdvanceExecutesBackgroundScript(t *te
 	require.NotNil(t, result.NextStep)
 	assert.Equal(t, 1, *result.NextStep)
 	require.True(t, len(verifySvc.execCalls) >= 1)
-	assert.Equal(t, []string{"/bin/sh", "-c", "set -e\necho flag-advance"}, verifySvc.execCalls[len(verifySvc.execCalls)-1].command)
+	assert.Equal(t, []string{"/bin/sh", "-c", asRun("echo flag-advance")}, verifySvc.execCalls[len(verifySvc.execCalls)-1].command)
 }
 
 func TestScenarioSessionService_SubmitFlag_LockedAfterMaxAttempts(t *testing.T) {
@@ -1248,7 +1248,7 @@ func TestStartScenario_AbandonedMidSetup_StopsBuildingEarly(t *testing.T) {
 		"the build window closes on every exit from the build, an abandoned one included")
 
 	require.Len(t, verifySvc.execCalls, 1, "only the setup script ran; the step's script was never started")
-	assert.Equal(t, []string{"/bin/sh", "-c", "set -e\necho setup"}, verifySvc.execCalls[0].command)
+	assert.Equal(t, []string{"/bin/sh", "-c", asRun("echo setup")}, verifySvc.execCalls[0].command)
 	var final models.ScenarioSession
 	require.NoError(t, db.First(&final, "id = ?", session.ID).Error)
 	assert.Equal(t, "abandoned", final.Status, "an abandoned run is not a failed one")
@@ -1286,7 +1286,7 @@ func TestStartScenario_FirstStepGetsTheInitialSetupTimeout(t *testing.T) {
 			startFirstStepScenario(t, firstOrder, verifySvc)
 
 			require.Len(t, verifySvc.execCalls, 1)
-			assert.Equal(t, []string{"/bin/sh", "-c", "set -e\necho first"}, verifySvc.execCalls[0].command)
+			assert.Equal(t, []string{"/bin/sh", "-c", asRun("echo first")}, verifySvc.execCalls[0].command)
 			assert.Equal(t, 300, verifySvc.execCalls[0].timeout)
 		})
 	}

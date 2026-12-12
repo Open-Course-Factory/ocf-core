@@ -24,6 +24,8 @@ import (
 // --- Mock for TerminalTrainerService (minimal: only methods used by BulkStartScenario) ---
 
 type mockTTService struct {
+	// The methods this test never calls panic on the nil interface.
+	ttServices.TerminalTrainerService
 	keys map[string]*ttModels.UserTerminalKey // pre-populated user keys
 
 	// Calls made against the learner's container, in order, so a test can

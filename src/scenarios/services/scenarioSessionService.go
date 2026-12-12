@@ -465,6 +465,7 @@ func (s *ScenarioSessionService) startRun(userID string, scenario *models.Scenar
 			locale:       session.Locale,
 			throughOrder: startOrder,
 			phase:        provisioningPhaseStepSetup,
+			setupScript:  s.machineSetupScript(*session.TerminalSessionID, scenario),
 		}
 		runsScripts := s.buildRunsScripts(job)
 		slog.Info("StartScenario build", "session_id", session.ID, "runs_scripts", runsScripts)
@@ -645,6 +646,9 @@ type buildJob struct {
 	throughOrder int
 	// phase is the provisioning_phase reported while the steps' scripts run.
 	phase string
+	// setupScript is the machine's setup script this run runs
+	// (machineSetupScript).
+	setupScript string
 }
 
 // errBuildAbandoned stops a build whose run left "provisioning" under it —
@@ -728,11 +732,13 @@ func (s *ScenarioSessionService) buildWorldOnMachine(job buildJob) error {
 // A vocabulary that cannot be generated counts as work, so the build that
 // meets the same error reports it the way any failed setup is reported.
 func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
-	if install, err := s.lexiconInstall(job.scenario.ID, job.locale); err != nil || install != "" {
+	if install, err := lexiconInstall(s.db, job.scenario.ID, job.locale); err != nil || install != "" {
 		return true
 	}
-	if slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool {
-		return m.MachineTemplate != nil && m.MachineTemplate.SetupScript != ""
+	// The main machine's script is settled with the job (none on a container
+	// copied from a template build); every other machine runs its own.
+	if job.setupScript != "" || slices.ContainsFunc(job.scenario.Machines, func(m models.ScenarioMachine) bool {
+		return m.Order != models.MainMachineOrder && m.MachineTemplate != nil && m.MachineTemplate.SetupScript != ""
 	}) {
 		return true
 	}
@@ -743,6 +749,29 @@ func (s *ScenarioSessionService) buildRunsScripts(job buildJob) bool {
 		}
 	}
 	return false
+}
+
+// machineSetupScript is the machine's setup script to run in the run's
+// container: none when tt-backend copied the container from a template
+// build, where it has run already (Terminal.TemplateBuild). A terminal row
+// that cannot be read counts as a plain container: running the script again
+// beats running a lab without it.
+func (s *ScenarioSessionService) machineSetupScript(terminalID string, scenario *models.Scenario) string {
+	if s.templateBuildCopiedInto(terminalID) != "" {
+		return ""
+	}
+	return scenario.MainTemplate().SetupScript
+}
+
+// templateBuildCopiedInto is the template build tt-backend copied terminalID's
+// container from (Terminal.TemplateBuild), "" for one it built.
+func (s *ScenarioSessionService) templateBuildCopiedInto(terminalID string) string {
+	var builds []string
+	s.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", terminalID).Pluck("template_build", &builds)
+	if len(builds) == 0 {
+		return ""
+	}
+	return builds[0]
 }
 
 // scenarioSetupOrder stands for the scenario-level setup script where a step
@@ -756,7 +785,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	// Generated here, per session, because the locale is a property of the
 	// session: a scenario seeded with one language's lexicon baked in could
 	// only ever build that language's world.
-	install, err := s.lexiconInstall(job.scenario.ID, job.locale)
+	install, err := lexiconInstall(s.db, job.scenario.ID, job.locale)
 	if err != nil {
 		return fmt.Errorf("cannot build the world's vocabulary: %w", err)
 	}
@@ -764,7 +793,7 @@ func (s *ScenarioSessionService) runScenarioSetup(job buildJob) error {
 	// independent until its steps run, which come after.
 	var setups setupGroup
 	setups.Go(func() error {
-		if err := s.runMachineSetup(job.terminalID, job.scenario, install+job.scenario.MainTemplate().SetupScript, job); err != nil {
+		if err := s.runMachineSetup(job.terminalID, job.scenario, install+job.setupScript, job); err != nil {
 			return fmt.Errorf("scenario setup script: %w", err)
 		}
 		return nil
@@ -1069,7 +1098,7 @@ func (s *ScenarioSessionService) provisionNextStep(session *models.ScenarioSessi
 const ocfFlagCurrentEnv = "OCF_FLAG_CURRENT"
 
 // ocfLocaleEnv names the language a session's world is built in.
-const ocfLocaleEnv = "OCF_LANG"
+const ocfLocaleEnv = models.RunLocaleEnv
 
 // ocfSessionUserEnv names the uid the learner's console will run as, for the
 // benefit of the scripts that build the world before it does.
@@ -1105,10 +1134,10 @@ func stepProvisioningEnv(scenario *models.Scenario, flags []models.ScenarioFlag,
 // The heredoc delimiter is quoted: the lexicon is data at this point, and
 // letting the provisioning shell expand it would resolve every path against the
 // host rather than writing it out.
-func (s *ScenarioSessionService) lexiconInstall(scenarioID uuid.UUID, locale string) (string, error) {
+func lexiconInstall(db *gorm.DB, scenarioID uuid.UUID, locale string) (string, error) {
 	if locale == "" {
 		var scenario models.Scenario
-		if err := s.db.Select("default_locale").First(&scenario, "id = ?", scenarioID).Error; err != nil {
+		if err := db.Select("default_locale").First(&scenario, "id = ?", scenarioID).Error; err != nil {
 			return "", err
 		}
 		locale = scenario.DefaultLocale
@@ -1119,7 +1148,7 @@ func (s *ScenarioSessionService) lexiconInstall(scenarioID uuid.UUID, locale str
 		return "", nil
 	}
 
-	body, err := GenerateLexicon(s.db, scenarioID, locale)
+	body, err := GenerateLexicon(db, scenarioID, locale)
 	if err != nil || body == "" {
 		return "", err
 	}
@@ -3196,7 +3225,7 @@ func (s *ScenarioSessionService) executeBackgroundScript(terminalSessionID strin
 // under /root/ when too long to pass inline.
 func (s *ScenarioSessionService) runBuildScript(terminalSessionID, script string, order int, env map[string]string, timeout int) (int, string, string, error) {
 	tmpPath := fmt.Sprintf("/root/.ocf_bg_%d.sh", order)
-	return runScriptInContainer(s.verificationService, terminalSessionID, parseShebang(script), injectSetE(script), tmpPath, env, timeout)
+	return runScriptInContainer(s.verificationService, terminalSessionID, models.ParseShebang(script), models.ScriptAsRun(script), tmpPath, env, timeout)
 }
 
 // MachineSetupResult is what the machine's setup script did on a test boot:
@@ -3204,15 +3233,24 @@ func (s *ScenarioSessionService) runBuildScript(terminalSessionID, script string
 type MachineSetupResult struct {
 	Output   string
 	ExitCode int
+	// FromBuild is the template build the machine was copied from, its
+	// script already run; then nothing ran here.
+	FromBuild string
 }
 
 // RunMachineSetup runs the setup script of run's machine on terminalSessionID
-// as a lab run's setup runs it (runBuildScript, the run's environment and its
-// initial-setup timeout), then closes the build window whatever the script
-// did. For a test boot: a run of no lab, so no lexicon and no flags.
+// as a lab run's setup runs it (machineSetupScript, runBuildScript, the run's
+// environment and its initial-setup timeout), then closes the build window
+// whatever the script did. A machine copied from a template build ran it
+// already: nothing runs. For a test boot: a run of no lab, so no lexicon and
+// no flags.
 func (s *ScenarioSessionService) RunMachineSetup(terminalSessionID string, run *models.Scenario) (MachineSetupResult, error) {
 	defer s.finishBuild(uuid.Nil, terminalSessionID)
-	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, run.MainTemplate().SetupScript, scenarioSetupOrder,
+	script := s.machineSetupScript(terminalSessionID, run)
+	if script == "" {
+		return MachineSetupResult{FromBuild: s.templateBuildCopiedInto(terminalSessionID)}, nil
+	}
+	exitCode, stdout, stderr, err := s.runBuildScript(terminalSessionID, script, scenarioSetupOrder,
 		provisioningEnv(run, ""), bgScriptTimeoutInitial)
 	return MachineSetupResult{Output: combinedOutput(stdout, stderr), ExitCode: exitCode}, err
 }
