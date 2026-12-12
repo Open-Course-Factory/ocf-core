@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	access "soli/formations/src/auth/access"
+	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 )
 
@@ -73,4 +74,21 @@ func offersArchive(declared *access.EntityAccess) bool {
 // one, keyed by entity name.
 func (s *EntityRegistrationService) GetAllDeclaredAccess() map[string]*access.EntityAccess {
 	return maps.Clone(s.declaredAccess)
+}
+
+// declaredMemberWritesWithoutBeforeHook lists the writes of an Access entity a
+// member may call (its rule admits members, so the route is mounted and Casbin
+// lets members through) while no Before hook guards them.
+func declaredMemberWritesWithoutBeforeHook(entityName string, declared access.EntityAccess) []string {
+	var unguarded []string
+	for _, route := range memberWriteRoutes {
+		rule := declared.RuleFor(route.method)
+		if rule == nil || !rule.AdmitsMembers() {
+			continue
+		}
+		if len(hooks.GlobalHookRegistry.GetHooks(entityName, route.hookType)) == 0 {
+			unguarded = append(unguarded, entityName+" "+route.method)
+		}
+	}
+	return unguarded
 }

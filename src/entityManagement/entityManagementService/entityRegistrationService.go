@@ -303,6 +303,10 @@ var memberWriteRoutes = []struct {
 func (s *EntityRegistrationService) MemberWritesWithoutBeforeHook() []string {
 	var unguarded []string
 	for name, roles := range s.entityRoles {
+		if declared := s.declaredAccess[name]; declared != nil {
+			unguarded = append(unguarded, declaredMemberWritesWithoutBeforeHook(name, *declared)...)
+			continue
+		}
 		config := s.swaggerConfigs[name]
 		if config == nil {
 			continue // no SwaggerConfig, no generic CRUD route mounted
