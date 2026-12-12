@@ -108,13 +108,7 @@ type computedPage struct {
 func TestComputed_ListPage_RunsOnceWithEveryItemAndFillsTheResponse(t *testing.T) {
 	var calls []int
 	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
-		reg.Computed = func(c *gin.Context, items []*ComputedThingOutput) error {
-			calls = append(calls, len(items))
-			for _, item := range items {
-				item.Label = "label of " + item.Name
-			}
-			return nil
-		}
+		reg.Computed = labelEveryItem(&calls)
 	})
 	env.create(t, "a", "b", "c")
 
@@ -126,4 +120,28 @@ func TestComputed_ListPage_RunsOnceWithEveryItemAndFillsTheResponse(t *testing.T
 	for _, item := range page.Data {
 		assert.Equal(t, "label of "+item.Name, item.Label)
 	}
+}
+
+func labelEveryItem(calls *[]int) func(c *gin.Context, items []*ComputedThingOutput) error {
+	return func(c *gin.Context, items []*ComputedThingOutput) error {
+		*calls = append(*calls, len(items))
+		for _, item := range items {
+			item.Label = "label of " + item.Name
+		}
+		return nil
+	}
+}
+
+func TestComputed_GetByID_RunsWithTheOneItem(t *testing.T) {
+	var calls []int
+	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.Computed = labelEveryItem(&calls)
+	})
+	thing := env.create(t, "solo")[0]
+
+	var item ComputedThingOutput
+	env.get(t, computedBasePath+"/"+thing.ID.String(), &item)
+
+	assert.Equal(t, []int{1}, calls)
+	assert.Equal(t, "label of solo", item.Label)
 }

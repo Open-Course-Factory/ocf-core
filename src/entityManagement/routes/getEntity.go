@@ -119,16 +119,11 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		}
 	}
 
-	// Apply per-entity DTO redactor if registered (e.g. strip sensitive
-	// step / question content from non-manager users on scenarios). The
-	// controller's *gorm.DB is passed explicitly so the redactor can run
-	// authorization queries (CanManageScenario, etc.).
-	if redactor, ok := ems.GlobalEntityRegistrationService.GetDtoRedactor(entityName); ok {
-		if err := redactor(ctx, &entityDto, genericController.db); err != nil {
-			errors.HandleError(http.StatusInternalServerError, err, ctx)
-			return
-		}
+	dtos := []any{entityDto}
+	if err := finishReadDtos(ctx, entityName, dtos, genericController.db); err != nil {
+		errors.HandleError(http.StatusInternalServerError, err, ctx)
+		return
 	}
 
-	ctx.JSON(http.StatusOK, entityDto)
+	ctx.JSON(http.StatusOK, dtos[0])
 }
