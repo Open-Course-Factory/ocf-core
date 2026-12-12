@@ -339,3 +339,37 @@ func TestDefaultDtoToModel_ConvertibleStructType_CopiesTheValue(t *testing.T) {
 
 	assert.True(t, goldenTime.Equal(time.Time(model.(*convProbeDayModel).Due)))
 }
+
+type convProbeAddrModel struct {
+	entityManagementModels.BaseModel
+	Addr convProbeLines `gorm:"serializer:json"`
+}
+
+type convProbeLines struct {
+	Lines []string
+	Note  string
+}
+
+// convProbeLinesOutput has the same shape as convProbeLines, so Go could
+// convert it whole; the default must still walk it, to empty nil slices and
+// leave computed fields alone.
+type convProbeLinesOutput struct {
+	Lines []string `json:"lines"`
+	Note  string   `json:"note" ems:"computed"`
+}
+
+type convProbeAddrOutput struct {
+	Addr convProbeLinesOutput `json:"addr"`
+}
+
+func TestDefaultModelToDto_SameShapeNestedStruct_IsCopiedFieldByField(t *testing.T) {
+	ops := entityManagementInterfaces.NewTypedEntityOps(
+		entityManagementInterfaces.TypedEntityConverters[convProbeAddrModel, struct{}, convProbeEdit, convProbeAddrOutput]{})
+
+	out, err := ops.ConvertModelToDto(&convProbeAddrModel{Addr: convProbeLines{Note: "from the model"}})
+	require.NoError(t, err)
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+
+	assert.Equal(t, `{"addr":{"lines":[],"note":""}}`, string(raw))
+}

@@ -172,16 +172,18 @@ func copyBetween(dstT, srcT reflect.Type, pairing fieldPairing) valueCopy {
 	// ConvertibleTo also turns an int into a one-rune string: refuse any
 	// conversion to or from a string.
 	convertible := srcT.ConvertibleTo(dstT) && (dstT.Kind() == reflect.String) == (srcT.Kind() == reflect.String)
+	// A struct with no exported field (time.Time, type Day time.Time) can only
+	// convert as a whole. Any other struct is walked even when Go could
+	// convert it, so nil slices inside become [] and computed fields stay zero.
+	opaqueStructs := bothStructs && len(namedFields(dstT)) == 0
 	switch {
 	case bothSlices:
 		return copySlice(dstT, srcT, pairing)
 	case !bothSlices && dstT == srcT:
 		return func(dst, src reflect.Value) { dst.Set(src) }
-	// A named struct type (type Day time.Time) converts as a whole: walking
-	// its fields would find none exported and copy a silent zero.
-	case !bothSlices && dstT != srcT && convertible:
+	case !bothSlices && dstT != srcT && convertible && (!bothStructs || opaqueStructs):
 		return func(dst, src reflect.Value) { dst.Set(src.Convert(dstT)) }
-	case !bothSlices && dstT != srcT && !convertible && bothStructs:
+	case !bothSlices && dstT != srcT && bothStructs && !opaqueStructs:
 		return copyStruct(dstT, srcT, pairing)
 	}
 	panic(fmt.Sprintf("default converter: cannot copy %s into %s", srcT, dstT))
