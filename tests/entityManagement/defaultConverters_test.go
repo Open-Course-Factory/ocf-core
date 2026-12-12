@@ -240,3 +240,17 @@ func TestDefaultDtoToMap_PatchWritesOnlySentFieldsUnderTheirColumns(t *testing.T
 	assert.Equal(t, "changed", stored.Note)
 	assert.False(t, stored.Active)
 }
+
+func TestDefaultDtoToMap_ExtraAddsKeysThatAreNotColumns(t *testing.T) {
+	ops := entityManagementInterfaces.NewTypedEntityOps(
+		entityManagementInterfaces.TypedEntityConverters[convProbeModel, convProbeCreate, convProbeEdit, convProbeOutput]{
+			DtoToMap: entityManagementInterfaces.DefaultDtoToMap[convProbeEdit, convProbeModel](),
+			Extra:    func(_ convProbeEdit, updates map[string]any) { updates["mode"] = "draft" },
+		})
+	title := "New"
+
+	updates, err := ops.ConvertEditDtoToMap(convProbeEdit{Title: &title})
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string]any{"title": "New", "mode": "draft"}, updates)
+}

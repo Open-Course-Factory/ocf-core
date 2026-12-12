@@ -21,6 +21,9 @@ type TypedEntityConverters[M any, C any, E any, O any] struct {
 	// After runs once DtoToModel has built the model, for defaults and
 	// nested rows a field-by-field copy cannot set.
 	After func(C, *M)
+	// Extra adds to the update map the keys that are not columns of M, once
+	// DtoToMap has filled the columns.
+	Extra func(E, map[string]any)
 }
 
 // TypedEntityRegistration holds the full registration config for an entity.

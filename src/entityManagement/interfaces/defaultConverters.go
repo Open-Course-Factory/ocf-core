@@ -22,9 +22,11 @@ type fieldPair struct {
 	srcType  reflect.Type
 }
 
-// withDefaultConverters fills each nil converter with one derived from field
-// names. The reflection plan is built here, once per entity at registration,
-// and panics on a field it cannot map so the mistake stops the boot.
+// withDefaultConverters fills a nil output or create converter with one
+// derived from field names, then wraps Extra and After. The reflection plan is
+// built here, once per entity at registration, and panics on a field it cannot
+// map so the mistake stops the boot. A nil DtoToMap stays nil: see
+// DefaultDtoToMap.
 func withDefaultConverters[M any, C any, E any, O any](c TypedEntityConverters[M, C, E, O]) TypedEntityConverters[M, C, E, O] {
 	if c.ModelToDto == nil {
 		c.ModelToDto = defaultModelToDto[M, O]()
@@ -34,7 +36,10 @@ func withDefaultConverters[M any, C any, E any, O any](c TypedEntityConverters[M
 	if c.DtoToModel == nil && reflect.TypeFor[C]().NumField() > 0 {
 		c.DtoToModel = defaultDtoToModel[C, M]()
 	}
-	if c.After != nil && c.DtoToModel != nil {
+	if c.Extra != nil {
+		c.DtoToMap = runExtra(c.DtoToMap, c.Extra)
+	}
+	if c.After != nil {
 		c.DtoToModel = runAfter(c.DtoToModel, c.After)
 	}
 	return c
@@ -113,7 +118,25 @@ func parseModelSchema[M any]() *schema.Schema {
 	return model
 }
 
+// runExtra panics without a base converter: the generic PATCH fallback would
+// skip Extra in silence.
+func runExtra[E any](build func(E) map[string]any, extra func(E, map[string]any)) func(E) map[string]any {
+	if build == nil {
+		panic(fmt.Sprintf("default converter: Extra on %s needs a DtoToMap, such as DefaultDtoToMap", reflect.TypeFor[E]()))
+	}
+	return func(input E) map[string]any {
+		updates := build(input)
+		extra(input, updates)
+		return updates
+	}
+}
+
+// runAfter panics without a base converter: an entity with no create DTO
+// fields would never run it.
 func runAfter[C any, M any](build func(C) *M, after func(C, *M)) func(C) *M {
+	if build == nil {
+		panic(fmt.Sprintf("default converter: After needs a DtoToModel, or a create DTO %s with fields", reflect.TypeFor[C]()))
+	}
 	return func(input C) *M {
 		model := build(input)
 		after(input, model)
