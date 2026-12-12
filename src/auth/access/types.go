@@ -37,6 +37,9 @@ type AccessRule struct {
 	Field   string         `json:"field,omitempty"`    // For EntityOwner: ownership field (e.g., "UserID")
 	MinRole string         `json:"min_role,omitempty"` // For GroupRole/OrgRole: minimum required role
 	Param   string         `json:"param,omitempty"`    // For GroupRole/OrgRole: URL param containing the ID
+	// Description states an entity's declared rule in a sentence (Rule.Describe),
+	// for the permissions page. Empty for rules derived from Roles.
+	Description string `json:"description,omitempty"`
 }
 
 // Platform role names used as RoutePermission.Role values. They match the

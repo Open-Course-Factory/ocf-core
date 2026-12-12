@@ -584,6 +584,8 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 		appUtils.Debug("Entity %s registered without Swagger documentation", name)
 	}
 
+	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
+
 	// Store entity roles for security admin panel
 	service.entityRoles[name] = reg.Roles
 
