@@ -37,6 +37,10 @@ type TemplateLayer struct {
 	File string   `gorm:"type:varchar(255);not null;default:''"`
 	Size int64    `gorm:"not null;default:0"`
 	On   []string `gorm:"type:text;serializer:json"`
+	// SHA256 is the layer's whole SHA-256, hex, which the page checks the
+	// bytes against before it mounts them: the bucket is writable by the
+	// build service's key. Empty from a service that does not give it.
+	SHA256 string `gorm:"column:sha256;type:varchar(64);not null;default:''"`
 }
 
 func (b TemplateBuild) GetBaseModel() entityManagementModels.BaseModel { return b.BaseModel }
@@ -64,7 +68,7 @@ func RecordTemplateBuild(db *gorm.DB, hash, backend, status, message string) err
 // RecordTemplateLayer is RecordTemplateBuild for a build that is a layer.
 func RecordTemplateLayer(db *gorm.DB, hash, backend, status, message string, layer TemplateLayer) error {
 	build := TemplateBuild{Hash: hash, Backend: backend, Status: status, Message: message, Layer: layer}
-	updated := []string{"status", "message", "updated_at", "layer_file", "layer_size", "layer_on"}
+	updated := []string{"status", "message", "updated_at", "layer_file", "layer_size", "layer_on", "layer_sha256"}
 	if status == TemplateBuildBuilding {
 		updated = append(updated, "created_at")
 	}

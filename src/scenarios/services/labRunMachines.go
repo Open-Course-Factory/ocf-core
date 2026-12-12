@@ -301,7 +301,7 @@ func templateLayerToBoot(db *gorm.DB, terminal terminalModels.Terminal) *dto.Tem
 	if build == nil || build.Layer.File == "" {
 		return nil
 	}
-	return &dto.TemplateLayer{URL: layersURL + "/" + build.Layer.File, Size: build.Layer.Size, On: build.Layer.On}
+	return &dto.TemplateLayer{URL: layersURL + "/" + build.Layer.File, Size: build.Layer.Size, On: build.Layer.On, SHA256: build.Layer.SHA256}
 }
 
 // hasLabCable is whether one of nics plugs into a lab switch, not the internet.

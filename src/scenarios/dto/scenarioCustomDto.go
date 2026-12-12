@@ -895,6 +895,9 @@ type TemplateLayer struct {
 	URL  string   `json:"url"`
 	Size int64    `json:"size"`
 	On   []string `json:"on"`
+	// SHA256 is the file's whole SHA-256 (hex): the page refuses to mount
+	// bytes that do not match. Absent for a layer built before it was kept.
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // RunLabNIC is one cable of a machine of a lab run, on the interface named
