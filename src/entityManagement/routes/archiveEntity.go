@@ -35,17 +35,6 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 				return
 			}
 
-			// The no-op path (already in the requested state) runs no hook,
-			// so the read rule must keep the row from a caller outside it.
-			readable, err := genericController{db: db}.declaredReadAdmitsByID(ctx, entityName, id)
-			if authErrors.HandleError(http.StatusInternalServerError, err, ctx) {
-				return
-			}
-			if !readable {
-				authErrors.HandleError(http.StatusNotFound, &authErrors.APIError{ErrorMessage: "Entity Not Found"}, ctx)
-				return
-			}
-
 			var at *time.Time
 			if archive {
 				now := time.Now()

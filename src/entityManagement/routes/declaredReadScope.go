@@ -47,13 +47,3 @@ func (genericController genericController) declaredReadAdmits(ctx *gin.Context, 
 	err := scope(genericController.db.Model(entity).Where(statement.Table+".id = ?", id)).Count(&matches).Error
 	return matches > 0, err
 }
-
-// declaredReadAdmitsByID is declaredReadAdmits for a route that has not
-// loaded the row: the entity's registered model stands in for it.
-func (genericController genericController) declaredReadAdmitsByID(ctx *gin.Context, entityName string, id uuid.UUID) (bool, error) {
-	ops, ok := ems.GlobalEntityRegistrationService.GetEntityOps(entityName)
-	if !ok {
-		return true, nil // not a typed entity: SetArchived refuses it anyway
-	}
-	return genericController.declaredReadAdmits(ctx, entityName, id, ops.NewModelInstance())
-}
