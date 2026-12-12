@@ -183,3 +183,14 @@ func TestDeclaredReadScope_CursorList_HidesOtherUsersRows(t *testing.T) {
 	assert.Equal(t, "A one", page.Data[0].Label)
 	assert.EqualValues(t, 1, page.Total)
 }
+
+// An ID is matched whole and case-sensitively in an owner array: "user_A"
+// is not a pattern for "user-A", and "USER-A" is another user.
+func TestDeclaredReadScope_ArrayOwner_MatchesTheExactID(t *testing.T) {
+	db := registerReadRuleNote(t, rules.Owner("OwnerIDs"))
+	seedReadRuleNote(t, db, "user-A", "A one")
+	seedReadRuleNote(t, db, "USER-A", "upper")
+
+	assert.Equal(t, []string{"A one"}, listReadRuleNoteLabels(t, readRuleNoteRouter(db, "user-A", "member")))
+	assert.Empty(t, listReadRuleNoteLabels(t, readRuleNoteRouter(db, "user_A", "member")))
+}
