@@ -499,6 +499,25 @@ func TestResumeRebuild_ScriptFails_RestoresOldTerminalAndDeletesNewOne(t *testin
 		"the half-built terminal is deleted, and only it; deleted=%v", tt.deletedSessions())
 }
 
+// A rebuild whose build window will not close is a failed rebuild like any
+// other: the run goes back to its old terminal and the new one is deleted, so
+// no progress is lost.
+func TestResumeRebuild_BuildWindowStaysOpen_RestoresOldTerminalAndDeletesNewOne(t *testing.T) {
+	f := seedResumableRun(t, "resume-window-open", resumeSeed{})
+	tt := newPreviewTTBackend(t)
+	tt.refuseBuildComplete = true
+
+	w := resumeRun(t, f)
+	resp, run := rebuiltRun(t, f, w)
+
+	assert.Equal(t, "active", run.Status, "the run is not lost to a failed rebuild")
+	require.NotNil(t, run.TerminalSessionID)
+	assert.Equal(t, f.oldTerminal, *run.TerminalSessionID)
+	assert.Eventually(t, func() bool {
+		return assert.ObjectsAreEqual([]string{resp.TerminalSessionID}, tt.deletedSessions())
+	}, 5*time.Second, 10*time.Millisecond, "deleted=%v", tt.deletedSessions())
+}
+
 // Abandon wins over a replay in flight: the build stops before its next
 // script and the new terminal goes, since nobody is coming back to it.
 func TestResumeRebuild_AbandonedMidReplay_StopsAndDeletesNewTerminal(t *testing.T) {
