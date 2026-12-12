@@ -20,6 +20,11 @@ func registerPageExtensions[M entityManagementInterfaces.EntityModel, C any, E a
 	if reg.Computed != nil {
 		service.computed[name] = eraseComputed(name, reg.Computed)
 	}
+	for param, filter := range reg.Filters {
+		if filter.Scope == nil {
+			panic(fmt.Sprintf("entity %s: filter %q has no Scope", name, param))
+		}
+	}
 	if len(reg.Filters) > 0 {
 		service.filters[name] = reg.Filters
 	}

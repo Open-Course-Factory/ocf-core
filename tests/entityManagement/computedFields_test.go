@@ -230,3 +230,24 @@ func TestFilters_EmptyParameter_IsIgnoredLikeAnEmptyColumnFilter(t *testing.T) {
 	assert.False(t, scoped)
 	assert.Equal(t, int64(1), page.Total)
 }
+
+func TestFilters_CursorPage_IsScopedToo(t *testing.T) {
+	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.Filters = nameStartsWithFilter()
+	})
+	env.create(t, "apple", "apricot", "banana")
+
+	var page computedPage
+	env.get(t, computedBasePath+"?cursor=&name=ap", &page)
+
+	assert.Len(t, page.Data, 2)
+	assert.Equal(t, int64(2), page.Total)
+}
+
+func TestFilters_WithoutScope_PanicsAtRegistration(t *testing.T) {
+	assert.Panics(t, func() {
+		setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+			reg.Filters = map[string]entityManagementInterfaces.Filter{"name": {Doc: "no scope"}}
+		})
+	})
+}
