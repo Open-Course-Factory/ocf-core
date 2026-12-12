@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	access "soli/formations/src/auth/access"
@@ -66,4 +67,10 @@ func describeOperation(entityName, method string, roles entityManagementInterfac
 // Access without one offers no archiving to anyone.
 func offersArchive(declared *access.EntityAccess) bool {
 	return declared == nil || declared.RuleFor("PATCH") != nil
+}
+
+// GetAllDeclaredAccess returns the Access declaration of every entity that has
+// one, keyed by entity name.
+func (s *EntityRegistrationService) GetAllDeclaredAccess() map[string]*access.EntityAccess {
+	return maps.Clone(s.declaredAccess)
 }

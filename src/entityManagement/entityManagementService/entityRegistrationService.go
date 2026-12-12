@@ -58,6 +58,7 @@ type EntityRegistrationService struct {
 	archivable          map[string]bool
 	computed            map[string]ComputedFields
 	filters             map[string]map[string]entityManagementInterfaces.Filter
+	declaredAccess      map[string]*access.EntityAccess
 }
 
 func NewEntityRegistrationService() *EntityRegistrationService {
@@ -78,6 +79,7 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 		archivable:          make(map[string]bool),
 		computed:            make(map[string]ComputedFields),
 		filters:             make(map[string]map[string]entityManagementInterfaces.Filter),
+		declaredAccess:      make(map[string]*access.EntityAccess),
 	}
 }
 
@@ -100,6 +102,7 @@ func (s *EntityRegistrationService) Reset() {
 	s.archivable = make(map[string]bool)
 	s.computed = make(map[string]ComputedFields)
 	s.filters = make(map[string]map[string]entityManagementInterfaces.Filter)
+	s.declaredAccess = make(map[string]*access.EntityAccess)
 }
 
 // UnregisterEntity removes all registrations for a specific entity
@@ -121,6 +124,7 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 	delete(s.archivable, name)
 	delete(s.computed, name)
 	delete(s.filters, name)
+	delete(s.declaredAccess, name)
 }
 
 func (s *EntityRegistrationService) RegisterEntityInterface(name string, entityType any) {
@@ -594,6 +598,9 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	}
 
 	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
+	if reg.Access != nil {
+		service.declaredAccess[name] = reg.Access
+	}
 
 	// Store entity roles for security admin panel
 	service.entityRoles[name] = reg.Roles

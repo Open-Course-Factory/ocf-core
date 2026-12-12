@@ -6,6 +6,9 @@ type Rule interface {
 	// AdmitsMembers says whether a plain member can ever pass: the member's
 	// Casbin policy for the operation is derived from it.
 	AdmitsMembers() bool
+	// AdmitsAnonymous says whether a caller without a token can pass: the
+	// operation's route then identifies the caller instead of requiring a login.
+	AdmitsAnonymous() bool
 	// Describe states the rule for the permissions page, in the AccessRule
 	// vocabulary that page and Layer 2 already speak.
 	Describe() AccessRule

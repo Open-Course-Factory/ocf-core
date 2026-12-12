@@ -12,6 +12,8 @@ func Public() access.Rule { return public{} }
 
 func (public) AdmitsMembers() bool { return true }
 
+func (public) AdmitsAnonymous() bool { return true }
+
 func (public) Describe() access.AccessRule {
 	return access.AccessRule{Type: access.Public, Description: "Anyone, without logging in"}
 }
@@ -22,6 +24,8 @@ type anyMember struct{}
 func AnyMember() access.Rule { return anyMember{} }
 
 func (anyMember) AdmitsMembers() bool { return true }
+
+func (anyMember) AdmitsAnonymous() bool { return false }
 
 // Describe keeps today's "public" type, which Layer 2 and the permissions page
 // read as "the Casbin role check is enough".
@@ -35,6 +39,8 @@ type adminOnly struct{}
 func AdminOnly() access.Rule { return adminOnly{} }
 
 func (adminOnly) AdmitsMembers() bool { return false }
+
+func (adminOnly) AdmitsAnonymous() bool { return false }
 
 func (adminOnly) Describe() access.AccessRule {
 	return access.AccessRule{Type: access.AdminOnly, Description: "Platform administrators only"}

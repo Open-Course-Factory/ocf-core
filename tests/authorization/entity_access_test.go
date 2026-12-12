@@ -115,3 +115,25 @@ func TestRegisterTypedEntity_ArchivableWithoutUpdateRule_OffersNoArchiveAction(t
 	assert.Empty(t, ems.GlobalEntityRegistrationService.GetActions("AccessThing"))
 	assert.Empty(t, access.RouteRegistry.GetReference().Categories)
 }
+
+func openSwaggerConfig() *entityManagementInterfaces.EntitySwaggerConfig {
+	open := func() *entityManagementInterfaces.SwaggerOperation {
+		return &entityManagementInterfaces.SwaggerOperation{Summary: "documented", Security: false}
+	}
+	return &entityManagementInterfaces.EntitySwaggerConfig{Tag: "access-things", GetAll: open(), GetOne: open(), Create: open(), Update: open(), Delete: open()}
+}
+
+func TestRegisterDocumentedRoutes_Access_LoginFollowsRulesNotSwagger(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access:        &access.EntityAccess{Read: rules.Public(), Write: rules.AdminOnly()},
+		SwaggerConfig: openSwaggerConfig(),
+	})
+
+	assert.Equal(t, map[string]string{
+		"GET /access-things":        "identify",
+		"GET /access-things/:id":    "identify",
+		"POST /access-things":       "login",
+		"PATCH /access-things/:id":  "login",
+		"DELETE /access-things/:id": "login",
+	}, mountedEntityRoutes(t))
+}
