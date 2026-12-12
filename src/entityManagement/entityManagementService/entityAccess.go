@@ -92,3 +92,32 @@ func declaredMemberWritesWithoutBeforeHook(entityName string, declared access.En
 	}
 	return unguarded
 }
+
+// documentDeclaredAccess makes an Access entity's Swagger tell what its rules
+// enforce: an operation without a rule is not mounted, so it is not documented,
+// and an operation needs a token unless its rule admits anonymous callers.
+func documentDeclaredAccess(config *entityManagementInterfaces.EntitySwaggerConfig, declared access.EntityAccess) {
+	if config == nil {
+		return
+	}
+	for _, op := range []struct {
+		method    string
+		operation **entityManagementInterfaces.SwaggerOperation
+	}{
+		{"GET", &config.GetAll},
+		{"GET", &config.GetOne},
+		{"POST", &config.Create},
+		{"PATCH", &config.Update},
+		{"DELETE", &config.Delete},
+	} {
+		if *op.operation == nil {
+			continue
+		}
+		rule := declared.RuleFor(op.method)
+		if rule == nil {
+			*op.operation = nil
+			continue
+		}
+		(*op.operation).Security = !rule.AdmitsAnonymous()
+	}
+}

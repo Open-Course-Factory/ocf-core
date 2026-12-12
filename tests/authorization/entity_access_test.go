@@ -12,6 +12,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	"soli/formations/src/entityManagement/swagger"
 )
 
 type AccessThing struct {
@@ -145,4 +146,25 @@ func TestMemberWritesWithoutBeforeHook_AccessWithoutSwaggerConfig_ReportsMemberW
 
 	assert.Equal(t, []string{"AccessThing PATCH", "AccessThing POST"},
 		ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
+}
+
+func TestGenerateOpenAPISpec_Access_DocumentsMountedOperationsAndTheirLogin(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access:        &access.EntityAccess{Read: rules.Public(), Create: rules.AdminOnly()},
+		SwaggerConfig: openSwaggerConfig(),
+	})
+
+	paths := swagger.NewDocumentationGenerator().GenerateOpenAPISpec()["paths"].(map[string]any)
+	documented := map[string]bool{}
+	for path, item := range paths {
+		for method, op := range item.(map[string]any) {
+			_, bearer := op.(map[string]any)["security"]
+			documented[method+" "+path] = bearer
+		}
+	}
+	assert.Equal(t, map[string]bool{
+		"get /access-things":      false,
+		"get /access-things/{id}": false,
+		"post /access-things":     true,
+	}, documented)
 }
