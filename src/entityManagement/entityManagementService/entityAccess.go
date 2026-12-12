@@ -76,6 +76,11 @@ func offersArchive(declared *access.EntityAccess) bool {
 	return declared == nil || declared.RuleFor("PATCH") != nil
 }
 
+// GetDeclaredAccess returns an entity's Access declaration, or nil.
+func (s *EntityRegistrationService) GetDeclaredAccess(name string) *access.EntityAccess {
+	return s.declaredAccess[name]
+}
+
 // GetAllDeclaredAccess returns the Access declaration of every entity that has
 // one, keyed by entity name.
 func (s *EntityRegistrationService) GetAllDeclaredAccess() map[string]*access.EntityAccess {

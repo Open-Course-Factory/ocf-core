@@ -33,12 +33,6 @@ func (f *OwnerArrayFilter) Matches(key string, value any) bool {
 }
 
 // Apply restricts the query to rows whose owner_ids array contains userID.
-//
-// Postgres uses the array-overlap operator. SQLite (and any non-postgres
-// dialect) stores pq.StringArray as the literal `{"<uuid>"}`, so a LIKE on the
-// double-quoted element reproduces the containment test. UUIDs contain none of
-// the LIKE metacharacters (`%`, `_`) nor a `"`, so no escaping is required and
-// no injection is possible through userID here.
 func (f *OwnerArrayFilter) Apply(
 	query *gorm.DB,
 	key string,
@@ -51,11 +45,18 @@ func (f *OwnerArrayFilter) Apply(
 		// the global unscoped set.
 		return query.Where("1 = 0")
 	}
-	const col = "owner_ids" // BaseModel.OwnerIDs array column
-	switch query.Dialector.Name() {
-	case "postgres":
-		return query.Where(col+" && ARRAY[?]", userID)
-	default:
-		return query.Where(col+" LIKE ?", `%"`+userID+`"%`) // matches {"<uuid>"} on sqlite
+	return ArrayColumnContains(query, "owner_ids", userID) // BaseModel.OwnerIDs array column
+}
+
+// ArrayColumnContains restricts the query to rows whose text-array column
+// holds value. Postgres uses the array-overlap operator. SQLite (and any
+// non-postgres dialect) stores pq.StringArray as the literal `{"<uuid>"}`, so a
+// LIKE on the double-quoted element reproduces the containment test; value
+// must therefore be an ID carrying no `%`, `_` or `"`. column is SQL text: pass
+// a schema-derived name, never caller input.
+func ArrayColumnContains(query *gorm.DB, column, value string) *gorm.DB {
+	if query.Dialector.Name() == "postgres" {
+		return query.Where(column+" && ARRAY[?]", value)
 	}
+	return query.Where(column+" LIKE ?", `%"`+value+`"%`)
 }
