@@ -102,6 +102,9 @@ type ScenarioParticipation struct {
 	StepsCompleted int      `json:"steps_completed"`
 	StepsTotal     int      `json:"steps_total"`
 	VerifyAttempts int      `json:"verify_attempts"`
+	// SelfReported: the run's checks ran on a machine the learner held
+	// (ScenarioSession.SelfReported): its result is their own word.
+	SelfReported bool `json:"self_reported"`
 }
 
 // classPeriodScope is a class over a date range, until training sessions exist.
@@ -373,6 +376,7 @@ func scenarioParticipationOf(run models.ScenarioSession, scenario models.Scenari
 		Grade:      run.Grade,
 		StepsTotal: len(scenario.Steps),
 	}
+	row.SelfReported = run.SelfReported
 	for _, step := range run.StepProgress {
 		row.VerifyAttempts += step.VerifyAttempts
 		if step.Status == "completed" {
