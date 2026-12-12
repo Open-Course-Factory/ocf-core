@@ -615,6 +615,12 @@ func (t *MachineTemplate) AcceptsOsType(osType string) bool {
 	return t.OsType == "" || t.OsType == osType
 }
 
+// BuildsOn is whether a runtime that can do c builds the template's machine:
+// a virtual machine needs VMs, extra disks need ExtraDisks.
+func (t *MachineTemplate) BuildsOn(c terminalModels.Capabilities) bool {
+	return (t.InstanceKind != InstanceKindVM || c.VMs) && (len(t.Disks) == 0 || c.ExtraDisks)
+}
+
 // RunsOnImage is whether the template runs on image. A template that names
 // images (CompatibleInstanceTypes) runs on one of them, or on any image of
 // one's package family (its own os_type, else the template's): a server's
