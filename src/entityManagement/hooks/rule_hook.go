@@ -17,21 +17,22 @@ type ruleHook struct {
 
 var writeHookMethods = map[HookType]string{BeforeCreate: "POST", BeforeUpdate: "PATCH", BeforeDelete: "DELETE"}
 
-// NewRuleHook guards each declared write whose rule narrows who passes. A rule
-// of the "public" type (any member, or anyone) gets no hook: it would refuse
-// no member, and MemberWritesWithoutBeforeHook must keep reporting such a
-// write as unguarded.
+// NewRuleHook guards each declared write whose rule narrows who passes. Only a
+// rule that says it admits every member (access.AdmitsEveryMember: AnyMember,
+// Public) gets no hook: it would refuse no member, and
+// MemberWritesWithoutBeforeHook must keep reporting such a write as
+// unguarded. Any other rule, custom ones included, is guarded.
 func NewRuleHook(entityName string, declared access.EntityAccess) Hook {
 	rules := map[HookType]access.Rule{}
 	for hookType, method := range writeHookMethods {
-		if rule := declared.RuleFor(method); rule != nil && rule.Describe().Type != access.Public {
+		if rule := declared.RuleFor(method); rule != nil && !access.AdmitsEveryMember(rule) {
 			rules[hookType] = rule
 		}
 	}
 	return &ruleHook{entityName: entityName, rules: rules}
 }
 
-func (h *ruleHook) GetName() string { return h.entityName + "RuleHook" }
+func (h *ruleHook) GetName() string { return RuleHookName(h.entityName) }
 
 func (h *ruleHook) GetEntityName() string { return h.entityName }
 
