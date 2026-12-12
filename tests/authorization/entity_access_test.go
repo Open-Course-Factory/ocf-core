@@ -260,3 +260,14 @@ func TestMemberWritesWithoutBeforeHook_RuleHooksWired_ReportsOnlyWritesOpenToEve
 
 	assert.Equal(t, []string{"AccessThing POST"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }
+
+func TestMemberWritesWithoutBeforeHook_MemberCreatesAdminUpdates_RuleHookGuardsTheCreatorGrant(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Create: rules.AnyMember(), Update: rules.AdminOnly()},
+	})
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
+	ems.RegisterOwnershipHooks(nil)
+
+	assert.Equal(t, []string{"AccessThing POST"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
+}
