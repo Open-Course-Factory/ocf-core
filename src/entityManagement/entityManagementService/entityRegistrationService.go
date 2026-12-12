@@ -605,7 +605,7 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	if reg.Archivable {
 		assertModelIsArchivable[M](name)
 		service.RegisterArchivable(name, true)
-		reg.Actions = append(reg.Actions, archiveActions(name, reg.Roles, reg.OwnershipConfig, *new(O))...)
+		reg.Actions = append(reg.Actions, archiveActions(name, reg.Roles, reg.OwnershipConfig, reg.Access, *new(O))...)
 	}
 
 	// Store custom actions and set up their Layer 1 / Layer 2 access policies.
@@ -674,12 +674,12 @@ func SetArchiveActionHandlerFactory(f func(entityName string, archive bool) enti
 // Role and Access are derived from the entity's PATCH permission: whoever may
 // update the row may archive it, at both layers. Entity-specific refusals
 // belong in a BeforeArchive hook.
-func archiveActions(entityName string, roles entityManagementInterfaces.EntityRoles, ownership *access.OwnershipConfig, responseDto any) []entityManagementInterfaces.ActionConfig {
+func archiveActions(entityName string, roles entityManagementInterfaces.EntityRoles, ownership *access.OwnershipConfig, declared *access.EntityAccess, responseDto any) []entityManagementInterfaces.ActionConfig {
 	role := access.RoleAdministrator
 	if memberHasMethod(roles, "PATCH") {
 		role = access.RoleMember
 	}
-	accessRule := deriveAccessRule(roles, "PATCH", entityName, ownership)
+	accessRule := describeOperation(entityName, "PATCH", roles, ownership, declared)
 
 	action := func(name, description string, archive bool) entityManagementInterfaces.ActionConfig {
 		return entityManagementInterfaces.ActionConfig{
