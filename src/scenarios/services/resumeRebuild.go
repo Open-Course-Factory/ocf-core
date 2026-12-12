@@ -31,7 +31,8 @@ func RunOrganization(terminal *terminalModels.Terminal, scenario *models.Scenari
 var ErrRunNotRebuildable = errors.New("run cannot be rebuilt")
 
 // ReattachRunToNewTerminal moves a rebuildable run from oldTerminalID, whose
-// container is gone, onto newTerminalID and rebuilds its world there in the
+// container is gone or which goes on elsewhere (continue on servers), onto
+// newTerminalID, on the runtime that holds it, and rebuilds its world there in the
 // background: the scenario's setup, then every step's background script
 // through the current step, with the flags the run already holds. Progress,
 // hints and score are not touched. The returned run is provisioning, in phase
@@ -46,6 +47,7 @@ func (s *ScenarioSessionService) ReattachRunToNewTerminal(sessionID uuid.UUID, o
 			sessionID, oldTerminalID, []string{statusActive, statusInProgress}).
 		Updates(map[string]any{
 			"terminal_session_id":      newTerminalID,
+			"machine":                  MachineOfTerminal(newTerminalID),
 			"status":                   statusProvisioning,
 			"provisioning_phase":       provisioningPhaseReplay,
 			"rebuild_from_terminal_id": oldTerminalID,

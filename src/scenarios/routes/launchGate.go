@@ -30,6 +30,9 @@ const (
 	// launchOnIdleAccount judges it as if the learner ran nothing else:
 	// whether the lab fits them at all, whatever they stop.
 	launchOnIdleAccount
+	// launchMovingRun judges the learner's open run going on elsewhere: as
+	// launchNow, but that run is the one launched, not one in the way.
+	launchMovingRun
 )
 
 // launchRequest is one learner's launch of one lab, as judgeLaunch weighs it.

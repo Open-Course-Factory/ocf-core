@@ -1431,6 +1431,108 @@ func (sc *scenarioLaunchController) rebuildRun(ctx *gin.Context, run *models.Sce
 	ctx.JSON(http.StatusOK, sc.launchResponse(rebuilding))
 }
 
+// ContinueOnServers godoc
+// @Summary Continue a browser run on the servers
+// @Description Moves the caller's open run from a runtime on their device (the browser) to the servers, in the same attempt: the lab is judged as a launch from a device that cannot run it, a new run is built on the servers through the current step, validated steps and flags are kept, and the device's machines end. A lab that runs in the browser only is refused (local_machine_unavailable), as is a run not on the device (not_on_device).
+// @Tags scenario-sessions
+// @Produce json
+// @Param id path string true "Scenario session ID"
+// @Success 200 {object} dto.LaunchScenarioResponse
+// @Failure 402 {object} errors.APIError
+// @Failure 403 {object} errors.APIError
+// @Failure 404 {object} errors.APIError
+// @Failure 409 {object} errors.APIError
+// @Failure 422 {object} errors.APIError
+// @Router /scenario-sessions/{id}/continue-on-servers [post]
+// @Security BearerAuth
+func (sc *scenarioLaunchController) ContinueOnServers(ctx *gin.Context) {
+	run, ok := sc.ownOpenRun(ctx)
+	if !ok {
+		return
+	}
+	if !terminalModels.RuntimeCapabilities(run.Machine, false).NeedsDeviceFit {
+		ctx.JSON(http.StatusConflict, gin.H{"error_code": http.StatusConflict,
+			"error_message": "This run does not run on your device: it has nowhere else to go.", "reason": reasonNotOnDevice})
+		return
+	}
+	var scenario models.Scenario
+	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&scenario, run.ScenarioID).Error; err != nil {
+		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
+		return
+	}
+	orgID := sc.runOrganization(run, &scenario)
+	planResult, ok := sc.resolveTerminalPlan(ctx, run.UserID, orgID)
+	if !ok {
+		return
+	}
+	placement, refusal, err := sc.judgeLaunch(launchRequest{
+		UserID: run.UserID, Scenario: &scenario, OrgID: orgID, Plan: planResult,
+		LocalUnavailable: "device", Horizon: launchMovingRun,
+	})
+	if err != nil {
+		slog.Error("failed to judge a run going on on the servers", "session_id", run.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to continue the run on the servers")
+		return
+	}
+	if refusal != nil {
+		refusal.respond(ctx)
+		return
+	}
+	sc.moveRun(ctx, run, &scenario, placement.Provisioning, orgID, planResult.Plan)
+}
+
+// reasonNotOnDevice refuses moving a run that does not run on the learner's
+// device (Capabilities.NeedsDeviceFit).
+const reasonNotOnDevice = "not_on_device"
+
+// ownOpenRun is the caller's run named in the path, open: it answers and
+// reports false otherwise.
+func (sc *scenarioLaunchController) ownOpenRun(ctx *gin.Context) (*models.ScenarioSession, bool) {
+	sessionID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		errors.Respond(ctx, http.StatusBadRequest, "Invalid session ID")
+		return nil, false
+	}
+	var run models.ScenarioSession
+	if err := sc.db.First(&run, "id = ?", sessionID).Error; err != nil || run.UserID != ctx.GetString("userId") {
+		errors.Respond(ctx, http.StatusNotFound, "Session not found")
+		return nil, false
+	}
+	if run.TerminalSessionID == nil || !slices.Contains([]string{"active", "in_progress"}, run.Status) {
+		respondRunOver(ctx)
+		return nil, false
+	}
+	return &run, true
+}
+
+// moveRun builds run anew from provisioning, reattaches it there with its
+// progress, and ends the machines it leaves.
+func (sc *scenarioLaunchController) moveRun(ctx *gin.Context, run *models.ScenarioSession, scenario *models.Scenario,
+	provisioning services.ScenarioProvisioning, orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) {
+	terminalResp, ok := sc.provisionScenarioTerminal(ctx, run.UserID, scenario, run.Locale, provisioning, orgID, plan)
+	if !ok {
+		return
+	}
+	left := *run.TerminalSessionID
+	moved, err := sc.sessionService.ReattachRunToNewTerminal(run.ID, left, terminalResp.SessionID)
+	if err != nil {
+		if delErr := sc.terminalService.DeleteSession(terminalResp.SessionID); delErr != nil {
+			slog.Warn("failed to delete the terminal of a refused move", "terminal_session_id", terminalResp.SessionID, "err", delErr)
+		}
+		if stderrors.Is(err, services.ErrRunNotRebuildable) {
+			sc.respondRunChangedUnderResume(ctx, run.ID)
+			return
+		}
+		slog.Error("failed to move a scenario run", "session_id", run.ID, "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to continue the run on the servers")
+		return
+	}
+	if err := sc.terminalService.DeleteSession(left); err != nil {
+		slog.Warn("failed to end the machines a moved run left", "terminal_session_id", left, "err", err)
+	}
+	ctx.JSON(http.StatusOK, sc.launchResponse(moved))
+}
+
 // endRestOfLabRun ends the machines left of the lab run whose terminal is
 // gone, before a rebuild starts another: they would hold their budget for
 // nothing. A lone run's terminal has nothing left to end.
