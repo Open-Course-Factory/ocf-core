@@ -1,7 +1,6 @@
 package services
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -282,7 +281,6 @@ func (s *TeacherDashboardService) getScenarioResults(groupID, scenarioID uuid.UU
 	}
 	gradable := HasGradableStep(steps)
 	for i := range results {
-		results[i].Runtime = cmp.Or(results[i].Runtime, models.ScenarioMachineIncus) // a run of before the column
 		if results[i].Grade == nil && results[i].TotalSteps > 0 && gradable {
 			partialGrade, gerr := ComputeWeightedGrade(s.db, results[i].SessionID)
 			if gerr == nil {
