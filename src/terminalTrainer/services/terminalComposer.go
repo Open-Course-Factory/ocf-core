@@ -624,12 +624,14 @@ func (c *terminalComposer) StartLocalLabRun(userID string, run dto.LabRunInput, 
 	if err != nil {
 		return nil, err
 	}
+	cut, err := c.networkCutFor(userID, orgID, false)
+	if err != nil {
+		return nil, err
+	}
 	labRunID := uuid.NewString()
 	sessions := make([]*models.Terminal, 0, len(run.Machines))
 	for _, machine := range run.Machines {
-		if machine.Session.NetworkDisabled, err = c.networkCutFor(userID, orgID, machine.Session.NetworkDisabled); err != nil {
-			return nil, err
-		}
+		machine.Session.NetworkDisabled = machine.Session.NetworkDisabled || cut
 		session, err := localSessionRow(userID, orgID, userKey, machine.Session, plan)
 		if err != nil {
 			return nil, fmt.Errorf("machine %s: %w", machine.Name, err)
