@@ -254,3 +254,20 @@ func TestDefaultDtoToMap_ExtraAddsKeysThatAreNotColumns(t *testing.T) {
 
 	assert.Equal(t, map[string]any{"title": "New", "mode": "draft"}, updates)
 }
+
+// The hand converter SshKey had ignored an empty name: a PATCH sending
+// {"name": ""} must still leave the stored name alone.
+func TestSshKeyPatch_EmptyName_IsIgnored(t *testing.T) {
+	service := ems.NewEntityRegistrationService()
+	authRegistration.RegisterSshKey(service)
+	ops, ok := service.GetEntityOps("SshKey")
+	require.True(t, ok)
+
+	empty, err := controller.BuildUpdateMap(ops, map[string]any{"name": ""})
+	require.NoError(t, err)
+	renamed, err := controller.BuildUpdateMap(ops, map[string]any{"name": "laptop"})
+	require.NoError(t, err)
+
+	assert.Empty(t, empty)
+	assert.Equal(t, map[string]any{"key_name": "laptop"}, renamed)
+}
