@@ -137,3 +137,12 @@ func TestRegisterDocumentedRoutes_Access_LoginFollowsRulesNotSwagger(t *testing.
 		"DELETE /access-things/:id": "login",
 	}, mountedEntityRoutes(t))
 }
+
+func TestMemberWritesWithoutBeforeHook_AccessWithoutSwaggerConfig_ReportsMemberWrites(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Write: rules.AnyMember(), Delete: rules.AdminOnly()},
+	})
+
+	assert.Equal(t, []string{"AccessThing PATCH", "AccessThing POST"},
+		ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
+}
