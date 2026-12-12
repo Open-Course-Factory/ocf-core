@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -48,6 +49,13 @@ type ScenarioResultItem struct {
 	UserEmail      string    `json:"user_email,omitempty"`
 	Status         string    `json:"status"`
 	Grade          *float64  `json:"grade,omitempty"`
+	// Runtime is where the run ran (models.ScenarioMachineIncus or Local),
+	// MachineReason why when the quota moved it (MachineReasonQuota), and
+	// SelfReported whether its results are the learner's own word: checked
+	// on a machine the learner held.
+	Runtime       string `json:"runtime"`
+	MachineReason string `json:"machine_reason,omitempty"`
+	SelfReported  bool   `json:"self_reported"`
 	// ExamLocked means the learner used their exam attempt on this scenario;
 	// the teacher may allow a retake. RetakeAllowedAt is set on a run that a
 	// retake already released.
@@ -221,6 +229,7 @@ func (s *TeacherDashboardService) getScenarioResults(groupID, scenarioID uuid.UU
 	// Build paginated query
 	query := `
 		SELECT ss.id as session_id, ss.user_id, ss.status, ss.grade, ss.retake_allowed_at, ss.started_at, ss.completed_at, ss.current_step,
+		       ss.machine as runtime, ss.machine_reason, ss.self_reported,
 		       (SELECT COUNT(*) FROM scenario_steps WHERE scenario_id = ss.scenario_id AND deleted_at IS NULL) as total_steps,
 		       (SELECT COUNT(*) FROM scenario_step_progress WHERE session_id = ss.id AND status = 'completed') as completed_steps,
 		       ` + sessionHintsUsedExpr + ` as total_hints_used
@@ -273,6 +282,7 @@ func (s *TeacherDashboardService) getScenarioResults(groupID, scenarioID uuid.UU
 	}
 	gradable := HasGradableStep(steps)
 	for i := range results {
+		results[i].Runtime = cmp.Or(results[i].Runtime, models.ScenarioMachineIncus) // a run of before the column
 		if results[i].Grade == nil && results[i].TotalSteps > 0 && gradable {
 			partialGrade, gerr := ComputeWeightedGrade(s.db, results[i].SessionID)
 			if gerr == nil {

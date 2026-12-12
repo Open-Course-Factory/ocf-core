@@ -99,6 +99,11 @@ type Capabilities struct {
 	// so a finished one is ended to make room for the next.
 	OneLiveRunPerLearner bool
 	NeedsDeviceFit       bool // the learner's device must have room for it
+	// LearnerOwnsMachine is whether the learner owns the machine a run's
+	// checks run on, so could fake any of them: its results are their own
+	// word. The reason an exam or a crash-trap lab never runs there
+	// (services.ErrScenarioNeedsContainer).
+	LearnerOwnsMachine bool
 	// ImageLayers is whether a machine boots a base image plus the layers
 	// it needs, named for the page (the network layer for a cabled machine).
 	ImageLayers bool
@@ -204,6 +209,7 @@ func BrowserCapabilities() Capabilities {
 		InternetRelay:        true,
 		OneLiveRunPerLearner: true,
 		NeedsDeviceFit:       true,
+		LearnerOwnsMachine:   true,
 		ImageLayers:          true,
 		TemplateBuilds:       builds.Enabled(),
 		TemplateLayersURL:    builds.LayersURL,

@@ -306,6 +306,9 @@ func TestLaunchScenario_ByAccountOnAnAllowedPlanFollowsTheBudget(t *testing.T) {
 		assert.Equal(t, models.ScenarioMachineLocal, body["machine"])
 		assert.Equal(t, "quota", body["machine_reason"])
 		assert.Equal(t, 0, rec.calls)
+		var run models.ScenarioSession
+		require.NoError(t, db.First(&run, "scenario_id = ?", scenario.ID).Error)
+		assert.Equal(t, services.MachineReasonQuota, run.MachineReason, "the trainer reads why the run is in the browser")
 	})
 
 	t.Run("full, and the browser cannot run it", func(t *testing.T) {

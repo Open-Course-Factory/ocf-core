@@ -14,7 +14,8 @@ import (
 )
 
 // ErrScenarioNeedsContainer refuses a run that would go to the learner's
-// browser although its result must not be in the learner's hands: an exam, or a
+// browser (Capabilities.LearnerOwnsMachine) although its result must not
+// be in the learner's hands: an exam, or a
 // crash-trap scenario, whose config file holds every flag of the run. A learner
 // who owns the machine can read every file of it and fake every check run in
 // it. Flag steps do run locally (decided 2026-11-25): one step's flag is no
