@@ -144,7 +144,9 @@ func TestMemberWritesWithoutBeforeHook_AccessWithoutSwaggerConfig_ReportsMemberW
 		Access: &access.EntityAccess{Read: rules.AnyMember(), Write: rules.AnyMember(), Delete: rules.AdminOnly()},
 	})
 
-	assert.Equal(t, []string{"AccessThing PATCH", "AccessThing POST"},
+	// DELETE is admin-only, but the member who created a row may still call
+	// it on that row, so it needs a hook too.
+	assert.Equal(t, []string{"AccessThing DELETE", "AccessThing PATCH", "AccessThing POST"},
 		ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }
 
@@ -179,4 +181,14 @@ func TestRegisterDocumentedRoutes_AnyMemberRead_RequiresLogin(t *testing.T) {
 		"GET /access-things":     "login",
 		"GET /access-things/:id": "login",
 	}, mountedEntityRoutes(t))
+}
+
+// A member who creates a row gets Casbin PATCH and DELETE on it
+// (AddDefaultAccessesForEntity), whatever the update and delete rules say.
+func TestMemberWritesWithoutBeforeHook_MemberCreatesAdminUpdates_ReportsCreatorGrant(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Create: rules.AnyMember(), Update: rules.AdminOnly()},
+	})
+
+	assert.Equal(t, []string{"AccessThing PATCH", "AccessThing POST"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }

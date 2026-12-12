@@ -76,14 +76,15 @@ func (s *EntityRegistrationService) GetAllDeclaredAccess() map[string]*access.En
 	return maps.Clone(s.declaredAccess)
 }
 
-// declaredMemberWritesWithoutBeforeHook lists the writes of an Access entity a
-// member may call (its rule admits members, so the route is mounted and Casbin
-// lets members through) while no Before hook guards them.
+// declaredMemberWritesWithoutBeforeHook lists the mounted writes of an Access
+// entity a member may call while no Before hook guards them.
 func declaredMemberWritesWithoutBeforeHook(entityName string, declared access.EntityAccess) []string {
 	var unguarded []string
+	create := declared.RuleFor("POST")
+	memberCreates := create != nil && create.AdmitsMembers()
 	for _, route := range memberWriteRoutes {
 		rule := declared.RuleFor(route.method)
-		if rule == nil || !rule.AdmitsMembers() {
+		if rule == nil || !memberMayCall(route.method, rule.AdmitsMembers(), memberCreates) {
 			continue
 		}
 		if len(hooks.GlobalHookRegistry.GetHooks(entityName, route.hookType)) == 0 {

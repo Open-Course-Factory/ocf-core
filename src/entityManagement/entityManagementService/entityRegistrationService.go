@@ -311,13 +311,10 @@ func (s *EntityRegistrationService) MemberWritesWithoutBeforeHook() []string {
 		if config == nil {
 			continue // no SwaggerConfig, no generic CRUD route mounted
 		}
-		// A member's generic create grants them PATCH and DELETE on that row
-		// (AddDefaultAccessesForEntity), whatever the declared roles say.
 		memberCreates := config.Create != nil && (!config.Create.Security || memberHasMethod(roles, "POST"))
 		for _, route := range memberWriteRoutes {
 			op := route.operation(config)
-			creatorGranted := memberCreates && route.method != "POST"
-			if op == nil || (op.Security && !creatorGranted && !memberHasMethod(roles, route.method)) {
+			if op == nil || !memberMayCall(route.method, !op.Security || memberHasMethod(roles, route.method), memberCreates) {
 				continue
 			}
 			if len(hooks.GlobalHookRegistry.GetHooks(name, route.hookType)) == 0 {
@@ -327,6 +324,14 @@ func (s *EntityRegistrationService) MemberWritesWithoutBeforeHook() []string {
 	}
 	sort.Strings(unguarded)
 	return unguarded
+}
+
+// memberMayCall reports whether a member reaches a mounted write route: the
+// method is granted to members, or they may create rows, since a member's
+// generic create grants them PATCH and DELETE on that row
+// (AddDefaultAccessesForEntity), whatever the declared roles or rules say.
+func memberMayCall(method string, memberGranted, memberCreates bool) bool {
+	return memberGranted || (memberCreates && method != "POST")
 }
 
 // WarnMemberWritesWithoutBeforeHook logs one warning per unguarded member write.
