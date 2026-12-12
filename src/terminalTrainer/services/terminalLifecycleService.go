@@ -677,6 +677,11 @@ func (l *terminalLifecycleService) BuildComplete(sessionID string) error {
 	if err != nil {
 		return fmt.Errorf("session not found: %w", err)
 	}
+	// A deleted machine holds nothing; a stopped one may start again with
+	// its build features, so it is asked like a running one.
+	if terminal.State == models.StateDeleted {
+		return nil
+	}
 	if err := host.BuildComplete(RunRefOf(terminal)); err != nil {
 		return fmt.Errorf("build-complete failed for session %s: %w", sessionID, err)
 	}
