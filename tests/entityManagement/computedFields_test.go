@@ -145,3 +145,28 @@ func TestComputed_GetByID_RunsWithTheOneItem(t *testing.T) {
 	assert.Equal(t, []int{1}, calls)
 	assert.Equal(t, "label of solo", item.Label)
 }
+
+func TestComputed_RunsBeforeTheRedactor_SoARedactedFieldStaysHidden(t *testing.T) {
+	var calls []int
+	env := setupComputedEnv(t, func(reg *entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]) {
+		reg.Computed = labelEveryItem(&calls)
+	})
+	ems.GlobalEntityRegistrationService.RegisterDtoRedactor(computedEntityName, func(c *gin.Context, dto any, db *gorm.DB) error {
+		wrapper := dto.(*any)
+		output := (*wrapper).(ComputedThingOutput)
+		output.Label = ""
+		*wrapper = output
+		return nil
+	})
+	thing := env.create(t, "secret")[0]
+
+	var page computedPage
+	env.get(t, computedBasePath, &page)
+	var item ComputedThingOutput
+	env.get(t, computedBasePath+"/"+thing.ID.String(), &item)
+
+	assert.Equal(t, []int{1, 1}, calls)
+	require.Len(t, page.Data, 1)
+	assert.Empty(t, page.Data[0].Label)
+	assert.Empty(t, item.Label)
+}
