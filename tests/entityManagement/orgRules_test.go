@@ -173,3 +173,19 @@ func TestAllOfRule_AdmitsTheRowsEveryOneOfItsRulesAdmits(t *testing.T) {
 	}
 	assertRuleReads(t, db, loggedInReaders, orgRuleAdmin, "A private", "A public", "no organization")
 }
+
+func TestNotRule_AdmitsTheRowsItsRuleRefuses(t *testing.T) {
+	db := newOrgRuleDB(t)
+	useAsGlobalDB(t, db)
+	private := rules.Not(rules.Flag("IsPublic"))
+	for _, caller := range []access.Caller{orgRuleAnonymous, orgRuleMember, orgRuleTeacher} {
+		assertRuleReads(t, db, private, caller, "A private", "no organization")
+	}
+	assertRuleReads(t, db, private, orgRuleAdmin, "A private", "A public", "no organization")
+
+	// A row of no organization is outside every organization, NULL in SQL.
+	outsideTheirOrganizations := rules.Not(rules.OrgRoleAtLeast("OrganizationID", access.RoleTeacher))
+	assertRuleReads(t, db, outsideTheirOrganizations, orgRuleTeacher, "no organization")
+	assertRuleReads(t, db, outsideTheirOrganizations, orgRuleOther, "A private", "A public", "no organization")
+	assertRuleReads(t, db, rules.Not(rules.AnyMember()), orgRuleMember)
+}

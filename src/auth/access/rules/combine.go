@@ -98,6 +98,48 @@ func (a allOf) Allows(caller access.Caller, rows []any) ([]bool, error) {
 
 func (a allOf) CheckModel(model any) error { return checkModels(a.rules, model) }
 
+type not struct{ rule access.Rule }
+
+// Not admits what its rule refuses. Administrators still pass every rule, so
+// Not(AdminOnly()) admits everyone.
+func Not(rule access.Rule) access.Rule { return not{rule: rule} }
+
+// AdmitsMembers and AdmitsAnonymous stay true: what the rule refuses depends
+// on the rows, so a member may pass.
+func (not) AdmitsMembers() bool { return true }
+
+func (n not) AdmitsAnonymous() bool { return true }
+
+func (n not) Describe() access.AccessRule {
+	described := n.rule.Describe()
+	described.Description = "Not: " + described.Description
+	return described
+}
+
+// Scope negates the rule's condition, a NULL one (a row of no organization)
+// counting as refused, as Allows reads it.
+func (n not) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
+	condition, narrows := scopeCondition(q, n.rule, caller)
+	if !narrows {
+		return noRows(q)
+	}
+	return q.Where(clause.Expr{SQL: "NOT COALESCE((?), ?)", Vars: []any{condition, false}})
+}
+
+func (n not) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	answers, err := n.rule.Allows(caller, rows)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make([]bool, len(answers))
+	for i, admitted := range answers {
+		allowed[i] = !admitted
+	}
+	return allowed, nil
+}
+
+func (n not) CheckModel(model any) error { return checkModels([]access.Rule{n.rule}, model) }
+
 // scopeCondition is the condition rule's Scope adds for caller, built on a
 // fresh query of the same model; narrows is false when it adds none.
 func scopeCondition(q *gorm.DB, rule access.Rule, caller access.Caller) (condition clause.Expression, narrows bool) {
