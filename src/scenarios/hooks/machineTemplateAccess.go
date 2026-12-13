@@ -71,8 +71,8 @@ func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, template
 }
 
 // CanManageMachineTemplate is whether the caller may edit or delete the
-// template: MachineTemplateManagers, while the platform switch is on, which
-// refuses administrators too.
+// template: MachineTemplateManagers, whose platform switch refuses
+// administrators too.
 func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
 	manage, err := manageable(db, access.Caller{UserID: userID, Roles: roles}, []*models.MachineTemplate{template})
 	return err == nil && manage[0]

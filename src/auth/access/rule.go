@@ -91,6 +91,9 @@ func AdmitsEveryMember(rule Rule) bool {
 // administrator bypass every rule gets: the one place it is applied in SQL.
 func ScopeFor(rule Rule, q *gorm.DB, caller Caller) *gorm.DB {
 	if IsAdmin(caller.Roles) {
+		if open, err := AdministratorsPassIn(q.Session(&gorm.Session{NewDB: true}), rule); err != nil || !open {
+			return q.Where("1 = 0")
+		}
 		return q
 	}
 	return rule.Scope(q, caller)
@@ -100,13 +103,38 @@ func ScopeFor(rule Rule, q *gorm.DB, caller Caller) *gorm.DB {
 // gets: the one place it is applied for loaded rows.
 func Admits(rule Rule, caller Caller, rows []any) ([]bool, error) {
 	if IsAdmin(caller.Roles) {
-		allowed := make([]bool, len(rows))
-		for i := range allowed {
-			allowed[i] = true
-		}
-		return allowed, nil
+		return administratorAnswers(nil, rule, rows)
 	}
 	return rule.Allows(caller, rows)
+}
+
+// AdministratorGate is implemented by a rule that also holds administrators,
+// who pass every other rule: a platform switch that refuses everyone while
+// off. db is the caller's database; nil means the framework's (sqldb.DB).
+type AdministratorGate interface {
+	AdministratorsPassIn(db *gorm.DB) (bool, error)
+}
+
+// AdministratorsPassIn says whether administrators pass rule: always, unless
+// it is an AdministratorGate that is closed.
+func AdministratorsPassIn(db *gorm.DB, rule Rule) (bool, error) {
+	if gate, ok := rule.(AdministratorGate); ok {
+		return gate.AdministratorsPassIn(db)
+	}
+	return true, nil
+}
+
+// administratorAnswers is every row admitted, or none behind a closed gate.
+func administratorAnswers(db *gorm.DB, rule Rule, rows []any) ([]bool, error) {
+	open, err := AdministratorsPassIn(db, rule)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make([]bool, len(rows))
+	for i := range allowed {
+		allowed[i] = open
+	}
+	return allowed, nil
 }
 
 // RowsInDB is implemented by a rule that reads the database to answer for
@@ -119,7 +147,7 @@ type RowsInDB interface {
 // AdmitsIn is Admits for a caller that holds its own database.
 func AdmitsIn(db *gorm.DB, rule Rule, caller Caller, rows []any) ([]bool, error) {
 	if IsAdmin(caller.Roles) {
-		return Admits(rule, caller, rows)
+		return administratorAnswers(db, rule, rows)
 	}
 	return AllowsIn(db, rule, caller, rows)
 }

@@ -57,6 +57,16 @@ func (a anyOf) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, 
 
 func (a anyOf) CheckModel(model any) error { return checkModels(a.rules, model) }
 
+// AdministratorsPassIn: administrators pass when any of its rules lets them.
+func (a anyOf) AdministratorsPassIn(db *gorm.DB) (bool, error) {
+	for _, rule := range a.rules {
+		if open, err := access.AdministratorsPassIn(db, rule); err != nil || open {
+			return open, err
+		}
+	}
+	return false, nil
+}
+
 type allOf struct{ rules []access.Rule }
 
 // AllOf admits what every one of its rules admits.
@@ -106,6 +116,17 @@ func (a allOf) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, 
 }
 
 func (a allOf) CheckModel(model any) error { return checkModels(a.rules, model) }
+
+// AdministratorsPassIn: administrators pass when every one of its rules lets
+// them.
+func (a allOf) AdministratorsPassIn(db *gorm.DB) (bool, error) {
+	for _, rule := range a.rules {
+		if open, err := access.AdministratorsPassIn(db, rule); err != nil || !open {
+			return false, err
+		}
+	}
+	return true, nil
+}
 
 type not struct{ rule access.Rule }
 

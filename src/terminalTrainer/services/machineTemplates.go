@@ -26,14 +26,10 @@ func MachineTemplatesEnabled(db *gorm.DB) bool {
 }
 
 // CanAuthorMachineTemplates is the one answer to "may this user create, edit,
-// delete or test-boot machine templates in this organization": the platform
-// switch on, and either a platform administrator or one MachineTemplateAuthors
-// admits there. A nil organization is the platform's own: administrators
+// delete or test-boot machine templates in this organization":
+// MachineTemplateAuthors, whose platform switch holds administrators too. A nil organization is the platform's own: administrators
 // only. Every authoring path asks it; none restates a part of it.
 func CanAuthorMachineTemplates(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) bool {
-	if !MachineTemplatesEnabled(db) {
-		return false
-	}
 	allowed, err := access.AdmitsIn(db, MachineTemplateAuthors, access.Caller{UserID: userID, Roles: roles},
 		[]any{&templateOrganization{OrganizationID: orgID}})
 	return err == nil && allowed[0]
@@ -89,6 +85,15 @@ func (templatePlan) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 		return q.Where("1 = 0")
 	}
 	return q.Where(clause.IN{Column: clause.Column{Table: clause.CurrentTable, Name: "organization_id"}, Values: planned})
+}
+
+// AdministratorsPassIn closes the rule to administrators too while machine
+// templates are switched off.
+func (templatePlan) AdministratorsPassIn(db *gorm.DB) (bool, error) {
+	if db == nil {
+		db = sqldb.DB
+	}
+	return MachineTemplatesEnabled(db), nil
 }
 
 func (p templatePlan) Allows(caller access.Caller, rows []any) ([]bool, error) {

@@ -5,7 +5,6 @@ import (
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/scenarios/models"
-	ttServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -46,11 +45,8 @@ func MachineTemplateRightsOf(db *gorm.DB, caller access.Caller, templates []*mod
 }
 
 // manageable is CanManageMachineTemplate for a page: MachineTemplateManagers,
-// while the platform switch is on, which refuses administrators too.
+// whose platform switch holds administrators too.
 func manageable(db *gorm.DB, caller access.Caller, templates []*models.MachineTemplate) ([]bool, error) {
-	if !ttServices.MachineTemplatesEnabled(db) {
-		return make([]bool, len(templates)), nil
-	}
 	rows := make([]any, len(templates))
 	for i, template := range templates {
 		rows[i] = template

@@ -1299,3 +1299,22 @@ func TestMachineTemplateList_UnusedOtherThanTrue_KeepsEveryTemplate(t *testing.T
 	assert.ElementsMatch(t, []uuid.UUID{used, unpicked.ID}, all)
 	assert.ElementsMatch(t, all, listTemplateIDs(t, r, "/machine-templates?unused=false"))
 }
+
+// While machine templates are switched off, an administrator's writes are
+// refused too, and the permissions a read tells say so.
+func TestMachineTemplateRead_SwitchedOff_AdministratorsPermissionsMatchTheRefusedWrite(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, false)
+	_, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "library", &orgID, false)
+	admin := machineTemplateRouter(t, db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, admin, http.MethodGet, "/machine-templates/"+template.ID.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var read struct {
+		Permissions access.RowPermissions `json:"permissions"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &read))
+	assert.Equal(t, access.RowPermissions{}, read.Permissions)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, admin, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
+}

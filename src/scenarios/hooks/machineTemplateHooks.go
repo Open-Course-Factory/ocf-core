@@ -123,14 +123,10 @@ func (h *machineTemplateAuthorizationHook) Execute(ctx *hooks.HookContext) error
 	return nil
 }
 
-// authorizeCreate refuses while machine templates are switched off, which the
-// create rule (MachineTemplateCreators) lets administrators through; who else
-// may create is that rule's. It makes the caller the template's author. The
-// create input has no author, frozen date or lab's own mark to send.
+// authorizeCreate makes the caller the template's author. Who may create is
+// the create rule's (MachineTemplateCreators), the platform switch included.
+// The create input has no author, frozen date or lab's own mark to send.
 func (h *machineTemplateAuthorizationHook) authorizeCreate(ctx *hooks.HookContext, template *models.MachineTemplate) error {
-	if !ttServices.MachineTemplatesEnabled(h.db) {
-		return errTemplatesSwitchedOff
-	}
 	template.CreatedByID = ctx.UserID
 	return nil
 }
