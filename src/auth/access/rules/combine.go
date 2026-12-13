@@ -13,7 +13,9 @@ import (
 type anyOf struct{ rules []access.Rule }
 
 // AnyOf admits what any of its rules admits.
-func AnyOf(rules ...access.Rule) access.Rule { return anyOf{rules: atLeastOne("AnyOf", rules)} }
+func AnyOf(rules ...access.Rule) access.Rule {
+	return anyOf{rules: ungated("AnyOf", atLeastOne("AnyOf", rules)...)}
+}
 
 func (a anyOf) AdmitsMembers() bool { return anyRule(a.rules, access.Rule.AdmitsMembers) }
 
@@ -57,20 +59,20 @@ func (a anyOf) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, 
 
 func (a anyOf) CheckModel(model any) error { return checkModels(a.rules, model) }
 
-// AdministratorsPassIn: administrators pass when any of its rules lets them.
-func (a anyOf) AdministratorsPassIn(db *gorm.DB) (bool, error) {
-	for _, rule := range a.rules {
-		if open, err := access.AdministratorsPassIn(db, rule); err != nil || open {
-			return open, err
-		}
-	}
-	return false, nil
-}
-
 type allOf struct{ rules []access.Rule }
 
 // AllOf admits what every one of its rules admits.
 func AllOf(rules ...access.Rule) access.Rule { return allOf{rules: atLeastOne("AllOf", rules)} }
+
+// ungated refuses an AdministratorGate under Not, which would admit
+// administrators, or among AnyOf's rules, whose other rules would release
+// them. Combine a gate with AllOf only.
+func ungated(name string, rules ...access.Rule) []access.Rule {
+	if anyRule(rules, access.GatesAdministrators) {
+		panic("rules." + name + " cannot hold an administrator gate: combine it with AllOf only")
+	}
+	return rules
+}
 
 // atLeastOne refuses a combination of no rules at boot: AllOf() would admit
 // everyone, which no declaration means.
@@ -117,6 +119,10 @@ func (a allOf) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, 
 
 func (a allOf) CheckModel(model any) error { return checkModels(a.rules, model) }
 
+// GatesAdministrators: an AllOf holds administrators when one of its rules
+// does.
+func (a allOf) GatesAdministrators() bool { return anyRule(a.rules, access.GatesAdministrators) }
+
 // AdministratorsPassIn: administrators pass when every one of its rules lets
 // them.
 func (a allOf) AdministratorsPassIn(db *gorm.DB) (bool, error) {
@@ -132,7 +138,7 @@ type not struct{ rule access.Rule }
 
 // Not admits what its rule refuses. Administrators still pass every rule, so
 // Not(AdminOnly()) admits everyone.
-func Not(rule access.Rule) access.Rule { return not{rule: rule} }
+func Not(rule access.Rule) access.Rule { return not{rule: ungated("Not", rule)[0]} }
 
 // AdmitsMembers and AdmitsAnonymous stay true: what the rule refuses depends
 // on the rows, so a member may pass.

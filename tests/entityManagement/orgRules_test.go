@@ -229,3 +229,18 @@ func TestCombinedRules_ScopeKeepsTheQuerysOtherConditions(t *testing.T) {
 		assert.Subset(t, []string{"no organization"}, labels, name)
 	}
 }
+
+// switchGate holds administrators too, as a platform switch does.
+type switchGate struct{ access.Rule }
+
+func (switchGate) AdministratorsPassIn(*gorm.DB) (bool, error) { return false, nil }
+
+// A gate under Not would admit administrators, and one of AnyOf's rules
+// would release them: such a rule is refused when it is built.
+func TestAdministratorGate_UnderNotOrAnyOf_RefusedWhenBuilt(t *testing.T) {
+	gate := switchGate{Rule: rules.AnyMember()}
+	assert.Panics(t, func() { rules.Not(gate) })
+	assert.Panics(t, func() { rules.AnyOf(gate, rules.AnyMember()) })
+	assert.Panics(t, func() { rules.AnyOf(rules.AllOf(rules.AnyMember(), gate)) })
+	assert.NotPanics(t, func() { rules.AllOf(rules.AnyMember(), gate) })
+}

@@ -124,6 +124,16 @@ func AdministratorsPassIn(db *gorm.DB, rule Rule) (bool, error) {
 	return true, nil
 }
 
+// GatesAdministrators reports whether rule is, or combines, an
+// AdministratorGate.
+func GatesAdministrators(rule Rule) bool {
+	if combined, ok := rule.(interface{ GatesAdministrators() bool }); ok {
+		return combined.GatesAdministrators()
+	}
+	_, gate := rule.(AdministratorGate)
+	return gate
+}
+
 // administratorAnswers is every row admitted, or none behind a closed gate.
 func administratorAnswers(db *gorm.DB, rule Rule, rows []any) ([]bool, error) {
 	open, err := AdministratorsPassIn(db, rule)
