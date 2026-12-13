@@ -109,6 +109,30 @@ func Admits(rule Rule, caller Caller, rows []any) ([]bool, error) {
 	return rule.Allows(caller, rows)
 }
 
+// RowsInDB is implemented by a rule that reads the database to answer for
+// loaded rows. Allows reads sqldb.DB, the framework's; AdmitsIn hands the
+// rule the caller's own database instead, a transaction included.
+type RowsInDB interface {
+	AllowsIn(db *gorm.DB, caller Caller, rows []any) ([]bool, error)
+}
+
+// AdmitsIn is Admits for a caller that holds its own database.
+func AdmitsIn(db *gorm.DB, rule Rule, caller Caller, rows []any) ([]bool, error) {
+	if IsAdmin(caller.Roles) {
+		return Admits(rule, caller, rows)
+	}
+	return AllowsIn(db, rule, caller, rows)
+}
+
+// AllowsIn answers rule's Allows from db, for a rule that reads the database
+// (RowsInDB), and as Allows for any other.
+func AllowsIn(db *gorm.DB, rule Rule, caller Caller, rows []any) ([]bool, error) {
+	if reader, ok := rule.(RowsInDB); ok {
+		return reader.AllowsIn(db, caller, rows)
+	}
+	return rule.Allows(caller, rows)
+}
+
 // RowPermissions tells the caller what they may do with one row.
 type RowPermissions struct {
 	Update bool `json:"update"`

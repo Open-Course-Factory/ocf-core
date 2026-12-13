@@ -38,14 +38,18 @@ func (o orgRoleAtLeast) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 	return q.Where(clause.Expr{SQL: "? IN (?)", Vars: []any{column, organizations}})
 }
 
-// Allows reads the caller's organizations once for the whole page.
 func (o orgRoleAtLeast) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return o.AllowsIn(sqldb.DB, caller, rows)
+}
+
+// AllowsIn reads the caller's organizations once for the whole page.
+func (o orgRoleAtLeast) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
 	allowed := make([]bool, len(rows))
 	if caller.UserID == "" {
 		return allowed, nil
 	}
 	var organizations []uuid.UUID
-	if err := access.OrganizationsWhereRoleAtLeast(sqldb.DB, caller.UserID, o.role).Pluck("om.organization_id", &organizations).Error; err != nil {
+	if err := access.OrganizationsWhereRoleAtLeast(db, caller.UserID, o.role).Pluck("om.organization_id", &organizations).Error; err != nil {
 		return nil, err
 	}
 	ranked := make(map[uuid.UUID]bool, len(organizations))

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"soli/formations/src/auth/access"
+	sqldb "soli/formations/src/db"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -37,9 +38,13 @@ func (a anyOf) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 }
 
 func (a anyOf) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return a.AllowsIn(sqldb.DB, caller, rows)
+}
+
+func (a anyOf) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
 	allowed := make([]bool, len(rows))
 	for _, rule := range a.rules {
-		answers, err := rule.Allows(caller, rows)
+		answers, err := access.AllowsIn(db, rule, caller, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -83,9 +88,13 @@ func (a allOf) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 }
 
 func (a allOf) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return a.AllowsIn(sqldb.DB, caller, rows)
+}
+
+func (a allOf) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
 	allowed := every(rows, true)
 	for _, rule := range a.rules {
-		answers, err := rule.Allows(caller, rows)
+		answers, err := access.AllowsIn(db, rule, caller, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -127,7 +136,11 @@ func (n not) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 }
 
 func (n not) Allows(caller access.Caller, rows []any) ([]bool, error) {
-	answers, err := n.rule.Allows(caller, rows)
+	return n.AllowsIn(sqldb.DB, caller, rows)
+}
+
+func (n not) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
+	answers, err := access.AllowsIn(db, n.rule, caller, rows)
 	if err != nil {
 		return nil, err
 	}

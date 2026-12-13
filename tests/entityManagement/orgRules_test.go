@@ -189,3 +189,22 @@ func TestNotRule_AdmitsTheRowsItsRuleRefuses(t *testing.T) {
 	assertRuleReads(t, db, outsideTheirOrganizations, orgRuleOther, "A private", "A public", "no organization")
 	assertRuleReads(t, db, rules.Not(rules.AnyMember()), orgRuleMember)
 }
+
+// A caller that holds its own database, a transaction included, has the
+// rules read it rather than sqldb.DB.
+func TestAdmitsIn_ReadsTheGivenDatabase(t *testing.T) {
+	db := newOrgRuleDB(t)
+	useAsGlobalDB(t, nil)
+	var notes []OrgRuleNote
+	require.NoError(t, db.Order("label").Find(&notes).Error) // A private, A public, no organization
+	rows := []any{&notes[0], &notes[1], &notes[2]}
+	readers := rules.AllOf(rules.AnyMember(), rules.AnyOf(rules.Flag("IsPublic"), rules.OrgRoleAtLeast("OrganizationID", access.RoleTeacher)))
+
+	allowed, err := access.AdmitsIn(db, readers, orgRuleTeacher, rows)
+	require.NoError(t, err)
+	assert.Equal(t, []bool{true, true, false}, allowed)
+
+	allowed, err = access.AdmitsIn(db, rules.Not(rules.OrgRoleAtLeast("OrganizationID", access.RoleTeacher)), orgRuleOther, rows)
+	require.NoError(t, err)
+	assert.Equal(t, []bool{true, true, true}, allowed)
+}
