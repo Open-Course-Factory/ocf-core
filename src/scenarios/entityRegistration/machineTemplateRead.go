@@ -57,7 +57,9 @@ func MachineTemplateComputedIn(db *gorm.DB, c *gin.Context, items []*dto.Machine
 			item.SetupScript = ""
 			continue
 		}
-		item.Builds = templateBuildsOutput(builds[item.RecipeHash])
+		if item.Prebuild {
+			item.Builds = templateBuildsOutput(builds[item.RecipeHash])
+		}
 	}
 	return nil
 }

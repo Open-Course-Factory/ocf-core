@@ -1249,3 +1249,31 @@ func TestMachineTemplateRead_PermissionsFollowTheDeclaredRules(t *testing.T) {
 		assert.Equal(t, want.Update, read.CanManage, "can_manage stays for the front: %s", id)
 	}
 }
+
+// A frozen copy shares its original's recipe. On one list page, the
+// template that asks for builds shows them; the one that does not, none.
+func TestMachineTemplateList_SharedRecipe_BuildsOnlyOnTheTemplateAskingForThem(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	prebuilt := makeTemplate(t, db, "prebuilt", &orgID, false)
+	plain := makeTemplate(t, db, "plain", &orgID, false)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", prebuilt.ID).Updates(map[string]any{"prebuild": true, "recipe_hash": "a1b2c3d4e5f60718"}).Error)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", plain.ID).Update("recipe_hash", "a1b2c3d4e5f60718").Error)
+	require.NoError(t, db.Create(&models.TemplateBuild{Hash: "a1b2c3d4e5f60718", Backend: "b1", Status: models.TemplateBuildReady}).Error)
+
+	w := callTemplates(t, machineTemplateRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []struct {
+			Name   string            `json:"name"`
+			Builds []json.RawMessage `json:"builds"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	builds := map[string]int{}
+	for _, template := range page.Data {
+		builds[template.Name] = len(template.Builds)
+	}
+	assert.Equal(t, map[string]int{"prebuilt": 1, "plain": 0}, builds)
+}
