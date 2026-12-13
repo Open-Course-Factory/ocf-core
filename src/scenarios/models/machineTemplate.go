@@ -2,6 +2,7 @@ package models
 
 import (
 	"cmp"
+	"database/sql/driver"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -324,9 +325,35 @@ func UpdateScenarioTemplate(tx *gorm.DB, scenario *Scenario, machine map[string]
 // restored. The one query behind every "who runs on it": deleting it, editing
 // it, freezing it, retiring it.
 func MachinesRunningOn(db *gorm.DB, templateID uuid.UUID) *gorm.DB {
+	return MachinesRunningOnAny(db, []uuid.UUID{templateID})
+}
+
+// MachinesRunningOnAny is MachinesRunningOn for several templates at once.
+func MachinesRunningOnAny(db *gorm.DB, templateIDs []uuid.UUID) *gorm.DB {
 	liveLabs := db.Session(&gorm.Session{NewDB: true}).Model(&Scenario{}).Select("id")
 	return db.Model(&ScenarioMachine{}).
-		Where("scenario_machines.machine_template_id = ? AND scenario_machines.scenario_id IN (?)", templateID, liveLabs)
+		Where("scenario_machines.machine_template_id IN ? AND scenario_machines.scenario_id IN (?)", templateIDs, liveLabs)
+}
+
+// LabCountsOn counts, for each template, the live labs with a machine
+// running on it (MachinesRunningOnAny): LabsRunningOn's count for a page of
+// templates in one query. A template no lab runs on is absent.
+func LabCountsOn(db *gorm.DB, templateIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	counts := map[uuid.UUID]int{}
+	if len(templateIDs) == 0 {
+		return counts, nil
+	}
+	var rows []struct {
+		MachineTemplateID uuid.UUID
+		Labs              int
+	}
+	err := MachinesRunningOnAny(db, templateIDs).
+		Select("scenario_machines.machine_template_id, COUNT(DISTINCT scenario_machines.scenario_id) AS labs").
+		Group("scenario_machines.machine_template_id").Scan(&rows).Error
+	for _, row := range rows {
+		counts[row.MachineTemplateID] = row.Labs
+	}
+	return counts, err
 }
 
 // LabsRunningOn are the live labs with a machine running on the template
@@ -382,45 +409,87 @@ func TemplatesALabMayRunOn(db *gorm.DB, lab *Scenario) *gorm.DB {
 // before it went; one added later is credited with the lab's earlier runs
 // too, as migrated machines carry no older date.
 func LastRunOn(db *gorm.DB, templateID uuid.UUID) (*time.Time, error) {
-	recorded, err := lastRecordedStartOn(db, templateID)
+	lastRuns, err := LastRunsOn(db, []uuid.UUID{templateID})
+	return lastRuns[templateID], err
+}
+
+// LastRunsOn is LastRunOn for a page of templates, in two grouped queries. A
+// template that never ran is absent.
+func LastRunsOn(db *gorm.DB, templateIDs []uuid.UUID) (map[uuid.UUID]*time.Time, error) {
+	lastRuns := map[uuid.UUID]*time.Time{}
+	if len(templateIDs) == 0 {
+		return lastRuns, nil
+	}
+	recorded, err := lastRecordedStartsOn(db, templateIDs)
 	if err != nil {
 		return nil, err
 	}
-	unrecorded, err := lastUnrecordedRunOn(db, templateID)
+	unrecorded, err := lastUnrecordedRunsOn(db, templateIDs)
 	if err != nil {
 		return nil, err
 	}
-	if recorded == nil || (unrecorded != nil && unrecorded.After(*recorded)) {
-		return unrecorded, nil
+	for _, starts := range [][]templateStart{recorded, unrecorded} {
+		for _, start := range starts {
+			startedAt := start.StartedAt.Time
+			if latest := lastRuns[start.MachineTemplateID]; latest == nil || startedAt.After(*latest) {
+				lastRuns[start.MachineTemplateID] = &startedAt
+			}
+		}
 	}
-	return recorded, nil
+	return lastRuns, nil
 }
 
-// lastRecordedStartOn is when the latest machine that recorded starting on
-// the template was created; nil when none did.
-func lastRecordedStartOn(db *gorm.DB, templateID uuid.UUID) (*time.Time, error) {
-	var created []time.Time
-	err := db.Unscoped().Model(&terminalModels.Terminal{}).Where("machine_template_id = ?", templateID).
-		Order("created_at DESC").Limit(1).Pluck("created_at", &created).Error
-	if err != nil || len(created) == 0 {
-		return nil, err
-	}
-	return &created[0], nil
+// templateStart is when a machine last started on a template.
+type templateStart struct {
+	MachineTemplateID uuid.UUID
+	StartedAt         aggregateTime
 }
 
-// lastUnrecordedRunOn is when the latest run that recorded no template, of a
-// lab with a machine on the template, started; nil when none did.
-func lastUnrecordedRunOn(db *gorm.DB, templateID uuid.UUID) (*time.Time, error) {
-	var started []time.Time
+// aggregateTime scans a MAX() of a time column. SQLite answers an aggregate
+// as the text it stores, without the column's type; PostgreSQL as a time.
+type aggregateTime struct{ time.Time }
+
+// sqliteTimeLayout is how the SQLite driver stores a time.
+const sqliteTimeLayout = "2006-01-02 15:04:05.999999999-07:00"
+
+func (t *aggregateTime) Scan(value any) error {
+	switch v := value.(type) {
+	case time.Time:
+		t.Time = v
+		return nil
+	case string:
+		parsed, err := time.Parse(sqliteTimeLayout, v)
+		t.Time = parsed
+		return err
+	}
+	return fmt.Errorf("aggregate time: unexpected %T", value)
+}
+
+// Value lets GORM take aggregateTime for a column type; it is only scanned.
+func (t aggregateTime) Value() (driver.Value, error) { return t.Time, nil }
+
+// lastRecordedStartsOn is, for each template, when the latest machine that
+// recorded starting on it was created.
+func lastRecordedStartsOn(db *gorm.DB, templateIDs []uuid.UUID) ([]templateStart, error) {
+	var starts []templateStart
+	err := db.Unscoped().Model(&terminalModels.Terminal{}).
+		Select("machine_template_id, MAX(created_at) AS started_at").
+		Where("machine_template_id IN ?", templateIDs).
+		Group("machine_template_id").Scan(&starts).Error
+	return starts, err
+}
+
+// lastUnrecordedRunsOn is, for each template, when the latest run that
+// recorded no template, of a lab with a machine on it, started.
+func lastUnrecordedRunsOn(db *gorm.DB, templateIDs []uuid.UUID) ([]templateStart, error) {
+	var starts []templateStart
 	err := db.Model(&ScenarioSession{}).Joins("JOIN scenario_machines ON scenario_machines.scenario_id = scenario_sessions.scenario_id").
-		Where("scenario_machines.machine_template_id = ?", templateID).
+		Select("scenario_machines.machine_template_id, MAX(scenario_sessions.started_at) AS started_at").
+		Where("scenario_machines.machine_template_id IN ?", templateIDs).
 		Where("scenario_machines.deleted_at IS NULL OR scenario_sessions.started_at < scenario_machines.deleted_at").
 		Where("NOT EXISTS (SELECT 1 FROM terminals WHERE terminals.session_id = scenario_sessions.terminal_session_id AND terminals.machine_template_id IS NOT NULL)").
-		Order("scenario_sessions.started_at DESC").Limit(1).Pluck("scenario_sessions.started_at", &started).Error
-	if err != nil || len(started) == 0 {
-		return nil, err
-	}
-	return &started[0], nil
+		Group("scenario_machines.machine_template_id").Scan(&starts).Error
+	return starts, err
 }
 
 // TemplateSharedBeyond says whether the template is more than lab's own: in
