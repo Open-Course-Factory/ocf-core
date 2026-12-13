@@ -1,0 +1,115 @@
+package entityManagement_tests
+
+import (
+	"sort"
+	"testing"
+
+	access "soli/formations/src/auth/access"
+	"soli/formations/src/auth/access/rules"
+	entityManagementModels "soli/formations/src/entityManagement/models"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+)
+
+// OrgRuleNote is a row of an organization, public or not, for the rules that
+// read a flag or the caller's role in the row's organization.
+type OrgRuleNote struct {
+	entityManagementModels.BaseModel
+	OrganizationID *uuid.UUID
+	IsPublic       bool
+	Label          string
+}
+
+var (
+	orgRuleOrgA = uuid.MustParse("0190a000-0000-7000-8000-00000000000a")
+	orgRuleOrgB = uuid.MustParse("0190a000-0000-7000-8000-00000000000b")
+)
+
+// The callers of every org rule table: who they are in organization A.
+var (
+	orgRuleAnonymous = access.Caller{}
+	orgRuleMember    = access.Caller{UserID: "member-A", Roles: []string{"member"}}
+	orgRuleTeacher   = access.Caller{UserID: "teacher-A", Roles: []string{"member"}}
+	orgRuleManager   = access.Caller{UserID: "manager-A", Roles: []string{"member"}}
+	orgRuleOther     = access.Caller{UserID: "teacher-B", Roles: []string{"member"}} // a teacher of B only
+	orgRuleAdmin     = access.Caller{UserID: "admin-1", Roles: []string{"administrator"}}
+)
+
+// newOrgRuleDB stores three notes, A's private one, A's public one and one of
+// no organization, with the memberships the callers above hold.
+func newOrgRuleDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&OrgRuleNote{}))
+	require.NoError(t, db.Exec(`CREATE TABLE organizations (id TEXT PRIMARY KEY, deleted_at DATETIME)`).Error)
+	require.NoError(t, db.Exec(`CREATE TABLE organization_members (organization_id TEXT, user_id TEXT, role TEXT, is_active BOOLEAN, deleted_at DATETIME)`).Error)
+	for _, org := range []uuid.UUID{orgRuleOrgA, orgRuleOrgB} {
+		require.NoError(t, db.Exec(`INSERT INTO organizations (id) VALUES (?)`, org).Error)
+	}
+	for _, m := range []struct {
+		org        uuid.UUID
+		user, role string
+	}{
+		{orgRuleOrgA, "member-A", access.RoleMember},
+		{orgRuleOrgA, "teacher-A", access.RoleTeacher},
+		{orgRuleOrgA, "manager-A", access.RoleManager},
+		{orgRuleOrgB, "teacher-B", access.RoleTeacher},
+	} {
+		require.NoError(t, db.Exec(`INSERT INTO organization_members (organization_id, user_id, role, is_active) VALUES (?, ?, ?, ?)`, m.org, m.user, m.role, true).Error)
+	}
+	for _, note := range []OrgRuleNote{
+		{OrganizationID: &orgRuleOrgA, Label: "A private"},
+		{OrganizationID: &orgRuleOrgA, IsPublic: true, Label: "A public"},
+		{Label: "no organization"},
+	} {
+		require.NoError(t, db.Create(&note).Error)
+	}
+	return db
+}
+
+// assertRuleReads checks that rule's two forms agree for caller on every
+// note, and admit exactly the labels want.
+func assertRuleReads(t *testing.T, db *gorm.DB, rule access.Rule, caller access.Caller, want ...string) {
+	t.Helper()
+	var scoped []OrgRuleNote
+	require.NoError(t, access.ScopeFor(rule, db.Model(&OrgRuleNote{}), caller).Find(&scoped).Error)
+	var inScope []string
+	for _, note := range scoped {
+		inScope = append(inScope, note.Label)
+	}
+
+	var notes []OrgRuleNote
+	require.NoError(t, db.Find(&notes).Error)
+	loaded := make([]any, len(notes))
+	for i := range notes {
+		loaded[i] = &notes[i]
+	}
+	allowed, err := access.Admits(rule, caller, loaded)
+	require.NoError(t, err)
+	var admitted []string
+	for i, note := range notes {
+		if allowed[i] {
+			admitted = append(admitted, note.Label)
+		}
+	}
+
+	sort.Strings(inScope)
+	sort.Strings(admitted)
+	sort.Strings(want)
+	assert.Equal(t, want, inScope, "Scope, caller %q", caller.UserID)
+	assert.Equal(t, want, admitted, "Allows, caller %q", caller.UserID)
+}
+
+func TestFlagRule_AdmitsTheRowsWhoseFlagIsSet_ToEveryCaller(t *testing.T) {
+	db := newOrgRuleDB(t)
+	public := rules.Flag("IsPublic")
+	for _, caller := range []access.Caller{orgRuleAnonymous, orgRuleMember, orgRuleTeacher, orgRuleManager, orgRuleOther} {
+		assertRuleReads(t, db, public, caller, "A public")
+	}
+	assertRuleReads(t, db, public, orgRuleAdmin, "A private", "A public", "no organization")
+}
