@@ -80,7 +80,12 @@ func (c *machineTemplateController) createTemplate(ctx *gin.Context, template *m
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the machine template back")
 		return
 	}
-	ctx.JSON(http.StatusCreated, output)
+	answer, err := entityManagementController.RowWithPermissions(ctx, "MachineTemplate", template, output)
+	if err != nil {
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the machine template back")
+		return
+	}
+	ctx.JSON(http.StatusCreated, answer)
 }
 
 // takeImagesOf gives template copies of the images of the template sourceID,

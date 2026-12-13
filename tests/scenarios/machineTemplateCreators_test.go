@@ -146,3 +146,28 @@ func TestMachineTemplateGenericCreate_AnswersAsTheOrgRoute(t *testing.T) {
 		assert.False(t, out.CanApplyToAll, "a teacher freezes a library template, a manager applies to all: %s", route)
 	}
 }
+
+// The organization's route answers the permissions a read of the new
+// template tells the same caller.
+func TestMachineTemplateOrgCreate_AnswersThePermissionsAReadTells(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	w := callTemplates(t, machineTemplateOrgRouter(t, db, teacher, []string{"member"}), http.MethodPost,
+		"/organizations/"+orgID.String()+"/machine-templates", map[string]any{"name": "router", "title": "Router", "instance_type": "s"})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created struct {
+		ID          uuid.UUID             `json:"id"`
+		Permissions access.RowPermissions `json:"permissions"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+
+	read := callTemplates(t, machineTemplateRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates/"+created.ID.String(), nil)
+	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
+	var got struct {
+		Permissions access.RowPermissions `json:"permissions"`
+	}
+	require.NoError(t, json.Unmarshal(read.Body.Bytes(), &got))
+	assert.Equal(t, access.RowPermissions{Update: true, Delete: true}, got.Permissions)
+	assert.Equal(t, got.Permissions, created.Permissions)
+}
