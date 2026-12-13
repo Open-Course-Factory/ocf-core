@@ -1,0 +1,103 @@
+package rules
+
+import (
+	"strings"
+
+	"soli/formations/src/auth/access"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type anyOf struct{ rules []access.Rule }
+
+// AnyOf admits what any of its rules admits.
+func AnyOf(rules ...access.Rule) access.Rule { return anyOf{rules: rules} }
+
+func (a anyOf) AdmitsMembers() bool { return anyRule(a.rules, access.Rule.AdmitsMembers) }
+
+func (a anyOf) AdmitsAnonymous() bool { return anyRule(a.rules, access.Rule.AdmitsAnonymous) }
+
+func (a anyOf) AdmitsEveryMember() bool { return anyRule(a.rules, access.AdmitsEveryMember) }
+
+func (a anyOf) Describe() access.AccessRule { return describeAll(a.rules, " or ") }
+
+// Scope ORs its rules' conditions inside one group, so they do not OR with
+// the list's other conditions. A rule that adds none admits every row.
+func (a anyOf) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
+	var alternatives []clause.Expression
+	for _, rule := range a.rules {
+		condition, narrows := scopeCondition(q, rule, caller)
+		if !narrows {
+			return q
+		}
+		alternatives = append(alternatives, condition)
+	}
+	if len(alternatives) == 0 {
+		return noRows(q)
+	}
+	return q.Where(clause.Or(alternatives...))
+}
+
+func (a anyOf) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	allowed := make([]bool, len(rows))
+	for _, rule := range a.rules {
+		answers, err := rule.Allows(caller, rows)
+		if err != nil {
+			return nil, err
+		}
+		for i := range allowed {
+			allowed[i] = allowed[i] || answers[i]
+		}
+	}
+	return allowed, nil
+}
+
+func (a anyOf) CheckModel(model any) error { return checkModels(a.rules, model) }
+
+// scopeCondition is the condition rule's Scope adds for caller, built on a
+// fresh query of the same model; narrows is false when it adds none.
+func scopeCondition(q *gorm.DB, rule access.Rule, caller access.Caller) (condition clause.Expression, narrows bool) {
+	fresh := q.Session(&gorm.Session{NewDB: true}).Model(q.Statement.Model)
+	where, ok := rule.Scope(fresh, caller).Statement.Clauses["WHERE"].Expression.(clause.Where)
+	if !ok || len(where.Exprs) == 0 {
+		return nil, false
+	}
+	return clause.And(where.Exprs...), true
+}
+
+func anyRule(rules []access.Rule, admits func(access.Rule) bool) bool {
+	for _, rule := range rules {
+		if admits(rule) {
+			return true
+		}
+	}
+	return false
+}
+
+// describeAll joins the rules' sentences, under the type of the first rule
+// that narrows who passes, for the permissions page.
+func describeAll(rules []access.Rule, joiner string) access.AccessRule {
+	described := access.AccessRule{Type: access.Public}
+	sentences := make([]string, 0, len(rules))
+	for _, rule := range rules {
+		description := rule.Describe()
+		sentences = append(sentences, description.Description)
+		if described.Type == access.Public && description.Type != access.Public {
+			described.Type, described.MinRole, described.Field = description.Type, description.MinRole, description.Field
+		}
+	}
+	described.Description = strings.Join(sentences, joiner)
+	return described
+}
+
+func checkModels(rules []access.Rule, model any) error {
+	for _, rule := range rules {
+		if checker, ok := rule.(access.ModelChecker); ok {
+			if err := checker.CheckModel(model); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

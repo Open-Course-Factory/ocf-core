@@ -140,3 +140,20 @@ func useAsGlobalDB(t *testing.T, db *gorm.DB) {
 	sqldb.DB = db
 	t.Cleanup(func() { sqldb.DB = previous })
 }
+
+func TestAnyOfRule_AdmitsTheRowsAnyOfItsRulesAdmits(t *testing.T) {
+	db := newOrgRuleDB(t)
+	useAsGlobalDB(t, db)
+	publicOrTeachers := rules.AnyOf(rules.Flag("IsPublic"), rules.OrgRoleAtLeast("OrganizationID", access.RoleTeacher))
+	for _, caller := range []access.Caller{orgRuleAnonymous, orgRuleMember, orgRuleOther} {
+		assertRuleReads(t, db, publicOrTeachers, caller, "A public")
+	}
+	for _, caller := range []access.Caller{orgRuleTeacher, orgRuleManager} {
+		assertRuleReads(t, db, publicOrTeachers, caller, "A private", "A public")
+	}
+	assertRuleReads(t, db, publicOrTeachers, orgRuleAdmin, "A private", "A public", "no organization")
+
+	// A rule that adds no condition for the caller admits every row.
+	assertRuleReads(t, db, rules.AnyOf(rules.AnyMember(), rules.Flag("IsPublic")), orgRuleMember, "A private", "A public", "no organization")
+	assertRuleReads(t, db, rules.AnyOf(rules.AnyMember(), rules.Flag("IsPublic")), orgRuleAnonymous, "A public")
+}
