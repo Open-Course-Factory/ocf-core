@@ -6,6 +6,7 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
+	sqldb "soli/formations/src/db"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
 	"github.com/google/uuid"
@@ -112,4 +113,30 @@ func TestFlagRule_AdmitsTheRowsWhoseFlagIsSet_ToEveryCaller(t *testing.T) {
 		assertRuleReads(t, db, public, caller, "A public")
 	}
 	assertRuleReads(t, db, public, orgRuleAdmin, "A private", "A public", "no organization")
+}
+
+func TestOrgRoleAtLeastRule_AdmitsThatRoleOrMoreInTheRowsOrganization(t *testing.T) {
+	db := newOrgRuleDB(t)
+	useAsGlobalDB(t, db)
+	teachers := rules.OrgRoleAtLeast("OrganizationID", access.RoleTeacher)
+	for _, caller := range []access.Caller{orgRuleAnonymous, orgRuleMember, orgRuleOther} {
+		assertRuleReads(t, db, teachers, caller)
+	}
+	for _, caller := range []access.Caller{orgRuleTeacher, orgRuleManager} {
+		assertRuleReads(t, db, teachers, caller, "A private", "A public")
+	}
+	assertRuleReads(t, db, teachers, orgRuleAdmin, "A private", "A public", "no organization")
+
+	managers := rules.OrgRoleAtLeast("OrganizationID", access.RoleManager)
+	assertRuleReads(t, db, managers, orgRuleTeacher)
+	assertRuleReads(t, db, managers, orgRuleManager, "A private", "A public")
+}
+
+// useAsGlobalDB points sqldb.DB, which rules read loaded rows through, at db
+// for the test.
+func useAsGlobalDB(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	previous := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previous })
 }
