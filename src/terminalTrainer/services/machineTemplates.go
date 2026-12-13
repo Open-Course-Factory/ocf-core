@@ -5,8 +5,8 @@ import (
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
-	sqldb "soli/formations/src/db"
 	configRepositories "soli/formations/src/configuration/repositories"
+	sqldb "soli/formations/src/db"
 	paymentServices "soli/formations/src/payment/services"
 
 	"github.com/google/uuid"
