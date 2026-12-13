@@ -449,6 +449,8 @@ casbin trainer /api/v1/machine-templates (GET|PATCH|DELETE)
 casbin trainer /api/v1/machine-templates/:id (GET|PATCH|DELETE)
 casbin user /api/v1/machine-templates (GET|PATCH|DELETE)
 casbin user /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+filter for_lab
+filter unused
 hook after_create machine_template_audit
 hook after_create machine_template_build
 hook after_delete machine_template_audit
