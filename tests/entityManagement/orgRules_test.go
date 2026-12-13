@@ -208,3 +208,24 @@ func TestAdmitsIn_ReadsTheGivenDatabase(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []bool{true, true, true}, allowed)
 }
+
+// A combined rule's conditions stay inside one group: they AND with the
+// query's other conditions, never OR with them.
+func TestCombinedRules_ScopeKeepsTheQuerysOtherConditions(t *testing.T) {
+	db := newOrgRuleDB(t)
+	useAsGlobalDB(t, db)
+	teachers := rules.OrgRoleAtLeast("OrganizationID", access.RoleTeacher)
+	for name, rule := range map[string]access.Rule{
+		"any of one": rules.AnyOf(rules.Flag("IsPublic")),
+		"any of two": rules.AnyOf(rules.Flag("IsPublic"), teachers),
+		"not":        rules.Not(rules.Flag("IsPublic")),
+		"all of":     rules.AllOf(rules.AnyMember(), rules.AnyOf(rules.Flag("IsPublic"), teachers)),
+		"not any of": rules.Not(rules.AnyOf(rules.Flag("IsPublic"), teachers)),
+		"any of all": rules.AnyOf(rules.AllOf(rules.Flag("IsPublic"), teachers)),
+	} {
+		var labels []string
+		query := db.Model(&OrgRuleNote{}).Where("label = ?", "no organization")
+		require.NoError(t, access.ScopeFor(rule, query, orgRuleTeacher).Pluck("label", &labels).Error)
+		assert.Subset(t, []string{"no organization"}, labels, name)
+	}
+}
