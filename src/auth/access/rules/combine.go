@@ -108,7 +108,7 @@ func Not(rule access.Rule) access.Rule { return not{rule: rule} }
 // on the rows, so a member may pass.
 func (not) AdmitsMembers() bool { return true }
 
-func (n not) AdmitsAnonymous() bool { return true }
+func (not) AdmitsAnonymous() bool { return true }
 
 func (n not) Describe() access.AccessRule {
 	described := n.rule.Describe()
