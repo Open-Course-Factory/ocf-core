@@ -1,7 +1,9 @@
 package scenarios_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"sort"
 	"testing"
 	"time"
@@ -118,4 +120,29 @@ func TestMachineTemplateOrgCreate_BodyOrganization_ThePathWins(t *testing.T) {
 	})
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	assert.Equal(t, orgID, *createdTemplate(t, db, w.Body.Bytes()).OrganizationID)
+}
+
+// The generic POST answers what the organization's route answers: the
+// template as a read shows it, its computed fields included.
+func TestMachineTemplateGenericCreate_AnswersAsTheOrgRoute(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	body := map[string]any{"name": "router", "title": "Router", "instance_type": "s", "organization_id": orgID}
+	answers := map[string]*httptest.ResponseRecorder{
+		"generic": callTemplates(t, machineTemplateRouter(t, db, teacher, []string{"member"}), http.MethodPost, "/machine-templates", body),
+	}
+	body["name"] = "router-2"
+	answers["org"] = callTemplates(t, machineTemplateOrgRouter(t, db, teacher, []string{"member"}), http.MethodPost, "/organizations/"+orgID.String()+"/machine-templates", body)
+
+	for route, w := range answers {
+		require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+		var out struct {
+			CanManage     bool `json:"can_manage"`
+			CanApplyToAll bool `json:"can_apply_to_all"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+		assert.True(t, out.CanManage, route)
+		assert.False(t, out.CanApplyToAll, "a teacher freezes a library template, a manager applies to all: %s", route)
+	}
 }

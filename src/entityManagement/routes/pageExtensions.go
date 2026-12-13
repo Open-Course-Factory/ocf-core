@@ -19,6 +19,18 @@ func finishReadDtos(ctx *gin.Context, entityName string, dtos []any, db *gorm.DB
 	return applyDtoRedactor(ctx, entityName, dtos, db)
 }
 
+// withComputedFields fills a created row's computed fields, so a create
+// answers them as a read of the row does.
+func withComputedFields(ctx *gin.Context, entityName string, dto any) (any, error) {
+	computed, ok := ems.GlobalEntityRegistrationService.GetComputed(entityName)
+	if !ok {
+		return dto, nil
+	}
+	dtos := []any{dto}
+	err := computed(ctx, dtos)
+	return dtos[0], err
+}
+
 // ClaimRegisteredFilters takes the entity's declared filter parameters out of
 // the column filters and stores their scopes, bound to the request's values,
 // under the sentinel key the repository applies.
