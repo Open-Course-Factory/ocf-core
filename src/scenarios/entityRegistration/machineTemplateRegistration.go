@@ -66,11 +66,16 @@ func unusedTemplates(q *gorm.DB, value string, _ *gin.Context) *gorm.DB {
 }
 
 // templatesForLab keeps, for ?for_lab=<lab id>, the templates that lab may run
-// on (models.TemplatesALabMayRunOn); none for an unknown lab.
+// on (models.TemplatesALabMayRunOn); none for an unknown lab. A lab that
+// cannot be read fails the list rather than answer "no template fits".
 func templatesForLab(q *gorm.DB, labID string, _ *gin.Context) *gorm.DB {
 	newQuery := q.Session(&gorm.Session{NewDB: true})
 	lab, err := labToListTemplatesFor(newQuery, labID)
-	if err != nil || lab == nil {
+	if err != nil {
+		_ = q.AddError(err)
+		return q
+	}
+	if lab == nil {
 		return q.Where("1 = 0")
 	}
 	return q.Where("machine_templates.id IN (?)", models.TemplatesALabMayRunOn(newQuery, lab).Select("machine_templates.id"))

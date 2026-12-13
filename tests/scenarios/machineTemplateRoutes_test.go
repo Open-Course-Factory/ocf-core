@@ -1318,3 +1318,17 @@ func TestMachineTemplateRead_SwitchedOff_AdministratorsPermissionsMatchTheRefuse
 	assert.Equal(t, access.RowPermissions{}, read.Permissions)
 	assert.Equal(t, http.StatusForbidden, callTemplates(t, admin, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
 }
+
+// A lab ?for_lab cannot be read for is an outage, not "no template fits".
+func TestMachineTemplateList_ForLab_DatabaseError_Answers500(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	makeTemplate(t, db, "library", &orgID, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+	require.NoError(t, db.Exec("ALTER TABLE scenarios RENAME TO scenarios_away").Error)
+	t.Cleanup(func() { db.Exec("ALTER TABLE scenarios_away RENAME TO scenarios") })
+
+	w := callTemplates(t, r, http.MethodGet, "/machine-templates?for_lab="+uuid.NewString(), nil)
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+}
