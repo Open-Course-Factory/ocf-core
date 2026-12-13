@@ -89,11 +89,11 @@ func AdmitsEveryMember(rule Rule) bool {
 
 // ScopeFor narrows a query to the rows caller may read under rule, with the
 // administrator bypass every rule gets: the one place it is applied in SQL.
+//
+// It does not apply AdministratorGate: no Read rule is gated. A gated Read
+// rule needs that check here, with a test.
 func ScopeFor(rule Rule, q *gorm.DB, caller Caller) *gorm.DB {
 	if IsAdmin(caller.Roles) {
-		if open, err := AdministratorsPassIn(q.Session(&gorm.Session{NewDB: true}), rule); err != nil || !open {
-			return q.Where("1 = 0")
-		}
 		return q
 	}
 	return rule.Scope(q, caller)
