@@ -236,13 +236,14 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	return updates
 }
 
-// categoryIDEdit is the category an edit sends, "" for none. It is set
-// whether or not the edit names it: a JSON null decodes to nil like a missing
-// field, and the generic PATCH keeps only the fields the request named
-// (RetainRequestedFields), so null takes the category off like "".
-func categoryIDEdit(categoryID *string) string {
+// categoryIDEdit is the category an edit sends: nil, written as NULL, for
+// none. It is set whether or not the edit names it: a JSON null decodes to
+// nil like a missing field, and the generic PATCH keeps only the fields the
+// request named (RetainRequestedFields), so null takes the category off; ""
+// does too, through the category hook.
+func categoryIDEdit(categoryID *string) any {
 	if categoryID == nil {
-		return ""
+		return nil
 	}
 	return *categoryID
 }

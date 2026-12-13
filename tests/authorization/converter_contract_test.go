@@ -87,7 +87,7 @@ var editContractExceptions = []converterException{
 	{"MachineTemplate", "CompatibleInstanceTypes", "*", templateHookKey},
 	{"MachineTemplate", "Ports", "*", objectList},
 	{"MachineTemplate", "Disks", "*", objectList},
-	{"MachineTemplate", "CategoryID", "*", "null and \"\" both take the category off: the converter writes \"\", the category hook turns it into NULL"},
+	{"MachineTemplate", "CategoryID", caseNull, nullWritten},
 }
 
 var outputContractExceptions = []converterException{
