@@ -18,6 +18,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	controller "soli/formations/src/entityManagement/routes"
+	scenarioModels "soli/formations/src/scenarios/models"
 )
 
 // converterException is a field and case the converter contract does not hold
@@ -93,7 +94,6 @@ var editContractExceptions = []converterException{
 var outputContractExceptions = []converterException{
 	{"GroupMember", "*", "*", "the converter calls Casdoor for the user"},
 	{"Organization", "*", "*", "the converter queries the database for counts"},
-	{"Scenario", "*", "*", "the converter reads the main machine's template, which a bare model does not carry"},
 	{"Chapter", "CreatedAt", "*", "suspected omission: the output string is left empty"},
 	{"Chapter", "UpdatedAt", "*", "suspected omission: the output string is left empty"},
 	{"Course", "Category", "*", notCopied},
@@ -438,6 +438,14 @@ func modelSample(t reflect.Type, name string) (reflect.Value, bool) {
 
 // convertWithoutPanic reports a converter that panics on a filled model as an
 // error, so one entity does not hide the others.
+// outputSampleAssociations loads, on an entity's sample model, the
+// associations its output converter reads, as its read path preloads them.
+var outputSampleAssociations = map[string]func(model any){
+	"Scenario": func(model any) {
+		model.(*scenarioModels.Scenario).Machines = scenarioModels.MainMachineOn(&scenarioModels.MachineTemplate{InstanceType: "sample"})
+	},
+}
+
 func convertWithoutPanic(ops entityManagementInterfaces.EntityOperations, model any) (out any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -459,6 +467,9 @@ func TestOutputConverters_EverySameNamedField_CarriesTheModelValue(t *testing.T)
 		require.True(t, ok, name)
 		model := reflect.New(reflect.TypeOf(ops.NewModelInstance()).Elem())
 		filled := fillModelSample(model.Elem())
+		if loadAssociations, ok := outputSampleAssociations[name]; ok {
+			loadAssociations(model.Interface())
+		}
 
 		if isException(outputContractExceptions, name, "*", "*") {
 			continue
