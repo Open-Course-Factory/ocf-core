@@ -56,7 +56,7 @@ func (h *ruleHook) GetPriority() int { return 10 }
 
 func (h *ruleHook) Execute(ctx *HookContext) error {
 	rule := h.rules[ctx.HookType]
-	if rule == nil {
+	if rule == nil || ctx.RuleEnforcedByRoute {
 		return nil
 	}
 	caller := access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles}

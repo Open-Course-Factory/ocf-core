@@ -63,6 +63,12 @@ type HookContext struct {
 	UserID     string                 `json:"user_id,omitempty"`    // ID of user who triggered the operation
 	UserRoles  []string               `json:"user_roles,omitempty"` // Roles of the user (e.g., "Member", "Administrator")
 	Metadata   map[string]any `json:"metadata,omitempty"`   // Custom metadata shared between hooks
+	// RuleEnforcedByRoute says a custom route enforced, itself, who may make
+	// this write, with a rule of its own (a create in the organization its
+	// path names): the entity's generated rule hook stands aside, and every
+	// business hook runs. Only server code builds a HookContext, so a request
+	// cannot set it.
+	RuleEnforcedByRoute bool `json:"-"`
 	Context    context.Context        `json:"-"`                    // Go context for cancellation
 }
 
