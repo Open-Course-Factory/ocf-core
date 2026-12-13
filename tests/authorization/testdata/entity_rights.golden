@@ -435,35 +435,43 @@ casbin admin /api/v1/machine-templates (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/machine-templates (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
-casbin member /api/v1/machine-templates (GET|PATCH|DELETE)
-casbin member /api/v1/machine-templates/:id (GET|PATCH|DELETE)
-casbin premium_student /api/v1/machine-templates (GET|PATCH|DELETE)
-casbin premium_student /api/v1/machine-templates/:id (GET|PATCH|DELETE)
-casbin student /api/v1/machine-templates (GET|PATCH|DELETE)
-casbin student /api/v1/machine-templates/:id (GET|PATCH|DELETE)
-casbin supervisor /api/v1/machine-templates (GET|PATCH|DELETE)
-casbin supervisor /api/v1/machine-templates/:id (GET|PATCH|DELETE)
-casbin teacher /api/v1/machine-templates (GET|PATCH|DELETE)
-casbin teacher /api/v1/machine-templates/:id (GET|PATCH|DELETE)
-casbin trainer /api/v1/machine-templates (GET|PATCH|DELETE)
-casbin trainer /api/v1/machine-templates/:id (GET|PATCH|DELETE)
-casbin user /api/v1/machine-templates (GET|PATCH|DELETE)
-casbin user /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+casbin member /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin member /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin student /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin student /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+casbin user /api/v1/machine-templates (GET|POST|PATCH|DELETE)
+casbin user /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
+computed declared
+filter for_lab
+filter unused
 hook after_create machine_template_audit
 hook after_create machine_template_build
 hook after_delete machine_template_audit
 hook after_update machine_template_build
+hook before_archive MachineTemplateRuleHook
+hook before_create MachineTemplateRuleHook
 hook before_create machine_template_authorization
 hook before_create machine_template_category_ref
 hook before_create machine_template_shape
+hook before_delete MachineTemplateRuleHook
 hook before_delete machine_template_authorization
+hook before_unarchive MachineTemplateRuleHook
+hook before_update MachineTemplateRuleHook
 hook before_update machine_template_authorization
 hook before_update machine_template_category_ref
 hook before_update machine_template_save
 hook before_update machine_template_shape
-page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
-read-scope list-scope+item-scope
-redactor soli/formations/src/scenarios/entityRegistration.settleMachineTemplateReadFields
+page create={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on)"} read={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"Any logged-in user, and (Rows whose IsPublic is set or teacher or above in the row's organization)"} update={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"(not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on)), and for a lab's own template, one who may edit its labs"} delete={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"((not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on)), and for a lab's own template, one who may edit its labs), and (not (Rows whose LabOwned is set) or manager or above in the row's organization)"}
+read-scope rule:{"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"Any logged-in user, and (Rows whose IsPublic is set or teacher or above in the row's organization)"}
+redactor none
 route DELETE /machine-templates/:id login
 route GET /machine-templates login
 route GET /machine-templates/:id login
@@ -505,11 +513,16 @@ casbin trainer /api/v1/machine-template-categories (GET)
 casbin trainer /api/v1/machine-template-categories/:id (GET)
 casbin user /api/v1/machine-template-categories (GET)
 casbin user /api/v1/machine-template-categories/:id (GET)
+hook before_archive MachineTemplateCategoryRuleHook
+hook before_create MachineTemplateCategoryRuleHook
 hook before_create machine_template_category_name
+hook before_delete MachineTemplateCategoryRuleHook
 hook before_delete machine_template_category_delete
+hook before_unarchive MachineTemplateCategoryRuleHook
+hook before_update MachineTemplateCategoryRuleHook
 hook before_update machine_template_category_name
-page create={"type":"admin_only"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
-read-scope none
+page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"public","description":"Any logged-in user"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
+read-scope rule:{"type":"public","description":"Any logged-in user"}
 redactor none
 route DELETE /machine-template-categories/:id login
 route GET /machine-template-categories login

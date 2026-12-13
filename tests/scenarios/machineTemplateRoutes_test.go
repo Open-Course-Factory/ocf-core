@@ -21,8 +21,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	authMocks "soli/formations/src/auth/mocks"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
@@ -58,6 +60,7 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 	api.GET("/machine-templates", gen.GetEntities)
 	api.GET("/machine-templates/:id", gen.GetEntity)
 	api.POST("/machine-templates", gen.AddEntity)
+	api.POST("/organizations/:id/machine-templates", scenarioController.NewMachineTemplateController(db).OrgCreate)
 	api.PATCH("/machine-templates/:id", gen.EditEntity)
 	api.DELETE("/machine-templates/:id", func(c *gin.Context) { gen.DeleteEntity(c, true) })
 	return r
@@ -65,9 +68,20 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 
 // registerMachineTemplateHooks registers the production template hooks for
 // the test, replacing those a previous router of the same test registered.
+// registerMachineTemplateHooks registers the template's business hooks and
+// the rule hook its declared Access generates, as the boot does
+// (ems.RegisterOwnershipHooks), on db.
 func registerMachineTemplateHooks(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	for _, hook := range scenarioHooks.NewMachineTemplateHooks(db) {
+	declaring := ems.NewEntityRegistrationService()
+	scenarioRegistration.RegisterMachineTemplate(declaring)
+	ruleHook := hooks.NewRuleHook("MachineTemplate", *declaring.GetDeclaredAccess("MachineTemplate"))
+	// The rule hook and the generic read's computed fields read the database
+	// through sqldb.DB.
+	originalDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = originalDB })
+	for _, hook := range append(scenarioHooks.NewMachineTemplateHooks(db), ruleHook) {
 		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
 		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
 		name := hook.GetName()
@@ -1212,4 +1226,109 @@ func TestMachineTemplateList_ForAnUnknownLab_EmptyPage(t *testing.T) {
 	makeTemplate(t, db, "router", &orgID, false)
 
 	assert.Empty(t, listTemplateIDs(t, machineTemplateRouter(t, db, teacher, []string{"member"}), "/machine-templates?for_lab="+uuid.NewString()))
+}
+
+// Each read tells the caller's update and delete permissions, from the
+// declared rules: a teacher who authors templates edits and deletes the
+// library's, edits their own lab's template but leaves deleting it to a
+// manager, and only reads a public one.
+func TestMachineTemplateRead_PermissionsFollowTheDeclaredRules(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	library := makeTemplate(t, db, "library", &orgID, false)
+	public := makeTemplate(t, db, "public", nil, true)
+	labOwn := makeScenario(t, db, "lab", teacher, &orgID, false).MainMachine().MachineTemplateID
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	for id, want := range map[uuid.UUID]access.RowPermissions{
+		library.ID: {Update: true, Delete: true},
+		public.ID:  {},
+		labOwn:     {Update: true},
+	} {
+		w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+id.String(), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var read struct {
+			Permissions access.RowPermissions `json:"permissions"`
+			CanManage   bool                  `json:"can_manage"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &read))
+		assert.Equal(t, want, read.Permissions, id)
+		assert.Equal(t, want.Update, read.CanManage, "can_manage stays for the front: %s", id)
+	}
+}
+
+// A frozen copy shares its original's recipe. On one list page, the
+// template that asks for builds shows them; the one that does not, none.
+func TestMachineTemplateList_SharedRecipe_BuildsOnlyOnTheTemplateAskingForThem(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	prebuilt := makeTemplate(t, db, "prebuilt", &orgID, false)
+	plain := makeTemplate(t, db, "plain", &orgID, false)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", prebuilt.ID).Updates(map[string]any{"prebuild": true, "recipe_hash": "a1b2c3d4e5f60718"}).Error)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", plain.ID).Update("recipe_hash", "a1b2c3d4e5f60718").Error)
+	require.NoError(t, db.Create(&models.TemplateBuild{Hash: "a1b2c3d4e5f60718", Backend: "b1", Status: models.TemplateBuildReady}).Error)
+
+	w := callTemplates(t, machineTemplateRouter(t, db, teacher, []string{"member"}), http.MethodGet, "/machine-templates", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []struct {
+			Name   string            `json:"name"`
+			Builds []json.RawMessage `json:"builds"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	builds := map[string]int{}
+	for _, template := range page.Data {
+		builds[template.Name] = len(template.Builds)
+	}
+	assert.Equal(t, map[string]int{"prebuilt": 1, "plain": 0}, builds)
+}
+
+// Only ?unused=true filters: any other value lists what the plain list does.
+func TestMachineTemplateList_UnusedOtherThanTrue_KeepsEveryTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	manager, orgID := seedTemplateAuthor(t, db, "manager", true)
+	used := makeScenario(t, db, "used", manager, &orgID, false).MainMachine().MachineTemplateID
+	unpicked := makeTemplate(t, db, "unpicked", &orgID, false)
+	r := machineTemplateRouter(t, db, manager, []string{"member"})
+
+	all := listTemplateIDs(t, r, "/machine-templates")
+	assert.ElementsMatch(t, []uuid.UUID{used, unpicked.ID}, all)
+	assert.ElementsMatch(t, all, listTemplateIDs(t, r, "/machine-templates?unused=false"))
+}
+
+// While machine templates are switched off, an administrator's writes are
+// refused too, and the permissions a read tells say so.
+func TestMachineTemplateRead_SwitchedOff_AdministratorsPermissionsMatchTheRefusedWrite(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, false)
+	_, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	template := makeTemplate(t, db, "library", &orgID, false)
+	admin := machineTemplateRouter(t, db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, admin, http.MethodGet, "/machine-templates/"+template.ID.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var read struct {
+		Permissions access.RowPermissions `json:"permissions"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &read))
+	assert.Equal(t, access.RowPermissions{}, read.Permissions)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, admin, http.MethodPatch, "/machine-templates/"+template.ID.String(), map[string]any{"title": "x"}).Code)
+}
+
+// A lab ?for_lab cannot be read for is an outage, not "no template fits".
+func TestMachineTemplateList_ForLab_DatabaseError_Answers500(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	makeTemplate(t, db, "library", &orgID, false)
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+	require.NoError(t, db.Exec("ALTER TABLE scenarios RENAME TO scenarios_away").Error)
+	t.Cleanup(func() { db.Exec("ALTER TABLE scenarios_away RENAME TO scenarios") })
+
+	w := callTemplates(t, r, http.MethodGet, "/machine-templates?for_lab="+uuid.NewString(), nil)
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 }

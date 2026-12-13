@@ -89,6 +89,9 @@ func AdmitsEveryMember(rule Rule) bool {
 
 // ScopeFor narrows a query to the rows caller may read under rule, with the
 // administrator bypass every rule gets: the one place it is applied in SQL.
+//
+// It does not apply AdministratorGate: no Read rule is gated. A gated Read
+// rule needs that check here, with a test.
 func ScopeFor(rule Rule, q *gorm.DB, caller Caller) *gorm.DB {
 	if IsAdmin(caller.Roles) {
 		return q
@@ -100,11 +103,70 @@ func ScopeFor(rule Rule, q *gorm.DB, caller Caller) *gorm.DB {
 // gets: the one place it is applied for loaded rows.
 func Admits(rule Rule, caller Caller, rows []any) ([]bool, error) {
 	if IsAdmin(caller.Roles) {
-		allowed := make([]bool, len(rows))
-		for i := range allowed {
-			allowed[i] = true
-		}
-		return allowed, nil
+		return administratorAnswers(nil, rule, rows)
+	}
+	return rule.Allows(caller, rows)
+}
+
+// AdministratorGate is implemented by a rule that also holds administrators,
+// who pass every other rule: a platform switch that refuses everyone while
+// off. db is the caller's database; nil means the framework's (sqldb.DB).
+type AdministratorGate interface {
+	AdministratorsPassIn(db *gorm.DB) (bool, error)
+}
+
+// AdministratorsPassIn says whether administrators pass rule: always, unless
+// it is an AdministratorGate that is closed.
+func AdministratorsPassIn(db *gorm.DB, rule Rule) (bool, error) {
+	if gate, ok := rule.(AdministratorGate); ok {
+		return gate.AdministratorsPassIn(db)
+	}
+	return true, nil
+}
+
+// GatesAdministrators reports whether rule is, or combines, an
+// AdministratorGate.
+func GatesAdministrators(rule Rule) bool {
+	if combined, ok := rule.(interface{ GatesAdministrators() bool }); ok {
+		return combined.GatesAdministrators()
+	}
+	_, gate := rule.(AdministratorGate)
+	return gate
+}
+
+// administratorAnswers is every row admitted, or none behind a closed gate.
+func administratorAnswers(db *gorm.DB, rule Rule, rows []any) ([]bool, error) {
+	open, err := AdministratorsPassIn(db, rule)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make([]bool, len(rows))
+	for i := range allowed {
+		allowed[i] = open
+	}
+	return allowed, nil
+}
+
+// RowsInDB is implemented by a rule that reads the database to answer for
+// loaded rows. Allows reads sqldb.DB, the framework's; AdmitsIn hands the
+// rule the caller's own database instead, a transaction included.
+type RowsInDB interface {
+	AllowsIn(db *gorm.DB, caller Caller, rows []any) ([]bool, error)
+}
+
+// AdmitsIn is Admits for a caller that holds its own database.
+func AdmitsIn(db *gorm.DB, rule Rule, caller Caller, rows []any) ([]bool, error) {
+	if IsAdmin(caller.Roles) {
+		return administratorAnswers(db, rule, rows)
+	}
+	return AllowsIn(db, rule, caller, rows)
+}
+
+// AllowsIn answers rule's Allows from db, for a rule that reads the database
+// (RowsInDB), and as Allows for any other.
+func AllowsIn(db *gorm.DB, rule Rule, caller Caller, rows []any) ([]bool, error) {
+	if reader, ok := rule.(RowsInDB); ok {
+		return reader.AllowsIn(db, caller, rows)
 	}
 	return rule.Allows(caller, rows)
 }

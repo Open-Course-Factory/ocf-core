@@ -15,8 +15,13 @@ import (
 	"gorm.io/gorm"
 
 	"soli/formations/src/auth/access"
+	configModels "soli/formations/src/configuration/models"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
+	orgModels "soli/formations/src/organizations/models"
+	scenarioModels "soli/formations/src/scenarios/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
 // For every entity of the real registry whose output embeds
@@ -37,7 +42,8 @@ func TestRowPermissions_RealRegistry_EqualTheUpdateAndDeleteRules(t *testing.T) 
 			continue
 		}
 		opted++
-		db := seedOwnedRows(t, ops.NewModelInstance)
+		db := seedOwnedRows(t, ops.NewModelInstance, rowPermissionsTables[entity]...)
+		useAsGlobalDB(t, db)
 		for _, caller := range []access.Caller{
 			{UserID: "user-A", Roles: []string{"member"}},
 			{UserID: "user-C", Roles: []string{"member"}},
@@ -57,13 +63,33 @@ func TestRowPermissions_RealRegistry_EqualTheUpdateAndDeleteRules(t *testing.T) 
 	assert.NotZero(t, opted, "no entity opts into row permissions: this test checks nothing")
 }
 
+// rowPermissionsTables are the tables an entity's rules and reads query
+// besides its own: memberships, the switch and plans, labs and runs.
+var rowPermissionsTables = map[string][]any{
+	"MachineTemplate": {
+		&orgModels.Organization{}, &orgModels.OrganizationMember{}, &configModels.Feature{},
+		&scenarioModels.MachineTemplateCategory{}, &scenarioModels.ScenarioInstanceType{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSession{},
+		&scenarioModels.TemplateBuild{}, &terminalModels.Terminal{},
+	},
+}
+
+// useAsGlobalDB points sqldb.DB, which the rules and computed fields read, at
+// db for the test.
+func useAsGlobalDB(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	previous := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previous })
+}
+
 // seedOwnedRows stores two rows of a model, owned by user-A and user-B through
 // whichever owner fields the model has (OwnerIDs, UserID).
-func seedOwnedRows(t *testing.T, newModel func() any) *gorm.DB {
+func seedOwnedRows(t *testing.T, newModel func() any, tables ...any) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(newModel()))
+	require.NoError(t, db.AutoMigrate(append([]any{newModel()}, tables...)...))
 	for _, owner := range []string{"user-A", "user-B"} {
 		row := newModel()
 		value := reflect.ValueOf(row).Elem()

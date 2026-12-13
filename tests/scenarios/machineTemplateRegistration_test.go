@@ -9,6 +9,7 @@ import (
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 )
 
 // Until teachers get templates of their own, only platform administrators
@@ -23,8 +24,9 @@ func TestMachineTemplateRegistration_MembersWriteThroughTheHooks(t *testing.T) {
 
 	roles, ok := service.GetAllEntityRoles()["MachineTemplate"]
 	require.True(t, ok, "MachineTemplate must be registered")
-	assert.Equal(t, "(GET|PATCH|DELETE)", roles.Roles[string(authModels.Member)])
+	assert.Equal(t, "(GET|POST|PATCH|DELETE)", roles.Roles[string(authModels.Member)], "members create through the creators rule, on either route")
 	assert.Equal(t, "(GET|POST|PATCH|DELETE)", roles.Roles[string(authModels.Admin)])
-	_, scoped := service.ItemReadScope("MachineTemplate")
-	assert.True(t, scoped, "GET /:id must be held to the read scope, not only the list")
+	declared := service.GetDeclaredAccess("MachineTemplate")
+	require.NotNil(t, declared, "the list and GET /:id are held to the declared read rule")
+	assert.Equal(t, scenarioHooks.MachineTemplateReaders, declared.Read)
 }

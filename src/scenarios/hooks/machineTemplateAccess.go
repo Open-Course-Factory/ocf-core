@@ -2,6 +2,8 @@ package scenarioHooks
 
 import (
 	"soli/formations/src/auth/access"
+	"soli/formations/src/auth/access/rules"
+	sqldb "soli/formations/src/db"
 	"soli/formations/src/scenarios/models"
 	ttServices "soli/formations/src/terminalTrainer/services"
 
@@ -9,22 +11,42 @@ import (
 	"gorm.io/gorm"
 )
 
-// readableMachineTemplates is the one rule for who reads a machine template:
-// a public one, or one of an organization where the user authors labs. A
-// learner of that organization does not: a template's setup script may hold
-// the answers to the labs running on it. Administrators read every one, and
-// never reach here.
-func readableMachineTemplates(db *gorm.DB, userID string) *gorm.DB {
-	authoringOrgs := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms)
-	return db.Model(&models.MachineTemplate{}).
-		Where("is_public = ? OR organization_id IN (?)", true, authoringOrgs)
-}
+// MachineTemplateReaders is the one rule for who reads a machine template:
+// a logged-in user, for a public one or one of an organization where they
+// author labs. A learner of that organization does not: a template's setup
+// script may hold the answers to the labs running on it. Administrators read
+// every one.
+var MachineTemplateReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
+	rules.Flag("IsPublic"),
+	rules.OrgRoleAtLeast("OrganizationID", access.RoleMinimumForClassrooms),
+))
 
-// ReadableMachineTemplateIDs lists the templates userID may read.
-func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
-	ids := []string{}
-	err := readableMachineTemplates(db, userID).Pluck("machine_templates.id", &ids).Error
-	return ids, err
+// MachineTemplateCreators is who may create a template, through the generic
+// POST or the organization's route, which sets the organization from its
+// path: one who authors templates in its organization
+// (MachineTemplateAuthors), which a template of none never passes; and not a
+// public one, which only administrators publish.
+var MachineTemplateCreators = rules.AllOf(
+	rules.Not(rules.Flag("IsPublic")),
+	ttServices.MachineTemplateAuthors,
+)
+
+// MachineTemplateManagers is who may edit a template (CanManageMachineTemplate):
+// MachineTemplateCreators, for a public one too, which other organizations'
+// labs run on, its own teachers copy it instead; and for a lab's own
+// template, one who may edit its labs (labOwnedFollowsItsLabs).
+var MachineTemplateManagers = rules.AllOf(MachineTemplateCreators, labOwnedFollowsItsLabs{})
+
+// MachineTemplateDeleters is MachineTemplateManagers, and for a lab's own
+// template, which no lab may run on when it is deleted, a manager of its
+// organization: its author may still edit or promote it.
+var MachineTemplateDeleters = rules.AllOf(MachineTemplateManagers, rules.AnyOf(
+	rules.Not(rules.Flag("LabOwned")),
+	rules.OrgRoleAtLeast("OrganizationID", access.RoleManager),
+))
+
+func readableMachineTemplates(db *gorm.DB, userID string) *gorm.DB {
+	return access.ScopeFor(MachineTemplateReaders, db.Model(&models.MachineTemplate{}), access.Caller{UserID: userID})
 }
 
 // ReadsTemplateScripts is whether the reader of a template sees its setup
@@ -32,15 +54,8 @@ func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
 // running on it: an administrator, or one who authors labs in its
 // organization, or in any organization for a template of none.
 func ReadsTemplateScripts(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) bool {
-	if access.IsAdmin(roles) {
-		return true
-	}
-	authoringOrgs := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms)
-	if orgID != nil {
-		authoringOrgs = authoringOrgs.Where("om.organization_id = ?", *orgID)
-	}
-	var count int64
-	return authoringOrgs.Count(&count).Error == nil && count > 0
+	reads, err := scriptReader(db, access.Caller{UserID: userID, Roles: roles})
+	return err == nil && reads(orgID)
 }
 
 // CanReadMachineTemplate says whether the template exists and the caller may
@@ -56,21 +71,42 @@ func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, template
 }
 
 // CanManageMachineTemplate is whether the caller may edit or delete the
-// template: CanAuthorMachineTemplates in its organization; for a public
-// template, which other organizations' labs run on, a platform administrator
-// only (its own teachers copy it instead); and for a lab's own template, also
-// the right to edit its lab (managesItsLabs).
+// template: MachineTemplateManagers, whose platform switch refuses
+// administrators too.
 func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
-	if template.IsPublic && !access.IsAdmin(roles) {
-		return false
+	manage, err := manageable(db, access.Caller{UserID: userID, Roles: roles}, []*models.MachineTemplate{template})
+	return err == nil && manage[0]
+}
+
+// labOwnedFollowsItsLabs admits on a lab's own template one who may edit
+// every lab running on it (managesItsLabs), and on any other template
+// everyone. It only guards writes: its Scope keeps the library templates,
+// which no read asks.
+type labOwnedFollowsItsLabs struct{}
+
+func (labOwnedFollowsItsLabs) AdmitsMembers() bool { return true }
+
+func (labOwnedFollowsItsLabs) AdmitsAnonymous() bool { return false }
+
+func (labOwnedFollowsItsLabs) Describe() access.AccessRule {
+	return access.AccessRule{Type: access.EntityOwner, Description: "for a lab's own template, one who may edit its labs"}
+}
+
+func (labOwnedFollowsItsLabs) Scope(q *gorm.DB, _ access.Caller) *gorm.DB {
+	return q.Where("machine_templates.lab_owned = ?", false)
+}
+
+func (r labOwnedFollowsItsLabs) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return r.AllowsIn(sqldb.DB, caller, rows)
+}
+
+func (labOwnedFollowsItsLabs) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
+	allowed := make([]bool, len(rows))
+	for i, row := range rows {
+		template, ok := row.(*models.MachineTemplate)
+		allowed[i] = ok && (!template.LabOwned || managesItsLabs(db, caller.UserID, template))
 	}
-	if !ttServices.CanAuthorMachineTemplates(db, userID, roles, template.OrganizationID) {
-		return false
-	}
-	if !template.LabOwned || access.IsAdmin(roles) {
-		return true
-	}
-	return managesItsLabs(db, userID, template)
+	return allowed, nil
 }
 
 // managesItsLabs says userID may edit (CanManageScenario) every live lab
@@ -105,17 +141,13 @@ func managesItsLabs(db *gorm.DB, userID string, template *models.MachineTemplate
 // The labs on a shared template may be other trainers' classes; a teacher
 // freezes the current version for them, or saves a new template.
 func CanApplyEditToAllLabs(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
-	if !CanManageMachineTemplate(db, userID, roles, template) {
+	caller, templates := access.Caller{UserID: userID, Roles: roles}, []*models.MachineTemplate{template}
+	manage, err := manageable(db, caller, templates)
+	if err != nil {
 		return false
 	}
-	if template.LabOwned || access.IsAdmin(roles) {
-		return true
-	}
-	if template.OrganizationID == nil {
-		return false
-	}
-	managesOrg, err := access.NewGormMembershipChecker(db).CheckOrgRole(template.OrganizationID.String(), userID, access.RoleManager)
-	return err == nil && managesOrg
+	applyToAll, err := appliableToAllLabs(db, caller, templates, manage)
+	return err == nil && applyToAll[0]
 }
 
 // StartableMachineTemplates is the one rule for the templates userID may
