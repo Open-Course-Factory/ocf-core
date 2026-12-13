@@ -505,11 +505,16 @@ casbin trainer /api/v1/machine-template-categories (GET)
 casbin trainer /api/v1/machine-template-categories/:id (GET)
 casbin user /api/v1/machine-template-categories (GET)
 casbin user /api/v1/machine-template-categories/:id (GET)
+hook before_archive MachineTemplateCategoryRuleHook
+hook before_create MachineTemplateCategoryRuleHook
 hook before_create machine_template_category_name
+hook before_delete MachineTemplateCategoryRuleHook
 hook before_delete machine_template_category_delete
+hook before_unarchive MachineTemplateCategoryRuleHook
+hook before_update MachineTemplateCategoryRuleHook
 hook before_update machine_template_category_name
-page create={"type":"admin_only"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
-read-scope none
+page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"public","description":"Any logged-in user"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
+read-scope rule:{"type":"public","description":"Any logged-in user"}
 redactor none
 route DELETE /machine-template-categories/:id login
 route GET /machine-template-categories login
