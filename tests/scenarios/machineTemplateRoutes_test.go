@@ -1332,3 +1332,15 @@ func TestMachineTemplateList_ForLab_DatabaseError_Answers500(t *testing.T) {
 	w := callTemplates(t, r, http.MethodGet, "/machine-templates?for_lab="+uuid.NewString(), nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
 }
+
+// A caller with no user reads no template, a public one included: the read
+// rule admits logged-in members only.
+func TestMachineTemplateRead_NoUser_ReadsNone(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	public := makeTemplate(t, db, "public", nil, true)
+	r := machineTemplateRouter(t, db, "", nil)
+
+	assert.Empty(t, listTemplateIDs(t, r, "/machine-templates"))
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodGet, "/machine-templates/"+public.ID.String(), nil).Code)
+}

@@ -30,11 +30,16 @@ func (a anyOf) Describe() access.AccessRule { return describeAll(a.rules, " or "
 func (a anyOf) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 	var alternatives []clause.Expression
 	for _, rule := range a.rules {
-		condition, narrows := scopeCondition(q, rule, caller)
-		if !narrows {
+		condition, kind := scopeCondition(q, rule, caller)
+		switch kind {
+		case admitsEveryRow:
 			return q
+		case narrowsByCondition:
+			alternatives = append(alternatives, condition)
 		}
-		alternatives = append(alternatives, condition)
+	}
+	if len(alternatives) == 0 {
+		return noRows(q)
 	}
 	return q.Where(clause.Or(alternatives...))
 }
@@ -155,8 +160,8 @@ func (n not) Describe() access.AccessRule {
 // Scope negates the rule's condition, a NULL one (a row of no organization)
 // counting as refused, as Allows reads it.
 func (n not) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
-	condition, narrows := scopeCondition(q, n.rule, caller)
-	if !narrows {
+	condition, kind := scopeCondition(q, n.rule, caller)
+	if kind != narrowsByCondition {
 		return noRows(q)
 	}
 	return q.Where(clause.Expr{SQL: "NOT COALESCE((?), ?)", Vars: []any{condition, false}})
@@ -180,15 +185,42 @@ func (n not) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, er
 
 func (n not) CheckModel(model any) error { return checkModels([]access.Rule{n.rule}, model) }
 
+// subScope says what a rule's Scope did to a fresh query.
+type subScope int
+
+const (
+	// admitsEveryRow: it added no condition.
+	admitsEveryRow subScope = iota
+	// narrowsByCondition: it added WHERE conditions, and nothing else.
+	narrowsByCondition
+	// cannotBeCombined: it joined, added another clause or failed. A
+	// combination cannot carry that into one group, so it admits nothing
+	// through that rule; a failure stays on the query.
+	cannotBeCombined
+)
+
 // scopeCondition is the condition rule's Scope adds for caller, built on a
-// fresh query of the same model; narrows is false when it adds none.
-func scopeCondition(q *gorm.DB, rule access.Rule, caller access.Caller) (condition clause.Expression, narrows bool) {
+// fresh query of the same model.
+func scopeCondition(q *gorm.DB, rule access.Rule, caller access.Caller) (clause.Expression, subScope) {
 	fresh := q.Session(&gorm.Session{NewDB: true}).Model(q.Statement.Model)
-	where, ok := rule.Scope(fresh, caller).Statement.Clauses["WHERE"].Expression.(clause.Where)
-	if !ok || len(where.Exprs) == 0 {
-		return nil, false
+	scoped := rule.Scope(fresh, caller)
+	if scoped.Error != nil {
+		_ = q.AddError(scoped.Error)
+		return nil, cannotBeCombined
 	}
-	return clause.And(where.Exprs...), true
+	statement := scoped.Statement
+	where, hasWhere := statement.Clauses["WHERE"].Expression.(clause.Where)
+	otherClauses := len(statement.Clauses)
+	if _, present := statement.Clauses["WHERE"]; present {
+		otherClauses--
+	}
+	if len(statement.Joins) > 0 || otherClauses > 0 {
+		return nil, cannotBeCombined
+	}
+	if !hasWhere || len(where.Exprs) == 0 {
+		return nil, admitsEveryRow
+	}
+	return clause.And(where.Exprs...), narrowsByCondition
 }
 
 func anyRule(rules []access.Rule, admits func(access.Rule) bool) bool {
