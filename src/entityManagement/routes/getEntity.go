@@ -128,7 +128,7 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		}
 	}
 
-	entityDto, err = rowWithPermissions(ctx, entityName, entity, entityDto)
+	entityDto, err = RowWithPermissions(ctx, entityName, entity, entityDto)
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}

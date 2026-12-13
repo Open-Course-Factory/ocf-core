@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
@@ -23,6 +25,10 @@ import (
 
 func machineTemplateOrgRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
 	t.Helper()
+	originalSvc := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	scenarioRegistration.RegisterMachineTemplate(ems.GlobalEntityRegistrationService) // its declared rules, as at boot
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService = originalSvc })
 	registerMachineTemplateHooks(t, db)
 	controller := scenarioController.NewMachineTemplateController(db)
 	gin.SetMode(gin.TestMode)
