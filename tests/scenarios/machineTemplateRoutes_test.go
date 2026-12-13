@@ -64,6 +64,7 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 	api.GET("/machine-templates", gen.GetEntities)
 	api.GET("/machine-templates/:id", gen.GetEntity)
 	api.POST("/machine-templates", gen.AddEntity)
+	api.POST("/organizations/:id/machine-templates", scenarioController.NewMachineTemplateController(db).OrgCreate)
 	api.PATCH("/machine-templates/:id", gen.EditEntity)
 	api.DELETE("/machine-templates/:id", func(c *gin.Context) { gen.DeleteEntity(c, true) })
 	return r
@@ -71,9 +72,15 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 
 // registerMachineTemplateHooks registers the production template hooks for
 // the test, replacing those a previous router of the same test registered.
+// registerMachineTemplateHooks registers the template's business hooks and
+// the rule hook its declared Access generates, as the boot does
+// (ems.RegisterOwnershipHooks).
 func registerMachineTemplateHooks(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	for _, hook := range scenarioHooks.NewMachineTemplateHooks(db) {
+	declaring := ems.NewEntityRegistrationService()
+	scenarioRegistration.RegisterMachineTemplate(declaring)
+	ruleHook := hooks.NewRuleHook("MachineTemplate", *declaring.GetDeclaredAccess("MachineTemplate"))
+	for _, hook := range append(scenarioHooks.NewMachineTemplateHooks(db), ruleHook) {
 		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
 		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
 		name := hook.GetName()

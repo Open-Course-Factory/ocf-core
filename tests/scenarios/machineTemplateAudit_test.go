@@ -49,8 +49,8 @@ func TestMachineTemplateAudit_Create_OneRowNamingTheAuthor(t *testing.T) {
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
 
-	w := callTemplates(t, r, http.MethodPost, "/machine-templates", map[string]any{
-		"name": "router", "title": "Router", "instance_type": "s", "organization_id": orgID,
+	w := callTemplates(t, r, http.MethodPost, "/organizations/"+orgID.String()+"/machine-templates", map[string]any{
+		"name": "router", "title": "Router", "instance_type": "s",
 	})
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	var out struct {
@@ -204,8 +204,8 @@ func TestMachineTemplateHistory_ItsManager_ReadsNewestFirstByPage(t *testing.T) 
 	switchMachineTemplates(t, db, true)
 	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
 	r := machineTemplateRouter(t, db, teacher, []string{"member"})
-	w := callTemplates(t, r, http.MethodPost, "/machine-templates", map[string]any{
-		"name": "router", "title": "Router", "instance_type": "s", "organization_id": orgID,
+	w := callTemplates(t, r, http.MethodPost, "/organizations/"+orgID.String()+"/machine-templates", map[string]any{
+		"name": "router", "title": "Router", "instance_type": "s",
 	})
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	template := createdTemplate(t, db, w.Body.Bytes())
