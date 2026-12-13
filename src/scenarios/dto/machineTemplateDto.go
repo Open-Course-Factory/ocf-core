@@ -3,6 +3,7 @@ package dto
 import (
 	"time"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/scenarios/models"
 	terminalDto "soli/formations/src/terminalTrainer/dto"
 
@@ -81,6 +82,9 @@ type EditMachineTemplateInput struct {
 
 // MachineTemplateOutput - DTO for machine template responses
 type MachineTemplateOutput struct {
+	// Permissions are the declared update and delete rules; can_manage and
+	// can_apply_to_all stay for the front, which still reads them.
+	access.WithPermissions
 	ID             uuid.UUID                   `json:"id"`
 	Name           string                      `json:"name"`
 	Title          string                      `json:"title"`

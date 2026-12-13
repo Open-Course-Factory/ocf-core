@@ -2,10 +2,9 @@ package scenarioRegistration
 
 import (
 	"errors"
-	"net/http"
 
 	"soli/formations/src/auth/access"
-	authModels "soli/formations/src/auth/models"
+	"soli/formations/src/auth/access/rules"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
@@ -17,11 +16,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// RegisterMachineTemplate lets members read the machine templates the read
-// scope gives them and edit or delete those the template hooks let them
-// author. Members create templates through POST
-// /organizations/:id/machine-templates, which names the organization; the
-// generic POST is for administrators.
+// RegisterMachineTemplate declares who reads, edits and deletes machine
+// templates (scenarioHooks.MachineTemplateReaders, Managers, Deleters).
+// Members create templates through POST /organizations/:id/machine-templates,
+// which names the organization; the generic POST is for administrators.
 func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 	ems.RegisterTypedEntity[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput](
 		service,
@@ -40,11 +38,11 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				"unused":  {Doc: "true keeps the templates no live lab runs on (an archived lab still uses its template): the managers' view", Scope: unusedTemplates},
 				"for_lab": {Doc: "A lab's id: keeps the templates that lab may run on, its organization's library, public templates and the lab's own: the editor's view. An unknown lab keeps none", Scope: templatesForLab},
 			},
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-				},
+			Access: &access.EntityAccess{
+				Read:   scenarioHooks.MachineTemplateReaders,
+				Create: rules.AdminOnly(), // members create through POST /organizations/:id/machine-templates
+				Update: scenarioHooks.MachineTemplateManagers,
+				Delete: scenarioHooks.MachineTemplateDeleters,
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "machine-templates",
@@ -57,16 +55,6 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
-	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope)
-}
-
-// machineTemplateReadScope holds both the list and GET /:id to the templates
-// the caller may read (scenarioHooks.ReadableMachineTemplateIDs).
-func machineTemplateReadScope(c *gin.Context, db *gorm.DB) ([]string, error) {
-	if access.IsAdmin(readRoles(c)) {
-		return nil, nil
-	}
-	return scenarioHooks.ReadableMachineTemplateIDs(db, c.GetString("userId"))
 }
 
 // unusedTemplates keeps, for ?unused=true, the templates no live lab runs on

@@ -5,7 +5,6 @@ package scenarios_test
 // real template hooks.
 
 import (
-	sqldb "soli/formations/src/db"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -22,8 +21,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	authMocks "soli/formations/src/auth/mocks"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
@@ -1217,4 +1218,34 @@ func TestMachineTemplateList_ForAnUnknownLab_EmptyPage(t *testing.T) {
 	makeTemplate(t, db, "router", &orgID, false)
 
 	assert.Empty(t, listTemplateIDs(t, machineTemplateRouter(t, db, teacher, []string{"member"}), "/machine-templates?for_lab="+uuid.NewString()))
+}
+
+// Each read tells the caller's update and delete permissions, from the
+// declared rules: a teacher who authors templates edits and deletes the
+// library's, edits their own lab's template but leaves deleting it to a
+// manager, and only reads a public one.
+func TestMachineTemplateRead_PermissionsFollowTheDeclaredRules(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	teacher, orgID := seedTemplateAuthor(t, db, "teacher", true)
+	library := makeTemplate(t, db, "library", &orgID, false)
+	public := makeTemplate(t, db, "public", nil, true)
+	labOwn := makeScenario(t, db, "lab", teacher, &orgID, false).MainMachine().MachineTemplateID
+	r := machineTemplateRouter(t, db, teacher, []string{"member"})
+
+	for id, want := range map[uuid.UUID]access.RowPermissions{
+		library.ID: {Update: true, Delete: true},
+		public.ID:  {},
+		labOwn:     {Update: true},
+	} {
+		w := callTemplates(t, r, http.MethodGet, "/machine-templates/"+id.String(), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var read struct {
+			Permissions access.RowPermissions `json:"permissions"`
+			CanManage   bool                  `json:"can_manage"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &read))
+		assert.Equal(t, want, read.Permissions, id)
+		assert.Equal(t, want.Update, read.CanManage, "can_manage stays for the front: %s", id)
+	}
 }

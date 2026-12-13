@@ -143,16 +143,21 @@ func (c *machineTemplateController) requireReadable(ctx *gin.Context, templateID
 }
 
 // runMachineTemplateCreateHooks runs the hooks of hookType the generic POST
-// runs, so a create route of its own cannot skip them.
+// runs, so a create route of its own cannot skip them. The generic create is
+// administrators'; this route's own rule, that the caller authors templates
+// in the organization the path names, is the authorization hook's
+// (scenarioHooks.MachineTemplateAuthors), so the generated rule hook stands
+// aside.
 func runMachineTemplateCreateHooks(ctx *gin.Context, hookType hooks.HookType, template *models.MachineTemplate) error {
 	return hooks.GlobalHookRegistry.ExecuteHooks(&hooks.HookContext{
-		EntityName: "MachineTemplate",
-		HookType:   hookType,
-		EntityID:   template.ID,
-		NewEntity:  template,
-		UserID:     ctx.GetString("userId"),
-		UserRoles:  ctx.GetStringSlice("userRoles"),
-		Context:    ctx.Request.Context(),
+		EntityName:          "MachineTemplate",
+		HookType:            hookType,
+		EntityID:            template.ID,
+		NewEntity:           template,
+		UserID:              ctx.GetString("userId"),
+		UserRoles:           ctx.GetStringSlice("userRoles"),
+		Context:             ctx.Request.Context(),
+		RuleEnforcedByRoute: true,
 	})
 }
 

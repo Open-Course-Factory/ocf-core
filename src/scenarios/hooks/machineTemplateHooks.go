@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/models"
@@ -24,7 +25,7 @@ import (
 func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 	return []hooks.Hook{
 		&machineTemplateAuthorizationHook{db: db, BaseHook: hooks.BaseHook{
-			Name: "machine_template_authorization", EntityName: "MachineTemplate", Enabled: true, Priority: 10,
+			Name: "machine_template_authorization", EntityName: "MachineTemplate", Enabled: true, Priority: 5, // before the rule hook: it answers 404 and says why
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
 		}},
 		&machineTemplateCategoryRefHook{db: db, BaseHook: hooks.BaseHook{
@@ -182,9 +183,9 @@ func refusalToManage(db *gorm.DB, ctx *hooks.HookContext, template *models.Machi
 }
 
 // authorizeDelete refuses while a lab runs on the template, administrators
-// included: the lab would lose its machine. A lab's own template no lab runs
-// on any more is the organization's managers' to delete
-// (requireOrganizationManager): its author may still edit or promote it.
+// included: the lab would lose its machine. Who may then delete it is
+// MachineTemplateDeleters: for a lab's own template no lab runs on any more,
+// the organization's managers, as its author may still edit or promote it.
 func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContext, template *models.MachineTemplate) error {
 	if err := h.requireManageable(ctx, template); err != nil {
 		return err
@@ -196,31 +197,18 @@ func (h *machineTemplateAuthorizationHook) authorizeDelete(ctx *hooks.HookContex
 	if labs > 0 {
 		return entityErrors.NewConflictError(fmt.Sprintf("%d labs run on this machine template: point them at another one first", labs))
 	}
-	if template.LabOwned {
-		return h.requireOrganizationManager(ctx, template)
+	deletable, err := access.AdmitsIn(h.db, MachineTemplateDeleters, access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles}, []any{template})
+	if err != nil {
+		return err
+	}
+	if !deletable[0] {
+		return errOnlyManagersDeleteLabTemplates
 	}
 	return nil
 }
 
 var errOnlyManagersDeleteLabTemplates = entityErrors.NewForbiddenError(
 	"Only a manager of the organization deletes a lab's machine template: keep it or move it into the library")
-
-func (h *machineTemplateAuthorizationHook) requireOrganizationManager(ctx *hooks.HookContext, template *models.MachineTemplate) error {
-	if ctx.IsAdmin() {
-		return nil
-	}
-	if template.OrganizationID == nil {
-		return errOnlyManagersDeleteLabTemplates
-	}
-	manages, err := CanUserManageOrg(h.db, *template.OrganizationID, ctx.UserID)
-	if err != nil {
-		return err
-	}
-	if !manages {
-		return errOnlyManagersDeleteLabTemplates
-	}
-	return nil
-}
 
 type machineTemplateShapeHook struct {
 	hooks.BaseHook
