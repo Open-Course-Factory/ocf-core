@@ -123,14 +123,13 @@ func (h *machineTemplateAuthorizationHook) Execute(ctx *hooks.HookContext) error
 	return nil
 }
 
-// authorizeCreate also makes the caller the template's author, whatever the
-// request said.
+// authorizeCreate refuses while machine templates are switched off, which the
+// create rule (MachineTemplateCreators) lets administrators through; who else
+// may create is that rule's. It makes the caller the template's author. The
+// create input has no author, frozen date or lab's own mark to send.
 func (h *machineTemplateAuthorizationHook) authorizeCreate(ctx *hooks.HookContext, template *models.MachineTemplate) error {
-	if !ttServices.CanAuthorMachineTemplates(h.db, ctx.UserID, ctx.UserRoles, template.OrganizationID) {
-		return errMayNotAuthorTemplate
-	}
-	if template.IsPublic && !ctx.IsAdmin() {
-		return errOnlyAdminsPublish
+	if !ttServices.MachineTemplatesEnabled(h.db) {
+		return errTemplatesSwitchedOff
 	}
 	template.CreatedByID = ctx.UserID
 	return nil

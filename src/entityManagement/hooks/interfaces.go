@@ -64,13 +64,6 @@ type HookContext struct {
 	UserRoles  []string               `json:"user_roles,omitempty"` // Roles of the user (e.g., "Member", "Administrator")
 	Metadata   map[string]any `json:"metadata,omitempty"`   // Custom metadata shared between hooks
 	Context    context.Context        `json:"-"`                    // Go context for cancellation
-
-	// RuleEnforcedByRoute says a custom route enforced, itself, who may make
-	// this write, with a rule of its own (a create in the organization its
-	// path names): the entity's generated rule hook stands aside, and every
-	// business hook runs. Only server code builds a HookContext, so a request
-	// cannot set it.
-	RuleEnforcedByRoute bool `json:"-"`
 }
 
 // IsAdmin checks if the user has administrator privileges.

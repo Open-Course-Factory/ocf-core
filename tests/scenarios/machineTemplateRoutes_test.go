@@ -47,10 +47,6 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 	originalEnforcer := casdoor.Enforcer
 	casdoor.Enforcer = mockEnforcer
 	t.Cleanup(func() { casdoor.Enforcer = originalEnforcer })
-	// The generic read's computed fields read the database through sqldb.DB.
-	originalDB := sqldb.DB
-	sqldb.DB = db
-	t.Cleanup(func() { sqldb.DB = originalDB })
 
 	gen := entityManagementController.NewGenericController(db, nil)
 	gin.SetMode(gin.TestMode)
@@ -74,12 +70,17 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 // the test, replacing those a previous router of the same test registered.
 // registerMachineTemplateHooks registers the template's business hooks and
 // the rule hook its declared Access generates, as the boot does
-// (ems.RegisterOwnershipHooks).
+// (ems.RegisterOwnershipHooks), on db.
 func registerMachineTemplateHooks(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	declaring := ems.NewEntityRegistrationService()
 	scenarioRegistration.RegisterMachineTemplate(declaring)
 	ruleHook := hooks.NewRuleHook("MachineTemplate", *declaring.GetDeclaredAccess("MachineTemplate"))
+	// The rule hook and the generic read's computed fields read the database
+	// through sqldb.DB.
+	originalDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = originalDB })
 	for _, hook := range append(scenarioHooks.NewMachineTemplateHooks(db), ruleHook) {
 		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
 		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))

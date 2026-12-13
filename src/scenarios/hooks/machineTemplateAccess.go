@@ -21,16 +21,21 @@ var MachineTemplateReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 	rules.OrgRoleAtLeast("OrganizationID", access.RoleMinimumForClassrooms),
 ))
 
-// MachineTemplateManagers is who may edit a template (CanManageMachineTemplate):
-// one who authors templates in its organization (MachineTemplateAuthors); not
-// a public one, which other organizations' labs run on, its own teachers copy
-// it instead; and for a lab's own template, one who may edit its labs
-// (labOwnedFollowsItsLabs).
-var MachineTemplateManagers = rules.AllOf(
+// MachineTemplateCreators is who may create a template, through the generic
+// POST or the organization's route, which sets the organization from its
+// path: one who authors templates in its organization
+// (MachineTemplateAuthors), which a template of none never passes; and not a
+// public one, which only administrators publish.
+var MachineTemplateCreators = rules.AllOf(
 	rules.Not(rules.Flag("IsPublic")),
 	ttServices.MachineTemplateAuthors,
-	labOwnedFollowsItsLabs{},
 )
+
+// MachineTemplateManagers is who may edit a template (CanManageMachineTemplate):
+// MachineTemplateCreators, for a public one too, which other organizations'
+// labs run on, its own teachers copy it instead; and for a lab's own
+// template, one who may edit its labs (labOwnedFollowsItsLabs).
+var MachineTemplateManagers = rules.AllOf(MachineTemplateCreators, labOwnedFollowsItsLabs{})
 
 // MachineTemplateDeleters is MachineTemplateManagers, and for a lab's own
 // template, which no lab may run on when it is deleted, a manager of its

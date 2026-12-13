@@ -24,7 +24,7 @@ func TestMachineTemplateRegistration_MembersWriteThroughTheHooks(t *testing.T) {
 
 	roles, ok := service.GetAllEntityRoles()["MachineTemplate"]
 	require.True(t, ok, "MachineTemplate must be registered")
-	assert.Equal(t, "(GET|PATCH|DELETE)", roles.Roles[string(authModels.Member)])
+	assert.Equal(t, "(GET|POST|PATCH|DELETE)", roles.Roles[string(authModels.Member)], "members create through the creators rule, on either route")
 	assert.Equal(t, "(GET|POST|PATCH|DELETE)", roles.Roles[string(authModels.Admin)])
 	declared := service.GetDeclaredAccess("MachineTemplate")
 	require.NotNil(t, declared, "the list and GET /:id are held to the declared read rule")

@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"soli/formations/src/auth/access"
-	"soli/formations/src/auth/access/rules"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
@@ -16,10 +15,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// RegisterMachineTemplate declares who reads, edits and deletes machine
-// templates (scenarioHooks.MachineTemplateReaders, Managers, Deleters).
-// Members create templates through POST /organizations/:id/machine-templates,
-// which names the organization; the generic POST is for administrators.
+// RegisterMachineTemplate declares who reads, creates, edits and deletes
+// machine templates (scenarioHooks.MachineTemplateReaders, Creators,
+// Managers, Deleters). POST /organizations/:id/machine-templates creates
+// under the same rule, with the organization from its path.
 func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 	ems.RegisterTypedEntity[models.MachineTemplate, dto.CreateMachineTemplateInput, dto.EditMachineTemplateInput, dto.MachineTemplateOutput](
 		service,
@@ -40,7 +39,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 			},
 			Access: &access.EntityAccess{
 				Read:   scenarioHooks.MachineTemplateReaders,
-				Create: rules.AdminOnly(), // members create through POST /organizations/:id/machine-templates
+				Create: scenarioHooks.MachineTemplateCreators,
 				Update: scenarioHooks.MachineTemplateManagers,
 				Delete: scenarioHooks.MachineTemplateDeleters,
 			},
@@ -49,7 +48,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				EntityName: "MachineTemplate",
 				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine templates", Description: "The templates of the organizations where the caller authors labs, and public ones; a reader who authors no labs gets public ones without setup_script and builds.", Tags: []string{"machine-templates"}, Security: true},
 				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template", Description: "One template the caller may read, without setup_script and builds for a reader who authors no labs in its organization (any organization, for a public one)", Tags: []string{"machine-templates"}, Security: true},
-				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Administrators only; teachers use POST /organizations/{id}/machine-templates", Tags: []string{"machine-templates"}, Security: true},
+				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template", Description: "Teacher+ of organization_id whose plan allows templates, while they are switched on; a public template, or one of no organization, administrators only. POST /organizations/{id}/machine-templates does the same, with the organization from its path", Tags: []string{"machine-templates"}, Security: true},
 				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. A template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator, except on a lab's own template (lab_owned), which runs under that lab only (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images.", Tags: []string{"machine-templates"}, Security: true},
 				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template", Description: "Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. Refused while a lab runs on it", Tags: []string{"machine-templates"}, Security: true},
 			},
