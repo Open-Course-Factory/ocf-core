@@ -44,13 +44,6 @@ func readableMachineTemplates(db *gorm.DB, userID string) *gorm.DB {
 	return access.ScopeFor(MachineTemplateReaders, db.Model(&models.MachineTemplate{}), access.Caller{UserID: userID})
 }
 
-// ReadableMachineTemplateIDs lists the templates userID may read.
-func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
-	ids := []string{}
-	err := readableMachineTemplates(db, userID).Pluck("machine_templates.id", &ids).Error
-	return ids, err
-}
-
 // ReadsTemplateScripts is whether the reader of a template sees its setup
 // script and its builds' output, which may hold the answers to the labs
 // running on it: an administrator, or one who authors labs in its
