@@ -449,6 +449,7 @@ casbin trainer /api/v1/machine-templates (GET|PATCH|DELETE)
 casbin trainer /api/v1/machine-templates/:id (GET|PATCH|DELETE)
 casbin user /api/v1/machine-templates (GET|PATCH|DELETE)
 casbin user /api/v1/machine-templates/:id (GET|PATCH|DELETE)
+computed declared
 filter for_lab
 filter unused
 hook after_create machine_template_audit
@@ -465,7 +466,7 @@ hook before_update machine_template_save
 hook before_update machine_template_shape
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope+item-scope
-redactor soli/formations/src/scenarios/entityRegistration.settleMachineTemplateReadFields
+redactor none
 route DELETE /machine-templates/:id login
 route GET /machine-templates login
 route GET /machine-templates/:id login

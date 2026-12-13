@@ -5,6 +5,7 @@ package scenarios_test
 // real template hooks.
 
 import (
+	sqldb "soli/formations/src/db"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,10 @@ func machineTemplateRouter(t *testing.T, db *gorm.DB, userID string, roles []str
 	originalEnforcer := casdoor.Enforcer
 	casdoor.Enforcer = mockEnforcer
 	t.Cleanup(func() { casdoor.Enforcer = originalEnforcer })
+	// The generic read's computed fields read the database through sqldb.DB.
+	originalDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = originalDB })
 
 	gen := entityManagementController.NewGenericController(db, nil)
 	gin.SetMode(gin.TestMode)

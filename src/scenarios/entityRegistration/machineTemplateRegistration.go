@@ -2,21 +2,15 @@ package scenarioRegistration
 
 import (
 	"errors"
-	"fmt"
-	"log/slog"
 	"net/http"
 
 	"soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
-	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
-	"soli/formations/src/scenarios/services"
-	terminalDto "soli/formations/src/terminalTrainer/dto"
-	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -41,6 +35,7 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 				DtoToMap:   MachineTemplateUpdates,
 			},
 			DefaultIncludes: []string{"CompatibleInstanceTypes", "Category"},
+			Computed:        machineTemplateComputed,
 			Filters: map[string]entityManagementInterfaces.Filter{
 				"unused":  {Doc: "true keeps the templates no live lab runs on (an archived lab still uses its template): the managers' view", Scope: unusedTemplates},
 				"for_lab": {Doc: "A lab's id: keeps the templates that lab may run on, its organization's library, public templates and the lab's own: the editor's view. An unknown lab keeps none", Scope: templatesForLab},
@@ -63,166 +58,6 @@ func RegisterMachineTemplate(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterReadScope("MachineTemplate", machineTemplateReadScope)
-	service.RegisterDtoRedactor("MachineTemplate", settleMachineTemplateReadFields)
-}
-
-// settleMachineTemplateReadFields sets what depends on the caller and the
-// database on each template read: the setup script and builds, left out for
-// a reader who authors no labs (ReadsTemplateScripts), can_manage and
-// can_apply_to_all
-// (scenarioHooks.CanManageMachineTemplate, CanApplyEditToAllLabs, which
-// depend on the organization and the publication only, so a list asks once
-// for each pair, memo kept on the request; a lab's own template follows its
-// lab, so it is asked alone), its use (settleTemplateUse), its distribution
-// and its builds.
-func settleMachineTemplateReadFields(c *gin.Context, dtoPtr any, db *gorm.DB) error {
-	wrapper, ok := dtoPtr.(*any)
-	if !ok {
-		return nil
-	}
-	output, ok := (*wrapper).(dto.MachineTemplateOutput)
-	if !ok {
-		return nil
-	}
-	rights := templateRightsLike(c, db, models.MachineTemplate{BaseModel: entityManagementModels.BaseModel{ID: output.ID},
-		OrganizationID: output.OrganizationID, IsPublic: output.IsPublic, LabOwned: output.LabOwned, CreatedByID: output.CreatedByID})
-	output.CanManage, output.CanApplyToAll = rights.manage, rights.applyToAll
-	if err := settleTemplateUse(db, &output); err != nil {
-		return err
-	}
-	output.Distribution = TemplateDistributionFor(c, db, output.ID)
-	if !rights.readsScripts {
-		output.SetupScript = ""
-		*wrapper = output
-		return nil
-	}
-	if output.Prebuild {
-		builds, err := templateBuildsOutput(db, output.RecipeHash)
-		if err != nil {
-			return err
-		}
-		output.Builds = builds
-	}
-	*wrapper = output
-	return nil
-}
-
-// settleTemplateUse sets used_by_labs and last_used_at, read from the labs
-// on the template and their runs (models.LabsRunningOn, LastRunOn).
-// ponytail: two queries per template read; one grouped query each for the
-// list if pages grow.
-func settleTemplateUse(db *gorm.DB, output *dto.MachineTemplateOutput) error {
-	var labs int64
-	if err := models.LabsRunningOn(db, output.ID).Count(&labs).Error; err != nil {
-		return err
-	}
-	lastRun, err := models.LastRunOn(db, output.ID)
-	output.UsedByLabs, output.LastUsedAt = int(labs), lastRun
-	return err
-}
-
-const templateCatalogueMemoKey = "machine_template_catalogue"
-
-// templateCatalogue is tt-backend's catalogue, read once for a request.
-type templateCatalogue struct {
-	distributions []terminalDto.TTDistribution
-	sizes         []terminalDto.TTSize
-	err           error
-}
-
-// TemplateDistributionFor is the distribution a launch of the template would
-// get (services.TemplateDistribution), "" when the catalogue cannot tell:
-// what every template output says, read or created.
-//
-// ponytail: reads tt-backend's default catalogue; a template may resolve to
-// another distribution on another backend, where the launch decides.
-func TemplateDistributionFor(c *gin.Context, db *gorm.DB, templateID uuid.UUID) string {
-	catalogue := requestCatalogue(c, db)
-	if catalogue.err != nil {
-		return ""
-	}
-	var template models.MachineTemplate
-	if err := db.Preload("CompatibleInstanceTypes").First(&template, "id = ?", templateID).Error; err != nil {
-		return ""
-	}
-	distribution, err := services.TemplateDistribution(&template, catalogue.distributions, catalogue.sizes)
-	if err != nil {
-		return ""
-	}
-	return distribution
-}
-
-// requestCatalogue is tt-backend's catalogue for this request: one read for a
-// whole list.
-func requestCatalogue(c *gin.Context, db *gorm.DB) templateCatalogue {
-	if memo, ok := c.Get(templateCatalogueMemoKey); ok {
-		return memo.(templateCatalogue)
-	}
-	tt := terminalServices.NewTerminalTrainerService(db)
-	catalogue := templateCatalogue{}
-	catalogue.distributions, catalogue.err = tt.GetDistributions("")
-	if catalogue.err == nil {
-		catalogue.sizes, _ = tt.GetCatalogSizes() // no sizes: the stored size is kept, as at launch
-	} else {
-		slog.Warn("could not read the catalogue to name the templates' distributions", "err", catalogue.err)
-	}
-	c.Set(templateCatalogueMemoKey, catalogue)
-	return catalogue
-}
-
-// templateBuildsOutput are the builds of the recipe, by backend.
-// ponytail: one query per template read; a join in the list if lists grow.
-func templateBuildsOutput(db *gorm.DB, hash string) ([]dto.TemplateBuildOutput, error) {
-	builds, err := models.TemplateBuildsOf(db, hash)
-	out := make([]dto.TemplateBuildOutput, 0, len(builds))
-	for _, build := range builds {
-		out = append(out, dto.TemplateBuildOutput{Backend: build.Backend, Status: build.Status, Message: build.Message})
-	}
-	return out, err
-}
-
-const templateRightsMemoKey = "machine_template_rights"
-
-type templateRights struct{ manage, applyToAll, readsScripts bool }
-
-func templateRightsLike(c *gin.Context, db *gorm.DB, template models.MachineTemplate) templateRights {
-	memo, _ := c.Get(templateRightsMemoKey)
-	answers, ok := memo.(map[string]templateRights)
-	if !ok {
-		answers = map[string]templateRights{}
-		c.Set(templateRightsMemoKey, answers)
-	}
-	org := "platform"
-	if template.OrganizationID != nil {
-		org = template.OrganizationID.String()
-	}
-	key := fmt.Sprintf("%s|%t", org, template.IsPublic)
-	if template.LabOwned {
-		// ponytail: its lab's rights, one answer per template: a labs query and
-		// an organization role check for each lab-owned template of a page.
-		// One grouped query over the page's templates if pages grow past ~100.
-		key = template.ID.String()
-	}
-	if answer, known := answers[key]; known {
-		return answer
-	}
-	userID, roles := c.GetString("userId"), readRoles(c)
-	answers[key] = templateRights{
-		manage:       scenarioHooks.CanManageMachineTemplate(db, userID, roles, &template),
-		applyToAll:   scenarioHooks.CanApplyEditToAllLabs(db, userID, roles, &template),
-		readsScripts: scenarioHooks.ReadsTemplateScripts(db, userID, roles, scriptOwnerOrganization(template)),
-	}
-	return answers[key]
-}
-
-// scriptOwnerOrganization is the organization whose authors read the
-// template's script: its own, or none for a public one, which every
-// organization's authors copy.
-func scriptOwnerOrganization(template models.MachineTemplate) *uuid.UUID {
-	if template.IsPublic {
-		return nil
-	}
-	return template.OrganizationID
 }
 
 // machineTemplateReadScope holds both the list and GET /:id to the templates
@@ -300,7 +135,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		MachineDisplay:          model.MachineDisplay,
 		MachineBoot:             model.MachineBoot,
 		CompatibleInstanceTypes: orEmpty(InstanceTypesToOutput(model.CompatibleInstanceTypes)),
-		Builds:                  []dto.TemplateBuildOutput{}, // settled on reads (settleMachineTemplateReadFields)
+		Builds:                  []dto.TemplateBuildOutput{}, // filled on reads (MachineTemplateComputed)
 		RecipeHash:              model.RecipeHash,
 		CreatedAt:               model.CreatedAt,
 		UpdatedAt:               model.UpdatedAt,

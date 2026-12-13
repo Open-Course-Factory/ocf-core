@@ -56,15 +56,8 @@ func ReadableMachineTemplateIDs(db *gorm.DB, userID string) ([]string, error) {
 // running on it: an administrator, or one who authors labs in its
 // organization, or in any organization for a template of none.
 func ReadsTemplateScripts(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) bool {
-	if access.IsAdmin(roles) {
-		return true
-	}
-	authoringOrgs := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms)
-	if orgID != nil {
-		authoringOrgs = authoringOrgs.Where("om.organization_id = ?", *orgID)
-	}
-	var count int64
-	return authoringOrgs.Count(&count).Error == nil && count > 0
+	reads, err := scriptReader(db, access.Caller{UserID: userID, Roles: roles})
+	return err == nil && reads(orgID)
 }
 
 // CanReadMachineTemplate says whether the template exists and the caller may
@@ -83,11 +76,8 @@ func CanReadMachineTemplate(db *gorm.DB, userID string, roles []string, template
 // template: MachineTemplateManagers, while the platform switch is on, which
 // refuses administrators too.
 func CanManageMachineTemplate(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
-	if !ttServices.MachineTemplatesEnabled(db) {
-		return false
-	}
-	allowed, err := access.AdmitsIn(db, MachineTemplateManagers, access.Caller{UserID: userID, Roles: roles}, []any{template})
-	return err == nil && allowed[0]
+	manage, err := manageable(db, access.Caller{UserID: userID, Roles: roles}, []*models.MachineTemplate{template})
+	return err == nil && manage[0]
 }
 
 // labOwnedFollowsItsLabs admits on a lab's own template one who may edit
@@ -153,17 +143,13 @@ func managesItsLabs(db *gorm.DB, userID string, template *models.MachineTemplate
 // The labs on a shared template may be other trainers' classes; a teacher
 // freezes the current version for them, or saves a new template.
 func CanApplyEditToAllLabs(db *gorm.DB, userID string, roles []string, template *models.MachineTemplate) bool {
-	if !CanManageMachineTemplate(db, userID, roles, template) {
+	caller, templates := access.Caller{UserID: userID, Roles: roles}, []*models.MachineTemplate{template}
+	manage, err := manageable(db, caller, templates)
+	if err != nil {
 		return false
 	}
-	if template.LabOwned || access.IsAdmin(roles) {
-		return true
-	}
-	if template.OrganizationID == nil {
-		return false
-	}
-	managesOrg, err := access.NewGormMembershipChecker(db).CheckOrgRole(template.OrganizationID.String(), userID, access.RoleManager)
-	return err == nil && managesOrg
+	applyToAll, err := appliableToAllLabs(db, caller, templates, manage)
+	return err == nil && applyToAll[0]
 }
 
 // StartableMachineTemplates is the one rule for the templates userID may
