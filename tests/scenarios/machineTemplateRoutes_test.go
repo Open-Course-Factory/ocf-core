@@ -1284,3 +1284,17 @@ func TestMachineTemplateList_SharedRecipe_BuildsOnlyOnTheTemplateAskingForThem(t
 	}
 	assert.Equal(t, map[string]int{"prebuilt": 1, "plain": 0}, builds)
 }
+
+// Only ?unused=true filters: any other value lists what the plain list does.
+func TestMachineTemplateList_UnusedOtherThanTrue_KeepsEveryTemplate(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	manager, orgID := seedTemplateAuthor(t, db, "manager", true)
+	used := makeScenario(t, db, "used", manager, &orgID, false).MainMachine().MachineTemplateID
+	unpicked := makeTemplate(t, db, "unpicked", &orgID, false)
+	r := machineTemplateRouter(t, db, manager, []string{"member"})
+
+	all := listTemplateIDs(t, r, "/machine-templates")
+	assert.ElementsMatch(t, []uuid.UUID{used, unpicked.ID}, all)
+	assert.ElementsMatch(t, all, listTemplateIDs(t, r, "/machine-templates?unused=false"))
+}
