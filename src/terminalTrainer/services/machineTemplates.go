@@ -1,12 +1,17 @@
 package services
 
 import (
+	"reflect"
+
 	"soli/formations/src/auth/access"
+	"soli/formations/src/auth/access/rules"
+	sqldb "soli/formations/src/db"
 	configRepositories "soli/formations/src/configuration/repositories"
 	paymentServices "soli/formations/src/payment/services"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // MachineTemplatesFeatureKey is the platform switch for authoring machine
@@ -22,22 +27,29 @@ func MachineTemplatesEnabled(db *gorm.DB) bool {
 
 // CanAuthorMachineTemplates is the one answer to "may this user create, edit,
 // delete or test-boot machine templates in this organization": the platform
-// switch on, and either a platform administrator or a member ranking at least
-// the role that authors labs there whose plan in that organization allows it.
-// A nil organization is the platform's own: administrators only. Every
-// authoring path asks it; none restates a part of it.
+// switch on, and either a platform administrator or one MachineTemplateAuthors
+// admits there. A nil organization is the platform's own: administrators
+// only. Every authoring path asks it; none restates a part of it.
 func CanAuthorMachineTemplates(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) bool {
 	if !MachineTemplatesEnabled(db) {
 		return false
 	}
-	if access.IsAdmin(roles) {
-		return true
-	}
-	return orgID != nil && authorsLabsIn(db, userID, *orgID) && planAllowsMachineTemplates(db, userID, *orgID)
+	allowed, err := access.AdmitsIn(db, MachineTemplateAuthors, access.Caller{UserID: userID, Roles: roles},
+		[]any{&templateOrganization{OrganizationID: orgID}})
+	return err == nil && allowed[0]
 }
 
-// authorsLabsIn says userID is an active member of orgID with the role that
-// creates labs there (the OrgRole rule of POST /organizations/:id/scenarios).
+// templateOrganization is the one field MachineTemplateAuthors reads.
+type templateOrganization struct{ OrganizationID *uuid.UUID }
+
+// MachineTemplateAuthors admits, on a row of an organization, a member
+// ranking at least the role that authors labs there whose plan in that
+// organization allows machine templates, while the platform switch is on.
+var MachineTemplateAuthors = rules.AllOf(
+	rules.OrgRoleAtLeast("OrganizationID", access.RoleMinimumForClassrooms),
+	templatePlan{},
+)
+
 // AuthorsMachineTemplatesSomewhere is CanAuthorMachineTemplates in at least
 // one of the user's organizations: whether the template pages are theirs at
 // all.
@@ -57,9 +69,79 @@ func AuthorsMachineTemplatesSomewhere(db *gorm.DB, userID string, roles []string
 	return false
 }
 
-func authorsLabsIn(db *gorm.DB, userID string, orgID uuid.UUID) bool {
-	allowed, err := access.NewGormMembershipChecker(db).CheckOrgRole(orgID.String(), userID, access.RoleMinimumForClassrooms)
-	return err == nil && allowed
+// templatePlan admits the rows of the organizations where the caller's plan
+// allows machine templates, while the platform switch is on: the part of
+// MachineTemplateAuthors no built-in rule says.
+type templatePlan struct{}
+
+func (templatePlan) AdmitsMembers() bool { return true }
+
+func (templatePlan) AdmitsAnonymous() bool { return false }
+
+func (templatePlan) Describe() access.AccessRule {
+	return access.AccessRule{Type: access.OrgRole, Field: "OrganizationID",
+		Description: "with a plan there that includes machine templates, while they are switched on"}
+}
+
+func (templatePlan) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
+	planned, err := plannedOrganizations(q.Session(&gorm.Session{NewDB: true}), caller.UserID)
+	if err != nil || len(planned) == 0 {
+		return q.Where("1 = 0")
+	}
+	return q.Where(clause.IN{Column: clause.Column{Table: clause.CurrentTable, Name: "organization_id"}, Values: planned})
+}
+
+func (p templatePlan) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return p.AllowsIn(sqldb.DB, caller, rows)
+}
+
+// AllowsIn asks each organization of the page once.
+func (templatePlan) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
+	allowed := make([]bool, len(rows))
+	if caller.UserID == "" || !MachineTemplatesEnabled(db) {
+		return allowed, nil
+	}
+	plans := map[uuid.UUID]bool{}
+	for i, row := range rows {
+		orgID := rowOrganizationID(row)
+		if orgID == nil {
+			continue
+		}
+		if _, asked := plans[*orgID]; !asked {
+			plans[*orgID] = planAllowsMachineTemplates(db, caller.UserID, *orgID)
+		}
+		allowed[i] = plans[*orgID]
+	}
+	return allowed, nil
+}
+
+// rowOrganizationID reads a row's OrganizationID, nil when it has none.
+func rowOrganizationID(row any) *uuid.UUID {
+	field := reflect.Indirect(reflect.ValueOf(row)).FieldByName("OrganizationID")
+	if !field.IsValid() {
+		return nil
+	}
+	orgID, _ := field.Interface().(*uuid.UUID)
+	return orgID
+}
+
+// plannedOrganizations are the caller's organizations whose plan allows
+// machine templates, none while the platform switch is off.
+func plannedOrganizations(db *gorm.DB, userID string) ([]any, error) {
+	if userID == "" || !MachineTemplatesEnabled(db) {
+		return nil, nil
+	}
+	var orgIDs []uuid.UUID
+	if err := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMember).Pluck("om.organization_id", &orgIDs).Error; err != nil {
+		return nil, err
+	}
+	var planned []any
+	for _, orgID := range orgIDs {
+		if planAllowsMachineTemplates(db, userID, orgID) {
+			planned = append(planned, orgID)
+		}
+	}
+	return planned, nil
 }
 
 func planAllowsMachineTemplates(db *gorm.DB, userID string, orgID uuid.UUID) bool {
