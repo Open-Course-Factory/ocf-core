@@ -730,6 +730,7 @@ hook before_create scenario_machine
 hook before_delete scenario_authorization
 hook before_unarchive scenario_archive_authorization
 hook before_update lab_machine_policy
+hook before_update lab_needs_desktop
 hook before_update scenario_authorization
 hook before_update scenario_machine
 hook before_update scenario_machine_template
@@ -905,7 +906,7 @@ hook before_delete lab_machine_write
 hook before_update lab_machine_write
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope+item-scope
-redactor none
+redactor soli/formations/src/scenarios/entityRegistration.labMachineRedactor
 route DELETE /scenario-machines/:id login
 route GET /scenario-machines login
 route GET /scenario-machines/:id login
