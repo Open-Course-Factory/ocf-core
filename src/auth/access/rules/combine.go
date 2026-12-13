@@ -121,7 +121,7 @@ func (not) AdmitsAnonymous() bool { return true }
 
 func (n not) Describe() access.AccessRule {
 	described := n.rule.Describe()
-	described.Description = "Not: " + described.Description
+	described.Description = "not (" + described.Description + ")"
 	return described
 }
 
@@ -183,19 +183,29 @@ func everyRule(rules []access.Rule, admits func(access.Rule) bool) bool {
 }
 
 // describeAll joins the rules' sentences, under the type of the first rule
-// that narrows who passes, for the permissions page.
+// that narrows who passes, for the permissions page. A combined rule's
+// sentence is parenthesized, so the grouping reads as it is enforced.
 func describeAll(rules []access.Rule, joiner string) access.AccessRule {
 	described := access.AccessRule{Type: access.Public}
 	sentences := make([]string, 0, len(rules))
 	for _, rule := range rules {
 		description := rule.Describe()
-		sentences = append(sentences, description.Description)
+		sentences = append(sentences, grouped(rule, description.Description))
 		if described.Type == access.Public && description.Type != access.Public {
 			described.Type, described.MinRole, described.Field = description.Type, description.MinRole, description.Field
 		}
 	}
 	described.Description = strings.Join(sentences, joiner)
 	return described
+}
+
+// grouped parenthesizes the sentence of a rule that combines others.
+func grouped(rule access.Rule, sentence string) string {
+	switch rule.(type) {
+	case anyOf, allOf:
+		return "(" + sentence + ")"
+	}
+	return sentence
 }
 
 func checkModels(rules []access.Rule, model any) error {
