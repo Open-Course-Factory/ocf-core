@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"strings"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
@@ -106,10 +107,25 @@ func ReadyTemplateBuild(db *gorm.DB, hash, backend string) (*TemplateBuild, erro
 
 // TemplateBuildsOf are the builds of a recipe, by backend.
 func TemplateBuildsOf(db *gorm.DB, hash string) ([]TemplateBuild, error) {
-	builds := []TemplateBuild{}
-	if hash == "" {
-		return builds, nil
+	builds, err := TemplateBuildsOfRecipes(db, []string{hash})
+	if builds[hash] == nil {
+		return []TemplateBuild{}, err
 	}
-	err := db.Where("hash = ?", hash).Order("backend").Find(&builds).Error
-	return builds, err
+	return builds[hash], err
+}
+
+// TemplateBuildsOfRecipes are the builds of several recipes, by recipe hash
+// then backend, in one query. An empty hash names no recipe.
+func TemplateBuildsOfRecipes(db *gorm.DB, hashes []string) (map[string][]TemplateBuild, error) {
+	byRecipe := map[string][]TemplateBuild{}
+	hashes = slices.DeleteFunc(slices.Clone(hashes), func(hash string) bool { return hash == "" })
+	if len(hashes) == 0 {
+		return byRecipe, nil
+	}
+	var builds []TemplateBuild
+	err := db.Where("hash IN ?", hashes).Order("backend").Find(&builds).Error
+	for _, build := range builds {
+		byRecipe[build.Hash] = append(byRecipe[build.Hash], build)
+	}
+	return byRecipe, err
 }
