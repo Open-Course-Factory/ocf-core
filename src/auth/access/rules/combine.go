@@ -12,7 +12,7 @@ import (
 type anyOf struct{ rules []access.Rule }
 
 // AnyOf admits what any of its rules admits.
-func AnyOf(rules ...access.Rule) access.Rule { return anyOf{rules: rules} }
+func AnyOf(rules ...access.Rule) access.Rule { return anyOf{rules: atLeastOne("AnyOf", rules)} }
 
 func (a anyOf) AdmitsMembers() bool { return anyRule(a.rules, access.Rule.AdmitsMembers) }
 
@@ -33,9 +33,6 @@ func (a anyOf) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 		}
 		alternatives = append(alternatives, condition)
 	}
-	if len(alternatives) == 0 {
-		return noRows(q)
-	}
 	return q.Where(clause.Or(alternatives...))
 }
 
@@ -55,6 +52,52 @@ func (a anyOf) Allows(caller access.Caller, rows []any) ([]bool, error) {
 
 func (a anyOf) CheckModel(model any) error { return checkModels(a.rules, model) }
 
+type allOf struct{ rules []access.Rule }
+
+// AllOf admits what every one of its rules admits.
+func AllOf(rules ...access.Rule) access.Rule { return allOf{rules: atLeastOne("AllOf", rules)} }
+
+// atLeastOne refuses a combination of no rules at boot: AllOf() would admit
+// everyone, which no declaration means.
+func atLeastOne(name string, rules []access.Rule) []access.Rule {
+	if len(rules) == 0 {
+		panic("rules." + name + " needs at least one rule")
+	}
+	return rules
+}
+
+func (a allOf) AdmitsMembers() bool { return everyRule(a.rules, access.Rule.AdmitsMembers) }
+
+func (a allOf) AdmitsAnonymous() bool { return everyRule(a.rules, access.Rule.AdmitsAnonymous) }
+
+func (a allOf) AdmitsEveryMember() bool { return everyRule(a.rules, access.AdmitsEveryMember) }
+
+func (a allOf) Describe() access.AccessRule { return describeAll(a.rules, ", and ") }
+
+// Scope chains its rules' conditions, which AND together.
+func (a allOf) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
+	for _, rule := range a.rules {
+		q = rule.Scope(q, caller)
+	}
+	return q
+}
+
+func (a allOf) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	allowed := every(rows, true)
+	for _, rule := range a.rules {
+		answers, err := rule.Allows(caller, rows)
+		if err != nil {
+			return nil, err
+		}
+		for i := range allowed {
+			allowed[i] = allowed[i] && answers[i]
+		}
+	}
+	return allowed, nil
+}
+
+func (a allOf) CheckModel(model any) error { return checkModels(a.rules, model) }
+
 // scopeCondition is the condition rule's Scope adds for caller, built on a
 // fresh query of the same model; narrows is false when it adds none.
 func scopeCondition(q *gorm.DB, rule access.Rule, caller access.Caller) (condition clause.Expression, narrows bool) {
@@ -73,6 +116,15 @@ func anyRule(rules []access.Rule, admits func(access.Rule) bool) bool {
 		}
 	}
 	return false
+}
+
+func everyRule(rules []access.Rule, admits func(access.Rule) bool) bool {
+	for _, rule := range rules {
+		if !admits(rule) {
+			return false
+		}
+	}
+	return true
 }
 
 // describeAll joins the rules' sentences, under the type of the first rule

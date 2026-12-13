@@ -157,3 +157,19 @@ func TestAnyOfRule_AdmitsTheRowsAnyOfItsRulesAdmits(t *testing.T) {
 	assertRuleReads(t, db, rules.AnyOf(rules.AnyMember(), rules.Flag("IsPublic")), orgRuleMember, "A private", "A public", "no organization")
 	assertRuleReads(t, db, rules.AnyOf(rules.AnyMember(), rules.Flag("IsPublic")), orgRuleAnonymous, "A public")
 }
+
+func TestAllOfRule_AdmitsTheRowsEveryOneOfItsRulesAdmits(t *testing.T) {
+	db := newOrgRuleDB(t)
+	useAsGlobalDB(t, db)
+	loggedInReaders := rules.AllOf(rules.AnyMember(),
+		rules.AnyOf(rules.Flag("IsPublic"), rules.OrgRoleAtLeast("OrganizationID", access.RoleTeacher)))
+	assert.False(t, loggedInReaders.AdmitsAnonymous())
+	assertRuleReads(t, db, loggedInReaders, orgRuleAnonymous)
+	for _, caller := range []access.Caller{orgRuleMember, orgRuleOther} {
+		assertRuleReads(t, db, loggedInReaders, caller, "A public")
+	}
+	for _, caller := range []access.Caller{orgRuleTeacher, orgRuleManager} {
+		assertRuleReads(t, db, loggedInReaders, caller, "A private", "A public")
+	}
+	assertRuleReads(t, db, loggedInReaders, orgRuleAdmin, "A private", "A public", "no organization")
+}
