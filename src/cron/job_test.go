@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,4 +96,71 @@ func postgresForLocks(t *testing.T) *gorm.DB {
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	return db
+}
+
+// Two replicas start their migrations at once: the second waits on the lock
+// until the first is done, never running beside it, and the lock is free once
+// both have run.
+func TestOnePodAtATime_SecondReplicaWaitsForTheFirst(t *testing.T) {
+	db := postgresForLocks(t)
+	const name = "startup migrations"
+	firstIn, releaseFirst, secondIn := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	firstDone, secondDone := make(chan struct{}), make(chan struct{})
+
+	go func() {
+		OnePodAtATime(db, name, func() { close(firstIn); <-releaseFirst })
+		close(firstDone)
+	}()
+	<-firstIn
+	go func() {
+		OnePodAtATime(db, name, func() { close(secondIn) })
+		close(secondDone)
+	}()
+
+	assert.Eventually(t, func() bool { return advisoryLockWaiters(t, db) > 0 }, 5*time.Second, 10*time.Millisecond,
+		"the second replica waits on the lock")
+	select {
+	case <-secondIn:
+		t.Fatal("the second replica ran while the first held the lock")
+	default:
+	}
+
+	close(releaseFirst)
+	waitFor(t, firstDone, "the first replica finishes")
+	assert.Eventually(t, func() bool {
+		select {
+		case <-secondIn:
+			return true
+		default:
+			return false
+		}
+	}, 5*time.Second, 10*time.Millisecond, "the second replica runs once the first is done")
+	waitFor(t, secondDone, "the second replica finishes")
+
+	require.NoError(t, db.Connection(func(conn *gorm.DB) error {
+		var free bool
+		if err := conn.Raw("SELECT pg_try_advisory_lock(hashtext(?))", name).Row().Scan(&free); err != nil {
+			return err
+		}
+		assert.True(t, free, "the lock is released after fn")
+		return conn.Exec("SELECT pg_advisory_unlock(hashtext(?))", name).Error
+	}))
+}
+
+// waitFor fails the test when done is not closed within five seconds.
+func waitFor(t *testing.T, done <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal(what + ": still waiting after 5s")
+	}
+}
+
+// advisoryLockWaiters counts the sessions waiting on an advisory lock.
+func advisoryLockWaiters(t *testing.T, db *gorm.DB) int64 {
+	t.Helper()
+	var waiting int64
+	require.NoError(t, db.Raw("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted").Scan(&waiting).Error)
+	return waiting
 }
