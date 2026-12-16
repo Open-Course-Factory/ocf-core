@@ -156,11 +156,16 @@ func CanApplyEditToAllLabs(db *gorm.DB, userID string, roles []string, template 
 // only for one who does not author templates there (CanAuthorMachineTemplates). A
 // library template's disk is the starting state of the labs running on it,
 // so a learner starts none of their organization's. None while the
-// platform's machine templates are switched off.
+// platform's machine templates are switched off, and no desktop one while
+// its desktop is (LocalMachineDesktopEnabled): its machine would open a
+// terminal. Labs already on such a template keep running.
 func StartableMachineTemplates(db *gorm.DB, userID string, roles []string, orgID *uuid.UUID) *gorm.DB {
 	templates := models.TemplatesUsableIn(db, orgID).Where("machine_templates.lab_owned = ?", false)
 	if !ttServices.MachineTemplatesEnabled(db) {
 		return templates.Where("1 = 0")
+	}
+	if !ttServices.LocalMachineDesktopEnabled(db) {
+		templates = templates.Where("COALESCE(machine_templates.machine_display, '') <> ?", models.ScenarioMachineDisplayDesktop)
 	}
 	if !ttServices.CanAuthorMachineTemplates(db, userID, roles, orgID) {
 		return templates.Where("machine_templates.is_public = ?", true)

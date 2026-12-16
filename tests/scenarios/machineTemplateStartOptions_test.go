@@ -7,12 +7,14 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	paymentMiddleware "soli/formations/src/payment/middleware"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
 )
@@ -102,6 +104,34 @@ func TestMachineTemplateStartOptions_SwitchOff_None(t *testing.T) {
 	configureTTServerForPersistence(t, ttSrv.URL)
 
 	assert.Empty(t, templateStartOptions(t, db, learner, orgID.String()))
+}
+
+// A desktop template promises what the platform does not show while its
+// desktop switch is off: nobody is offered it, its own organization's
+// authors and administrators included.
+func TestStartableMachineTemplates_DesktopTemplatesFollowTheDesktopSwitch(t *testing.T) {
+	for name, desktopOn := range map[string]bool{"desktop off": false, "desktop on": true} {
+		t.Run(name, func(t *testing.T) {
+			db := freshTestDB(t)
+			switchMachineTemplates(t, db, true)
+			setDesktopSwitches(t, db, true, desktopOn)
+			author, orgID := seedTemplateAuthor(t, db, "teacher", true)
+			want := []string{makeTemplate(t, db, "shared-debian", nil, true).ID.String()}
+			shared := makeTemplate(t, db, "shared-desktop", nil, true)
+			own := makeTemplate(t, db, "org-desktop", &orgID, false)
+			require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id IN ?", []uuid.UUID{shared.ID, own.ID}).
+				Update("machine_display", models.ScenarioMachineDisplayDesktop).Error)
+			if desktopOn {
+				want = append(want, shared.ID.String(), own.ID.String())
+			}
+
+			for caller, roles := range map[string][]string{author: {"member"}, "an-admin": {"administrator"}} {
+				var ids []string
+				require.NoError(t, scenarioHooks.StartableMachineTemplates(db, caller, roles, &orgID).Pluck("machine_templates.id", &ids).Error)
+				assert.ElementsMatch(t, want, ids, "roles %v", roles)
+			}
+		})
+	}
 }
 
 // serveCatalog answers the fake tt-backend's distributions and features
