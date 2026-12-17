@@ -716,3 +716,33 @@ func TestGetGroupLiveProgress_PresentOnLab(t *testing.T) {
 		"at-machine": true, "machine-off": false, "answering": true, "quiz-left": false, "quiz-done": false,
 	}, present)
 }
+
+// TestGetGroupLiveProgress_LabOutsideTheClass_IsNamed: the trainer sees the
+// screen of any machine the learner runs in the organization, so
+// the row must name its lab, assigned to the class or not.
+func TestGetGroupLiveProgress_LabOutsideTheClass_IsNamed(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := uuid.New()
+	group := createClassGroup(t, db, "free-work-class", "teacher-lp", &orgID)
+	for _, userID := range []string{"public-lab", "free-machine", "nobody"} {
+		addGroupMember(t, db, group.ID, userID, groupModels.GroupMemberRoleMember)
+	}
+	publicLab := seedScenarioWithSteps(t, db, "public-lab", "Only step")
+	seedLiveRun(t, db, orgID, publicLab.ID, "public-lab", models.ScenarioStepProgress{Status: "active"})
+	require.NoError(t, db.Create(&terminalModels.Terminal{
+		SessionID: uuid.NewString(), UserID: "free-machine", State: terminalModels.StateRunning,
+		OrganizationID: &orgID, ExpiresAt: time.Now().Add(time.Hour),
+	}).Error)
+
+	rows, err := services.NewTeacherDashboardService(db, nil, nil).GetGroupLiveProgress(group.ID)
+	require.NoError(t, err)
+
+	byUser := liveProgressByUserID(rows)
+	require.NotNil(t, byUser["public-lab"].CurrentLab)
+	assert.Equal(t, publicLab.ID, byUser["public-lab"].CurrentLab.ScenarioID)
+	assert.Equal(t, publicLab.Title, byUser["public-lab"].CurrentLab.Title)
+	assert.Empty(t, byUser["public-lab"].Assignments)
+	assert.True(t, byUser["free-machine"].Connected)
+	assert.Nil(t, byUser["free-machine"].CurrentLab, "a machine without a lab")
+	assert.Nil(t, byUser["nobody"].CurrentLab)
+}
