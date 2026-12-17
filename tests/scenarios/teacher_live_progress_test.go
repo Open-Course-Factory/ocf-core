@@ -588,3 +588,53 @@ func TestGetGroupLiveProgress_FailedAttempts_CountTheOpenStepOnly(t *testing.T) 
 	assert.Equal(t, 3, byUser["student-stuck"].Assignments[0].FailedAttempts)
 	assert.Equal(t, 0, byUser["student-passed"].Assignments[0].FailedAttempts)
 }
+
+// seedLiveRun puts a learner of the class on step 0 of a lab, on a machine of
+// their own that is running, and returns the machine's session id.
+func seedLiveRun(t *testing.T, db *gorm.DB, orgID uuid.UUID, scenarioID uuid.UUID, userID string, step models.ScenarioStepProgress) string {
+	t.Helper()
+	machine := terminalModels.Terminal{
+		SessionID: uuid.NewString(), UserID: userID, State: terminalModels.StateRunning,
+		OrganizationID: &orgID, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	require.NoError(t, db.Create(&machine).Error)
+	run := models.ScenarioSession{
+		ScenarioID: scenarioID, UserID: userID, Status: "active", StartedAt: time.Now(), TerminalSessionID: &machine.SessionID,
+	}
+	require.NoError(t, db.Create(&run).Error)
+	step.SessionID = run.ID
+	if step.Status == "" {
+		step.Status = "active"
+	}
+	require.NoError(t, db.Create(&step).Error)
+	return machine.SessionID
+}
+
+// TestGetGroupLiveProgress_LiveMachine_IsGivenOnItsOwnLab: a learner with two
+// labs open is on the one whose machine runs. A run whose machine is gone is
+// open, but the learner is not on it.
+func TestGetGroupLiveProgress_LiveMachine_IsGivenOnItsOwnLab(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := uuid.New()
+	group := createClassGroup(t, db, "two-labs-class", "teacher-lp", &orgID)
+	addGroupMember(t, db, group.ID, "student-two", groupModels.GroupMemberRoleMember)
+	left := seedScenarioWithSteps(t, db, "lab-left", "One")
+	current := seedScenarioWithSteps(t, db, "lab-current", "One")
+	createScenarioAssignment(t, db, left.ID, &group.ID, nil, "group")
+	createScenarioAssignment(t, db, current.ID, &group.ID, nil, "group")
+
+	stopped := seedLiveRun(t, db, orgID, left.ID, "student-two", models.ScenarioStepProgress{})
+	require.NoError(t, db.Model(&terminalModels.Terminal{}).Where("session_id = ?", stopped).Update("state", terminalModels.StateStopped).Error)
+	running := seedLiveRun(t, db, orgID, current.ID, "student-two", models.ScenarioStepProgress{})
+
+	rows, err := services.NewTeacherDashboardService(db, nil, nil).GetGroupLiveProgress(group.ID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	machines := map[uuid.UUID]*string{}
+	for _, lab := range rows[0].Assignments {
+		machines[lab.ScenarioID] = lab.TerminalSessionID
+	}
+	assert.Nil(t, machines[left.ID])
+	require.NotNil(t, machines[current.ID])
+	assert.Equal(t, running, *machines[current.ID])
+}

@@ -21,6 +21,7 @@ package services
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -105,6 +106,9 @@ type LearnerAssignmentProgress struct {
 	// "never started" in an exam view, so the honest value stays available for the
 	// UI to display.
 	SessionStatus    string `json:"session_status,omitempty"`
+	// TerminalSessionID is the attempt's machine while it is live in this class:
+	// the learner is on this lab now. Nil for a lab left open without its machine.
+	TerminalSessionID *string `json:"terminal_session_id,omitempty"`
 	CurrentStep      int    `json:"current_step"`
 	// CurrentStepNumber is the 1-based position of CurrentStep among the
 	// scenario's steps (StepPosition), 0 when not started. Clients display
@@ -182,9 +186,9 @@ func (s *TeacherDashboardService) GetGroupLiveProgress(groupID uuid.UUID) ([]Lea
 // same split loadScenarioGraph / sessionTracking use for the bulk detail path.
 type liveProgressSources struct {
 	assignments []groupAssignmentRow
-	// presenceByUser maps a present learner to their live terminal session id.
-	// Absence from the map IS "not connected".
-	presenceByUser         map[string]string
+	// presenceByUser maps a present learner to their live terminal session ids,
+	// most recent first. Absence from the map IS "not connected".
+	presenceByUser         map[string][]string
 	sessionsByUserScenario map[learnerScenarioKey]learnerSessionRow
 	stepsByScenario        map[uuid.UUID]scenarioStepIndex
 	// classesByRun gives each learner's effective step gate per scenario.
@@ -228,6 +232,8 @@ type learnerSessionRow struct {
 	CurrentStepCompleted bool
 	// FailedAttempts on the current step, 0 once it is done.
 	FailedAttempts int
+	// TerminalSessionID is the attempt's machine, live or not.
+	TerminalSessionID *string
 }
 
 // loadLiveProgressSources runs the whole batched query plan behind one class
@@ -283,7 +289,7 @@ func assignedScenarioIDs(assignments []groupAssignmentRow) []uuid.UUID {
 }
 
 // livePresenceByUser maps each present learner to their live terminal session
-// id. The caller passes an already learner-filtered id list, so this query needs
+// ids, most recent first. The caller passes an already learner-filtered id list, so this query needs
 // no role predicate of its own.
 //
 // Both halves of "present" come from their single homes in terminalTrainer/models
@@ -300,8 +306,8 @@ func assignedScenarioIDs(assignments []groupAssignmentRow) []uuid.UUID {
 // listing: this row sits next to TeacherGroupSummary.LiveSessionCount, which is
 // computed without a bypass, and a view where one learner shows "connected" while
 // the class counter says zero is worse than a strict answer.
-func (s *TeacherDashboardService) livePresenceByUser(groupOrgID *uuid.UUID, learnerIDs []string) (map[string]string, error) {
-	presence := make(map[string]string, len(learnerIDs))
+func (s *TeacherDashboardService) livePresenceByUser(groupOrgID *uuid.UUID, learnerIDs []string) (map[string][]string, error) {
+	presence := make(map[string][]string, len(learnerIDs))
 	if len(learnerIDs) == 0 {
 		return presence, nil
 	}
@@ -320,11 +326,7 @@ func (s *TeacherDashboardService) livePresenceByUser(groupOrgID *uuid.UUID, lear
 		return nil, fmt.Errorf("failed to load live sessions: %w", err)
 	}
 	for _, row := range rows {
-		// Most recent wins: a learner with several live sessions is watched on
-		// the one they most likely just opened (ORDER BY created_at DESC above).
-		if _, seen := presence[row.UserID]; !seen {
-			presence[row.UserID] = row.SessionID
-		}
+		presence[row.UserID] = append(presence[row.UserID], row.SessionID)
 	}
 	return presence, nil
 }
@@ -355,7 +357,7 @@ func (s *TeacherDashboardService) chooseLearnerAttempts(learnerIDs []string, sce
 	var rows []learnerSessionRow
 	err := s.db.Raw(`
 		SELECT ss.id as session_id, ss.user_id, ss.scenario_id, ss.status, ss.grade,
-		       ss.current_step, ss.started_at, ss.completed_at,
+		       ss.current_step, ss.started_at, ss.completed_at, ss.terminal_session_id,
 		       `+sessionHintsUsedExpr+` as hints_used
 		FROM scenario_sessions ss
 		WHERE ss.user_id IN ? AND ss.scenario_id IN ?
@@ -497,14 +499,16 @@ func (s *TeacherDashboardService) stepIndexByScenario(scenarioIDs []uuid.UUID) (
 // buildLearnerLiveProgress assembles one class-view row. Pure: no DB access, so
 // the query plan above stays readable in one place.
 func buildLearnerLiveProgress(userID string, src liveProgressSources) LearnerLiveProgress {
-	terminalSessionID, connected := src.presenceByUser[userID]
+	liveMachines := src.presenceByUser[userID]
 	row := LearnerLiveProgress{
 		UserID:      userID,
-		Connected:   connected,
+		Connected:   len(liveMachines) > 0,
 		Assignments: make([]LearnerAssignmentProgress, 0, len(src.assignments)),
 	}
-	if connected {
-		row.TerminalSessionID = &terminalSessionID
+	if row.Connected {
+		// Most recent wins: a learner with several live sessions is watched on
+		// the one they most likely just opened.
+		row.TerminalSessionID = &liveMachines[0]
 	}
 
 	for _, assignment := range src.assignments {
@@ -514,8 +518,11 @@ func buildLearnerLiveProgress(userID string, src liveProgressSources) LearnerLiv
 			row.LastActivityAt = laterTime(row.LastActivityAt, found.LastActivityAt)
 		}
 		gate := src.classesByRun[learnerRun{ScenarioID: assignment.ScenarioID, UserID: userID}].StepGate
-		row.Assignments = append(row.Assignments,
-			buildLearnerAssignmentProgress(assignment, attempt, src.stepsByScenario[assignment.ScenarioID], gate, src.now))
+		progress := buildLearnerAssignmentProgress(assignment, attempt, src.stepsByScenario[assignment.ScenarioID], gate, src.now)
+		if attempt != nil && attempt.TerminalSessionID != nil && slices.Contains(liveMachines, *attempt.TerminalSessionID) {
+			progress.TerminalSessionID = attempt.TerminalSessionID
+		}
+		row.Assignments = append(row.Assignments, progress)
 	}
 
 	row.Idle = isLearnerIdle(row.Connected, row.LastActivityAt, src.now)
