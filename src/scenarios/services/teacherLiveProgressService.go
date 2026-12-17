@@ -108,6 +108,7 @@ type LearnerAssignmentProgress struct {
 	AssignmentID  uuid.UUID  `json:"assignment_id"`
 	ScenarioID    uuid.UUID  `json:"scenario_id"`
 	ScenarioTitle string     `json:"scenario_title"`
+	CourseName    string     `json:"course_name,omitempty"`
 	Deadline      *time.Time `json:"deadline,omitempty"`
 	// SessionID is the attempt this row describes, nil when not started.
 	SessionID *uuid.UUID `json:"session_id,omitempty"`
@@ -602,6 +603,7 @@ func buildLearnerAssignmentProgress(assignment groupAssignmentRow, attempt *lear
 		AssignmentID:  assignment.AssignmentID,
 		ScenarioID:    assignment.ScenarioID,
 		ScenarioTitle: assignment.ScenarioTitle,
+		CourseName:    assignment.CourseName,
 		Deadline:      assignment.Deadline,
 		TotalSteps:    steps.total,
 		Status:        LearnerStatusNotStarted,

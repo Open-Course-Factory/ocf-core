@@ -788,9 +788,11 @@ hook before_create group_archived_ScenarioAssignment
 hook before_create scenario_assignment_archived
 hook before_create scenario_assignment_authorization
 hook before_create scenario_assignment_backend
+hook before_create scenario_assignment_course
 hook before_delete scenario_assignment_authorization
 hook before_update scenario_assignment_authorization
 hook before_update scenario_assignment_backend
+hook before_update scenario_assignment_course
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope
 redactor none

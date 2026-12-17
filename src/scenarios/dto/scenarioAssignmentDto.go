@@ -16,6 +16,7 @@ type CreateScenarioAssignmentInput struct {
 	Deadline       *time.Time `json:"deadline,omitempty" mapstructure:"deadline"`
 	IsActive       bool       `json:"is_active,omitempty" mapstructure:"is_active"`
 	Backend        string     `json:"backend,omitempty" mapstructure:"backend"`
+	CourseName     string     `json:"course_name,omitempty" mapstructure:"course_name"`
 }
 
 // EditScenarioAssignmentInput - DTO for editing a scenario assignment (partial updates)
@@ -25,6 +26,8 @@ type EditScenarioAssignmentInput struct {
 	IsActive  *bool      `json:"is_active,omitempty" mapstructure:"is_active"`
 	// Backend set to "" returns the assignment to automatic placement.
 	Backend *string `json:"backend,omitempty" mapstructure:"backend"`
+	// CourseName set to "" takes the lab out of its course.
+	CourseName *string `json:"course_name,omitempty" mapstructure:"course_name"`
 }
 
 // ScenarioAssignmentOutput - DTO for scenario assignment responses
@@ -39,6 +42,7 @@ type ScenarioAssignmentOutput struct {
 	Deadline       *time.Time      `json:"deadline,omitempty"`
 	IsActive       bool            `json:"is_active"`
 	Backend        string          `json:"backend"`
+	CourseName     string          `json:"course_name"`
 	// ResultsPublishedAt is read-only here: only the teacher publish route
 	// writes it.
 	ResultsPublishedAt *time.Time  `json:"results_published_at"`
