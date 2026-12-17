@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@marp-team/marp-core": "^3.7.0",
-    "@slidev/cli": "^51.6.0",
+    "@slidev/cli": "^53.0.0",
     "codemirror-theme-vars": "^0.1.2",
     "markdown-it": "^13.0.1",
     "markdown-it-attrs": "^4.1.6",
