@@ -28,6 +28,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 						Deadline:       model.Deadline,
 						IsActive:       model.IsActive,
 						Backend:        model.Backend,
+						CourseName:     model.CourseName,
 						ResultsPublishedAt: model.ResultsPublishedAt,
 						StepGate:       model.StepGate,
 						CreatedAt:      model.CreatedAt,
@@ -69,6 +70,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 						Deadline:       input.Deadline,
 						IsActive:       input.IsActive,
 						Backend:        input.Backend,
+						CourseName:     input.CourseName,
 					}
 				},
 				DtoToMap: func(input dto.EditScenarioAssignmentInput) map[string]any {
@@ -84,6 +86,9 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 					}
 					if input.Backend != nil {
 						updates["backend"] = *input.Backend
+					}
+					if input.CourseName != nil {
+						updates["course_name"] = *input.CourseName
 					}
 					return updates
 				},

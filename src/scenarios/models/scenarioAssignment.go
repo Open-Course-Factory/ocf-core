@@ -24,6 +24,9 @@ type ScenarioAssignment struct {
 	// Backend is the host the teacher chose for this assignment's runs; ""
 	// lets the system place each run on the least loaded allowed host.
 	Backend string `gorm:"type:varchar(255);default:''" json:"backend" mapstructure:"backend"`
+	// CourseName is the course the trainer files this lab under in the class; ""
+	// files it under none. The labs of a class sharing a name make the course.
+	CourseName string `gorm:"type:varchar(100);not null;default:''" json:"course_name" mapstructure:"course_name"`
 	// ResultsPublishedAt is when the teacher released exam grades to this
 	// class; nil keeps them withheld (services.WithheldGradeSessions). Set
 	// only by the teacher publish route: the entity DTOs deliberately do not

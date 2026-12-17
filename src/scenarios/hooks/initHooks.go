@@ -37,6 +37,13 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario assignment backend hook registered")
 	}
 
+	courseHook := NewScenarioAssignmentCourseHook()
+	if err := hooks.GlobalHookRegistry.RegisterHook(courseHook); err != nil {
+		log.Printf("Failed to register scenario assignment course hook: %v", err)
+	} else {
+		log.Println("Scenario assignment course hook registered")
+	}
+
 	scenarioAuthHook := NewScenarioAuthorizationHook(db)
 	if err := hooks.GlobalHookRegistry.RegisterHook(scenarioAuthHook); err != nil {
 		log.Printf("Failed to register scenario authorization hook: %v", err)
