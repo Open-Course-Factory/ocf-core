@@ -21,6 +21,7 @@ package services
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -74,6 +75,9 @@ type LearnerLiveProgress struct {
 	// TerminalSessionID is the live session the "watch / take hand" actions
 	// target, most recent first when a learner has several. Nil when absent.
 	TerminalSessionID *string `json:"terminal_session_id,omitempty"`
+	// CurrentLab is the lab their live machine runs, assigned to the class or not.
+	// Nil when absent, and on a machine started without a lab.
+	CurrentLab *CurrentLab `json:"current_lab,omitempty"`
 	// LastActivityAt is the learner's most recent scenario interaction across the
 	// class's assignments — the step-progress row's update stamp, which every
 	// verify attempt, hint reveal, quiz submission and step completion bumps.
@@ -88,6 +92,12 @@ type LearnerLiveProgress struct {
 	// inactifs" badge on the classes console cannot disagree.
 	Idle        bool                        `json:"idle"`
 	Assignments []LearnerAssignmentProgress `json:"assignments"`
+}
+
+// CurrentLab names the lab a live machine runs.
+type CurrentLab struct {
+	ScenarioID uuid.UUID `json:"scenario_id"`
+	Title      string    `json:"title"`
 }
 
 // LearnerAssignmentProgress is where one learner stands on one of the class's
@@ -143,8 +153,8 @@ type LearnerAssignmentProgress struct {
 // supervision presence, scenario position and assignment results. Staff
 // memberships get no row — a teacher does not invigilate themselves (#480).
 //
-// Cost is a constant eight queries regardless of class size: the group, its
-// learners, its assignments, live terminals, learner attempts, those attempts'
+// Cost is a constant nine queries regardless of class size: the group, its
+// learners, its assignments, live terminals, the labs those run, learner attempts, those attempts'
 // step progress, the assigned scenarios' steps, and the learners' step gates. Identity resolution adds no
 // SQL (cached Casdoor lookups).
 //
@@ -196,6 +206,7 @@ type liveProgressSources struct {
 	// presenceByUser maps a present learner to their live terminal session ids,
 	// most recent first. Absence from the map IS "not connected".
 	presenceByUser         map[string][]string
+	labByMachine           map[string]CurrentLab
 	sessionsByUserScenario map[learnerScenarioKey]learnerSessionRow
 	stepsByScenario        map[uuid.UUID]scenarioStepIndex
 	// classesByRun gives each learner's effective step gate per scenario.
@@ -258,6 +269,10 @@ func (s *TeacherDashboardService) loadLiveProgressSources(group groupModels.Clas
 	if err != nil {
 		return liveProgressSources{}, err
 	}
+	labs, err := s.labByMachine(presence)
+	if err != nil {
+		return liveProgressSources{}, err
+	}
 	sessions, err := s.learnerAttemptsByScenario(learnerIDs, scenarioIDs)
 	if err != nil {
 		return liveProgressSources{}, err
@@ -274,6 +289,7 @@ func (s *TeacherDashboardService) loadLiveProgressSources(group groupModels.Clas
 	return liveProgressSources{
 		assignments:            assignments,
 		presenceByUser:         presence,
+		labByMachine:           labs,
 		sessionsByUserScenario: sessions,
 		stepsByScenario:        steps,
 		classesByRun:           classes,
@@ -336,6 +352,34 @@ func (s *TeacherDashboardService) livePresenceByUser(groupOrgID *uuid.UUID, lear
 		presence[row.UserID] = append(presence[row.UserID], row.SessionID)
 	}
 	return presence, nil
+}
+
+// labByMachine names the lab each of the class's live machines runs. A machine
+// started without a lab is not in the map.
+func (s *TeacherDashboardService) labByMachine(presence map[string][]string) (map[string]CurrentLab, error) {
+	labs := make(map[string]CurrentLab)
+	machines := slices.Concat(slices.Collect(maps.Values(presence))...)
+	if len(machines) == 0 {
+		return labs, nil
+	}
+
+	var runs []struct {
+		TerminalSessionID string
+		ScenarioID        uuid.UUID
+		Title             string
+	}
+	err := s.db.Model(&models.ScenarioSession{}).
+		Select("scenario_sessions.terminal_session_id, scenario_sessions.scenario_id, scenarios.title").
+		Joins("JOIN scenarios ON scenarios.id = scenario_sessions.scenario_id").
+		Where("scenario_sessions.terminal_session_id IN ?", machines).
+		Scan(&runs).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to load the labs of live sessions: %w", err)
+	}
+	for _, run := range runs {
+		labs[run.TerminalSessionID] = CurrentLab{ScenarioID: run.ScenarioID, Title: run.Title}
+	}
+	return labs, nil
 }
 
 // learnerAttemptsByScenario returns the attempt that represents each learner's
@@ -516,6 +560,12 @@ func buildLearnerLiveProgress(userID string, src liveProgressSources) LearnerLiv
 		// Most recent wins: a learner with several live sessions is watched on
 		// the one they most likely just opened.
 		row.TerminalSessionID = &liveMachines[0]
+	}
+	for _, machine := range liveMachines {
+		if lab, found := src.labByMachine[machine]; found {
+			row.CurrentLab = &lab
+			break
+		}
 	}
 
 	for _, assignment := range src.assignments {
