@@ -638,3 +638,48 @@ func TestGetGroupLiveProgress_LiveMachine_IsGivenOnItsOwnLab(t *testing.T) {
 	require.NotNil(t, machines[current.ID])
 	assert.Equal(t, running, *machines[current.ID])
 }
+
+// TestGetGroupLiveProgress_NeedsHelp: whom the trainer goes to first. Stuck is
+// failed checks on the step, or nothing done for a while; a learner who is
+// getting on, waits at the gate or is not on the lab is not to be helped.
+func TestGetGroupLiveProgress_NeedsHelp(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := uuid.New()
+	group := createClassGroup(t, db, "help-class", "teacher-lp", &orgID)
+	lab := seedScenarioWithSteps(t, db, "help-lab", "One", "Two")
+	assignment := createScenarioAssignment(t, db, lab.ID, &group.ID, nil, "group")
+	require.NoError(t, db.Model(&assignment).Update("step_gate", 1).Error)
+
+	tries := services.LearnerStuckAttempts
+	step := func(status string, attempts int) models.ScenarioStepProgress {
+		return models.ScenarioStepProgress{Status: status, VerifyAttempts: attempts}
+	}
+	runs := map[string]models.ScenarioStepProgress{
+		"getting-on": step("active", tries-1),
+		"failing":    step("active", tries),
+		"gone":       step("active", tries),
+		"silent":     step("active", 0),
+		"waiting":    step("completed", tries),
+	}
+	for userID, progress := range runs {
+		addGroupMember(t, db, group.ID, userID, groupModels.GroupMemberRoleMember)
+		seedLiveRun(t, db, orgID, lab.ID, userID, progress)
+	}
+	require.NoError(t, db.Model(&terminalModels.Terminal{}).Where("user_id = ?", "gone").Update("state", terminalModels.StateStopped).Error)
+	longAgo := time.Now().Add(-2 * services.LearnerIdleThreshold)
+	for _, userID := range []string{"silent", "waiting"} {
+		require.NoError(t, db.Model(&models.ScenarioStepProgress{}).
+			Where("session_id IN (?)", db.Model(&models.ScenarioSession{}).Select("id").Where("user_id = ?", userID)).
+			UpdateColumn("updated_at", longAgo).Error)
+	}
+
+	rows, err := services.NewTeacherDashboardService(db, nil, nil).GetGroupLiveProgress(group.ID)
+	require.NoError(t, err)
+	needsHelp := map[string]bool{}
+	for _, row := range rows {
+		needsHelp[row.UserID] = row.Assignments[0].NeedsHelp
+	}
+	assert.Equal(t, map[string]bool{
+		"getting-on": false, "failing": true, "gone": false, "silent": true, "waiting": false,
+	}, needsHelp)
+}

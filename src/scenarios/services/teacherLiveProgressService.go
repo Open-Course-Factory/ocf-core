@@ -48,6 +48,10 @@ const sessionStatusCompleted = "completed"
 // count, instead of hard-coding a second copy that can drift.
 const LearnerIdleThreshold = 10 * time.Minute
 
+// LearnerStuckAttempts is how many failed checks of their current step make a
+// learner stuck on it.
+const LearnerStuckAttempts = 3
+
 // sessionHintsUsedExpr is the canonical SQL for "how many hints has this session
 // revealed": the sum over its step progress rows. Shared by the per-scenario
 // results table (ScenarioResultItem.TotalHintsUsed) and the live class view so
@@ -130,6 +134,8 @@ type LearnerAssignmentProgress struct {
 	// WaitingAtGate: the learner finished their current step and a gate of
 	// one of their classes keeps them out of the next one.
 	WaitingAtGate bool `json:"waiting_at_gate"`
+	// NeedsHelp is learnerNeedsHelp: whom the trainer goes to first.
+	NeedsHelp bool `json:"needs_help"`
 }
 
 // GetGroupLiveProgress returns one row per ACTIVE APPRENANT of groupID, joining
@@ -526,6 +532,9 @@ func buildLearnerLiveProgress(userID string, src liveProgressSources) LearnerLiv
 	}
 
 	row.Idle = isLearnerIdle(row.Connected, row.LastActivityAt, src.now)
+	for i := range row.Assignments {
+		row.Assignments[i].NeedsHelp = learnerNeedsHelp(row.Assignments[i], row.Idle)
+	}
 	return row
 }
 
@@ -609,6 +618,13 @@ func isLearnerIdle(connected bool, lastActivityAt *time.Time, now time.Time) boo
 		return false
 	}
 	return now.Sub(*lastActivityAt) > LearnerIdleThreshold
+}
+
+// learnerNeedsHelp: on the lab now, and stuck on the step, by failed checks or
+// by doing nothing. One waiting at the gate waits for the trainer, not for help.
+func learnerNeedsHelp(lab LearnerAssignmentProgress, idle bool) bool {
+	onTheStep := lab.TerminalSessionID != nil && lab.Status == LearnerStatusInProgress && !lab.WaitingAtGate
+	return onTheStep && (idle || lab.FailedAttempts >= LearnerStuckAttempts)
 }
 
 // laterTime returns whichever of two optional instants is more recent.
