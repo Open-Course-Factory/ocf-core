@@ -683,3 +683,36 @@ func TestGetGroupLiveProgress_NeedsHelp(t *testing.T) {
 		"getting-on": false, "failing": true, "gone": false, "silent": true, "waiting": false,
 	}, needsHelp)
 }
+
+// TestGetGroupLiveProgress_PresentOnLab: a lab with a machine is followed while
+// the machine runs. One without (a quiz) has none to look at: its learner is
+// there as long as they answer.
+func TestGetGroupLiveProgress_PresentOnLab(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := uuid.New()
+	group := createClassGroup(t, db, "present-class", "teacher-lp", &orgID)
+	lab := seedScenarioWithSteps(t, db, "present-lab", "One")
+	createScenarioAssignment(t, db, lab.ID, &group.ID, nil, "group")
+
+	for _, userID := range []string{"at-machine", "machine-off", "answering", "quiz-left", "quiz-done"} {
+		addGroupMember(t, db, group.ID, userID, groupModels.GroupMemberRoleMember)
+		seedLiveRun(t, db, orgID, lab.ID, userID, models.ScenarioStepProgress{})
+	}
+	require.NoError(t, db.Model(&terminalModels.Terminal{}).Where("user_id = ?", "machine-off").Update("state", terminalModels.StateStopped).Error)
+	quizzes := db.Model(&models.ScenarioSession{}).Select("id").Where("user_id IN ?", []string{"answering", "quiz-left", "quiz-done"})
+	require.NoError(t, db.Model(&models.ScenarioSession{}).Where("id IN (?)", quizzes).Update("terminal_session_id", nil).Error)
+	require.NoError(t, db.Model(&models.ScenarioSession{}).Where("user_id = ?", "quiz-done").Update("status", "completed").Error)
+	require.NoError(t, db.Model(&models.ScenarioStepProgress{}).
+		Where("session_id IN (?)", db.Model(&models.ScenarioSession{}).Select("id").Where("user_id = ?", "quiz-left")).
+		UpdateColumn("updated_at", time.Now().Add(-2*services.LearnerIdleThreshold)).Error)
+
+	rows, err := services.NewTeacherDashboardService(db, nil, nil).GetGroupLiveProgress(group.ID)
+	require.NoError(t, err)
+	present := map[string]bool{}
+	for _, row := range rows {
+		present[row.UserID] = row.Assignments[0].Present
+	}
+	assert.Equal(t, map[string]bool{
+		"at-machine": true, "machine-off": false, "answering": true, "quiz-left": false, "quiz-done": false,
+	}, present)
+}

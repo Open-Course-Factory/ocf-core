@@ -109,17 +109,18 @@ type LearnerAssignmentProgress struct {
 	// into in_progress: an abandoned or setup_failed run must not be relabelled
 	// "never started" in an exam view, so the honest value stays available for the
 	// UI to display.
-	SessionStatus    string `json:"session_status,omitempty"`
-	// TerminalSessionID is the attempt's machine while it is live in this class:
-	// the learner is on this lab now. Nil for a lab left open without its machine.
+	SessionStatus string `json:"session_status,omitempty"`
+	// TerminalSessionID is the attempt's machine while it is live in this class.
 	TerminalSessionID *string `json:"terminal_session_id,omitempty"`
-	CurrentStep      int    `json:"current_step"`
+	// Present is whether the learner is on this lab now (presentOnLab).
+	Present     bool `json:"present"`
+	CurrentStep int  `json:"current_step"`
 	// CurrentStepNumber is the 1-based position of CurrentStep among the
 	// scenario's steps (StepPosition), 0 when not started. Clients display
 	// it; CurrentStep is a raw order that may start at 0 or 1.
-	CurrentStepNumber int `json:"current_step_number"`
-	CurrentStepTitle string `json:"current_step_title,omitempty"`
-	TotalSteps       int    `json:"total_steps"`
+	CurrentStepNumber int    `json:"current_step_number"`
+	CurrentStepTitle  string `json:"current_step_title,omitempty"`
+	TotalSteps        int    `json:"total_steps"`
 	// CurrentStepElapsedSeconds is how long the learner has been on the step they
 	// are on now. Nil unless the attempt is in progress.
 	CurrentStepElapsedSeconds *int       `json:"current_step_elapsed_seconds,omitempty"`
@@ -525,8 +526,11 @@ func buildLearnerLiveProgress(userID string, src liveProgressSources) LearnerLiv
 		}
 		gate := src.classesByRun[learnerRun{ScenarioID: assignment.ScenarioID, UserID: userID}].StepGate
 		progress := buildLearnerAssignmentProgress(assignment, attempt, src.stepsByScenario[assignment.ScenarioID], gate, src.now)
-		if attempt != nil && attempt.TerminalSessionID != nil && slices.Contains(liveMachines, *attempt.TerminalSessionID) {
-			progress.TerminalSessionID = attempt.TerminalSessionID
+		if attempt != nil {
+			if attempt.TerminalSessionID != nil && slices.Contains(liveMachines, *attempt.TerminalSessionID) {
+				progress.TerminalSessionID = attempt.TerminalSessionID
+			}
+			progress.Present = presentOnLab(*attempt, progress.TerminalSessionID != nil, src.now)
 		}
 		row.Assignments = append(row.Assignments, progress)
 	}
@@ -620,10 +624,20 @@ func isLearnerIdle(connected bool, lastActivityAt *time.Time, now time.Time) boo
 	return now.Sub(*lastActivityAt) > LearnerIdleThreshold
 }
 
+// presentOnLab: the lab's machine runs; or the lab has none (a quiz), it is
+// under way, and the learner did something in it lately.
+func presentOnLab(attempt learnerSessionRow, machineLive bool, now time.Time) bool {
+	if attempt.TerminalSessionID != nil {
+		return machineLive
+	}
+	underWay := attempt.Status == statusActive || attempt.Status == statusInProgress
+	return underWay && attempt.LastActivityAt != nil && now.Sub(*attempt.LastActivityAt) <= LearnerIdleThreshold
+}
+
 // learnerNeedsHelp: on the lab now, and stuck on the step, by failed checks or
 // by doing nothing. One waiting at the gate waits for the trainer, not for help.
 func learnerNeedsHelp(lab LearnerAssignmentProgress, idle bool) bool {
-	onTheStep := lab.TerminalSessionID != nil && lab.Status == LearnerStatusInProgress && !lab.WaitingAtGate
+	onTheStep := lab.Present && lab.Status == LearnerStatusInProgress && !lab.WaitingAtGate
 	return onTheStep && (idle || lab.FailedAttempts >= LearnerStuckAttempts)
 }
 
