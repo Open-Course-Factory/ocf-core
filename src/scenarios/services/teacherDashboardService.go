@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -429,16 +430,6 @@ var ErrBulkStartLabRun = errors.New("a lab of several machines is launched by ea
 // sessionDurationMinutes controls terminal session lifetime (default: 240 = 4 hours).
 // trainerID identifies the trainer who initiated the bulk start (for Qualiopi traceability).
 func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioID uuid.UUID, provisioning ScenarioProvisioning, sessionDurationMinutes int, trainerID string) (*BulkStartResult, error) {
-	// An archived class has no future to start: the same rule the hooks apply
-	// to new members and assignments (groupHooks.GroupArchivedHook).
-	var group groupModels.ClassGroup
-	if err := s.db.Select("archived_at", "organization_id").First(&group, "id = ?", groupID).Error; err != nil {
-		return nil, fmt.Errorf("group not found: %w", err)
-	}
-	if group.IsArchived() {
-		return nil, groupModels.ErrClassArchived
-	}
-
 	// Learners only. Starting a scenario for a class means starting it for the
 	// people being taught, not for the colleague who co-manages the class and
 	// not for its owner — who is typically the trainer clicking the button, and
@@ -449,6 +440,48 @@ func (s *TeacherDashboardService) BulkStartScenario(groupID uuid.UUID, scenarioI
 	learnerIDs, err := ClassLearnerIDs(s.db, groupID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load group members: %w", err)
+	}
+	return s.startForLearners(groupID, learnerIDs, scenarioID, provisioning, sessionDurationMinutes, trainerID)
+}
+
+// ErrNotALearnerOfClass refuses to start a lab for somebody the class does not teach.
+var ErrNotALearnerOfClass = errors.New("not a learner of this class")
+
+// ErrLearnerRunOpen refuses to start a lab a learner already has open.
+var ErrLearnerRunOpen = errors.New("this learner already has this lab open")
+
+// StartScenarioForLearner is BulkStartScenario for one learner of the class who
+// has no run open: a class start replaces the runs under way, this never does.
+func (s *TeacherDashboardService) StartScenarioForLearner(groupID, scenarioID uuid.UUID, learnerID string, provisioning ScenarioProvisioning, sessionDurationMinutes int, trainerID string) (*BulkStartResult, error) {
+	learnerIDs, err := ClassLearnerIDs(s.db, groupID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load group members: %w", err)
+	}
+	if !slices.Contains(learnerIDs, learnerID) {
+		return nil, ErrNotALearnerOfClass
+	}
+	var openRuns int64
+	if err := s.db.Model(&models.ScenarioSession{}).
+		Where("user_id = ? AND scenario_id = ? AND status IN ?", learnerID, scenarioID, models.OpenSessionStatuses).
+		Count(&openRuns).Error; err != nil {
+		return nil, fmt.Errorf("failed to check the learner's runs: %w", err)
+	}
+	if openRuns > 0 {
+		return nil, ErrLearnerRunOpen
+	}
+	return s.startForLearners(groupID, []string{learnerID}, scenarioID, provisioning, sessionDurationMinutes, trainerID)
+}
+
+// startForLearners starts the scenario for these learners of the class.
+func (s *TeacherDashboardService) startForLearners(groupID uuid.UUID, learnerIDs []string, scenarioID uuid.UUID, provisioning ScenarioProvisioning, sessionDurationMinutes int, trainerID string) (*BulkStartResult, error) {
+	// An archived class has no future to start: the same rule the hooks apply
+	// to new members and assignments (groupHooks.GroupArchivedHook).
+	var group groupModels.ClassGroup
+	if err := s.db.Select("archived_at", "organization_id").First(&group, "id = ?", groupID).Error; err != nil {
+		return nil, fmt.Errorf("group not found: %w", err)
+	}
+	if group.IsArchived() {
+		return nil, groupModels.ErrClassArchived
 	}
 
 	// Verify scenario exists and has steps

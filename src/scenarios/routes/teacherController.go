@@ -602,11 +602,14 @@ type BulkStartRequest struct {
 	Backend                string `json:"backend,omitempty"`
 	Hostname               string `json:"hostname,omitempty"`
 	SessionDurationMinutes int    `json:"session_duration_minutes,omitempty"`
+	// UserID starts the scenario for that learner alone, who must have no run
+	// of it open. Empty: for the whole class, replacing the runs under way.
+	UserID string `json:"user_id,omitempty"`
 }
 
 // BulkStartScenario godoc
 // @Summary Bulk start a scenario for a group
-// @Description Starts a scenario for all active group members who don't already have an active session, creating terminal sessions and auto-provisioning keys if needed
+// @Description Starts a scenario for every learner of the class, replacing the runs under way, creating terminal sessions and auto-provisioning keys if needed. With user_id, for that learner alone, who must have no run of it open.
 // @Tags scenario-teacher
 // @Accept json
 // @Produce json
@@ -616,6 +619,8 @@ type BulkStartRequest struct {
 // @Success 200 {object} services.BulkStartResult
 // @Failure 400 {object} map[string]string
 // @Failure 403 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 409 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /teacher/groups/{groupId}/scenarios/{scenarioId}/bulk-start [post]
 // @Security BearerAuth
@@ -686,8 +691,21 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 		return
 	}
 
-	result, err := tc.dashboardService.BulkStartScenario(groupID, scenarioID, provisioning, req.SessionDurationMinutes, trainerID)
+	var result *services.BulkStartResult
+	if req.UserID == "" {
+		result, err = tc.dashboardService.BulkStartScenario(groupID, scenarioID, provisioning, req.SessionDurationMinutes, trainerID)
+	} else {
+		result, err = tc.dashboardService.StartScenarioForLearner(groupID, scenarioID, req.UserID, provisioning, req.SessionDurationMinutes, trainerID)
+	}
 	if err != nil {
+		if errors.Is(err, services.ErrNotALearnerOfClass) {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, services.ErrLearnerRunOpen) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "reason": reasonLearnerRunOpen})
+			return
+		}
 		if errors.Is(err, services.ErrBulkStartLabRun) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "reason": reasonLabRunBulkStart})
 			return
@@ -707,6 +725,9 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 // reasonLabRunBulkStart tells the class page a lab of several machines is
 // launched by each learner, never started for the class.
 const reasonLabRunBulkStart = "lab_run_bulk_start"
+
+// reasonLearnerRunOpen tells the class page the learner opened the lab meanwhile.
+const reasonLearnerRunOpen = "learner_run_open"
 
 // ResetGroupScenarioSessions godoc
 // @Summary Reset group scenario sessions
