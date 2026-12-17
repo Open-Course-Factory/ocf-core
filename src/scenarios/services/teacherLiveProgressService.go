@@ -21,7 +21,6 @@ package services
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -117,6 +116,7 @@ type LearnerAssignmentProgress struct {
 	// are on now. Nil unless the attempt is in progress.
 	CurrentStepElapsedSeconds *int       `json:"current_step_elapsed_seconds,omitempty"`
 	HintsUsed                 int        `json:"hints_used"`
+	FailedAttempts            int        `json:"failed_attempts"` // on the current step, 0 once it is done
 	Grade                     *float64   `json:"grade,omitempty"`
 	StartedAt                 *time.Time `json:"started_at,omitempty"`
 	CompletedAt               *time.Time `json:"completed_at,omitempty"`
@@ -226,6 +226,8 @@ type learnerSessionRow struct {
 	// CurrentStepCompleted: the step the run is on is done; on a run still
 	// going, the learner is waiting at a gate.
 	CurrentStepCompleted bool
+	// FailedAttempts on the current step, 0 once it is done.
+	FailedAttempts int
 }
 
 // loadLiveProgressSources runs the whole batched query plan behind one class
@@ -393,9 +395,16 @@ func (s *TeacherDashboardService) attachProgressTimestamps(attempts map[learnerS
 	}
 	for key, attempt := range attempts {
 		attempt.LastStepCompletedAt, attempt.LastActivityAt = summarizeProgressTimestamps(progressBySession[attempt.SessionID])
-		attempt.CurrentStepCompleted = slices.ContainsFunc(progressBySession[attempt.SessionID], func(p models.ScenarioStepProgress) bool {
-			return p.StepOrder == attempt.CurrentStep && p.Status == "completed"
-		})
+		for _, step := range progressBySession[attempt.SessionID] {
+			if step.StepOrder != attempt.CurrentStep {
+				continue
+			}
+			if step.Status == "completed" {
+				attempt.CurrentStepCompleted = true
+			} else {
+				attempt.FailedAttempts = step.VerifyAttempts
+			}
+		}
 		attempts[key] = attempt
 	}
 	return nil
@@ -539,6 +548,7 @@ func buildLearnerAssignmentProgress(assignment groupAssignmentRow, attempt *lear
 	progress.CurrentStepNumber = StepPosition(steps.steps, attempt.CurrentStep)
 	progress.CurrentStepTitle = steps.titleByOrder[attempt.CurrentStep]
 	progress.HintsUsed = attempt.HintsUsed
+	progress.FailedAttempts = attempt.FailedAttempts
 	progress.Grade = attempt.Grade
 	progress.StartedAt = &attempt.StartedAt
 	progress.CompletedAt = attempt.CompletedAt

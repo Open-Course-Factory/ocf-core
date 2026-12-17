@@ -553,3 +553,38 @@ func TestGetMyGroupsAPI_NobodyIdle_SendsExplicitZeroIdleMemberCount(t *testing.T
 	assert.EqualValues(t, 0, idle)
 	assert.EqualValues(t, int(services.LearnerIdleThreshold.Minutes()), raw[0]["idle_threshold_minutes"])
 }
+
+// TestGetGroupLiveProgress_FailedAttempts_CountTheOpenStepOnly: a teacher helps
+// a learner stuck on the step they are on, so attempts on earlier steps do not
+// count, and neither do those of a step the learner ended up passing.
+func TestGetGroupLiveProgress_FailedAttempts_CountTheOpenStepOnly(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := uuid.New()
+	group := createClassGroup(t, db, "attempts-class", "teacher-lp", &orgID)
+	scenario := seedScenarioWithSteps(t, db, "attempts-scenario", "One", "Two")
+	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+
+	start := func(userID, currentStatus string) {
+		addGroupMember(t, db, group.ID, userID, groupModels.GroupMemberRoleMember)
+		session := models.ScenarioSession{
+			ScenarioID: scenario.ID, UserID: userID, Status: "active", CurrentStep: 1, StartedAt: time.Now(),
+		}
+		require.NoError(t, db.Create(&session).Error)
+		for order, step := range []struct {
+			status   string
+			attempts int
+		}{{"completed", 5}, {currentStatus, 3}} {
+			require.NoError(t, db.Create(&models.ScenarioStepProgress{
+				SessionID: session.ID, StepOrder: order, Status: step.status, VerifyAttempts: step.attempts,
+			}).Error)
+		}
+	}
+	start("student-stuck", "active")
+	start("student-passed", "completed")
+
+	rows, err := services.NewTeacherDashboardService(db, nil, nil).GetGroupLiveProgress(group.ID)
+	require.NoError(t, err)
+	byUser := liveProgressByUserID(rows)
+	assert.Equal(t, 3, byUser["student-stuck"].Assignments[0].FailedAttempts)
+	assert.Equal(t, 0, byUser["student-passed"].Assignments[0].FailedAttempts)
+}
