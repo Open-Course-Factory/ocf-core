@@ -681,10 +681,6 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 
 // stepCounts is the number of steps of each level's scenario of the challenges.
 func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uuid.UUID]int, error) {
-	counts := map[uuid.UUID]int{}
-	if len(challenges) == 0 {
-		return counts, nil
-	}
 	ids := make([]uuid.UUID, 0, len(challenges))
 	for _, challenge := range challenges {
 		ids = append(ids, challenge.ScenarioID)
@@ -692,16 +688,7 @@ func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uui
 			ids = append(ids, *challenge.ExpertScenarioID)
 		}
 	}
-	var rows []struct {
-		ScenarioID uuid.UUID
-		Steps      int
-	}
-	err := c.db.Model(&models.ScenarioStep{}).Select("scenario_id, COUNT(*) AS steps").
-		Where("scenario_id IN ?", ids).Group("scenario_id").Scan(&rows).Error
-	for _, row := range rows {
-		counts[row.ScenarioID] = row.Steps
-	}
-	return counts, err
+	return services.StepCounts(c.db, ids)
 }
 
 func publicChallenge(c *models.Challenge, stepCounts map[uuid.UUID]int) dto.PublicChallengeOutput {

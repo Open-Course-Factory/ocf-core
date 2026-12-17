@@ -211,6 +211,12 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		slog.Warn("failed to read the assigned servers", "err", err)
 	}
 
+	cardAssignments, err := sc.cardAssignments(userID, orgID)
+	if err != nil {
+		// Not fatal: the cards only lose their class and course.
+		slog.Warn("could not read the classes of the labs", "err", err)
+	}
+
 	// Get user's effective plan so the budget gate can check remaining
 	// CPU/RAM against the scenario's required size.
 	effectivePlanService := paymentServices.NewEffectivePlanService(sc.db)
@@ -233,6 +239,10 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	scenarioIDs := make([]uuid.UUID, 0, len(scenarios))
 	for _, s := range scenarios {
 		scenarioIDs = append(scenarioIDs, s.ID)
+	}
+	stepCounts, stepErr := services.StepCounts(sc.db, scenarioIDs)
+	if stepErr != nil {
+		slog.Warn("could not count the labs' steps", "err", stepErr)
 	}
 	resumableRuns, resumableErr := sc.sessionService.GetResumableRuns(userID, scenarioIDs)
 	if resumableErr != nil {
@@ -285,6 +295,8 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			CanRun:               runnable[s.ID],
 			MachineSetting:       s.MachineSetting(),
 			MachineCount:         s.MachineCount(),
+			StepCount:            stepCounts[s.ID],
+			Assignments:          cardAssignments[s.ID],
 		}
 
 		// A scenario offered in more than one language says so here, so the card
@@ -1052,6 +1064,43 @@ func (b *scenarioControllerBase) assignedBackends(userID string, orgID *uuid.UUI
 		}
 	}
 	return backends, nil
+}
+
+// cardAssignments gives, for each scenario assigned in this context, the
+// classes and courses it belongs to there.
+func (b *scenarioControllerBase) cardAssignments(userID string, orgID *uuid.UUID) (map[uuid.UUID][]dto.CardAssignment, error) {
+	assignments, err := b.contextAssignments(userID, orgID)
+	if err != nil || assignments == nil {
+		return nil, err
+	}
+	var rows []models.ScenarioAssignment
+	if err := assignments.Order("created_at").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	var classes []groupModels.ClassGroup
+	groupIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		if row.GroupID != nil {
+			groupIDs = append(groupIDs, *row.GroupID)
+		}
+	}
+	if err := b.db.Select("id", "display_name").Where("id IN ?", groupIDs).Find(&classes).Error; err != nil {
+		return nil, err
+	}
+	classNames := make(map[uuid.UUID]string, len(classes))
+	for _, class := range classes {
+		classNames[class.ID] = class.DisplayName
+	}
+
+	byScenario := make(map[uuid.UUID][]dto.CardAssignment, len(rows))
+	for _, row := range rows {
+		card := dto.CardAssignment{GroupID: row.GroupID, CourseName: row.CourseName, Deadline: row.Deadline}
+		if row.GroupID != nil {
+			card.GroupName = classNames[*row.GroupID]
+		}
+		byScenario[row.ScenarioID] = append(byScenario[row.ScenarioID], card)
+	}
+	return byScenario, nil
 }
 
 // PreviewScenario starts the caller's preview of a scenario on a new terminal,

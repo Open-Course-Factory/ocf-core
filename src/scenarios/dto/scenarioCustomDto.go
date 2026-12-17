@@ -721,6 +721,23 @@ type AvailableScenarioOutput struct {
 	// sits beside these words, and a card that blanked while it asked the
 	// server would make choosing a language feel like loading a page.
 	LocalisedText map[string]ScenarioText `json:"localised_text,omitempty"`
+
+	// StepCount is how many steps the lab has.
+	StepCount int `json:"step_count"`
+	// Assignments are the open assignments that bring this lab to the caller
+	// in this context, one per class; none for a lab only the public
+	// catalogue offers.
+	Assignments []CardAssignment `json:"assignments,omitempty"`
+}
+
+// CardAssignment is where a lab of the catalogue belongs: the class (none for
+// an assignment to the whole organization), the course the trainer files it
+// under there, and when it is due.
+type CardAssignment struct {
+	GroupID    *uuid.UUID `json:"group_id,omitempty"`
+	GroupName  string     `json:"group_name,omitempty"`
+	CourseName string     `json:"course_name"`
+	Deadline   *time.Time `json:"deadline,omitempty"`
 }
 
 // ScenarioText is what a catalogue card shows, in one language.
