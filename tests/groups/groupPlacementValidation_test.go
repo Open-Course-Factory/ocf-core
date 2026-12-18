@@ -417,3 +417,23 @@ func TestGroupPlacementUpdate_DoesNotCountTheGroupAgainstItsOwnLimit(t *testing.
 		"organization_id": orgID,
 	}), "re-stating the group's current organization must not trip the limit it already occupies")
 }
+
+// A class stays in the organization it was created in: its learners, places,
+// labs and results all belong there. Nobody moves it, not even an administrator.
+func TestGroupPlacementUpdate_RefusesMovingAClassToAnotherOrganization(t *testing.T) {
+	db := freshTestDB(t)
+	seedClassroomPlan(t, db, placementTrainerID, true)
+	from := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, placementTrainerID, organizationModels.OrgRoleOwner)
+	to := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, placementTrainerID, organizationModels.OrgRoleOwner)
+	groupID := uuid.New()
+	require.NoError(t, db.Omit("Metadata").Create(&groupModels.ClassGroup{
+		BaseModel: entityManagementModels.BaseModel{ID: groupID}, Name: "linux-b3", DisplayName: "Linux B3",
+		OwnerUserID: placementTrainerID, OrganizationID: &from,
+	}).Error)
+
+	err := groupHooks.NewGroupPlacementValidationHook(db).Execute(&hooks.HookContext{
+		HookType: hooks.BeforeUpdate, EntityID: groupID, UserID: placementTrainerID,
+		UserRoles: []string{"administrator"}, NewEntity: map[string]any{"organization_id": to},
+	})
+	require.Error(t, err, "Linux B3 stays in its organization")
+}
