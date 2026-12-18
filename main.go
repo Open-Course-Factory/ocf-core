@@ -48,7 +48,6 @@ userController "soli/formations/src/auth/routes/usersRoutes"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentController "soli/formations/src/payment/routes"
 	groupHooks "soli/formations/src/groups/hooks"
-	groupServices "soli/formations/src/groups/services"
 	organizationHooks "soli/formations/src/organizations/hooks"
 	organizationController "soli/formations/src/organizations/routes"
 	terminalController "soli/formations/src/terminalTrainer/routes"
@@ -101,9 +100,6 @@ func main() {
 
 	// Initialize Casdoor enforcer
 	casdoor.InitCasdoorEnforcer(sqldb.DB, "")
-
-	// After the enforcer: the class memberships it adds carry their grants (#701).
-	cron.OnePodAtATime(sqldb.DB, "ocf-core class memberships of groups", func() { groupServices.BackfillClassMembershipOfGroups(sqldb.DB) })
 
 	// Register all entities in the entity management system
 	initialization.RegisterEntities()
