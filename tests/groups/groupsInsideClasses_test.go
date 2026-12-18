@@ -130,7 +130,7 @@ func membershipRole(t *testing.T, db *gorm.DB, groupID uuid.UUID, userID string)
 	return rows[0].Role, true
 }
 
-// The import and the startup backfill bring learners into a group without
+// The import and places bought for a group bring learners into it without
 // passing through its class: they put them in the class first.
 func TestEnrolInClassOf_AddsALearnerToTheGroupsClassOnce(t *testing.T) {
 	db := freshTestDB(t)
@@ -147,33 +147,6 @@ func TestEnrolInClassOf_AddsALearnerToTheGroupsClassOnce(t *testing.T) {
 	assert.True(t, inClass, "the learner is in Linux B3, once")
 	assert.Equal(t, groupModels.GroupMemberRoleMember, role)
 	require.NoError(t, service.EnrolInClassOf(class.ID, learner, trainer), "a class has no class above it")
-}
-
-// Groups created before #701 have learners their class never got. The startup
-// backfill adds them, once, and leaves everyone else as they are.
-func TestBackfillClassMembershipOfGroups_AddsMissingClassLearnersOnce(t *testing.T) {
-	db := freshTestDB(t)
-	trainer := uuid.NewString()
-	learner := uuid.NewString()
-	alreadyIn := uuid.NewString()
-	staff := uuid.NewString()
-	class := seedGroup(t, db, trainer)
-	groupA := seedChildGroup(t, db, trainer, class.ID)
-	seedMembership(t, db, groupA.ID, learner, groupModels.GroupMemberRoleMember)
-	seedMembership(t, db, groupA.ID, alreadyIn, groupModels.GroupMemberRoleMember)
-	seedMembership(t, db, class.ID, alreadyIn, groupModels.GroupMemberRoleManager)
-	seedMembership(t, db, groupA.ID, staff, groupModels.GroupMemberRoleManager)
-
-	groupServices.BackfillClassMembershipOfGroups(db)
-	groupServices.BackfillClassMembershipOfGroups(db)
-
-	role, inClass := membershipRole(t, db, class.ID, learner)
-	assert.True(t, inClass, "the learner of Groupe A joins Linux B3, once")
-	assert.Equal(t, groupModels.GroupMemberRoleMember, role)
-	role, _ = membershipRole(t, db, class.ID, alreadyIn)
-	assert.Equal(t, groupModels.GroupMemberRoleManager, role, "someone already in the class keeps their role")
-	_, staffInClass := membershipRole(t, db, class.ID, staff)
-	assert.False(t, staffInClass, "staff may run a group off the class roster")
 }
 
 // Staff may run Groupe A off the class roster, but once demoted to learner they
@@ -226,20 +199,4 @@ func TestAddMembersToGroup_PutsALearnerInTheClassFirst(t *testing.T) {
 	_, inGroup := membershipRole(t, db, groupA.ID, learner)
 	assert.True(t, inClass, "the learner is in Linux B3")
 	assert.True(t, inGroup, "and in Groupe A")
-}
-
-// An archived class's roster is evidence: the backfill adds nobody to it.
-func TestBackfillClassMembershipOfGroups_LeavesAnArchivedClassAlone(t *testing.T) {
-	db := freshTestDB(t)
-	trainer := uuid.NewString()
-	learner := uuid.NewString()
-	class := seedGroup(t, db, trainer)
-	groupA := seedChildGroup(t, db, trainer, class.ID)
-	seedMembership(t, db, groupA.ID, learner, groupModels.GroupMemberRoleMember)
-	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", class.ID).Update("archived_at", time.Now()).Error)
-
-	groupServices.BackfillClassMembershipOfGroups(db)
-
-	_, inClass := membershipRole(t, db, class.ID, learner)
-	assert.False(t, inClass)
 }

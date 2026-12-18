@@ -47,7 +47,7 @@ type GroupService interface {
 	// unless they are in it already, and refuses one deactivated there (#701: a group's learners
 	// are learners of its class). For the paths that fill a group without
 	// passing through its class: AddMembersToGroup (places bought for a
-	// group), the organization import and the startup backfill. A class, which has no class above it, is left alone.
+	// group) and the organization import. A class, which has no class above it, is left alone.
 	EnrolInClassOf(groupID uuid.UUID, userID string, invitedBy string) error
 	AddMembersToGroup(groupID uuid.UUID, requestingUserID string, userIDs []string, role models.GroupMemberRole) error
 	RemoveMemberFromGroup(groupID uuid.UUID, requestingUserID string, userID string) error
