@@ -188,6 +188,14 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 
+	// 5b. A group's learners are chosen among its class's learners (#701).
+	// Staff are not: an organization manager runs classes off their roster.
+	if group.ParentGroupID != nil && member.Role == models.GroupMemberRoleMember {
+		if err := h.requireClassMember(*group.ParentGroupID, member.UserID); err != nil {
+			return err
+		}
+	}
+
 	// 6. Check if requesting user can manage this group. Platform administrators
 	// hold no membership in it and bypass this check, like the removal side
 	// (GroupMemberCleanupHook).
@@ -227,6 +235,17 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 // GroupMemberRoleChangeHook authorizes PATCH /group-members/:id. The patch can
 // only carry a role (see the registration's DtoToMap); the rule itself lives in
 // GroupService.AuthorizeRoleChange.
+func (h *GroupMemberValidationHook) requireClassMember(classID uuid.UUID, userID string) error {
+	var inClass int64
+	if err := services.ClassMembers(h.db, classID).Where("user_id = ?", userID).Count(&inClass).Error; err != nil {
+		return fmt.Errorf("failed to read class membership: %w", err)
+	}
+	if inClass == 0 {
+		return entityErrors.NewConflictError("add this learner to the class before putting them in one of its groups")
+	}
+	return nil
+}
+
 type GroupMemberRoleChangeHook struct {
 	groupService services.GroupService
 	hooks.BaseHook
