@@ -194,3 +194,52 @@ func TestGroupMemberRoleChange_RefusesALearnerOutsideTheClass(t *testing.T) {
 	})
 	assert.Error(t, err, "the assistant is not in Linux B3: they cannot become a learner of Groupe A")
 }
+
+// "In the class" means an active class row, the same test the API applies.
+// Someone deactivated in Linux B3 is not put back by an import: it says so.
+func TestEnrolInClassOf_RefusesALearnerDeactivatedInTheClass(t *testing.T) {
+	db := freshTestDB(t)
+	trainer := uuid.NewString()
+	learner := uuid.NewString()
+	class := seedGroup(t, db, trainer)
+	groupA := seedChildGroup(t, db, trainer, class.ID)
+	seedMembership(t, db, class.ID, learner, groupModels.GroupMemberRoleMember)
+	require.NoError(t, db.Model(&groupModels.GroupMember{}).Where("group_id = ? AND user_id = ?", class.ID, learner).Update("is_active", false).Error)
+
+	assert.Error(t, groupServices.NewGroupService(db).EnrolInClassOf(groupA.ID, learner, trainer))
+	_, inClass := membershipRole(t, db, class.ID, learner)
+	assert.True(t, inClass, "the deactivated row stays the only one")
+}
+
+// A place bought for Groupe A puts its learner in the group through
+// AddMembersToGroup, and so in Linux B3 first.
+func TestAddMembersToGroup_PutsALearnerInTheClassFirst(t *testing.T) {
+	db := freshTestDB(t)
+	trainer := uuid.NewString()
+	learner := uuid.NewString()
+	class := seedGroup(t, db, trainer)
+	groupA := seedChildGroup(t, db, trainer, class.ID)
+
+	require.NoError(t, groupServices.NewGroupService(db).AddMembersToGroup(groupA.ID, trainer, []string{learner}, groupModels.GroupMemberRoleMember))
+
+	_, inClass := membershipRole(t, db, class.ID, learner)
+	_, inGroup := membershipRole(t, db, groupA.ID, learner)
+	assert.True(t, inClass, "the learner is in Linux B3")
+	assert.True(t, inGroup, "and in Groupe A")
+}
+
+// An archived class's roster is evidence: the backfill adds nobody to it.
+func TestBackfillClassMembershipOfGroups_LeavesAnArchivedClassAlone(t *testing.T) {
+	db := freshTestDB(t)
+	trainer := uuid.NewString()
+	learner := uuid.NewString()
+	class := seedGroup(t, db, trainer)
+	groupA := seedChildGroup(t, db, trainer, class.ID)
+	seedMembership(t, db, groupA.ID, learner, groupModels.GroupMemberRoleMember)
+	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", class.ID).Update("archived_at", time.Now()).Error)
+
+	groupServices.BackfillClassMembershipOfGroups(db)
+
+	_, inClass := membershipRole(t, db, class.ID, learner)
+	assert.False(t, inClass)
+}
