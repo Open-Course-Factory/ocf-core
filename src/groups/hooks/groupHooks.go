@@ -391,23 +391,53 @@ func (h *GroupMemberCleanupHook) Execute(ctx *hooks.HookContext) error {
 		}
 	}
 
-	// The class block goes with the membership. Deleted here because after-delete
-	// hooks run async and hooks get no transaction: if the membership delete
-	// then fails, the member stays in the class unblocked (trade-off accepted).
-	if err := terminalModels.DeleteClassBlock(h.db, member.UserID, member.GroupID); err != nil {
-		return fmt.Errorf("failed to remove the member's class session block: %w", err)
+	if err := h.release(member.UserID, member.GroupID); err != nil {
+		return err
 	}
-	// So does the member's sticky internet cut in the class.
-	if err := terminalModels.DeleteNetworkCut(h.db, member.UserID, member.GroupID); err != nil {
-		return fmt.Errorf("failed to remove the member's network cut in the class: %w", err)
-	}
-
-	// Revoke permissions from the member
-	err := h.groupService.RevokeGroupPermissionsFromUser(member.UserID, member.GroupID)
-	if err != nil {
-		utils.Warn("Failed to revoke permissions from user %s: %v", member.UserID, err)
+	if err := h.leaveGroupsOfClass(member.UserID, member.GroupID); err != nil {
+		return err
 	}
 
 	utils.Info("User %s removed from group %s", member.UserID, member.GroupID)
+	return nil
+}
+
+// release undoes what a membership carried besides its row. Done before the
+// delete because after-delete hooks run async and hooks get no transaction: if
+// the membership delete then fails, the member stays in the class unblocked
+// (trade-off accepted).
+func (h *GroupMemberCleanupHook) release(userID string, groupID uuid.UUID) error {
+	if err := terminalModels.DeleteClassBlock(h.db, userID, groupID); err != nil {
+		return fmt.Errorf("failed to remove the member's class session block: %w", err)
+	}
+	// So does the member's sticky internet cut in the class.
+	if err := terminalModels.DeleteNetworkCut(h.db, userID, groupID); err != nil {
+		return fmt.Errorf("failed to remove the member's network cut in the class: %w", err)
+	}
+	if err := h.groupService.RevokeGroupPermissionsFromUser(userID, groupID); err != nil {
+		utils.Warn("Failed to revoke permissions from user %s: %v", userID, err)
+	}
+	return nil
+}
+
+// leaveGroupsOfClass keeps a group's learners among its class's learners
+// (#701): a learner leaving the class leaves its groups. Staff stay, as they
+// may run a group off the class roster. For a group, which holds no groups,
+// this finds nothing.
+func (h *GroupMemberCleanupHook) leaveGroupsOfClass(userID string, classID uuid.UUID) error {
+	var rows []models.GroupMember
+	if err := h.db.Where("user_id = ? AND role = ?", userID, models.GroupMemberRoleMember).
+		Where("group_id IN (?)", h.db.Model(&models.ClassGroup{}).Select("id").Where("parent_group_id = ?", classID)).
+		Find(&rows).Error; err != nil {
+		return fmt.Errorf("failed to list the learner's groups in the class: %w", err)
+	}
+	for _, row := range rows {
+		if err := h.release(userID, row.GroupID); err != nil {
+			return err
+		}
+		if err := h.db.Delete(&row).Error; err != nil {
+			return fmt.Errorf("failed to remove the member from group %s: %w", row.GroupID, err)
+		}
+	}
 	return nil
 }
