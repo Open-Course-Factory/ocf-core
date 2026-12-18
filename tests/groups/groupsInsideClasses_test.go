@@ -6,6 +6,7 @@ package groups_tests
 
 import (
 	"testing"
+	"time"
 
 	"soli/formations/src/auth/casdoor"
 	authMocks "soli/formations/src/auth/mocks"
@@ -94,4 +95,25 @@ func removeFromClass(t *testing.T, db *gorm.DB, classID uuid.UUID, userID string
 	var classRow groupModels.GroupMember
 	require.NoError(t, db.Where("group_id = ? AND user_id = ?", classID, userID).First(&classRow).Error)
 	return groupHooks.NewGroupMemberCleanupHook(db).Execute(&hooks.HookContext{NewEntity: &classRow, HookType: hooks.BeforeDelete})
+}
+
+// Archiving Linux B3 archives its groups; bringing it back brings them back.
+func TestArchivingAClass_ArchivesAndRestoresItsGroups(t *testing.T) {
+	db := freshTestDB(t)
+	trainer := uuid.NewString()
+	class := seedGroup(t, db, trainer)
+	groupA := seedChildGroup(t, db, trainer, class.ID)
+	hook := groupHooks.NewClassArchiveCascadeHook(db)
+
+	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", class.ID).Update("archived_at", time.Now()).Error)
+	require.NoError(t, hook.Execute(&hooks.HookContext{HookType: hooks.AfterArchive, EntityID: class.ID}))
+	var archived groupModels.ClassGroup
+	require.NoError(t, db.First(&archived, "id = ?", groupA.ID).Error)
+	assert.True(t, archived.IsArchived(), "Groupe A is archived with Linux B3")
+
+	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", class.ID).Update("archived_at", nil).Error)
+	require.NoError(t, hook.Execute(&hooks.HookContext{HookType: hooks.AfterUnarchive, EntityID: class.ID}))
+	var back groupModels.ClassGroup
+	require.NoError(t, db.First(&back, "id = ?", groupA.ID).Error)
+	assert.False(t, back.IsArchived(), "Groupe A comes back with Linux B3")
 }
