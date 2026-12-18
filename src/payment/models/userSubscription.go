@@ -41,6 +41,10 @@ type UserSubscription struct {
 	RenewalNotificationSent bool             `gorm:"default:false" json:"renewal_notification_sent"`
 	LastInvoiceID           *string          `gorm:"type:varchar(100)" json:"last_invoice_id,omitempty"`
 	AssignedByUserID        *string          `gorm:"type:varchar(100)" json:"assigned_by_user_id,omitempty"` // Admin who assigned this subscription
+	// PaidDirectly: the customer pays Labinux outside the platform (contract,
+	// quote, bank transfer). Nothing to pay, change or invoice here, and the
+	// account page must not call a 0 € contract plan free (#700).
+	PaidDirectly bool `gorm:"default:false" json:"paid_directly"`
 }
 
 func (u UserSubscription) GetBaseModel() entityManagementModels.BaseModel {

@@ -32,6 +32,7 @@ func UserSubscriptionToDTO(subscription *models.UserSubscription) *dto.UserSubsc
 		CancelAtPeriodEnd:    subscription.CancelAtPeriodEnd,
 		CancelledAt:          subscription.CancelledAt,
 		ExpiresAt:            subscription.ExpiresAt,
+		PaidDirectly:         subscription.PaidDirectly,
 		CreatedAt:            subscription.CreatedAt,
 		UpdatedAt:            subscription.UpdatedAt,
 	}

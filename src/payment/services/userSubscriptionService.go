@@ -560,6 +560,8 @@ func (ss *subscriptionService) AdminAssignSubscription(userID string, planID uui
 			// read, so an assignment "for 3 days" granted access forever.
 			ExpiresAt:        expiresAt,
 			AssignedByUserID: assignedBy,
+			// An admin assigns a plan the customer pays Labinux for off the platform.
+			PaidDirectly: true,
 		}
 
 		if err := tx.Create(subscription).Error; err != nil {
