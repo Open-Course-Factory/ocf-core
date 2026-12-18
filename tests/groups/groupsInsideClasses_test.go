@@ -7,9 +7,12 @@ package groups_tests
 import (
 	"testing"
 
+	"soli/formations/src/auth/casdoor"
+	authMocks "soli/formations/src/auth/mocks"
 	"soli/formations/src/entityManagement/hooks"
 	groupHooks "soli/formations/src/groups/hooks"
 	groupModels "soli/formations/src/groups/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -55,4 +58,40 @@ func TestGroupMemberValidation_TakesGroupLearnersFromTheClassOnly(t *testing.T) 
 
 	require.NoError(t, validateNewGroupMember(db, groupA.ID, uuid.NewString(), groupModels.GroupMemberRoleManager),
 		"staff may run a group without being on the class roster: an organization manager often is not")
+}
+
+// A learner removed from Linux B3 leaves its groups too, with what a removal
+// clears; the trainer running Groupe A off the class roster keeps it.
+func TestRemovingAClassLearner_TakesThemOutOfItsGroups(t *testing.T) {
+	db := newGroupRoleCapDB(t)
+	orig := casdoor.Enforcer
+	casdoor.Enforcer = authMocks.NewMockEnforcer()
+	t.Cleanup(func() { casdoor.Enforcer = orig })
+	trainer := uuid.NewString()
+	learner := uuid.NewString()
+	class := seedGroup(t, db, trainer)
+	groupA := seedChildGroup(t, db, trainer, class.ID)
+	seedMembership(t, db, class.ID, learner, groupModels.GroupMemberRoleMember)
+	seedMembership(t, db, groupA.ID, learner, groupModels.GroupMemberRoleMember)
+	seedMembership(t, db, class.ID, trainer, groupModels.GroupMemberRoleManager)
+	seedMembership(t, db, groupA.ID, trainer, groupModels.GroupMemberRoleOwner)
+	require.NoError(t, db.Create(&terminalModels.ParticipantNetworkCut{UserID: learner, GroupID: groupA.ID}).Error)
+
+	require.NoError(t, removeFromClass(t, db, class.ID, learner))
+	require.NoError(t, removeFromClass(t, db, class.ID, trainer))
+
+	var learnerRows, trainerRows, cuts int64
+	require.NoError(t, db.Model(&groupModels.GroupMember{}).Where("group_id = ? AND user_id = ?", groupA.ID, learner).Count(&learnerRows).Error)
+	require.NoError(t, db.Model(&groupModels.GroupMember{}).Where("group_id = ? AND user_id = ?", groupA.ID, trainer).Count(&trainerRows).Error)
+	require.NoError(t, db.Model(&terminalModels.ParticipantNetworkCut{}).Where("group_id = ?", groupA.ID).Count(&cuts).Error)
+	assert.Zero(t, learnerRows, "a learner removed from Linux B3 leaves Groupe A")
+	assert.Zero(t, cuts, "leaving Groupe A clears the learner's internet cut there, as any removal does")
+	assert.Equal(t, int64(1), trainerRows, "the trainer keeps running Groupe A")
+}
+
+func removeFromClass(t *testing.T, db *gorm.DB, classID uuid.UUID, userID string) error {
+	t.Helper()
+	var classRow groupModels.GroupMember
+	require.NoError(t, db.Where("group_id = ? AND user_id = ?", classID, userID).First(&classRow).Error)
+	return groupHooks.NewGroupMemberCleanupHook(db).Execute(&hooks.HookContext{NewEntity: &classRow, HookType: hooks.BeforeDelete})
 }
