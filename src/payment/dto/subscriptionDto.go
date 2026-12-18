@@ -158,6 +158,8 @@ type CreateUserSubscriptionInput struct {
 
 type UpdateUserSubscriptionInput struct {
 	CancelAtPeriodEnd *bool `json:"cancel_at_period_end,omitempty" mapstructure:"cancel_at_period_end"`
+	// PaidDirectly lets an admin mark a subscription paid outside the platform (#700).
+	PaidDirectly *bool `json:"paid_directly,omitempty" mapstructure:"paid_directly"`
 }
 
 type UpgradePlanInput struct {
@@ -196,6 +198,9 @@ type UserSubscriptionOutput struct {
 
 	// Admin assignment tracking
 	AssignedByUserID *string `json:"assigned_by_user_id,omitempty"` // Admin who assigned this subscription
+
+	// PaidDirectly: paid to Labinux outside the platform (#700).
+	PaidDirectly bool `json:"paid_directly"`
 }
 
 // Admin subscription assignment

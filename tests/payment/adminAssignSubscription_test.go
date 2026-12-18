@@ -182,3 +182,25 @@ func TestAdminAssignSubscription_ExistingUser_Succeeds(t *testing.T) {
 	assert.Equal(t, userID, sub.UserID)
 	assert.Equal(t, "active", sub.Status)
 }
+
+// #700: a plan an admin assigns is paid to Labinux outside the platform, so
+// the account page must show it as paid directly, never as free.
+func TestAdminAssignSubscription_MarksSubscriptionPaidDirectly(t *testing.T) {
+	db := freshTestDB(t)
+	plan := createTestPlan(t, "Contract Plan", 0)
+	svc := services.NewSubscriptionService(db)
+
+	sub, err := svc.AdminAssignSubscription(uuid.New().String(), plan.ID, 30, "")
+	require.NoError(t, err)
+
+	var stored models.UserSubscription
+	require.NoError(t, db.First(&stored, "id = ?", sub.ID).Error)
+	assert.True(t, stored.PaidDirectly)
+}
+
+// #700: the account page reads paid_directly from the subscription it is served.
+func TestUserSubscriptionToDTO_ExposesPaidDirectly(t *testing.T) {
+	out := services.UserSubscriptionToDTO(&models.UserSubscription{PaidDirectly: true})
+
+	assert.True(t, out.PaidDirectly)
+}

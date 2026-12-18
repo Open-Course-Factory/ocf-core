@@ -29,6 +29,7 @@ func RegisterUserSubscription(service *ems.EntityRegistrationService) {
 						CurrentPeriodEnd:     subscription.CurrentPeriodEnd,
 						CancelAtPeriodEnd:    subscription.CancelAtPeriodEnd,
 						CancelledAt:          subscription.CancelledAt,
+						PaidDirectly:         subscription.PaidDirectly,
 						CreatedAt:            subscription.CreatedAt,
 						UpdatedAt:            subscription.UpdatedAt,
 					}, nil

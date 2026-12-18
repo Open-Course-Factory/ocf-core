@@ -360,6 +360,9 @@ func AutoMigrateAll(db *gorm.DB) {
 	// that were sellable in bulk yesterday still are today.
 	BackfillBulkPurchasableFromGroupManagement(db)
 
+	// #700: mark the admin assignments that already exist as paid directly.
+	BackfillPaidDirectly(db)
+
 	// Enforce "one active subscription per organization" on existing data.
 	// Runs BEFORE ensureOrganizationsHaveTrialPlan so the latter sees a
 	// clean state (zero or one active sub per org). Idempotent and safe
@@ -797,6 +800,36 @@ func BackfillBulkPurchasableFromGroupManagement(db *gorm.DB) {
 	if res.RowsAffected > 0 {
 		log.Printf("[MIGRATION] marked %d plan(s) bulk-purchasable from the legacy group-management rule",
 			res.RowsAffected)
+	}
+}
+
+// BackfillPaidDirectly marks the admin assignments made before PaidDirectly
+// existed (#700): assigned, and not a place from a batch. An admin assigns a
+// plan the customer pays Labinux for outside the platform.
+//
+// Seeds ONCE, like BackfillBulkPurchasableFromGroupManagement: any subscription
+// already marked proves the seeding happened, so a subscription an admin has
+// unmarked stays unmarked after a restart.
+func BackfillPaidDirectly(db *gorm.DB) {
+	var alreadyMarked int64
+	if err := db.Model(&paymentModels.UserSubscription{}).
+		Where("paid_directly = ?", true).Count(&alreadyMarked).Error; err != nil {
+		log.Printf("[MIGRATION] BackfillPaidDirectly probe failed: %v", err)
+		return
+	}
+	if alreadyMarked > 0 {
+		return
+	}
+
+	res := db.Model(&paymentModels.UserSubscription{}).
+		Where("subscription_type = ? AND subscription_batch_id IS NULL", "assigned").
+		Update("paid_directly", true)
+	if res.Error != nil {
+		log.Printf("[MIGRATION] BackfillPaidDirectly failed: %v", res.Error)
+		return
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("[MIGRATION] marked %d admin-assigned subscription(s) paid directly", res.RowsAffected)
 	}
 }
 
