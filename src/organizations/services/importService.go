@@ -275,6 +275,16 @@ func (s *importService) ImportOrganizationData(
 
 				groupID := groupNameToID[group.GroupName]
 				if !dryRun {
+					if err := groupServices.ValidateParentClass(tx, groupID, &orgID, parentID); err != nil {
+						response.Errors = append(response.Errors, dto.ImportError{
+							Row:     i + 2,
+							File:    "groups",
+							Field:   "parent_group",
+							Message: fmt.Sprintf("Group '%s' cannot be placed in '%s': %v", group.GroupName, group.ParentGroup, err),
+							Code:    dto.ErrCodeValidation,
+						})
+						continue
+					}
 					if err := tx.Model(&groupModels.ClassGroup{}).Where("id = ?", groupID).Update("parent_group_id", parentID).Error; err != nil {
 						response.Errors = append(response.Errors, dto.ImportError{
 							Row:     i + 2,
@@ -315,16 +325,9 @@ func (s *importService) ImportOrganizationData(
 					continue // Already a member
 				}
 
-				newMember := groupModels.GroupMember{
-					GroupID:   group.ID,
-					UserID:    userID,
-					Role:      groupModels.GroupMemberRole("member"),
-					InvitedBy: ownerUserID,
-					JoinedAt:  time.Now(),
-					IsActive:  true,
-				}
-
-				if err := s.db.Create(&newMember).Error; err != nil {
+				// EnrolMember, not a bare row: the learner needs the group's
+				// permissions. A group's learners are its class's (#701).
+				if err := s.enrolLearner(group.ID, userID, ownerUserID); err != nil {
 					response.Warnings = append(response.Warnings, dto.ImportWarning{
 						Row:     0,
 						File:    "users",
@@ -653,12 +656,12 @@ func (s *importService) processMembership(
 	// grant, and writing only the row leaves an imported learner without the
 	// group permissions the same person would have had if a teacher had added
 	// them by hand.
-	if err := s.groupService.EnrolMember(
-		groupID,
-		userID,
-		groupModels.GroupMemberRole(strings.ToLower(membership.Role)),
-		inviterID,
-	); err != nil {
+	role := groupModels.GroupMemberRole(strings.ToLower(membership.Role))
+	if role == groupModels.GroupMemberRoleMember {
+		if err := s.enrolLearner(groupID, userID, inviterID); err != nil {
+			return fmt.Errorf("failed to create membership: %w", err)
+		}
+	} else if err := s.groupService.EnrolMember(groupID, userID, role, inviterID); err != nil {
 		return fmt.Errorf("failed to create membership: %w", err)
 	}
 
@@ -673,6 +676,15 @@ func (s *importService) processMembership(
 // UpdateUserForColumns, never UpdateUser: with no column list Casdoor applies
 // a default whitelist that silently drops columns such as email_verified —
 // the class of bug that locked 36 accounts out of billing.
+// enrolLearner puts an imported learner in a group, and first in its class
+// when the group belongs to one (#701).
+func (s *importService) enrolLearner(groupID uuid.UUID, userID, invitedBy string) error {
+	if err := s.groupService.EnrolInClassOf(groupID, userID, invitedBy); err != nil {
+		return err
+	}
+	return s.groupService.EnrolMember(groupID, userID, groupModels.GroupMemberRoleMember, invitedBy)
+}
+
 func (s *importService) updateExistingUser(existingUser *casdoorsdk.User, row dto.UserImportRow, verifyEmails bool) error {
 	utils.Debug("Updating existing user: %s", row.Email)
 	existingUser.FirstName = row.FirstName
