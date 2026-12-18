@@ -25,6 +25,9 @@ func InitGroupHooks(db *gorm.DB) {
 	if err := hooks.GlobalHookRegistry.RegisterHook(NewGroupNestingValidationHook(db)); err != nil {
 		log.Printf("❌ Failed to register group nesting validation hook: %v", err)
 	}
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewClassArchiveCascadeHook(db)); err != nil {
+		log.Printf("❌ Failed to register class archive cascade hook: %v", err)
+	}
 
 	// Hook deciding who may modify or delete an existing group. Registered
 	// alongside the placement hook because both gate the write.
