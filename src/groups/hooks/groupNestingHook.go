@@ -75,8 +75,12 @@ func (h *GroupNestingValidationHook) validateUpdate(ctx *hooks.HookContext, upda
 		return fmt.Errorf("group_nesting_validation: unexpected entity id %T", ctx.EntityID)
 	}
 	var group models.ClassGroup
-	if err := h.db.Select("id", "organization_id").Where("id = ?", groupID).First(&group).Error; err != nil {
+	if err := h.db.Select("id", "organization_id", "parent_group_id").Where("id = ?", groupID).First(&group).Error; err != nil {
 		return fmt.Errorf("failed to load class %s: %w", groupID, err)
+	}
+	// Edit forms send the whole class back: re-stating its parent is no move.
+	if group.ParentGroupID != nil && *group.ParentGroupID == parentID {
+		return nil
 	}
 	if err := services.ValidateParentClass(h.db, groupID, group.OrganizationID, parentID); err != nil {
 		return err
