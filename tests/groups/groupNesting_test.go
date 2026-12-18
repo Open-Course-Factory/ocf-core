@@ -146,3 +146,19 @@ func TestGroupNesting_RefusesMovingAClassWhoseLearnersAreNotInTheNewClass(t *tes
 	require.NoError(t, updateWith(db, dockerM2.ID, map[string]any{"parent_group_id": linuxB3.ID}),
 		"now every learner of Docker M2 is in Linux B3")
 }
+
+// Edit forms send the whole class back. Re-sending its current parent is no
+// move: the trainer of Groupe A renames it without managing Linux B3.
+func TestGroupNesting_AcceptsAnUpdateThatKeepsTheParent(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := seedOrg(t, db, organizationModels.OrgTypeTeam, 0, "trainer", organizationModels.OrgRoleOwner)
+	enrol(t, db, orgID, "group-trainer", organizationModels.OrgRoleMember)
+	class := seedClassIn(t, db, orgID, nil)
+	groupA := seedClassIn(t, db, orgID, &class.ID)
+
+	err := groupHooks.NewGroupNestingValidationHook(db).Execute(&hooks.HookContext{
+		HookType: hooks.BeforeUpdate, EntityID: groupA.ID, UserID: "group-trainer", UserRoles: []string{"member"},
+		NewEntity: map[string]any{"display_name": "Groupe A bis", "parent_group_id": class.ID},
+	})
+	require.NoError(t, err)
+}
