@@ -175,3 +175,22 @@ func TestBackfillClassMembershipOfGroups_AddsMissingClassLearnersOnce(t *testing
 	_, staffInClass := membershipRole(t, db, class.ID, staff)
 	assert.False(t, staffInClass, "staff may run a group off the class roster")
 }
+
+// Staff may run Groupe A off the class roster, but once demoted to learner they
+// fall under the learners' rule.
+func TestGroupMemberRoleChange_RefusesALearnerOutsideTheClass(t *testing.T) {
+	db := freshTestDB(t)
+	trainer := uuid.NewString()
+	assistant := uuid.NewString()
+	class := seedGroup(t, db, trainer)
+	groupA := seedChildGroup(t, db, trainer, class.ID)
+	seedMembership(t, db, groupA.ID, assistant, groupModels.GroupMemberRoleManager)
+	var row groupModels.GroupMember
+	require.NoError(t, db.Where("group_id = ? AND user_id = ?", groupA.ID, assistant).First(&row).Error)
+
+	err := groupHooks.NewGroupMemberRoleChangeHook(db).Execute(&hooks.HookContext{
+		HookType: hooks.BeforeUpdate, UserID: trainer, UserRoles: []string{"administrator"},
+		OldEntity: &row, NewEntity: map[string]any{"role": groupModels.GroupMemberRoleMember},
+	})
+	assert.Error(t, err, "the assistant is not in Linux B3: they cannot become a learner of Groupe A")
+}
