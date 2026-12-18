@@ -41,6 +41,12 @@ type GroupService interface {
 	// anyone to authorise them, and the bulk import authorises at the
 	// organization level before any group exists.
 	EnrolMember(groupID uuid.UUID, userID string, role models.GroupMemberRole, invitedBy string) error
+	// EnrolInClassOf enrols userID as a learner of the class above groupID,
+	// unless they are in it already, active or not (#701: a group's learners
+	// are learners of its class). For the paths that fill a group without
+	// passing through its class: the organization import and the startup
+	// backfill. A class, which has no class above it, is left alone.
+	EnrolInClassOf(groupID uuid.UUID, userID string, invitedBy string) error
 	AddMembersToGroup(groupID uuid.UUID, requestingUserID string, userIDs []string, role models.GroupMemberRole) error
 	RemoveMemberFromGroup(groupID uuid.UUID, requestingUserID string, userID string) error
 	UpdateMemberRole(groupID uuid.UUID, requestingUserID string, userID string, newRole models.GroupMemberRole) error
@@ -157,6 +163,26 @@ func (gs *groupService) EnrolMember(groupID uuid.UUID, userID string, role model
 	}
 
 	return nil
+}
+
+func (gs *groupService) EnrolInClassOf(groupID uuid.UUID, userID string, invitedBy string) error {
+	group, err := gs.repository.GetGroupByID(groupID, false)
+	if err != nil {
+		return fmt.Errorf("failed to load group %s: %w", groupID, err)
+	}
+	if group.ParentGroupID == nil {
+		return nil
+	}
+	var rows int64
+	if err := gs.db.Model(&models.GroupMember{}).
+		Where("group_id = ? AND user_id = ?", *group.ParentGroupID, userID).
+		Count(&rows).Error; err != nil {
+		return fmt.Errorf("failed to read class membership: %w", err)
+	}
+	if rows > 0 {
+		return nil
+	}
+	return gs.EnrolMember(*group.ParentGroupID, userID, models.GroupMemberRoleMember, invitedBy)
 }
 
 func (gs *groupService) AddMembersToGroup(groupID uuid.UUID, requestingUserID string, userIDs []string, role models.GroupMemberRole) error {
