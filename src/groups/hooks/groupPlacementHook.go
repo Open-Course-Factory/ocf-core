@@ -76,6 +76,10 @@ func (h *GroupPlacementValidationHook) Execute(ctx *hooks.HookContext) error {
 		return nil
 	}
 
+	if err := h.refuseMove(h.editedGroupID(ctx), *targetOrgID); err != nil {
+		return err
+	}
+
 	org, err := h.loadOrganization(*targetOrgID)
 	if err != nil {
 		return err
@@ -115,7 +119,7 @@ func (h *GroupPlacementValidationHook) targetOrganization(ctx *hooks.HookContext
 		if !present {
 			return nil, nil
 		}
-		orgID, err := parseOrgID(raw)
+		orgID, err := parseUUID(raw, "organization")
 		if err != nil {
 			return nil, err
 		}
@@ -131,7 +135,9 @@ func (h *GroupPlacementValidationHook) targetOrganization(ctx *hooks.HookContext
 
 // parseOrgID accepts the shapes organization_id arrives in: a uuid.UUID from
 // DtoToMap, or a string when the update map came from a less typed path.
-func parseOrgID(raw any) (uuid.UUID, error) {
+// parseUUID reads an id from an update map, where it may arrive as a uuid, a
+// pointer to one or a string. what names the id in the error.
+func parseUUID(raw any, what string) (uuid.UUID, error) {
 	switch v := raw.(type) {
 	case uuid.UUID:
 		return v, nil
@@ -143,21 +149,39 @@ func parseOrgID(raw any) (uuid.UUID, error) {
 	case string:
 		parsed, err := uuid.Parse(v)
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("invalid organization id %q", v)
+			return uuid.Nil, fmt.Errorf("invalid %s id %q", what, v)
 		}
 		return parsed, nil
 	default:
-		return uuid.Nil, fmt.Errorf("invalid organization id of type %T", raw)
+		return uuid.Nil, fmt.Errorf("invalid %s id of type %T", what, raw)
 	}
 }
 
-// editedGroupID returns the id of the group being updated, or uuid.Nil on create.
-// It is used to keep a group from counting against the limit it is already inside.
 func (h *GroupPlacementValidationHook) editedGroupID(ctx *hooks.HookContext) uuid.UUID {
 	if id, ok := ctx.EntityID.(uuid.UUID); ok {
 		return id
 	}
 	return uuid.Nil
+}
+
+// refuseMove keeps a class in the organization it was created in: its
+// learners, places, labs and results belong there (#701). Re-stating the
+// current organization is no move. groupID is uuid.Nil on create.
+func (h *GroupPlacementValidationHook) refuseMove(groupID, targetOrgID uuid.UUID) error {
+	if groupID == uuid.Nil {
+		return nil
+	}
+	var group models.ClassGroup
+	if err := h.db.Select("id", "organization_id").Where("id = ?", groupID).First(&group).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return fmt.Errorf("failed to load class %s: %w", groupID, err)
+	}
+	if group.OrganizationID != nil && *group.OrganizationID != targetOrgID {
+		return entityErrors.NewConflictError("a class stays in the organization it was created in")
+	}
+	return nil
 }
 
 func (h *GroupPlacementValidationHook) loadOrganization(orgID uuid.UUID) (*organizationModels.Organization, error) {
