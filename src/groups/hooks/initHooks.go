@@ -20,6 +20,12 @@ func InitGroupHooks(db *gorm.DB) {
 		log.Println("✅ Group placement validation hook registered")
 	}
 
+	// Hook keeping classes and their groups two levels deep, in one
+	// organization (#701). It gates the write too.
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewGroupNestingValidationHook(db)); err != nil {
+		log.Printf("❌ Failed to register group nesting validation hook: %v", err)
+	}
+
 	// Hook deciding who may modify or delete an existing group. Registered
 	// alongside the placement hook because both gate the write.
 	writeAuthHook := NewGroupWriteAuthorizationHook(db)
