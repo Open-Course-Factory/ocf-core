@@ -85,10 +85,10 @@ func (h *SubscriptionPlanValidationHook) Execute(ctx *hooks.HookContext) error {
 	// default, off.
 	if value, stated := localMachinesField(ctx.NewEntity); stated {
 		switch value {
-		case "", models.LocalMachinesOff, models.LocalMachinesAllowed, models.LocalMachinesByAccountDefault:
+		case "", models.LocalMachinesOff, models.LocalMachinesAllowed, models.LocalMachinesByAccountDefault, models.LocalMachinesBrowserOnly:
 		default:
 			return entityErrors.NewValidationError("local_machines",
-				`must be "off", "allowed" or "by_account_default"`)
+				`must be "off", "allowed", "by_account_default" or "browser_only"`)
 		}
 	}
 

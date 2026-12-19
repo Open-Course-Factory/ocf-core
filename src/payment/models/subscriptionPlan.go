@@ -143,10 +143,12 @@ type PricingTier struct {
 // What a plan allows of machines that run in the learner's browser tab.
 // Off: never. Allowed: for scenarios set to Local. ByAccountDefault: also for
 // scenarios set to By account, which run on Incus for any other plan.
+// BrowserOnly: the browser only, never a server (the free plan).
 const (
 	LocalMachinesOff              = "off"
 	LocalMachinesAllowed          = "allowed"
 	LocalMachinesByAccountDefault = "by_account_default"
+	LocalMachinesBrowserOnly      = "browser_only"
 )
 
 // Seat units. One purchased unit of a seat product buys either a seat for a
