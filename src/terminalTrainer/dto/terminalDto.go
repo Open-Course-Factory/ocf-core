@@ -461,6 +461,11 @@ type CreateComposedSessionInput struct {
 	// session runs (a scenario launch passes its own finding); never accepted
 	// from a public request body.
 	NetworkDisabled bool `json:"-"`
+	// InboundOnly gives the session tt-backend's inbound NIC, reachable through
+	// exposed ports and opening no connection: a server-trial lab run on a
+	// plan without network. Set by the service layer after the plan check,
+	// never accepted from a public request body.
+	InboundOnly bool `json:"-"`
 	// InstanceKind and Disks come from the run's machine template ("" is
 	// tt-backend's container); never accepted from a public request body.
 	InstanceKind string        `json:"-"`
