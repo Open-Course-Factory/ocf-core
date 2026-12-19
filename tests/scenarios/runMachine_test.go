@@ -28,6 +28,7 @@ const (
 //	| Off                    | Incus          | Incus               |
 //	| Allowed                | local          | Incus               |
 //	| Default for By account | local          | local               |
+//	| Browser only           | local          | local               |
 //
 // An Incus scenario is Incus whatever the plan says, and an empty value on
 // either side reads as its default (scenario: Incus, plan: off).
@@ -44,6 +45,8 @@ func TestScenarioMachine_PlanTable(t *testing.T) {
 		{paymentModels.LocalMachinesByAccountDefault, models.ScenarioMachineLocal, local},
 		{paymentModels.LocalMachinesByAccountDefault, models.ScenarioMachineByAccount, local},
 		{paymentModels.LocalMachinesByAccountDefault, models.ScenarioMachineIncus, incus},
+		{paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineLocal, local},
+		{paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineByAccount, local},
 		{"", models.ScenarioMachineLocal, incus},
 		{paymentModels.LocalMachinesByAccountDefault, "", incus},
 	}
@@ -81,6 +84,16 @@ func TestScenarioMachine_AssignmentKeepsByAccountOnIncus(t *testing.T) {
 
 	ctx.ScenarioMachine = models.ScenarioMachineLocal
 	got, err = services.ScenarioMachine(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, local, got.Machine)
+}
+
+// On a browser-only plan there is no server to supervise the run on: an
+// assigned By account scenario runs in the browser too.
+func TestScenarioMachine_BrowserOnlyKeepsAssignedByAccountLocal(t *testing.T) {
+	got, err := services.ScenarioMachine(services.MachineContext{
+		SwitchOn: true, PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: models.ScenarioMachineByAccount, Assigned: true,
+	})
 	require.NoError(t, err)
 	assert.Equal(t, local, got.Machine)
 }

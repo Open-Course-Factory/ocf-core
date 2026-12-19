@@ -183,7 +183,8 @@ func localRefusal(ctx MachineContext) error {
 
 // wantsLocal is the plan's table, behind the platform switch. A class or
 // organization assignment keeps a By account scenario on Incus, where it can be
-// supervised; a Local scenario stays local wherever it comes from.
+// supervised, unless the plan has no server to give; a Local scenario stays
+// local wherever it comes from.
 func wantsLocal(ctx MachineContext) bool {
 	if !ctx.SwitchOn || !models.MachineMayRunLocally(ctx.ScenarioMachine) {
 		return false
@@ -191,9 +192,11 @@ func wantsLocal(ctx MachineContext) bool {
 	switch ctx.ScenarioMachine {
 	case models.ScenarioMachineLocal:
 		return ctx.PlanSetting == paymentModels.LocalMachinesAllowed ||
-			ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault
+			ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault ||
+			ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly
 	case models.ScenarioMachineByAccount:
-		return (!ctx.Assigned && ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault) ||
+		return ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly ||
+			(!ctx.Assigned && ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault) ||
 			(budgetDecides(ctx) && ctx.ContainerFull)
 	}
 	return false
