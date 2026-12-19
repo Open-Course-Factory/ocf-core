@@ -247,6 +247,29 @@ func TestBuildUserListings_UserWithOrgMembership_IncludesOrg(t *testing.T) {
 	assert.Len(t, got.Groups, 0)
 }
 
+func TestBuildUserListings_OrgMembership_CarriesDisplayNameAndType(t *testing.T) {
+	db := freshTestDB(t)
+
+	org := &orgModels.Organization{
+		Name:             "personal_" + uidAlice,
+		DisplayName:      "Alice - Personal Organization",
+		OwnerUserID:      uidAlice,
+		OrganizationType: orgModels.OrgTypePersonal,
+		IsActive:         true,
+	}
+	org.ID = uuid.New()
+	require.NoError(t, db.Omit("Metadata", "OwnerIDs", "Members", "Groups").Create(org).Error)
+	seedOrgMember(t, db, org.ID, uidAlice, orgModels.OrgRoleOwner, true)
+
+	listings, err := adminUsersRoutes.BuildUserListings(
+		[]*casdoorsdk.User{fakeUser(uidAlice, "alice", "Alice", "alice@example.com", "")}, db, noAdminFn())
+	require.NoError(t, err)
+
+	orgMb := findListing(t, listings, uidAlice).Organizations[0]
+	assert.Equal(t, "Alice - Personal Organization", orgMb.DisplayName, "the admin page shows the name, not the slug")
+	assert.Equal(t, string(orgModels.OrgTypePersonal), orgMb.OrganizationType, "the admin page tells personal spaces from teams")
+}
+
 func TestBuildUserListings_UserWithGroupMembership_IncludesGroup(t *testing.T) {
 	db := freshTestDB(t)
 

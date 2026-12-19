@@ -5,11 +5,16 @@ package adminUsersRoutes
 // id (distinct from ID, the organization's own id) — PATCH
 // /organizations/:id/members/:userId doesn't need it, but it is carried for
 // symmetry with GroupMembership, which does.
+//
+// Name is the organization's slug (personal_<uuid> for a personal space);
+// DisplayName is what a person reads.
 type OrgMembership struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Role     string `json:"role"`
-	MemberID string `json:"member_id"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	DisplayName      string `json:"display_name"`
+	OrganizationType string `json:"organization_type"`
+	Role             string `json:"role"`
+	MemberID         string `json:"member_id"`
 }
 
 // GroupMembership describes a user's link to a class group in the admin
