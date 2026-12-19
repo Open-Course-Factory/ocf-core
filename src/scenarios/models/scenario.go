@@ -36,6 +36,11 @@ type Scenario struct {
 	// the lab at a public URL, when their plan allows it too. Off by default:
 	// a lab is not a hosting account.
 	PortExposureAllowed bool  `gorm:"default:false" json:"port_exposure_allowed"`
+	// ServerTrial makes the lab the showcase a plan that runs labs in the
+	// browser only may run on a server, to try the paid offer
+	// (services.ScenarioMachine). Set by platform administrators only, through
+	// the seed: a copy of the lab never carries it.
+	ServerTrial bool `gorm:"default:false" json:"server_trial"`
 	// Kind says what the lab is for: ScenarioKindCourse, the default, a lab
 	// of the catalogue and of classes; ScenarioKindChallenge, a lab a public
 	// challenge runs. Where it runs is Machine's business, not this one's.
