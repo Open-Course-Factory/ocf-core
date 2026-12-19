@@ -236,7 +236,7 @@ func browserLabMachines(t *testing.T, f labRunFixture) map[string]bootedMachine 
 }
 
 // A machine on the internet switch has the internet when the plan grants it,
-// with no network layer when it has no lab cable; without the plan's network
+// and the network layer as every browser machine; without the plan's network
 // its internet cable is not in the run.
 func TestLaunchLab_InTheBrowser_InternetFollowsThePlan(t *testing.T) {
 	_, private, err := ed25519.GenerateKey(nil)
@@ -258,7 +258,7 @@ func TestLaunchLab_InTheBrowser_InternetFollowsThePlan(t *testing.T) {
 	assert.Nil(t, machines["router"].Relay, "a machine on lab switches only stays offline")
 	require.Len(t, gateway.NICs, 1)
 	assert.Equal(t, "wan", gateway.NICs[0].Switch)
-	assert.Empty(t, gateway.Layers, "an internet cable needs no page switch")
+	assert.Equal(t, []string{"network"}, gateway.Layers, "every browser machine boots the network layer")
 
 	offline := newBrowserLabFixture(t)
 	addInternetGateway(t, offline)
