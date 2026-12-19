@@ -274,3 +274,47 @@ func TestAdminAssignSubscription_CardSubscriptionOnHigherPlan_AssignedPlanStillA
 	require.NoError(t, err)
 	assert.Equal(t, assigned.ID, active.ID)
 }
+
+// #703: a seat from a batch belongs to its purchaser, who keeps paying for it.
+// Admin-assign leaves it alone; the user simply holds both.
+func TestAdminAssignSubscription_BatchSeat_KeepsItActive(t *testing.T) {
+	db := freshTestDB(t)
+	seatPlan := createTestPlan(t, "Seat Plan", 900)
+	assignedPlan := createTestPlan(t, "Assigned Plan", 0)
+	svc := services.NewSubscriptionService(db)
+
+	purchaserID := uuid.New().String()
+	batch := &models.SubscriptionBatch{
+		BaseModel:            entityManagementModels.BaseModel{ID: uuid.New()},
+		PurchaserUserID:      purchaserID,
+		SubscriptionPlanID:   seatPlan.ID,
+		StripeSubscriptionID: "sub_batch_" + uuid.NewString(),
+		TotalQuantity:        1,
+		AssignedQuantity:     1,
+		Status:               "active",
+		CurrentPeriodStart:   time.Now(),
+		CurrentPeriodEnd:     time.Now().AddDate(0, 1, 0),
+	}
+	require.NoError(t, db.Create(batch).Error)
+
+	userID := uuid.New().String()
+	seat := &models.UserSubscription{
+		UserID:              userID,
+		PurchaserUserID:     &purchaserID,
+		SubscriptionBatchID: &batch.ID,
+		SubscriptionPlanID:  seatPlan.ID,
+		SubscriptionType:    "assigned",
+		Status:              "active",
+		CurrentPeriodStart:  time.Now(),
+		CurrentPeriodEnd:    time.Now().AddDate(0, 1, 0),
+	}
+	require.NoError(t, db.Create(seat).Error)
+
+	_, err := svc.AdminAssignSubscription(userID, assignedPlan.ID, 0, "admin-test-user")
+	require.NoError(t, err)
+
+	var storedSeat models.UserSubscription
+	require.NoError(t, db.First(&storedSeat, "id = ?", seat.ID).Error)
+	assert.Equal(t, "active", storedSeat.Status, "the purchaser's seat stays with the user")
+	assert.Nil(t, storedSeat.CancelledAt)
+}
