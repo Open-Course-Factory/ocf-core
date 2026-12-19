@@ -109,6 +109,16 @@ func TestScenarioMachine_BrowserOnlyRefusesServerScenarios(t *testing.T) {
 	}
 }
 
+// The showcase lab (Scenario.ServerTrial) runs on a server for a browser-only
+// plan: it is how a free learner tries the paid offer.
+func TestScenarioMachine_BrowserOnlyRunsAServerTrialOnAServer(t *testing.T) {
+	got, err := services.ScenarioMachine(services.MachineContext{
+		SwitchOn: true, PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: models.ScenarioMachineIncus, ServerTrial: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, incus, got.Machine)
+}
+
 // With the platform switch off the browser runs nothing, and a browser-only
 // plan still gives no server: every lab is refused, none falls back.
 func TestScenarioMachine_BrowserOnlyWithSwitchOffRefusesEverything(t *testing.T) {
