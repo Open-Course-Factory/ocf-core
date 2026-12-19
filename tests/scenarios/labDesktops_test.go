@@ -60,6 +60,21 @@ func TestRunMachine_Desktops_OnlyALabThatNeedsOneIsRefused(t *testing.T) {
 	}
 }
 
+// A server lab that needs its desktop runs for no plan: a browser-only plan
+// is told so, not offered a paid plan that would be refused too.
+func TestRunMachine_Desktops_NeededOnAServerLabWinsOverThePaidPlanOffer(t *testing.T) {
+	db := freshTestDB(t)
+	setDesktopSwitches(t, db, true, true)
+	lab := labWithDesktops(0)
+	lab.Machines[0].MachineTemplate.MachineDisplay = models.ScenarioMachineDisplayDesktop
+	lab.Machine, lab.NeedsDesktop = models.ScenarioMachineIncus, true
+	require.NoError(t, db.Create(&lab).Error)
+
+	_, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesBrowserOnly}})
+
+	require.ErrorIs(t, err, services.ErrScenarioNeedsDesktop)
+}
+
 // The browser shows one desktop: the main machine's first, else the first of
 // the lab's order. None with the switch off, none on a server.
 func TestShownDesktops_TheMainMachineFirst(t *testing.T) {

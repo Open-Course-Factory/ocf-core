@@ -159,8 +159,10 @@ type MachineDecision struct {
 // rule; RunMachine reads its inputs.
 func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 	if !wantsLocal(ctx) {
+		// Where the run would go with a paid plan, for the refusals that
+		// come first (RunMachine's desktop).
 		if ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly {
-			return MachineDecision{}, ErrNeedsPaidPlan
+			return MachineDecision{Machine: models.ScenarioMachineIncus}, ErrNeedsPaidPlan
 		}
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
 	}
@@ -314,7 +316,9 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		}
 	}
 	decision, err := ScenarioMachine(ctx)
-	if err == nil && scenario.NeedsDesktop && len(sw.ShownDesktops(scenario.Machines, decision.Machine)) == 0 {
+	// A paid plan's server would not show the desktop either: say so first.
+	placed := err == nil || errors.Is(err, ErrNeedsPaidPlan)
+	if placed && scenario.NeedsDesktop && len(sw.ShownDesktops(scenario.Machines, decision.Machine)) == 0 {
 		return MachineDecision{}, ErrScenarioNeedsDesktop
 	}
 	return decision, err
