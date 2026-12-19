@@ -441,6 +441,12 @@ func machineBlockReason(err error) string {
 	if stderrors.Is(err, services.ErrServerRunsRequired) {
 		return blockReasonServersRequired
 	}
+	if stderrors.Is(err, services.ErrNeedsPaidPlan) {
+		return blockReasonNeedsPaidPlan
+	}
+	if stderrors.Is(err, services.ErrNeedsPaidPlanOrDevice) {
+		return blockReasonNeedsPaidPlanOrDevice
+	}
 	return ""
 }
 
@@ -466,6 +472,12 @@ const (
 	// A Local lab for a learner whose organization requires server runs
 	// (services.ErrServerRunsRequired).
 	blockReasonServersRequired = "servers_required"
+	// A server lab for a learner whose plan runs labs in the browser only
+	// (services.ErrNeedsPaidPlan).
+	blockReasonNeedsPaidPlan = "needs_paid_plan"
+	// A By account lab their browser cannot run, for the same learner: another
+	// browser or a paid plan runs it (services.ErrNeedsPaidPlanOrDevice).
+	blockReasonNeedsPaidPlanOrDevice = "needs_paid_plan_or_device"
 	// A lab that needs its desktop, where none can be shown: on a server, or
 	// while the platform's desktop switch is off.
 	blockReasonDesktopUnavailable = "desktop_unavailable"
