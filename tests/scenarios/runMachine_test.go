@@ -98,6 +98,28 @@ func TestScenarioMachine_BrowserOnlyKeepsAssignedByAccountLocal(t *testing.T) {
 	assert.Equal(t, local, got.Machine)
 }
 
+// A browser-only plan gives no server: an Incus scenario, or one with no
+// setting (read as Incus), is refused with an offer of a paid plan.
+func TestScenarioMachine_BrowserOnlyRefusesServerScenarios(t *testing.T) {
+	for _, scenario := range []string{models.ScenarioMachineIncus, ""} {
+		_, err := services.ScenarioMachine(services.MachineContext{
+			SwitchOn: true, PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: scenario,
+		})
+		require.ErrorIs(t, err, services.ErrNeedsPaidPlan, "scenario=%q", scenario)
+	}
+}
+
+// With the platform switch off the browser runs nothing, and a browser-only
+// plan still gives no server: every lab is refused, none falls back.
+func TestScenarioMachine_BrowserOnlyWithSwitchOffRefusesEverything(t *testing.T) {
+	for _, scenario := range []string{models.ScenarioMachineLocal, models.ScenarioMachineByAccount, models.ScenarioMachineIncus} {
+		_, err := services.ScenarioMachine(services.MachineContext{
+			PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: scenario,
+		})
+		require.ErrorIs(t, err, services.ErrNeedsPaidPlan, scenario)
+	}
+}
+
 // Rule 5, and what the learner owning the machine breaks: an exam, and a
 // crash-trap scenario (its config holds every flag of the run), never run
 // locally. Set to Local, it is refused with a reason; set to By account, it goes
