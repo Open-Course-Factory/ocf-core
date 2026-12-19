@@ -207,6 +207,22 @@ func casdoorNames(orgName string, emails ...string) []string {
 	return names
 }
 
+// seedPassword is what every local stack, the integration run and the front
+// E2E sign in with on the seeded accounts. Sign-up refuses it (password rule),
+// so it is set straight in Casdoor once the account exists (Casdoor wants 6+).
+const seedPassword = "testtest"
+
+func addSeedUser(userService services.UserService, input dto.CreateUserInput) (*dto.UserOutput, error) {
+	user, err := userService.AddUser(input)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := casdoorsdk.SetPassword(os.Getenv("CASDOOR_ORGANIZATION_NAME"), user.UserName, "", seedPassword); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
 func SetupUsers() {
 	userService := services.NewUserService(
 		services.NewCasdoorUserClient(),
@@ -214,27 +230,28 @@ func SetupUsers() {
 	)
 	tosTime := time.Now().UTC().Format(time.RFC3339)
 	tosVersion := "2025-01-01"
-	// Registration applies the password rule; nothing logs in with it.
+	// Registration applies the password rule, so each account starts with a
+	// password the rule accepts; addSeedUser then gives it the dev one.
 	const fixturePassword = "Fixture-pass-1"
 
-	_, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Student", Email: "1.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err := addSeedUser(userService, dto.CreateUserInput{DisplayName: "1 Student", Email: "1.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Student", Email: "2.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = addSeedUser(userService, dto.CreateUserInput{DisplayName: "2 Student", Email: "2.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "3 Student", Email: "3.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "3", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = addSeedUser(userService, dto.CreateUserInput{DisplayName: "3 Student", Email: "3.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "3", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "4 Student", Email: "4.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "4", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = addSeedUser(userService, dto.CreateUserInput{DisplayName: "4 Student", Email: "4.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "4", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
 
-	supervisor, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: fixturePassword, FirstName: "Supervisor", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	supervisor, err := addSeedUser(userService, dto.CreateUserInput{DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: fixturePassword, FirstName: "Supervisor", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -242,7 +259,7 @@ func SetupUsers() {
 	if _, err = casdoor.Enforcer.AddGroupingPolicy(supervisor.Id.String(), "administrator"); err != nil {
 		log.Fatal(err.Error())
 	}
-	supervisor, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: fixturePassword, FirstName: "Supervisor", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	supervisor, err = addSeedUser(userService, dto.CreateUserInput{DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: fixturePassword, FirstName: "Supervisor", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
