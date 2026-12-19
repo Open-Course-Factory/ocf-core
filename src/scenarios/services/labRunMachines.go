@@ -229,14 +229,16 @@ func mainMachineFirst(machines []terminalModels.Terminal, mainTerminal string) [
 	return out
 }
 
-// networkLayer is the image layer a machine the page boots needs to plug its
-// cables into the page's switch (the labinux-nic helper, network tools).
+// networkLayer is the image layer every machine the page boots gets: the
+// labinux-nic helper that plugs its cables into the page's switch, the network
+// tools, and the systemctl and journalctl stand-ins a lab written as for a
+// server needs. Template layers are built over it.
 const networkLayer = "network"
 
 // DescribeMachineNetworks gives each machine of lab its NICs, from the run's
 // cables whose state is known (the ports the run has), whether one plugs into
 // the internet and, on a runtime that reaches it through relays, its relay
-// access as readerID reads the run (LocalMachineRelayFor), and, on a runtime that boots image layers, the layers it needs.
+// access as readerID reads the run (LocalMachineRelayFor), and, on a runtime that boots image layers, the network layer.
 // The cables' states must be drawn first; an internet cable the run left out
 // is drawn unplugged here, and gives its machine no NIC.
 func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab, readerID string) {
@@ -264,26 +266,25 @@ func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab, readerID string) {
 		if machine.Internet && capabilities.InternetRelay {
 			machine.Relay = terminalServices.LocalMachineRelayFor(db, machine.TerminalSessionID, readerID)
 		}
-		// A template's layer is built over the network layer's: a machine
-		// that boots it needs both, cabled or not.
-		if capabilities.ImageLayers && (machine.TemplateLayer != nil || hasLabCable(machine.NICs, internet)) {
+		if capabilities.ImageLayers {
 			machine.Layers = []string{networkLayer}
 		}
 	}
 }
 
 // LoneMachineLayers are the layers the page boots the lone machine of terminalID
-// with: its template's, over the network layer's it was built on
-// (DescribeMachineNetworks), or none.
+// with: the network layer, as every machine it boots (DescribeMachineNetworks),
+// and its template's built over it when there is one; none on a runtime that
+// boots no layers.
 func LoneMachineLayers(db *gorm.DB, terminalID string) (layers []string, template *dto.TemplateLayer) {
 	var terminal terminalModels.Terminal
 	if err := db.Select("session_id", "template_build", "backend", "lab_run_id").Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || terminal.LabRunID != "" {
 		return nil, nil
 	}
-	if template = templateLayerToBoot(db, terminal); template == nil {
+	if !terminalModels.SessionCapabilities(terminal.SessionID).ImageLayers {
 		return nil, nil
 	}
-	return []string{networkLayer}, template
+	return []string{networkLayer}, templateLayerToBoot(db, terminal)
 }
 
 // templateLayerToBoot is the layer of the template build terminal's machine is
@@ -302,11 +303,6 @@ func templateLayerToBoot(db *gorm.DB, terminal terminalModels.Terminal) *dto.Tem
 		return nil
 	}
 	return &dto.TemplateLayer{URL: layersURL + "/" + build.Layer.File, Size: build.Layer.Size, On: build.Layer.On, SHA256: build.Layer.SHA256}
-}
-
-// hasLabCable is whether one of nics plugs into a lab switch, not the internet.
-func hasLabCable(nics []dto.RunLabNIC, internet map[string]bool) bool {
-	return slices.ContainsFunc(nics, func(nic dto.RunLabNIC) bool { return !internet[nic.Switch] })
 }
 
 // MachineDisplayOf is what a machine on template shows in its run, desktop
