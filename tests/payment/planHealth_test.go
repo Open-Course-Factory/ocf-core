@@ -176,6 +176,23 @@ func TestPlanHealth_AxisImbalanceIsAdvisory(t *testing.T) {
 	}
 }
 
+// The reference size and both counts travel as data, for the front's sentence.
+func TestPlanHealth_AxisImbalanceCarriesSizeAndCounts(t *testing.T) {
+	db := freshTestDB(t)
+	// 6000 mCPU / 6144 MB at xs (500 mCPU / 256 MB): 12 by CPU, 24 by memory.
+	budgetPlan(t, db, "Formateur", 6000, 6144, nil)
+
+	report, err := services.CheckAllPlanHealth(db, newQuotaSvc(t, db))
+
+	require.NoError(t, err)
+	require.Len(t, report, 1)
+	f := report[0].Findings[0]
+	require.Equal(t, services.PlanHealthAxisImbalance, f.Code)
+	assert.Equal(t, "xs", f.Size)
+	assert.Equal(t, 12, f.SessionsByCPU)
+	assert.Equal(t, 24, f.SessionsByMemory)
+}
+
 // A plan whose axes agree says nothing. This is the shape the MDS class plan
 // was corrected to.
 func TestPlanHealth_BudgetBelowSmallestSizeIsBlocking(t *testing.T) {
