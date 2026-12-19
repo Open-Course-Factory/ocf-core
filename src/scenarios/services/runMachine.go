@@ -44,6 +44,11 @@ var ErrServerRunsRequired = errors.New("your organization requires your labs to 
 // platform's desktop switch is off.
 var ErrScenarioNeedsDesktop = errors.New("this lab needs its desktop, which cannot be shown here: it shows in the learner's browser only, where the platform allows it")
 
+// ErrNeedsPaidPlan refuses a run that would go to a server to a learner whose
+// plan runs labs in the browser only (LocalMachinesBrowserOnly): an Incus lab,
+// or any lab while the platform's browser switch is off.
+var ErrNeedsPaidPlan = errors.New("this lab runs on our servers, which your plan does not include")
+
 // ErrLocalMachineUnavailable refuses a Local scenario launched from a browser
 // that said it cannot run the machine.
 var ErrLocalMachineUnavailable = errors.New("this scenario runs a machine in your browser, which this browser or device cannot run")
@@ -148,6 +153,9 @@ type MachineDecision struct {
 // rule; RunMachine reads its inputs.
 func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 	if !wantsLocal(ctx) {
+		if ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly {
+			return MachineDecision{}, ErrNeedsPaidPlan
+		}
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
 	}
 	if refusal := localRefusal(ctx); refusal != nil {
