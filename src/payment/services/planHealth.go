@@ -69,6 +69,14 @@ type PlanHealthFinding struct {
 	// the reader's. The front end writes the sentence from Code; this fills in
 	// what it cannot know.
 	Detail string `json:"detail,omitempty"`
+
+	// The same numbers as Detail, as data, so a front end can write the whole
+	// sentence in the reader's language. Each is set only by the finding that
+	// needs it.
+
+	// MissingAxes names each budget at zero (zero_budget), as
+	// SubscriptionPlan.MissingBudgetAxes does.
+	MissingAxes []string `json:"missing_axes,omitempty"`
 }
 
 // PlanHealth is the report for one plan.
@@ -143,9 +151,10 @@ func checkPlanHealth(db *gorm.DB, quota QuotaService, plan *models.SubscriptionP
 
 	if axes := plan.MissingBudgetAxes(); len(axes) > 0 {
 		health.Findings = append(health.Findings, PlanHealthFinding{
-			Code:     PlanHealthZeroBudget,
-			Severity: PlanHealthBlocking,
-			Detail:   "no budget on " + strings.Join(axes, " and "),
+			Code:        PlanHealthZeroBudget,
+			Severity:    PlanHealthBlocking,
+			Detail:      "no budget on " + strings.Join(axes, " and "),
+			MissingAxes: axes,
 		})
 		// Everything below divides by a budget. Asking those questions of a
 		// plan that has none would report faults that are really this one
