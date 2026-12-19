@@ -142,6 +142,9 @@ type MachineContext struct {
 	// ContainerFull: no container of the run fits the learner's CPU/RAM
 	// budget. Read only where it decides (budgetDecides).
 	ContainerFull bool
+	// ServerTrial: the lab is the showcase a browser-only plan may run on a
+	// server (models.Scenario.ServerTrial).
+	ServerTrial bool
 }
 
 // MachineReasonQuota: a By account run goes to the browser because no
@@ -161,7 +164,7 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 	if !wantsLocal(ctx) {
 		// Where the run would go with a paid plan, for the refusals that
 		// come first (RunMachine's desktop).
-		if ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly {
+		if ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly && !ctx.ServerTrial {
 			return MachineDecision{Machine: models.ScenarioMachineIncus}, ErrNeedsPaidPlan
 		}
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
@@ -291,6 +294,7 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		ScenarioMachine: scenario.Machine,
 		Assigned:        req.Assigned,
 		CrashTraps:      scenario.CrashTraps,
+		ServerTrial:     scenario.ServerTrial,
 		BrowserRefusal:  network.RefusedBy(terminalModels.BrowserCapabilities()),
 
 		LocalMachineUnavailable: req.LocalUnavailable,

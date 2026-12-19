@@ -190,6 +190,7 @@ var scenarioFieldsNotCopiedVerbatim = map[string]string{
 	"FinishFileID":   "deprecated file pointer into the source's files; content is inline",
 	"Steps":          "separate rows — compared by TestDuplicateScenario_StepsAreFieldCompleteAgainstSource",
 	"Machines":       "separate rows; the main machine's template is compared field by field below",
+	"ServerTrial":    "the platform's showcase is an administrator's call: a copy runs on its learners' plans",
 }
 
 var machineTemplateFieldsNotCopiedVerbatim = map[string]string{
@@ -229,6 +230,7 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 		"locales":               `["en","fr"]`,
 		"allowed_flag_paths":    "/srv",
 		"port_exposure_allowed": true,
+		"server_trial":          true,
 		"allow_rewiring":        true,
 		"needs_desktop":         true,
 		"machine":               models.ScenarioMachineByAccount,
@@ -243,6 +245,7 @@ func TestDuplicateScenario_ScenarioIsFieldCompleteAgainstSource(t *testing.T) {
 	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "duplicating-user", nil, nil)
 	require.NoError(t, err)
 	assertFieldsCopied(t, reloaded, *copied, scenarioFieldsNotCopiedVerbatim)
+	assert.False(t, copied.ServerTrial, "a copy is never the showcase")
 	assertFieldsCopied(t, *reloaded.MainTemplate(), *copied.MainTemplate(), machineTemplateFieldsNotCopiedVerbatim)
 	require.NotNil(t, copied.MainMachine())
 	assert.NotEqual(t, reloaded.MainMachine().MachineTemplateID, copied.MainMachine().MachineTemplateID, "the copy runs on a template of its own")
