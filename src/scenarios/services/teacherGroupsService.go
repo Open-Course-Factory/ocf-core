@@ -79,6 +79,14 @@ type TeacherGroupSummary struct {
 	// actually produced it instead of hard-coding a copy that drifts.
 	IdleThresholdMinutes int                      `json:"idle_threshold_minutes"`
 	Assignments          []TeacherGroupAssignment `json:"assignments"`
+	// ParentGroupID and ParentDisplayName place a group under its class on "Mes
+	// classes" (#455): the class's name is sent even when the caller runs the
+	// group without running the class, which then has no row of its own.
+	ParentGroupID     *uuid.UUID `json:"parent_group_id,omitempty"`
+	ParentDisplayName string     `json:"parent_display_name,omitempty"`
+	// CourseDays are the class's training days, YYYY-MM-DD: the dates and the
+	// state (upcoming, running, ended) the list shows. Always a list, maybe empty.
+	CourseDays []string `json:"course_days"`
 }
 
 // TeacherGroupAssignment is one active scenario assignment on a dashboard row,
@@ -167,16 +175,48 @@ func (s *TeacherDashboardService) GetManagedGroupsOverview(callerUserID string) 
 	if err != nil {
 		return nil, err
 	}
+	parentNames, err := s.parentDisplayNames(groups)
+	if err != nil {
+		return nil, err
+	}
 
 	summaries := make([]TeacherGroupSummary, 0, len(groups))
 	for _, group := range groups {
 		counts := headcounts[group.ID]
-		summaries = append(summaries, buildTeacherGroupSummary(
+		summary := buildTeacherGroupSummary(
 			group, callerUserID, counts,
 			buildAssignmentItems(assignments[group.ID], progress[group.ID], counts.learners),
-		))
+		)
+		if group.ParentGroupID != nil {
+			summary.ParentDisplayName = parentNames[*group.ParentGroupID]
+		}
+		summaries = append(summaries, summary)
 	}
 	return summaries, nil
+}
+
+// parentDisplayNames reads, in one query, the names of the classes the listed
+// groups belong to. A class the caller does not run is not among the listed
+// groups, yet its group's row still names it.
+func (s *TeacherDashboardService) parentDisplayNames(groups []groupModels.ClassGroup) (map[uuid.UUID]string, error) {
+	var parentIDs []uuid.UUID
+	for _, group := range groups {
+		if group.ParentGroupID != nil {
+			parentIDs = append(parentIDs, *group.ParentGroupID)
+		}
+	}
+	names := make(map[uuid.UUID]string, len(parentIDs))
+	if len(parentIDs) == 0 {
+		return names, nil
+	}
+	var parents []groupModels.ClassGroup
+	if err := s.db.Select("id", "display_name").Where("id IN ?", parentIDs).Find(&parents).Error; err != nil {
+		return nil, err
+	}
+	for _, parent := range parents {
+		names[parent.ID] = parent.DisplayName
+	}
+	return names, nil
 }
 
 // groupHeadcounts bundles the batched per-class counts a dashboard row is built
@@ -281,6 +321,8 @@ func buildTeacherGroupSummary(
 		IdleMemberCount:      counts.idleLearners,
 		IdleThresholdMinutes: int(LearnerIdleThreshold.Minutes()),
 		Assignments:          assignments,
+		ParentGroupID:        group.ParentGroupID,
+		CourseDays:           append([]string{}, group.CourseDays...), // an empty list in JSON, not null
 	}
 }
 

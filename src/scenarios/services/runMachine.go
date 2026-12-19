@@ -44,6 +44,17 @@ var ErrServerRunsRequired = errors.New("your organization requires your labs to 
 // platform's desktop switch is off.
 var ErrScenarioNeedsDesktop = errors.New("this lab needs its desktop, which cannot be shown here: it shows in the learner's browser only, where the platform allows it")
 
+// ErrNeedsPaidPlan refuses a run that would go to a server to a learner whose
+// plan runs labs in the browser only (LocalMachinesBrowserOnly): an Incus lab,
+// or any lab while the platform's browser switch is off.
+var ErrNeedsPaidPlan = errors.New("this lab runs on our servers, which your plan does not include")
+
+// ErrNeedsPaidPlanOrDevice refuses a By account lab the learner's browser
+// cannot run to a learner whose plan runs labs in the browser only
+// (LocalMachinesBrowserOnly): another browser or device may run it, or a
+// paid plan on a server.
+var ErrNeedsPaidPlanOrDevice = errors.New("this lab runs in your browser, which cannot run it: open it on another computer, or run it on our servers with a paid plan")
+
 // ErrLocalMachineUnavailable refuses a Local scenario launched from a browser
 // that said it cannot run the machine.
 var ErrLocalMachineUnavailable = errors.New("this scenario runs a machine in your browser, which this browser or device cannot run")
@@ -148,12 +159,16 @@ type MachineDecision struct {
 // rule; RunMachine reads its inputs.
 func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 	if !wantsLocal(ctx) {
+		// Where the run would go with a paid plan, for the refusals that
+		// come first (RunMachine's desktop).
+		if ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly {
+			return MachineDecision{Machine: models.ScenarioMachineIncus}, ErrNeedsPaidPlan
+		}
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
 	}
 	if refusal := localRefusal(ctx); refusal != nil {
-		// By account accepts either machine, so it simply gets the container.
 		if ctx.ScenarioMachine == models.ScenarioMachineByAccount {
-			return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
+			return byAccountFallback(ctx, refusal)
 		}
 		return MachineDecision{}, refusal
 	}
@@ -162,6 +177,28 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 		decision.Reason = MachineReasonQuota
 	}
 	return decision, nil
+}
+
+// byAccountFallback is where a By account run goes when it cannot run in the
+// browser (refusal). It accepts either machine, so it gets the container,
+// unless the plan gives none (LocalMachinesBrowserOnly): then it is refused,
+// offering a paid plan or another browser when one of those would run it.
+func byAccountFallback(ctx MachineContext, refusal error) (MachineDecision, error) {
+	if ctx.PlanSetting != paymentModels.LocalMachinesBrowserOnly {
+		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
+	}
+	if browserCannotRun(refusal) {
+		return MachineDecision{}, ErrNeedsPaidPlanOrDevice
+	}
+	return MachineDecision{}, refusal
+}
+
+// browserCannotRun is whether refusal is about the browser itself, which a
+// server or another browser lifts, rather than about the learner owning the
+// machine or their organization's rules.
+func browserCannotRun(refusal error) bool {
+	return errors.Is(refusal, ErrLabRunNeedsContainers) || errors.Is(refusal, ErrMachineNeedsServer) ||
+		errors.Is(refusal, ErrNoBrowserImage) || errors.Is(refusal, ErrLocalMachineUnavailable)
 }
 
 // localRefusal says why a run that would go local cannot, nil when it can.
@@ -183,7 +220,8 @@ func localRefusal(ctx MachineContext) error {
 
 // wantsLocal is the plan's table, behind the platform switch. A class or
 // organization assignment keeps a By account scenario on Incus, where it can be
-// supervised; a Local scenario stays local wherever it comes from.
+// supervised, unless the plan has no server to give; a Local scenario stays
+// local wherever it comes from.
 func wantsLocal(ctx MachineContext) bool {
 	if !ctx.SwitchOn || !models.MachineMayRunLocally(ctx.ScenarioMachine) {
 		return false
@@ -191,9 +229,11 @@ func wantsLocal(ctx MachineContext) bool {
 	switch ctx.ScenarioMachine {
 	case models.ScenarioMachineLocal:
 		return ctx.PlanSetting == paymentModels.LocalMachinesAllowed ||
-			ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault
+			ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault ||
+			ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly
 	case models.ScenarioMachineByAccount:
-		return (!ctx.Assigned && ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault) ||
+		return ctx.PlanSetting == paymentModels.LocalMachinesBrowserOnly ||
+			(!ctx.Assigned && ctx.PlanSetting == paymentModels.LocalMachinesByAccountDefault) ||
 			(budgetDecides(ctx) && ctx.ContainerFull)
 	}
 	return false
@@ -276,7 +316,9 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		}
 	}
 	decision, err := ScenarioMachine(ctx)
-	if err == nil && scenario.NeedsDesktop && len(sw.ShownDesktops(scenario.Machines, decision.Machine)) == 0 {
+	// A paid plan's server would not show the desktop either: say so first.
+	placed := err == nil || errors.Is(err, ErrNeedsPaidPlan)
+	if placed && scenario.NeedsDesktop && len(sw.ShownDesktops(scenario.Machines, decision.Machine)) == 0 {
 		return MachineDecision{}, ErrScenarioNeedsDesktop
 	}
 	return decision, err

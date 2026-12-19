@@ -59,14 +59,17 @@ func TestLaunchLoneBrowserMachine_ReadyBuild_TheInfoNamesItsLayer(t *testing.T) 
 		Size: 13_000_000, On: []string{"ba5e", "0e7"}, SHA256: layerSHA256}, info.TemplateLayer)
 }
 
-func TestLaunchLoneBrowserMachine_NoBuildToUse_TheInfoReadsAsBefore(t *testing.T) {
+// Without a build to use, the lone machine still boots the network layer,
+// whose systemctl stand-in a lab written as for a server needs.
+func TestLaunchLoneBrowserMachine_NoBuildToUse_BootsTheNetworkLayerAlone(t *testing.T) {
 	f, hash := newPrebuiltLoneLab(t)
 	require.NoError(t, models.RecordTemplateBuild(f.db, hash, browserBuildBackend, models.TemplateBuildBuilding, ""))
 
-	terminal, _, body := loneRun(t, f)
+	terminal, info, _ := loneRun(t, f)
 
 	assert.Empty(t, terminal.TemplateBuild)
-	assert.NotContains(t, body, "layer")
+	assert.Equal(t, []string{"network"}, info.Layers)
+	assert.Nil(t, info.TemplateLayer)
 }
 
 func TestLoneBrowserBuild_AskedBeforeItsScriptIsSkipped(t *testing.T) {

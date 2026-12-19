@@ -808,8 +808,8 @@ func BackfillBulkPurchasableFromGroupManagement(db *gorm.DB) {
 // plan the customer pays Labinux for outside the platform.
 //
 // Seeds ONCE, like BackfillBulkPurchasableFromGroupManagement: any subscription
-// already marked proves the seeding happened, so a subscription an admin has
-// unmarked stays unmarked after a restart.
+// already marked proves the seeding happened, so a subscription unmarked by
+// hand stays unmarked after a restart.
 func BackfillPaidDirectly(db *gorm.DB) {
 	var alreadyMarked int64
 	if err := db.Model(&paymentModels.UserSubscription{}).

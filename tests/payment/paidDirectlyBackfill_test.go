@@ -45,7 +45,7 @@ func TestBackfillPaidDirectly_MarksOnlyAdminAssignments(t *testing.T) {
 	assert.False(t, paidDirectly(t, db, personal))
 }
 
-// An admin who unmarks a subscription must not find it marked again after
+// A subscription unmarked by hand must not be marked again after
 // the next restart.
 func TestBackfillPaidDirectly_RunsOnce(t *testing.T) {
 	db := freshTestDB(t)

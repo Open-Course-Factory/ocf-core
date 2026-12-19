@@ -29,7 +29,6 @@ type ExtendedUserOutput struct {
 }
 
 type CreateUserInput struct {
-	UserName      string `json:"userName" binding:"required"`
 	DisplayName   string `json:"displayName" binding:"required"`
 	Email         string `json:"email" binding:"required"`
 	Password      string `json:"password" binding:"required"`

@@ -31,13 +31,15 @@ func BuildUserListings(users []*casdoorsdk.User, db *gorm.DB, isAdminFn func(str
 
 		// Org memberships — only active rows.
 		var orgRows []struct {
-			OrgID    string
-			Name     string
-			Role     string
-			MemberID string
+			OrgID            string
+			Name             string
+			DisplayName      string
+			OrganizationType string
+			Role             string
+			MemberID         string
 		}
 		if err := db.Table("organization_members AS om").
-			Select("om.organization_id AS org_id, o.name AS name, om.role AS role, om.id AS member_id").
+			Select("om.organization_id AS org_id, o.name AS name, o.display_name AS display_name, o.organization_type AS organization_type, om.role AS role, om.id AS member_id").
 			Joins("JOIN organizations o ON o.id = om.organization_id").
 			Where("om.user_id = ? AND om.is_active = ? AND om.deleted_at IS NULL", u.Id, true).
 			Scan(&orgRows).Error; err != nil {
@@ -45,10 +47,12 @@ func BuildUserListings(users []*casdoorsdk.User, db *gorm.DB, isAdminFn func(str
 		}
 		for _, r := range orgRows {
 			listing.Organizations = append(listing.Organizations, OrgMembership{
-				ID:       r.OrgID,
-				Name:     r.Name,
-				Role:     r.Role,
-				MemberID: r.MemberID,
+				ID:               r.OrgID,
+				Name:             r.Name,
+				DisplayName:      r.DisplayName,
+				OrganizationType: r.OrganizationType,
+				Role:             r.Role,
+				MemberID:         r.MemberID,
 			})
 		}
 

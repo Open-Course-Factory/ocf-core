@@ -30,6 +30,9 @@ func (s *UserSettingsService) ChangePassword(userID string, input dto.ChangePass
 	if input.NewPassword != input.ConfirmPassword {
 		return errors.New("new password and confirmation do not match")
 	}
+	if err := utils.ValidatePassword(input.NewPassword); err != nil {
+		return err
+	}
 
 	// Get user from Casdoor (needed for current password verification)
 	user, err := casdoorsdk.GetUserByUserId(userID)
@@ -58,7 +61,6 @@ func (s *UserSettingsService) ChangePassword(userID string, input dto.ChangePass
 	}
 
 	// Update password using shared password service
-	// Includes password strength validation and Casdoor update
 	if err := s.passwordService.SetUserPassword(userID, input.CurrentPassword, input.NewPassword); err != nil {
 		utils.Error("Failed to update password in Casdoor: %v", err)
 		return errors.New("failed to update password")
@@ -91,6 +93,9 @@ func (s *UserSettingsService) ForceChangePassword(userID string, input dto.Force
 	// Validate that new password matches confirmation
 	if input.NewPassword != input.ConfirmPassword {
 		return errors.New("new password and confirmation do not match")
+	}
+	if err := utils.ValidatePassword(input.NewPassword); err != nil {
+		return err
 	}
 
 	// Get user from Casdoor

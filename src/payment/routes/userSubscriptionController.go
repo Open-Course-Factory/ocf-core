@@ -1129,7 +1129,7 @@ func (sc *SubscriptionController) CheckSeatPricingCoherence(ctx *gin.Context) {
 // AdminAssignSubscription godoc
 //
 //	@Summary		Admin assign subscription to user
-//	@Description	Creates a subscription for a user without Stripe payment, assigned by an administrator
+//	@Description	Creates a subscription for a user without Stripe payment, assigned by an administrator. It replaces the user's other subscriptions, except a card (Stripe) subscription, which keeps running until the user stops it, and a seat from a batch, which belongs to its purchaser.
 //	@Tags			subscriptions
 //	@Accept			json
 //	@Produce		json

@@ -109,6 +109,30 @@ john@test.com,John,Doe,invalid_role`
 	assert.Equal(t, dto.ErrCodeInvalidRole, errors[0].Code)
 }
 
+// A password stated in the file is chosen by a person, so it follows the
+// same rule as every other path; an empty one is generated later.
+func TestParseUsersCSV_WeakPassword_RefusedPerRow(t *testing.T) {
+	content := `email,first_name,last_name,password
+short@test.com,Ada,Lovelace,Short1
+nocapital@test.com,Ada,Lovelace,long-enough-1
+strong@test.com,Ada,Lovelace,Pass1234
+generated@test.com,Ada,Lovelace,`
+
+	fileHeader := createMultipartFileHeader(t, "users.csv", content)
+	users, errors, _ := orgUtils.ParseUsersCSV(fileHeader)
+
+	require.Len(t, errors, 2)
+	for i, row := range []int{2, 3} {
+		assert.Equal(t, row, errors[i].Row)
+		assert.Equal(t, "password", errors[i].Field)
+		assert.Equal(t, dto.ErrCodeWeakPassword, errors[i].Code)
+		assert.NotContains(t, errors[i].Message, "Short1", "the message must not echo the password back")
+	}
+	require.Len(t, users, 2)
+	assert.Equal(t, "strong@test.com", users[0].Email)
+	assert.Equal(t, "generated@test.com", users[1].Email)
+}
+
 func TestParseUsersCSV_MissingRequiredFields(t *testing.T) {
 	// Only email missing value should error (password and role are now optional)
 	content := `email,first_name,last_name,password,role

@@ -188,6 +188,14 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 
+	// 5b. A group's learners are chosen among its class's learners (#701).
+	// Staff are not: an organization manager runs classes off their roster.
+	if member.Role == models.GroupMemberRoleMember {
+		if err := requireLearnerInClass(h.db, member.GroupID, member.UserID); err != nil {
+			return err
+		}
+	}
+
 	// 6. Check if requesting user can manage this group. Platform administrators
 	// hold no membership in it and bypass this check, like the removal side
 	// (GroupMemberCleanupHook).
@@ -227,13 +235,35 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 // GroupMemberRoleChangeHook authorizes PATCH /group-members/:id. The patch can
 // only carry a role (see the registration's DtoToMap); the rule itself lives in
 // GroupService.AuthorizeRoleChange.
+// requireLearnerInClass holds #701 for one learner: a group's learners are
+// chosen among its class's. A class, which has no class above it, takes anyone.
+func requireLearnerInClass(db *gorm.DB, groupID uuid.UUID, userID string) error {
+	var group models.ClassGroup
+	if err := db.Select("id", "parent_group_id").Where("id = ?", groupID).First(&group).Error; err != nil {
+		return fmt.Errorf("group not found")
+	}
+	if group.ParentGroupID == nil {
+		return nil
+	}
+	var inClass int64
+	if err := services.ClassMembers(db, *group.ParentGroupID).Where("user_id = ?", userID).Count(&inClass).Error; err != nil {
+		return fmt.Errorf("failed to read class membership: %w", err)
+	}
+	if inClass == 0 {
+		return entityErrors.NewConflictError("add this learner to the class before putting them in one of its groups")
+	}
+	return nil
+}
+
 type GroupMemberRoleChangeHook struct {
+	db           *gorm.DB
 	groupService services.GroupService
 	hooks.BaseHook
 }
 
 func NewGroupMemberRoleChangeHook(db *gorm.DB) hooks.Hook {
 	return &GroupMemberRoleChangeHook{
+		db:           db,
 		groupService: services.NewGroupService(db),
 		BaseHook: hooks.BaseHook{
 			Name:       "group_member_role_change",
@@ -281,6 +311,11 @@ func (h *GroupMemberRoleChangeHook) Execute(ctx *hooks.HookContext) error {
 	// Refused before the authorization, which an administrator bypasses (#429).
 	if err := access.ValidateRole(string(role)); err != nil {
 		return err
+	}
+	if role == models.GroupMemberRoleMember && current.Role != role {
+		if err := requireLearnerInClass(h.db, current.GroupID, current.UserID); err != nil {
+			return err
+		}
 	}
 	if ctx.IsAdmin() {
 		return nil
@@ -372,23 +407,53 @@ func (h *GroupMemberCleanupHook) Execute(ctx *hooks.HookContext) error {
 		}
 	}
 
-	// The class block goes with the membership. Deleted here because after-delete
-	// hooks run async and hooks get no transaction: if the membership delete
-	// then fails, the member stays in the class unblocked (trade-off accepted).
-	if err := terminalModels.DeleteClassBlock(h.db, member.UserID, member.GroupID); err != nil {
-		return fmt.Errorf("failed to remove the member's class session block: %w", err)
+	if err := h.release(member.UserID, member.GroupID); err != nil {
+		return err
 	}
-	// So does the member's sticky internet cut in the class.
-	if err := terminalModels.DeleteNetworkCut(h.db, member.UserID, member.GroupID); err != nil {
-		return fmt.Errorf("failed to remove the member's network cut in the class: %w", err)
-	}
-
-	// Revoke permissions from the member
-	err := h.groupService.RevokeGroupPermissionsFromUser(member.UserID, member.GroupID)
-	if err != nil {
-		utils.Warn("Failed to revoke permissions from user %s: %v", member.UserID, err)
+	if err := h.leaveGroupsOfClass(member.UserID, member.GroupID); err != nil {
+		return err
 	}
 
 	utils.Info("User %s removed from group %s", member.UserID, member.GroupID)
+	return nil
+}
+
+// release undoes what a membership carried besides its row. Done before the
+// delete because after-delete hooks run async and hooks get no transaction: if
+// the membership delete then fails, the member stays in the class unblocked
+// (trade-off accepted).
+func (h *GroupMemberCleanupHook) release(userID string, groupID uuid.UUID) error {
+	if err := terminalModels.DeleteClassBlock(h.db, userID, groupID); err != nil {
+		return fmt.Errorf("failed to remove the member's class session block: %w", err)
+	}
+	// So does the member's sticky internet cut in the class.
+	if err := terminalModels.DeleteNetworkCut(h.db, userID, groupID); err != nil {
+		return fmt.Errorf("failed to remove the member's network cut in the class: %w", err)
+	}
+	if err := h.groupService.RevokeGroupPermissionsFromUser(userID, groupID); err != nil {
+		utils.Warn("Failed to revoke permissions from user %s: %v", userID, err)
+	}
+	return nil
+}
+
+// leaveGroupsOfClass keeps a group's learners among its class's learners
+// (#701): a learner leaving the class leaves its groups. Staff stay, as they
+// may run a group off the class roster. For a group, which holds no groups,
+// this finds nothing.
+func (h *GroupMemberCleanupHook) leaveGroupsOfClass(userID string, classID uuid.UUID) error {
+	var rows []models.GroupMember
+	if err := h.db.Where("user_id = ? AND role = ?", userID, models.GroupMemberRoleMember).
+		Where("group_id IN (?)", h.db.Model(&models.ClassGroup{}).Select("id").Where("parent_group_id = ?", classID)).
+		Find(&rows).Error; err != nil {
+		return fmt.Errorf("failed to list the learner's groups in the class: %w", err)
+	}
+	for _, row := range rows {
+		if err := h.release(userID, row.GroupID); err != nil {
+			return err
+		}
+		if err := h.db.Delete(&row).Error; err != nil {
+			return fmt.Errorf("failed to remove the member from group %s: %w", row.GroupID, err)
+		}
+	}
 	return nil
 }

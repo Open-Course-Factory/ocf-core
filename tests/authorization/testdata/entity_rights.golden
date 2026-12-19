@@ -153,14 +153,19 @@ casbin trainer /api/v1/class-groups (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/class-groups (GET|POST|PATCH|DELETE)
 casbin user /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
+hook after_archive class_archive_cascade
 hook after_create group_owner_setup
+hook after_unarchive class_archive_cascade
 hook before_archive group_write_authorization
+hook before_create group_nesting_validation
 hook before_create group_owner_setup
 hook before_create group_placement_validation
 hook before_delete group_cleanup
+hook before_delete group_nesting_validation
 hook before_delete group_write_authorization
 hook before_unarchive group_write_authorization
 hook before_update group_course_days_validation
+hook before_update group_nesting_validation
 hook before_update group_placement_validation
 hook before_update group_write_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}

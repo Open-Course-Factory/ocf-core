@@ -65,6 +65,20 @@ func TestPlanHealth_ZeroBudgetIsBlocking(t *testing.T) {
 	}
 }
 
+// The front writes the sentence in the reader's language, so the axis at fault
+// travels as data, not only inside the English detail.
+func TestPlanHealth_ZeroBudgetNamesTheMissingAxes(t *testing.T) {
+	db := freshTestDB(t)
+	budgetPlan(t, db, "No CPU", 0, 6144, nil)
+
+	report, err := services.CheckAllPlanHealth(db, newQuotaSvc(t, db))
+
+	require.NoError(t, err)
+	require.Len(t, report, 1)
+	require.Equal(t, services.PlanHealthZeroBudget, report[0].Findings[0].Code)
+	assert.Equal(t, []string{"max_cpu"}, report[0].Findings[0].MissingAxes)
+}
+
 // The #481 shape: a live subscription pointing at a plan that has been deleted.
 // GORM's Preload honours the soft delete and returns a zero-value plan, so the
 // subscription silently entitles nothing — and used to entitle everything.
@@ -80,6 +94,22 @@ func TestPlanHealth_DanglingReferenceIsBlocking(t *testing.T) {
 	require.Len(t, report, 1, "a deleted plan with live subscribers must be reported")
 	assert.Equal(t, plan.ID.String(), report[0].PlanID)
 	assert.Contains(t, findingCodes(report[0]), services.PlanHealthDanglingReference)
+}
+
+// How many still hold the deleted plan travels as data, for the front's sentence.
+func TestPlanHealth_DanglingReferenceCountsHolders(t *testing.T) {
+	db := freshTestDB(t)
+	plan := budgetPlan(t, db, "Retired", 6000, 6144, nil)
+	personalSubscriptionOn(t, db, "orphaned-user-1", plan.ID)
+	personalSubscriptionOn(t, db, "orphaned-user-2", plan.ID)
+	require.NoError(t, db.Delete(plan).Error)
+
+	report, err := services.CheckAllPlanHealth(db, newQuotaSvc(t, db))
+
+	require.NoError(t, err)
+	require.Len(t, report, 1)
+	require.Equal(t, services.PlanHealthDanglingReference, report[0].Findings[0].Code)
+	assert.Equal(t, 2, report[0].Findings[0].Holders)
 }
 
 // A deleted plan nobody references is simply retired, not broken.
@@ -144,6 +174,23 @@ func TestPlanHealth_AxisImbalanceIsAdvisory(t *testing.T) {
 			assert.NotEmpty(t, f.Detail, "the detail must carry the two counts an operator needs")
 		}
 	}
+}
+
+// The reference size and both counts travel as data, for the front's sentence.
+func TestPlanHealth_AxisImbalanceCarriesSizeAndCounts(t *testing.T) {
+	db := freshTestDB(t)
+	// 6000 mCPU / 6144 MB at xs (500 mCPU / 256 MB): 12 by CPU, 24 by memory.
+	budgetPlan(t, db, "Formateur", 6000, 6144, nil)
+
+	report, err := services.CheckAllPlanHealth(db, newQuotaSvc(t, db))
+
+	require.NoError(t, err)
+	require.Len(t, report, 1)
+	f := report[0].Findings[0]
+	require.Equal(t, services.PlanHealthAxisImbalance, f.Code)
+	assert.Equal(t, "xs", f.Size)
+	assert.Equal(t, 12, f.SessionsByCPU)
+	assert.Equal(t, 24, f.SessionsByMemory)
 }
 
 // A plan whose axes agree says nothing. This is the shape the MDS class plan

@@ -88,15 +88,6 @@ func (c *PasswordResetController) ResetPassword(ctx *gin.Context) {
 		return
 	}
 
-	// Validate password strength (basic validation)
-	if len(input.NewPassword) < 8 {
-		ctx.JSON(http.StatusBadRequest, dto.PasswordResetResponse{
-			Success: false,
-			Message: "Password must be at least 8 characters long",
-		})
-		return
-	}
-
 	// Reset the password
 	err := c.passwordResetService.ResetPassword(input.Token, input.NewPassword)
 	if err != nil {

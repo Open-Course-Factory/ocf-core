@@ -16,12 +16,9 @@ func NewPasswordService() *PasswordService {
 
 // SetUserPassword updates a user's password using Casdoor's SetPassword API.
 // oldPassword is empty for password resets and required for user-initiated changes.
+// Callers check newPassword with utils.ValidatePassword first, before any
+// other side effect such as consuming a reset token.
 func (s *PasswordService) SetUserPassword(userID, oldPassword, newPassword string) error {
-	// Validate new password strength
-	if err := s.ValidatePasswordStrength(newPassword); err != nil {
-		return err
-	}
-
 	// Get user from Casdoor to get owner and name
 	user, err := casdoorsdk.GetUserByUserId(userID)
 	if err != nil {
@@ -38,22 +35,6 @@ func (s *PasswordService) SetUserPassword(userID, oldPassword, newPassword strin
 	if !success {
 		return errors.New("password update was rejected by Casdoor")
 	}
-
-	return nil
-}
-
-// ValidatePasswordStrength checks if password meets minimum security requirements
-func (s *PasswordService) ValidatePasswordStrength(password string) error {
-	if len(password) < 8 {
-		return errors.New("password must be at least 8 characters long")
-	}
-
-	// Add more validation rules as needed:
-	// - Must contain uppercase
-	// - Must contain lowercase
-	// - Must contain number
-	// - Must contain special character
-	// etc.
 
 	return nil
 }

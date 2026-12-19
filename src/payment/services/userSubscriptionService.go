@@ -526,21 +526,25 @@ func (ss *subscriptionService) AdminAssignSubscription(userID string, planID uui
 	var subscription *models.UserSubscription
 
 	err = ss.db.Transaction(func(tx *gorm.DB) error {
-		// Replace whatever subscription still grants the user access, not just an
-		// 'active' one. Checking for 'active' alone left a past_due or trialing
-		// subscription in place alongside the newly assigned one, and
-		// GetPrimaryUserSubscription resolves by plan priority — so the superseded
-		// plan could keep winning after an admin had reassigned the user.
-		var existingSub models.UserSubscription
-		findErr := tx.Scopes(models.ScopeEntitling).Where("user_id = ?", userID).First(&existingSub).Error
-		if findErr == nil {
-			// Cancel the existing subscription before assigning the new one
-			existingSub.Status = "replaced"
-			now := time.Now()
-			existingSub.CancelledAt = &now
-			if err := tx.Save(&existingSub).Error; err != nil {
-				return fmt.Errorf("failed to cancel existing subscription: %w", err)
-			}
+		// Replace every subscription the user holds on their own, without a Stripe
+		// link, that still grants access, not just an 'active' one: a past_due one
+		// left in place could keep winning plan resolution after an admin had
+		// reassigned the user.
+		//
+		// Two kinds stay (#703). A card subscription (Stripe-backed): marking it
+		// replaced would not stop it in Stripe, so the user would keep paying for a
+		// plan they no longer get; the account page warns the user, who stops it
+		// with the usual cancel flow. A seat from a batch: it belongs to its
+		// purchaser, who keeps paying for it. The assigned subscription is the
+		// newest, so GetActiveUserSubscription (effective plan, role sync) picks it.
+		replaceErr := tx.Model(&models.UserSubscription{}).
+			Scopes(models.ScopeEntitling).
+			Where("user_id = ?", userID).
+			Where("stripe_subscription_id IS NULL OR stripe_subscription_id = ''").
+			Where("subscription_batch_id IS NULL").
+			Updates(map[string]any{"status": "replaced", "cancelled_at": time.Now()}).Error
+		if replaceErr != nil {
+			return fmt.Errorf("failed to cancel existing subscription: %w", replaceErr)
 		}
 
 		now := time.Now()

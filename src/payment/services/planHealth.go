@@ -64,11 +64,26 @@ const axisImbalanceRatio = 2
 type PlanHealthFinding struct {
 	Code     string `json:"code"`
 	Severity string `json:"severity"`
-	// Detail carries the numbers a reader needs to act — which axis, how many
-	// sessions, how many subscribers — in the platform's language rather than
-	// the reader's. The front end writes the sentence from Code; this fills in
-	// what it cannot know.
+	// Detail says the same as the fields below, as one English phrase, for
+	// logs and for fronts that predate those fields.
 	Detail string `json:"detail,omitempty"`
+
+	// The numbers a reader needs to act, as data: the front end writes the
+	// whole sentence from Code and these, in the reader's language. Each is
+	// set only by the finding that needs it.
+
+	// MissingAxes names each budget at zero (zero_budget), as
+	// SubscriptionPlan.MissingBudgetAxes does.
+	MissingAxes []string `json:"missing_axes,omitempty"`
+	// Holders counts the live subscriptions and role mappings that still
+	// reference a deleted plan (dangling_plan_reference).
+	Holders int `json:"holders,omitempty"`
+	// Size is the reference size an axis imbalance is measured at, and
+	// SessionsByCPU / SessionsByMemory how many whole sessions of it each
+	// budget affords (axis_imbalance).
+	Size             string `json:"size,omitempty"`
+	SessionsByCPU    int    `json:"sessions_by_cpu,omitempty"`
+	SessionsByMemory int    `json:"sessions_by_memory,omitempty"`
 }
 
 // PlanHealth is the report for one plan.
@@ -138,14 +153,16 @@ func checkPlanHealth(db *gorm.DB, quota QuotaService, plan *models.SubscriptionP
 			Code:     PlanHealthDanglingReference,
 			Severity: PlanHealthBlocking,
 			Detail:   fmt.Sprintf("%d live subscription(s) or role mapping(s) still reference this deleted plan", holders),
+			Holders:  holders,
 		})
 	}
 
 	if axes := plan.MissingBudgetAxes(); len(axes) > 0 {
 		health.Findings = append(health.Findings, PlanHealthFinding{
-			Code:     PlanHealthZeroBudget,
-			Severity: PlanHealthBlocking,
-			Detail:   "no budget on " + strings.Join(axes, " and "),
+			Code:        PlanHealthZeroBudget,
+			Severity:    PlanHealthBlocking,
+			Detail:      "no budget on " + strings.Join(axes, " and "),
+			MissingAxes: axes,
 		})
 		// Everything below divides by a budget. Asking those questions of a
 		// plan that has none would report faults that are really this one
@@ -245,6 +262,9 @@ func axisImbalanceFinding(plan *models.SubscriptionPlan) (PlanHealthFinding, boo
 			Detail: fmt.Sprintf(
 				"at size %s: %d session(s) by CPU, %d by memory — %s binds",
 				key, byCPU, byMem, binding),
+			Size:             key,
+			SessionsByCPU:    byCPU,
+			SessionsByMemory: byMem,
 		}, true
 	}
 

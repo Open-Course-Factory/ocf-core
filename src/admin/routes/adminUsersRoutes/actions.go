@@ -344,10 +344,6 @@ func cutOffTerminalAccess(db *gorm.DB, userID string) {
 	}
 }
 
-// minAdminSetPasswordLength mirrors the frontend form's minlength — enforced
-// here too since the frontend check is only ever a courtesy.
-const minAdminSetPasswordLength = 8
-
 // NewSetPasswordHandler returns the handler for PUT /admin/users/:id/password.
 // It sets the account's password directly — no token, no email. The admin
 // is expected to hand the password to the user themselves, same as the
@@ -360,8 +356,12 @@ func NewSetPasswordHandler(db *gorm.DB) gin.HandlerFunc {
 		targetID := ctx.Param("id")
 
 		var input SetPasswordInput
-		if err := ctx.ShouldBindJSON(&input); err != nil || len(input.Password) < minAdminSetPasswordLength {
+		if err := ctx.ShouldBindJSON(&input); err != nil {
 			apiErrors.Abort(ctx, http.StatusBadRequest, "invalid_input")
+			return
+		}
+		if err := utils.ValidatePassword(input.Password); err != nil {
+			apiErrors.Abort(ctx, http.StatusBadRequest, err.Error())
 			return
 		}
 
@@ -405,8 +405,8 @@ func NewCreateUserHandler(enforcer interfaces.EnforcerInterface, db *gorm.DB) gi
 			apiErrors.Abort(ctx, http.StatusBadRequest, "invalid_email")
 			return
 		}
-		if len(input.Password) < minAdminSetPasswordLength {
-			apiErrors.Abort(ctx, http.StatusBadRequest, "password_too_short")
+		if err := utils.ValidatePassword(input.Password); err != nil {
+			apiErrors.Abort(ctx, http.StatusBadRequest, err.Error())
 			return
 		}
 

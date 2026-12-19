@@ -94,6 +94,9 @@ func (us *userService) AddUser(userCreateDTO dto.CreateUserInput) (*dto.UserOutp
 	if err := validateTosAcceptance(userCreateDTO); err != nil {
 		return nil, err
 	}
+	if err := utils.ValidatePassword(userCreateDTO.Password); err != nil {
+		return nil, err
+	}
 
 	generatedUsername := randomUsername()
 
@@ -201,7 +204,7 @@ func createUserIntoCasdoor(generatedUsername string, userCreateDTO dto.CreateUse
 	properties["tos_version"] = userCreateDTO.TosVersion
 
 	user1 := casdoorsdk.User{
-		Name:              userCreateDTO.UserName,
+		Name:              casdoor.NewUsername(userCreateDTO.FirstName, userCreateDTO.LastName, userCreateDTO.Email),
 		DisplayName:       userCreateDTO.DisplayName,
 		Email:             userCreateDTO.Email,
 		Password:          userCreateDTO.Password,

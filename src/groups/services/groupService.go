@@ -1,11 +1,13 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/groups/models"
 	"soli/formations/src/groups/repositories"
 	"soli/formations/src/utils"
@@ -41,6 +43,12 @@ type GroupService interface {
 	// anyone to authorise them, and the bulk import authorises at the
 	// organization level before any group exists.
 	EnrolMember(groupID uuid.UUID, userID string, role models.GroupMemberRole, invitedBy string) error
+	// EnrolInClassOf enrols userID as a learner of the class above groupID,
+	// unless they are in it already, and refuses one deactivated there (#701: a group's learners
+	// are learners of its class). For the paths that fill a group without
+	// passing through its class: AddMembersToGroup (places bought for a
+	// group) and the organization import. A class, which has no class above it, is left alone.
+	EnrolInClassOf(groupID uuid.UUID, userID string, invitedBy string) error
 	AddMembersToGroup(groupID uuid.UUID, requestingUserID string, userIDs []string, role models.GroupMemberRole) error
 	RemoveMemberFromGroup(groupID uuid.UUID, requestingUserID string, userID string) error
 	UpdateMemberRole(groupID uuid.UUID, requestingUserID string, userID string, newRole models.GroupMemberRole) error
@@ -159,6 +167,29 @@ func (gs *groupService) EnrolMember(groupID uuid.UUID, userID string, role model
 	return nil
 }
 
+func (gs *groupService) EnrolInClassOf(groupID uuid.UUID, userID string, invitedBy string) error {
+	group, err := gs.repository.GetGroupByID(groupID, false)
+	if err != nil {
+		return fmt.Errorf("failed to load group %s: %w", groupID, err)
+	}
+	if group.ParentGroupID == nil {
+		return nil
+	}
+	var row models.GroupMember
+	err = gs.db.Where("group_id = ? AND user_id = ?", *group.ParentGroupID, userID).First(&row).Error
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return gs.EnrolMember(*group.ParentGroupID, userID, models.GroupMemberRoleMember, invitedBy)
+	case err != nil:
+		return fmt.Errorf("failed to read class membership: %w", err)
+	case !row.IsActive:
+		// A manager deactivated them in the class; a group must not undo it.
+		return entityErrors.NewConflictError("this learner is deactivated in the class")
+	default:
+		return nil
+	}
+}
+
 func (gs *groupService) AddMembersToGroup(groupID uuid.UUID, requestingUserID string, userIDs []string, role models.GroupMemberRole) error {
 	// Check if user can manage this group
 	canManage, err := gs.CanUserManageGroup(groupID, requestingUserID)
@@ -199,6 +230,13 @@ func (gs *groupService) AddMembersToGroup(groupID uuid.UUID, requestingUserID st
 			continue
 		}
 
+		// A group's learners are its class's (#701): the class comes first.
+		if role == models.GroupMemberRoleMember {
+			if err = gs.EnrolInClassOf(groupID, userID, requestingUserID); err != nil {
+				utils.Error("%v", err)
+				continue
+			}
+		}
 		if err = gs.EnrolMember(groupID, userID, role, requestingUserID); err != nil {
 			utils.Error("%v", err)
 			continue

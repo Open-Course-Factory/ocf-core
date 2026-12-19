@@ -28,6 +28,7 @@ const (
 //	| Off                    | Incus          | Incus               |
 //	| Allowed                | local          | Incus               |
 //	| Default for By account | local          | local               |
+//	| Browser only           | local          | local               |
 //
 // An Incus scenario is Incus whatever the plan says, and an empty value on
 // either side reads as its default (scenario: Incus, plan: off).
@@ -44,6 +45,8 @@ func TestScenarioMachine_PlanTable(t *testing.T) {
 		{paymentModels.LocalMachinesByAccountDefault, models.ScenarioMachineLocal, local},
 		{paymentModels.LocalMachinesByAccountDefault, models.ScenarioMachineByAccount, local},
 		{paymentModels.LocalMachinesByAccountDefault, models.ScenarioMachineIncus, incus},
+		{paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineLocal, local},
+		{paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineByAccount, local},
 		{"", models.ScenarioMachineLocal, incus},
 		{paymentModels.LocalMachinesByAccountDefault, "", incus},
 	}
@@ -83,6 +86,65 @@ func TestScenarioMachine_AssignmentKeepsByAccountOnIncus(t *testing.T) {
 	got, err = services.ScenarioMachine(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, local, got.Machine)
+}
+
+// On a browser-only plan there is no server to supervise the run on: an
+// assigned By account scenario runs in the browser too.
+func TestScenarioMachine_BrowserOnlyKeepsAssignedByAccountLocal(t *testing.T) {
+	got, err := services.ScenarioMachine(services.MachineContext{
+		SwitchOn: true, PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: models.ScenarioMachineByAccount, Assigned: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, local, got.Machine)
+}
+
+// A browser-only plan gives no server: an Incus scenario, or one with no
+// setting (read as Incus), is refused with an offer of a paid plan.
+func TestScenarioMachine_BrowserOnlyRefusesServerScenarios(t *testing.T) {
+	for _, scenario := range []string{models.ScenarioMachineIncus, ""} {
+		_, err := services.ScenarioMachine(services.MachineContext{
+			SwitchOn: true, PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: scenario,
+		})
+		require.ErrorIs(t, err, services.ErrNeedsPaidPlan, "scenario=%q", scenario)
+	}
+}
+
+// With the platform switch off the browser runs nothing, and a browser-only
+// plan still gives no server: every lab is refused, none falls back.
+func TestScenarioMachine_BrowserOnlyWithSwitchOffRefusesEverything(t *testing.T) {
+	for _, scenario := range []string{models.ScenarioMachineLocal, models.ScenarioMachineByAccount, models.ScenarioMachineIncus} {
+		_, err := services.ScenarioMachine(services.MachineContext{
+			PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: scenario,
+		})
+		require.ErrorIs(t, err, services.ErrNeedsPaidPlan, scenario)
+	}
+}
+
+// A By account scenario the browser cannot take never falls back to a
+// container on a browser-only plan. Where another browser or a paid plan
+// would run it, the refusal offers both; the refusals that no browser lifts
+// keep their own error.
+func TestScenarioMachine_BrowserOnlyNeverFallsBackToAContainer(t *testing.T) {
+	cases := map[string]struct {
+		ctx  services.MachineContext
+		want error
+	}{
+		"over the browser's limits": {services.MachineContext{BrowserRefusal: models.LocalLabRunOverLimits}, services.ErrNeedsPaidPlanOrDevice},
+		"machine needs a server":    {services.MachineContext{BrowserRefusal: models.LocalLabRunNeedsServer}, services.ErrNeedsPaidPlanOrDevice},
+		"no browser image":          {services.MachineContext{BrowserRefusal: models.LocalLabRunNoImage}, services.ErrNeedsPaidPlanOrDevice},
+		"browser cannot run it":     {services.MachineContext{LocalMachineUnavailable: "browser"}, services.ErrNeedsPaidPlanOrDevice},
+		"exam":                      {services.MachineContext{Exam: true}, services.ErrScenarioNeedsContainer},
+		"crash traps":               {services.MachineContext{CrashTraps: true}, services.ErrScenarioNeedsContainer},
+		"servers required":          {services.MachineContext{ServersRequired: true}, services.ErrServerRunsRequired},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			c.ctx.SwitchOn, c.ctx.PlanSetting = true, paymentModels.LocalMachinesBrowserOnly
+			c.ctx.ScenarioMachine = models.ScenarioMachineByAccount
+			_, err := services.ScenarioMachine(c.ctx)
+			require.ErrorIs(t, err, c.want)
+		})
+	}
 }
 
 // Rule 5, and what the learner owning the machine breaks: an exam, and a

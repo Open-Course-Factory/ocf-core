@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -647,4 +648,42 @@ func TestTeacherGroupsEndpoint_PlatformAdminSeesOnlyOwnGroups(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
 	require.Len(t, response, 1, "the admin's own class only, not the platform's")
 	assert.Equal(t, ownedByAdmin.ID.String(), response[0]["group_id"])
+}
+
+// TestGetManagedGroupsOverview_Group_ReportsItsClass lets "Mes classes" place a
+// group under its class (#455 decision 3): a group's row carries its class's id
+// and name, even when the caller runs the group without running the class.
+func TestGetManagedGroupsOverview_Group_ReportsItsClass(t *testing.T) {
+	db := freshTestDB(t)
+	const teacher = "teacher-1"
+
+	class := createClassGroup(t, db, "Réseaux B1", "other-teacher", nil)
+	group := groupModels.ClassGroup{Name: "tp2", DisplayName: "Groupe TP2", OwnerUserID: "other-teacher", ParentGroupID: &class.ID, MaxMembers: 50}
+	require.NoError(t, db.Omit("Metadata").Create(&group).Error)
+	addGroupMember(t, db, group.ID, teacher, groupModels.GroupMemberRoleManager)
+
+	items, err := services.NewTeacherDashboardService(db, nil, nil).GetManagedGroupsOverview(teacher)
+	require.NoError(t, err)
+	require.Len(t, items, 1, "the caller runs the group, not its class")
+
+	assert.Equal(t, &class.ID, items[0].ParentGroupID)
+	assert.Equal(t, "Réseaux B1", items[0].ParentDisplayName)
+}
+
+// TestGetManagedGroupsOverview_Class_ReportsItsCourseDays gives "Mes classes"
+// the dates and the state of a class (#455 decision 3), and no parent.
+func TestGetManagedGroupsOverview_Class_ReportsItsCourseDays(t *testing.T) {
+	db := freshTestDB(t)
+	const teacher = "teacher-1"
+
+	class := createClassGroup(t, db, "Linux B3", teacher, nil)
+	require.NoError(t, db.Model(&class).Update("course_days", pq.StringArray{"2027-01-05", "2027-01-06"}).Error)
+
+	items, err := services.NewTeacherDashboardService(db, nil, nil).GetManagedGroupsOverview(teacher)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+
+	assert.Equal(t, []string{"2027-01-05", "2027-01-06"}, items[0].CourseDays)
+	assert.Nil(t, items[0].ParentGroupID)
+	assert.Empty(t, items[0].ParentDisplayName)
 }

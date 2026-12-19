@@ -319,6 +319,12 @@ func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req se
 	if stderrors.Is(err, services.ErrServerRunsRequired) {
 		return decision, machineRefusalWithReason(blockReasonServersRequired, err), nil
 	}
+	if stderrors.Is(err, services.ErrNeedsPaidPlan) {
+		return decision, machineRefusalWithReason(blockReasonNeedsPaidPlan, err), nil
+	}
+	if stderrors.Is(err, services.ErrNeedsPaidPlanOrDevice) {
+		return decision, machineRefusalWithReason(blockReasonNeedsPaidPlanOrDevice, err), nil
+	}
 	// No image for the lab is answered as the servers answer it.
 	if stderrors.Is(err, services.ErrNoBrowserImage) {
 		return decision, provisioningRefusal(scenario.Name, err), nil

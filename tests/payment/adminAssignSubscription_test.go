@@ -204,3 +204,117 @@ func TestUserSubscriptionToDTO_ExposesPaidDirectly(t *testing.T) {
 
 	assert.True(t, out.PaidDirectly)
 }
+
+// #703: an admin cannot stop a card subscription in Stripe from here, so
+// marking it replaced would keep charging the user for a plan they no longer
+// get. The card subscription stays active next to the assigned one; the
+// account page warns the user, who can stop it there.
+func TestAdminAssignSubscription_CardSubscription_KeepsItActive(t *testing.T) {
+	db := freshTestDB(t)
+	cardPlan := createTestPlan(t, "Card Plan", 1200)
+	assignedPlan := createTestPlan(t, "Assigned Plan", 0)
+	svc := services.NewSubscriptionService(db)
+
+	userID := uuid.New().String()
+	stripeSubID := "sub_card_" + uuid.NewString()
+	cardSub := &models.UserSubscription{
+		UserID:               userID,
+		SubscriptionPlanID:   cardPlan.ID,
+		SubscriptionType:     "personal",
+		StripeSubscriptionID: &stripeSubID,
+		Status:               "active",
+		CurrentPeriodStart:   time.Now(),
+		CurrentPeriodEnd:     time.Now().AddDate(0, 1, 0),
+	}
+	require.NoError(t, db.Create(cardSub).Error)
+
+	assigned, err := svc.AdminAssignSubscription(userID, assignedPlan.ID, 0, "admin-test-user")
+	require.NoError(t, err)
+
+	var storedCard models.UserSubscription
+	require.NoError(t, db.First(&storedCard, "id = ?", cardSub.ID).Error)
+	assert.Equal(t, "active", storedCard.Status, "the card subscription keeps running")
+	assert.Nil(t, storedCard.CancelledAt)
+
+	all, err := svc.GetAllActiveUserSubscriptions(userID)
+	require.NoError(t, err)
+	var ids []uuid.UUID
+	for _, sub := range all {
+		ids = append(ids, sub.ID)
+	}
+	assert.ElementsMatch(t, []uuid.UUID{cardSub.ID, assigned.ID}, ids)
+}
+
+// #703: the card subscription stays next to the assigned one, yet the user gets
+// the assigned plan even when the card plan ranks higher: the effective plan
+// and role sync read the newest entitling subscription.
+func TestAdminAssignSubscription_CardSubscriptionOnHigherPlan_AssignedPlanStillApplies(t *testing.T) {
+	db := freshTestDB(t)
+	cardPlan := createTestPlan(t, "Higher Card Plan", 4900)
+	require.NoError(t, db.Model(cardPlan).Update("priority", 100).Error)
+	assignedPlan := createTestPlan(t, "Lower Assigned Plan", 0)
+	svc := services.NewSubscriptionService(db)
+
+	userID := uuid.New().String()
+	stripeSubID := "sub_card_" + uuid.NewString()
+	require.NoError(t, db.Create(&models.UserSubscription{
+		UserID:               userID,
+		SubscriptionPlanID:   cardPlan.ID,
+		SubscriptionType:     "personal",
+		StripeSubscriptionID: &stripeSubID,
+		Status:               "active",
+		CurrentPeriodStart:   time.Now(),
+		CurrentPeriodEnd:     time.Now().AddDate(0, 1, 0),
+	}).Error)
+
+	assigned, err := svc.AdminAssignSubscription(userID, assignedPlan.ID, 0, "admin-test-user")
+	require.NoError(t, err)
+
+	active, err := svc.GetActiveUserSubscription(userID)
+	require.NoError(t, err)
+	assert.Equal(t, assigned.ID, active.ID)
+}
+
+// #703: a seat from a batch belongs to its purchaser, who keeps paying for it.
+// Admin-assign leaves it alone; the user simply holds both.
+func TestAdminAssignSubscription_BatchSeat_KeepsItActive(t *testing.T) {
+	db := freshTestDB(t)
+	seatPlan := createTestPlan(t, "Seat Plan", 900)
+	assignedPlan := createTestPlan(t, "Assigned Plan", 0)
+	svc := services.NewSubscriptionService(db)
+
+	purchaserID := uuid.New().String()
+	batch := &models.SubscriptionBatch{
+		BaseModel:            entityManagementModels.BaseModel{ID: uuid.New()},
+		PurchaserUserID:      purchaserID,
+		SubscriptionPlanID:   seatPlan.ID,
+		StripeSubscriptionID: "sub_batch_" + uuid.NewString(),
+		TotalQuantity:        1,
+		AssignedQuantity:     1,
+		Status:               "active",
+		CurrentPeriodStart:   time.Now(),
+		CurrentPeriodEnd:     time.Now().AddDate(0, 1, 0),
+	}
+	require.NoError(t, db.Create(batch).Error)
+
+	userID := uuid.New().String()
+	seat := &models.UserSubscription{
+		UserID:              userID,
+		PurchaserUserID:     &purchaserID,
+		SubscriptionBatchID: &batch.ID,
+		SubscriptionPlanID:  seatPlan.ID,
+		SubscriptionType:    "assigned",
+		Status:              "active",
+		CurrentPeriodStart:  time.Now(),
+		CurrentPeriodEnd:    time.Now().AddDate(0, 1, 0),
+	}
+	require.NoError(t, db.Create(seat).Error)
+
+	_, err := svc.AdminAssignSubscription(userID, assignedPlan.ID, 0, "admin-test-user")
+	require.NoError(t, err)
+
+	var storedSeat models.UserSubscription
+	require.NoError(t, db.First(&storedSeat, "id = ?", seat.ID).Error)
+	assert.Equal(t, "active", storedSeat.Status, "the purchaser's seat stays with the user")
+	assert.Nil(t, storedSeat.CancelledAt)
+}
