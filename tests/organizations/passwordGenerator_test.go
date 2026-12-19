@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	orgUtils "soli/formations/src/organizations/utils"
+	ocfUtils "soli/formations/src/utils"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateSecurePassword_Length(t *testing.T) {
@@ -21,7 +23,18 @@ func TestGenerateSecurePassword_CustomLength(t *testing.T) {
 
 func TestGenerateSecurePassword_MinimumLength(t *testing.T) {
 	password := orgUtils.GenerateSecurePassword(2)
-	assert.Len(t, password, 4, "Should enforce minimum length of 4")
+	assert.Len(t, password, 8, "Should enforce the password rule's minimum length")
+}
+
+// Import and regenerate-passwords hand out generated passwords; each must
+// pass the same rule a person's password does, whatever length is asked.
+func TestGenerateSecurePassword_AlwaysPassesThePasswordRule(t *testing.T) {
+	for range 200 {
+		for _, length := range []int{2, 16} {
+			password := orgUtils.GenerateSecurePassword(length)
+			require.NoError(t, ocfUtils.ValidatePassword(password), "generated %q", password)
+		}
+	}
 }
 
 func TestGenerateSecurePassword_CharsetCoverage(t *testing.T) {

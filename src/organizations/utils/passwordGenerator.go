@@ -15,10 +15,11 @@ const (
 
 // GenerateSecurePassword generates a cryptographically secure password of the given length.
 // The password is guaranteed to contain at least 1 uppercase, 1 lowercase, 1 digit, and 1 special character.
-// Ambiguous characters (l, 1, I, 0, O) are excluded.
+// Ambiguous characters (l, 1, I, 0, O) are excluded. It never returns fewer
+// than 8 characters, so the result always passes utils.ValidatePassword.
 func GenerateSecurePassword(length int) string {
-	if length < 4 {
-		length = 4
+	if length < 8 {
+		length = 8
 	}
 
 	password := make([]byte, length)
