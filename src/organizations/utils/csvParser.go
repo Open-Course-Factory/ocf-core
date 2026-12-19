@@ -13,6 +13,7 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/organizations/dto"
+	ocfUtils "soli/formations/src/utils"
 
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/transform"
@@ -441,6 +442,18 @@ func validateUserRow(user *dto.UserImportRow, rowNum int, rowContent string) ([]
 			Field:   "email",
 			Message: "Invalid email format",
 			Code:    dto.ErrCodeInvalidEmail,
+		})
+	}
+
+	// An empty password is generated at account creation; a stated one was
+	// chosen by a person. The message leaves out the row: it holds the password.
+	if user.Password != "" && ocfUtils.ValidatePassword(user.Password) != nil {
+		errors = append(errors, dto.ImportError{
+			Row:     rowNum,
+			File:    "users",
+			Field:   "password",
+			Message: "Password needs at least 8 characters, one uppercase letter and one digit",
+			Code:    dto.ErrCodeWeakPassword,
 		})
 	}
 

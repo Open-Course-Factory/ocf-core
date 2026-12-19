@@ -114,6 +114,7 @@ const (
 	ErrCodeNotFound      = "NOT_FOUND"
 	ErrCodeInvalidRole   = "INVALID_ROLE"
 	ErrCodeInvalidEmail  = "INVALID_EMAIL"
+	ErrCodeWeakPassword  = "PASSWORD_TOO_WEAK"
 	ErrCodeInvalidDate   = "INVALID_DATE"
 	ErrCodeCircularRef   = "CIRCULAR_REFERENCE"
 	ErrCodeOrphanedGroup = "ORPHANED_GROUP"
