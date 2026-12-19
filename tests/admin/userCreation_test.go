@@ -33,7 +33,7 @@ func validCreateUserBody() adminUsersRoutes.AdminCreateUserInput {
 		Username:    "newteacher",
 		DisplayName: "New Teacher",
 		Email:       "newteacher@example.com",
-		Password:    "correct-horse-battery-staple",
+		Password:    "Correct-horse-battery-9",
 		FirstName:   "New",
 		LastName:    "Teacher",
 	}
@@ -89,7 +89,7 @@ func TestCreateUserHandler_Success(t *testing.T) {
 	require.NotNil(t, createdArg)
 	assert.Equal(t, "newteacher", createdArg.Name)
 	assert.Equal(t, "newteacher@example.com", createdArg.Email)
-	assert.Equal(t, "correct-horse-battery-staple", createdArg.Password)
+	assert.Equal(t, "Correct-horse-battery-9", createdArg.Password)
 	assert.False(t, createdArg.EmailVerified, "email_verified defaults to false unless requested")
 	assert.NotEmpty(t, createdArg.Properties["tos_accepted_at"], "ToS acceptance is synthesized, not collected")
 	assert.Equal(t, "true", createdArg.Properties["created_by_admin"])
@@ -259,8 +259,9 @@ func TestCreateUserHandler_RejectsInvalidInput(t *testing.T) {
 		mutate func(*adminUsersRoutes.AdminCreateUserInput)
 		code   string
 	}{
-		"short password": {func(in *adminUsersRoutes.AdminCreateUserInput) { in.Password = "short" }, "password_too_short"},
-		"invalid email":  {func(in *adminUsersRoutes.AdminCreateUserInput) { in.Email = "not-an-email" }, "invalid_email"},
+		"short password":         {func(in *adminUsersRoutes.AdminCreateUserInput) { in.Password = "Short1" }, "password_too_weak"},
+		"password without digit": {func(in *adminUsersRoutes.AdminCreateUserInput) { in.Password = "Long-but-no-digit" }, "password_too_weak"},
+		"invalid email":          {func(in *adminUsersRoutes.AdminCreateUserInput) { in.Email = "not-an-email" }, "invalid_email"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -357,7 +358,7 @@ func TestSetPasswordHandler_Success(t *testing.T) {
 	r := newAdminRouter(http.MethodPut, "/admin/users/:id/password",
 		adminUsersRoutes.NewSetPasswordHandler(db), true)
 
-	body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: "correct-horse-battery-staple"})
+	body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: "Correct-horse-battery-9"})
 	req := httptest.NewRequest(http.MethodPut, "/admin/users/"+uidBob+"/password", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -365,10 +366,10 @@ func TestSetPasswordHandler_Success(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
 	assert.Equal(t, uidBob, calledUserID)
-	assert.Equal(t, "correct-horse-battery-staple", calledPassword)
+	assert.Equal(t, "Correct-horse-battery-9", calledPassword)
 }
 
-func TestSetPasswordHandler_TooShort_400(t *testing.T) {
+func TestSetPasswordHandler_WeakPassword_400(t *testing.T) {
 	db := freshTestDB(t)
 
 	original := adminUsersRoutes.SetUserPassword
@@ -379,16 +380,26 @@ func TestSetPasswordHandler_TooShort_400(t *testing.T) {
 		return nil
 	}
 
-	r := newAdminRouter(http.MethodPut, "/admin/users/:id/password",
-		adminUsersRoutes.NewSetPasswordHandler(db), true)
+	for name, password := range map[string]string{
+		"too short":       "Short1",
+		"without capital": "long-enough-1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newAdminRouter(http.MethodPut, "/admin/users/:id/password",
+				adminUsersRoutes.NewSetPasswordHandler(db), true)
 
-	body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: "short"})
-	req := httptest.NewRequest(http.MethodPut, "/admin/users/"+uidBob+"/password", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
+			body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: password})
+			req := httptest.NewRequest(http.MethodPut, "/admin/users/"+uidBob+"/password", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			var got apiErrors.APIError
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+			assert.Equal(t, "password_too_weak", got.ErrorMessage)
+		})
+	}
 	assert.False(t, called, "must refuse before calling SetUserPassword")
 }
 
@@ -404,7 +415,7 @@ func TestSetPasswordHandler_UnknownUser_404(t *testing.T) {
 	r := newAdminRouter(http.MethodPut, "/admin/users/:id/password",
 		adminUsersRoutes.NewSetPasswordHandler(db), true)
 
-	body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: "correct-horse-battery-staple"})
+	body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: "Correct-horse-battery-9"})
 	req := httptest.NewRequest(http.MethodPut, "/admin/users/"+uidNobody+"/password", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -419,7 +430,7 @@ func TestSetPasswordHandler_NonAdmin_403(t *testing.T) {
 	r := newAdminRouter(http.MethodPut, "/admin/users/:id/password",
 		adminUsersRoutes.NewSetPasswordHandler(db), false)
 
-	body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: "correct-horse-battery-staple"})
+	body, _ := json.Marshal(adminUsersRoutes.SetPasswordInput{Password: "Correct-horse-battery-9"})
 	req := httptest.NewRequest(http.MethodPut, "/admin/users/"+uidBob+"/password", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
