@@ -6,8 +6,10 @@
 package payment_tests
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,4 +114,29 @@ func TestMarkSubscriptionAsCancelled_TerminalsFollowRemainingEntitlement(t *test
 			assert.Equal(t, tc.wantTerminalIn, terminalState(t, db, sessionID))
 		})
 	}
+}
+
+// Stopping at period end is the stop dialog's default: Stripe sends
+// customer.subscription.updated with canceled_at set while the subscription
+// still runs. A plan paid directly next to it keeps the terminals alive.
+func TestCardSubscriptionStoppingAtPeriodEnd_PlanPaidDirectlyRemains_TerminalsStay(t *testing.T) {
+	const secret = "whsec_test"
+	db := freshTestDB(t)
+	installStrictStripeSubscriptions(t, nil)
+	router := newRouterWithRealService(t, db, secret)
+	userID := "user_card_period_end_" + uuid.NewString()
+	card := seedUpgradeSubscription(t, db, userID, seedPlan(t, db, models.SubscriptionPlan{Name: "Card plan"}))
+	seedPlanPaidDirectly(t, db, userID)
+	sessionID := seedRunningTerminal(t, db, userID)
+
+	object := strings.NewReplacer(
+		`"cancel_at_period_end":false`, fmt.Sprintf(`"cancel_at_period_end":true,"canceled_at":%d`, time.Now().Unix()),
+		`"object":"subscription_item"`, `"object":"subscription_item","price":{"id":"price_card_plan"}`,
+	).Replace(stripeSubscriptionJSON(*card.StripeSubscriptionID, *card.StripeCustomerID, "active", nil))
+	payload := stripeEventPayload("evt_card_period_end_"+uuid.NewString(), "customer.subscription.updated", object)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, buildSignedWebhookRequest(t, payload, secret))
+
+	require.Equal(t, http.StatusOK, w.Code, "body: %s", w.Body.String())
+	assert.Equal(t, "running", terminalState(t, db, sessionID))
 }
