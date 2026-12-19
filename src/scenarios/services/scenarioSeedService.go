@@ -1,11 +1,13 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/utils"
@@ -22,6 +24,10 @@ func NewScenarioSeedService(db *gorm.DB) *ScenarioSeedService {
 // SeedScenario creates or updates a scenario with all its steps from a
 // SeedScenarioInput. Content that cannot be played is refused with a
 // *ScenarioContentError before anything is written.
+// ErrServerTrialIsAdmins refuses an import that makes a lab the showcase
+// (models.Scenario.ServerTrial) from anyone but a platform administrator.
+var ErrServerTrialIsAdmins = errors.New("only a platform administrator may make a lab the server trial (server_trial)")
+
 func (s *ScenarioSeedService) SeedScenario(input dto.SeedScenarioInput, userID string, roles []string, orgID *uuid.UUID) (*models.Scenario, bool, error) {
 	built, err := buildSeedScenario(input)
 	if err != nil {
@@ -29,6 +35,9 @@ func (s *ScenarioSeedService) SeedScenario(input dto.SeedScenarioInput, userID s
 	}
 	if err := validateSeedContent(built, input); err != nil {
 		return nil, false, err
+	}
+	if built.ServerTrial && !access.IsAdmin(roles) {
+		return nil, false, ErrServerTrialIsAdmins
 	}
 	if err := requireTopologyAllowed(s.db, userID, roles, orgID, input.Topology); err != nil {
 		return nil, false, err
@@ -105,6 +114,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		AllowedFlagPaths:     input.AllowedFlagPaths,
 		CrashTraps:           input.CrashTraps,
 		PortExposureAllowed:  input.PortExposureAllowed != nil && *input.PortExposureAllowed,
+		ServerTrial:          input.ServerTrial != nil && *input.ServerTrial,
 		AllowRewiring:        input.AllowRewiring != nil && *input.AllowRewiring,
 		NeedsDesktop:         input.NeedsDesktop != nil && *input.NeedsDesktop,
 		Machine:              orDefault(input.Machine, models.ScenarioMachineIncus),
@@ -361,6 +371,9 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	}
 	if input.PortExposureAllowed != nil {
 		updates["port_exposure_allowed"] = built.PortExposureAllowed
+	}
+	if input.ServerTrial != nil {
+		updates["server_trial"] = built.ServerTrial
 	}
 	if input.Kind != nil {
 		updates["kind"] = built.Kind
