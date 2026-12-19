@@ -1287,9 +1287,8 @@ func (ss *stripeService) handleSubscriptionDeleted(event *stripe.Event) error {
 		return err
 	}
 
-	// CRITICAL: Terminate all active terminals for this user before cancelling subscription
-	utils.Info("Terminating all active terminals for user %s due to subscription cancellation", userSub.UserID)
-	if err := TerminateUserTerminals(ss.db, userSub.UserID, nil); err != nil {
+	// CRITICAL: end the user's terminals unless another subscription still entitles them
+	if err := terminateUserTerminalsUnlessStillEntitled(ss.db, userSub.UserID, userSub.ID); err != nil {
 		utils.Error("Failed to terminate terminals for user %s: %v", userSub.UserID, err)
 		// Don't fail subscription cancellation if terminal termination fails
 	}
@@ -2412,11 +2411,9 @@ func (ss *stripeService) CancelSubscription(subscriptionID string, cancelAtPerio
 }
 
 // MarkSubscriptionAsCancelled marque un abonnement comme annulé dans la base de données
-// Also terminates all active terminals for the user
+// Also ends the user's terminals, unless another subscription still entitles them
 func (ss *stripeService) MarkSubscriptionAsCancelled(userSubscription *models.UserSubscription) error {
-	// CRITICAL: Terminate all active terminals before cancelling subscription
-	utils.Info("Terminating all active terminals for user %s due to manual subscription cancellation", userSubscription.UserID)
-	if err := TerminateUserTerminals(ss.db, userSubscription.UserID, nil); err != nil {
+	if err := terminateUserTerminalsUnlessStillEntitled(ss.db, userSubscription.UserID, userSubscription.ID); err != nil {
 		utils.Error("Failed to terminate terminals for user %s: %v", userSubscription.UserID, err)
 		// Don't fail subscription cancellation if terminal termination fails
 	}
