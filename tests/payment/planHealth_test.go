@@ -96,6 +96,22 @@ func TestPlanHealth_DanglingReferenceIsBlocking(t *testing.T) {
 	assert.Contains(t, findingCodes(report[0]), services.PlanHealthDanglingReference)
 }
 
+// How many still hold the deleted plan travels as data, for the front's sentence.
+func TestPlanHealth_DanglingReferenceCountsHolders(t *testing.T) {
+	db := freshTestDB(t)
+	plan := budgetPlan(t, db, "Retired", 6000, 6144, nil)
+	personalSubscriptionOn(t, db, "orphaned-user-1", plan.ID)
+	personalSubscriptionOn(t, db, "orphaned-user-2", plan.ID)
+	require.NoError(t, db.Delete(plan).Error)
+
+	report, err := services.CheckAllPlanHealth(db, newQuotaSvc(t, db))
+
+	require.NoError(t, err)
+	require.Len(t, report, 1)
+	require.Equal(t, services.PlanHealthDanglingReference, report[0].Findings[0].Code)
+	assert.Equal(t, 2, report[0].Findings[0].Holders)
+}
+
 // A deleted plan nobody references is simply retired, not broken.
 func TestPlanHealth_DeletedPlanWithoutSubscribersIsSilent(t *testing.T) {
 	db := freshTestDB(t)
