@@ -3,10 +3,14 @@ package scenarios_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
+	configModels "soli/formations/src/configuration/models"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,4 +55,26 @@ func TestGetAvailableScenarios_BrowserOnlyPlan_ServerLabCardNeedsPaidPlan(t *tes
 	require.Len(t, got, 1)
 	assert.Equal(t, false, got[0]["launchable"])
 	assert.Equal(t, "needs_paid_plan", got[0]["block_reason"])
+}
+
+// The showcase lab's setting reaches the decision: a browser-only plan runs
+// it on a server, and refuses the same lab without it.
+func TestRunMachine_BrowserOnlyPlan_ReadsTheServerTrial(t *testing.T) {
+	db := freshTestDB(t)
+	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.LocalMachinesFeatureKey, Name: "x", Enabled: true}).Error)
+	plan := &paymentModels.SubscriptionPlan{LocalMachines: paymentModels.LocalMachinesBrowserOnly}
+	for trial, wantErr := range map[bool]error{true: nil, false: services.ErrNeedsPaidPlan} {
+		lab := models.Scenario{Name: "trial-" + strconv.FormatBool(trial), Title: "Trial", CreatedByID: "author", Machine: models.ScenarioMachineIncus,
+			ServerTrial: trial, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"})}
+		require.NoError(t, db.Create(&lab).Error)
+
+		got, err := services.ReadMachineSwitches(db).RunMachine(db, &lab, services.RunRequest{Plan: plan})
+
+		if wantErr != nil {
+			require.ErrorIs(t, err, wantErr)
+			continue
+		}
+		require.NoError(t, err)
+		assert.Equal(t, models.ScenarioMachineIncus, got.Machine)
+	}
 }

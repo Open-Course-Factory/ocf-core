@@ -294,6 +294,7 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		ScenarioMachine: scenario.Machine,
 		Assigned:        req.Assigned,
 		CrashTraps:      scenario.CrashTraps,
+		ServerTrial:     scenario.ServerTrial,
 		BrowserRefusal:  network.RefusedBy(terminalModels.BrowserCapabilities()),
 
 		LocalMachineUnavailable: req.LocalUnavailable,
