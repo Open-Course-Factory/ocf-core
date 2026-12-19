@@ -214,25 +214,27 @@ func SetupUsers() {
 	)
 	tosTime := time.Now().UTC().Format(time.RFC3339)
 	tosVersion := "2025-01-01"
+	// Registration applies the password rule; nothing logs in with it.
+	const fixturePassword = "Fixture-pass-1"
 
-	_, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Student", Email: "1.student@test.com", Password: "test", FirstName: "Student", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Student", Email: "1.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Student", Email: "2.student@test.com", Password: "test", FirstName: "Student", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Student", Email: "2.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "3 Student", Email: "3.student@test.com", Password: "test", FirstName: "Student", LastName: "3", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "3 Student", Email: "3.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "3", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "4 Student", Email: "4.student@test.com", Password: "test", FirstName: "Student", LastName: "4", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "4 Student", Email: "4.student@test.com", Password: fixturePassword, FirstName: "Student", LastName: "4", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
 
-	supervisor, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	supervisor, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: fixturePassword, FirstName: "Supervisor", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -240,7 +242,7 @@ func SetupUsers() {
 	if _, err = casdoor.Enforcer.AddGroupingPolicy(supervisor.Id.String(), "administrator"); err != nil {
 		log.Fatal(err.Error())
 	}
-	supervisor, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	supervisor, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: fixturePassword, FirstName: "Supervisor", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"soli/formations/src/auth/dto"
+	apiErrors "soli/formations/src/auth/errors"
 	"soli/formations/src/auth/models"
 	"soli/formations/src/auth/routes/passwordResetRoutes"
 	userController "soli/formations/src/auth/routes/usersRoutes"
@@ -94,5 +95,33 @@ func TestSettingsPasswordChanges_WeakPassword_RefusedWithStableCode(t *testing.T
 				assert.Equal(t, "password_too_weak", got["error"])
 			})
 		}
+	}
+}
+
+func TestRegistration_WeakPassword_RefusedWithStableCode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for name, password := range weakPasswords {
+		t.Run(name, func(t *testing.T) {
+			body, _ := json.Marshal(dto.CreateUserInput{
+				DisplayName:   "New Learner",
+				Email:         "newlearner@example.com",
+				Password:      password,
+				LastName:      "Learner",
+				FirstName:     "New",
+				TosAcceptedAt: time.Now().UTC().Format(time.RFC3339),
+				TosVersion:    "2026-01-01",
+			})
+			w := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(w)
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/users", bytes.NewReader(body))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+
+			userController.NewUserController().AddUser(ctx)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			var got apiErrors.APIError
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+			assert.Equal(t, "password_too_weak", got.ErrorMessage)
+		})
 	}
 }

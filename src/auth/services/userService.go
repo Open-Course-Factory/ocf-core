@@ -94,6 +94,9 @@ func (us *userService) AddUser(userCreateDTO dto.CreateUserInput) (*dto.UserOutp
 	if err := validateTosAcceptance(userCreateDTO); err != nil {
 		return nil, err
 	}
+	if err := utils.ValidatePassword(userCreateDTO.Password); err != nil {
+		return nil, err
+	}
 
 	generatedUsername := randomUsername()
 
