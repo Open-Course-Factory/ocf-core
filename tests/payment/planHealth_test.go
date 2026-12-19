@@ -65,6 +65,20 @@ func TestPlanHealth_ZeroBudgetIsBlocking(t *testing.T) {
 	}
 }
 
+// The front writes the sentence in the reader's language, so the axis at fault
+// travels as data, not only inside the English detail.
+func TestPlanHealth_ZeroBudgetNamesTheMissingAxes(t *testing.T) {
+	db := freshTestDB(t)
+	budgetPlan(t, db, "No CPU", 0, 6144, nil)
+
+	report, err := services.CheckAllPlanHealth(db, newQuotaSvc(t, db))
+
+	require.NoError(t, err)
+	require.Len(t, report, 1)
+	require.Equal(t, services.PlanHealthZeroBudget, report[0].Findings[0].Code)
+	assert.Equal(t, []string{"max_cpu"}, report[0].Findings[0].MissingAxes)
+}
+
 // The #481 shape: a live subscription pointing at a plan that has been deleted.
 // GORM's Preload honours the soft delete and returns a zero-value plan, so the
 // subscription silently entitles nothing — and used to entitle everything.
