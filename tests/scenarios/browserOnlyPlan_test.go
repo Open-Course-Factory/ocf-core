@@ -1,13 +1,16 @@
 package scenarios_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 
 	configModels "soli/formations/src/configuration/models"
 	paymentModels "soli/formations/src/payment/models"
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalServices "soli/formations/src/terminalTrainer/services"
@@ -77,4 +80,41 @@ func TestRunMachine_BrowserOnlyPlan_ReadsTheServerTrial(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, models.ScenarioMachineIncus, got.Machine)
 	}
+}
+
+// Only a platform administrator makes a lab the showcase, and only through
+// the seed: anyone else's import that asks for it is refused, whatever
+// organization it goes to.
+func TestSeedScenario_ServerTrialIsAdminsOnly(t *testing.T) {
+	db := freshTestDB(t)
+	seeder := services.NewScenarioSeedService(db)
+	trial := true
+	input := dto.SeedScenarioInput{Title: "Showcase", OsType: "deb", ServerTrial: &trial, Steps: []dto.SeedStepInput{{Title: "Step"}}}
+
+	_, _, err := seeder.SeedScenario(input, "org-manager", []string{"member"}, nil)
+	require.ErrorIs(t, err, services.ErrServerTrialIsAdmins)
+
+	scenario, _, err := seeder.SeedScenario(input, "platform-admin", []string{"administrator"}, nil)
+	require.NoError(t, err)
+	assert.True(t, scenario.ServerTrial)
+}
+
+// An organization's import that asks for the showcase setting answers 403
+// and stores nothing.
+func TestOrgImportJSON_ServerTrial_Answers403(t *testing.T) {
+	db := freshTestDB(t)
+	author, orgID := seedLabAuthor(t, db)
+	trial := true
+	body, err := json.Marshal(dto.SeedScenarioInput{Title: "Org Showcase", OsType: "deb", ServerTrial: &trial, Steps: []dto.SeedStepInput{{Title: "Step"}}})
+	require.NoError(t, err)
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPost, "/organizations/"+orgID.String()+"/scenarios/import-json", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	setupImportHardeningRouter(db, author).ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var n int64
+	require.NoError(t, db.Model(&models.Scenario{}).Where("title = ?", "Org Showcase").Count(&n).Error)
+	assert.Zero(t, n)
 }
