@@ -151,6 +151,7 @@ func (p ScenarioProvisioning) ComposedSessionInput(db *gorm.DB, userID string, s
 		RecordingEnabled: 1,
 		SessionUser:      machine.SessionUser,
 		NetworkDisabled:  networkCut,
+		InboundOnly:      scenario.ServerTrial && (plan == nil || !plan.NetworkAccessEnabled),
 		PersistenceMode:  ttServices.ResolveScenarioPersistenceMode(plan),
 		InstanceKind:     sessionInstanceKind(machine.InstanceKind),
 		Disks:            sessionDisks(machine.Disks),

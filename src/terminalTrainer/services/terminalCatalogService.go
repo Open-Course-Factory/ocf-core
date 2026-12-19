@@ -72,7 +72,14 @@ const catalogCacheTTL = 60 * time.Second
 // resolvePersistenceMode reading plan.DataPersistenceEnabled (SSOT).
 var featurePlanMapping = map[string]func(*paymentModels.SubscriptionPlan) bool{
 	"network": func(p *paymentModels.SubscriptionPlan) bool { return p.NetworkAccessEnabled },
+	// No plan offers it: a server-trial lab run gets it after the plan check
+	// (dto.CreateComposedSessionInput.InboundOnly).
+	inboundFeatureKey: func(*paymentModels.SubscriptionPlan) bool { return false },
 }
+
+// inboundFeatureKey is tt-backend's feature of a NIC reachable through exposed
+// ports that opens no connection.
+const inboundFeatureKey = "inbound"
 
 // ==========================================
 // Curation: what a person may be offered
