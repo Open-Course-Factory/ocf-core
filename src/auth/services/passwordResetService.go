@@ -86,6 +86,11 @@ func (s *PasswordResetService) RequestPasswordReset(email string, resetURL strin
 
 // ResetPassword validates the token and updates the user's password
 func (s *PasswordResetService) ResetPassword(token string, newPassword string) error {
+	// Checked before the token is read, so a refused password keeps the link usable.
+	if err := utils.ValidatePassword(newPassword); err != nil {
+		return err
+	}
+
 	// Find the reset token
 	var resetToken models.PasswordResetToken
 	if err := s.db.Where("token = ?", token).First(&resetToken).Error; err != nil {

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"soli/formations/src/utils"
+
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 )
 
@@ -18,7 +20,7 @@ func NewPasswordService() *PasswordService {
 // oldPassword is empty for password resets and required for user-initiated changes.
 func (s *PasswordService) SetUserPassword(userID, oldPassword, newPassword string) error {
 	// Validate new password strength
-	if err := s.ValidatePasswordStrength(newPassword); err != nil {
+	if err := utils.ValidatePassword(newPassword); err != nil {
 		return err
 	}
 
@@ -38,22 +40,6 @@ func (s *PasswordService) SetUserPassword(userID, oldPassword, newPassword strin
 	if !success {
 		return errors.New("password update was rejected by Casdoor")
 	}
-
-	return nil
-}
-
-// ValidatePasswordStrength checks if password meets minimum security requirements
-func (s *PasswordService) ValidatePasswordStrength(password string) error {
-	if len(password) < 8 {
-		return errors.New("password must be at least 8 characters long")
-	}
-
-	// Add more validation rules as needed:
-	// - Must contain uppercase
-	// - Must contain lowercase
-	// - Must contain number
-	// - Must contain special character
-	// etc.
 
 	return nil
 }
