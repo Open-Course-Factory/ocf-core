@@ -36,7 +36,7 @@ type ProvenanceBackfillReport struct {
 }
 
 // importedName is the name the import gives an account: a base, then the unix
-// seconds of its creation (importedUsername).
+// seconds of its creation (casdoor.NewUsername).
 var importedName = regexp.MustCompile(`[-_](\d{10})$`)
 
 // BackfillAccountProvenance marks the team memberships created before cutoff

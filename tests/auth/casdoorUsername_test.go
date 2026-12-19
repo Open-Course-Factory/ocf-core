@@ -52,3 +52,23 @@ func TestIsValidUsername_MirrorsCasdoorsRule(t *testing.T) {
 	assert.False(t, casdoor.IsValidUsername("Éloïse"))
 	assert.False(t, casdoor.IsValidUsername("jean dupont"))
 }
+
+// NewUsername names every account the platform creates without asking for a
+// username (self-signup, import): the name, else the email's local part, else
+// "user", then the creation's unix seconds to keep homonyms apart.
+func TestNewUsername_DerivesFromNameThenEmail(t *testing.T) {
+	cases := []struct {
+		name, first, last, email, base string
+	}{
+		{"from the name", "Marie", "Dupont", "m.d@example.com", "marie-dupont"},
+		{"email when the name leaves nothing", "", "-_-", "jean.martin@example.com", "jean-martin"},
+		{"user when nothing is usable", "", "", "@example.com", "user"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := casdoor.NewUsername(tc.first, tc.last, tc.email)
+			assert.Regexp(t, `^`+tc.base+`-\d{10}$`, got)
+			assert.True(t, casdoor.IsValidUsername(got), "%q must satisfy Casdoor's rule", got)
+		})
+	}
+}

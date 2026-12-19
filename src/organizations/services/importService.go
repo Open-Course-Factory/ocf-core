@@ -462,7 +462,7 @@ func (s *importService) processUser(user *dto.UserImportRow, orgID uuid.UUID, ch
 
 	// Create user in Casdoor
 	newUser := casdoorsdk.User{
-		Name:              importedUsername(*user),
+		Name:              casdoor.NewUsername(user.FirstName, user.LastName, user.Email),
 		DisplayName:       fmt.Sprintf("%s %s", user.FirstName, user.LastName),
 		Email:             user.Email,
 		Password:          user.Password,
@@ -523,24 +523,6 @@ func (s *importService) processUser(user *dto.UserImportRow, orgID uuid.UUID, ch
 	}
 
 	return createdUser.Id, true, nil
-}
-
-// importedUsername derives the Casdoor username of an imported account.
-//
-// It used to be "First_Last_<unix>" verbatim, and Casdoor refused any class
-// list carrying a space, an accent, an apostrophe or an empty first name in
-// those cells, with a message about separators the teacher could not act on.
-// casdoor.UsernameFrom owns Casdoor's rule; the email's local part stands in
-// when the name leaves nothing usable, and the timestamp keeps homonyms apart.
-func importedUsername(user dto.UserImportRow) string {
-	base := casdoor.UsernameFrom(user.FirstName, user.LastName)
-	if base == "" {
-		base = casdoor.UsernameFrom(strings.SplitN(user.Email, "@", 2)[0])
-	}
-	if base == "" {
-		base = "user"
-	}
-	return fmt.Sprintf("%s-%d", base, time.Now().Unix())
 }
 
 // addRolesToUser adds the default roles to an imported user in Casbin.

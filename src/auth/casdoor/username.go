@@ -1,8 +1,10 @@
 package casdoor
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"soli/formations/src/utils"
 )
@@ -23,4 +25,18 @@ func UsernameFrom(parts ...string) string {
 // "-" or "_" separators, none at either end.
 func IsValidUsername(name string) bool {
 	return validUsername.MatchString(name)
+}
+
+// NewUsername names an account the platform creates without asking for a
+// username (self-signup, import): the name, else the email's local part, else
+// "user", then the creation's unix seconds, which keep homonyms apart.
+func NewUsername(firstName, lastName, email string) string {
+	base := UsernameFrom(firstName, lastName)
+	if base == "" {
+		base = UsernameFrom(strings.SplitN(email, "@", 2)[0])
+	}
+	if base == "" {
+		base = "user"
+	}
+	return fmt.Sprintf("%s-%d", base, time.Now().Unix())
 }
