@@ -746,6 +746,28 @@ func TestLabRun_PortExposure_RefusedOnEveryMachineOfALabThatForbidsIt(t *testing
 	}
 }
 
+// A plan without exposed ports may still publish one of a server-trial lab
+// that allows it: the showcase lets a free learner try what the paid plans
+// give. Without the server trial, the plan refuses.
+func TestLabRun_PortExposure_AServerTrialLabPassesThePlan(t *testing.T) {
+	for trial, plansRefusal := range map[bool]bool{true: false, false: true} {
+		f := newLabRunFixture(t, true)
+		require.NoError(t, f.db.Create(&configModels.Feature{Key: terminalServices.PortExposureFeatureKey, Name: "x", Enabled: true}).Error)
+		require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).
+			Updates(map[string]any{"port_exposure_allowed": true, "server_trial": trial}).Error)
+		require.Equal(t, http.StatusOK, f.launch(t).Code)
+		require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("user_id = ?", f.learner).
+			Update("composed_features", `{"network":true}`).Error)
+		svc := terminalServices.NewTerminalTrainerService(f.db)
+
+		for name, terminal := range f.labTerminals(t) {
+			_, err := svc.CreateExposedPort(terminal.SessionID, 8080)
+			var planRefused *terminalServices.PlanDisabledError
+			assert.Equal(t, plansRefusal, stderrors.As(err, &planRefused), "trial=%v %s: %v", trial, name, err)
+		}
+	}
+}
+
 type consoleRecorder struct {
 	mockVerificationService
 	mu     sync.Mutex
