@@ -77,6 +77,9 @@ type PlanHealthFinding struct {
 	// MissingAxes names each budget at zero (zero_budget), as
 	// SubscriptionPlan.MissingBudgetAxes does.
 	MissingAxes []string `json:"missing_axes,omitempty"`
+	// Holders counts the live subscriptions and role mappings that still
+	// reference a deleted plan (dangling_plan_reference).
+	Holders int `json:"holders,omitempty"`
 }
 
 // PlanHealth is the report for one plan.
@@ -146,6 +149,7 @@ func checkPlanHealth(db *gorm.DB, quota QuotaService, plan *models.SubscriptionP
 			Code:     PlanHealthDanglingReference,
 			Severity: PlanHealthBlocking,
 			Detail:   fmt.Sprintf("%d live subscription(s) or role mapping(s) still reference this deleted plan", holders),
+			Holders:  holders,
 		})
 	}
 
