@@ -204,3 +204,43 @@ func TestUserSubscriptionToDTO_ExposesPaidDirectly(t *testing.T) {
 
 	assert.True(t, out.PaidDirectly)
 }
+
+// #703: an admin cannot stop a card subscription in Stripe from here, so
+// marking it replaced would keep charging the user for a plan they no longer
+// get. The card subscription stays active next to the assigned one; the
+// account page warns the user, who can stop it there.
+func TestAdminAssignSubscription_CardSubscription_KeepsItActive(t *testing.T) {
+	db := freshTestDB(t)
+	cardPlan := createTestPlan(t, "Card Plan", 1200)
+	assignedPlan := createTestPlan(t, "Assigned Plan", 0)
+	svc := services.NewSubscriptionService(db)
+
+	userID := uuid.New().String()
+	stripeSubID := "sub_card_" + uuid.NewString()
+	cardSub := &models.UserSubscription{
+		UserID:               userID,
+		SubscriptionPlanID:   cardPlan.ID,
+		SubscriptionType:     "personal",
+		StripeSubscriptionID: &stripeSubID,
+		Status:               "active",
+		CurrentPeriodStart:   time.Now(),
+		CurrentPeriodEnd:     time.Now().AddDate(0, 1, 0),
+	}
+	require.NoError(t, db.Create(cardSub).Error)
+
+	assigned, err := svc.AdminAssignSubscription(userID, assignedPlan.ID, 0, "admin-test-user")
+	require.NoError(t, err)
+
+	var storedCard models.UserSubscription
+	require.NoError(t, db.First(&storedCard, "id = ?", cardSub.ID).Error)
+	assert.Equal(t, "active", storedCard.Status, "the card subscription keeps running")
+	assert.Nil(t, storedCard.CancelledAt)
+
+	all, err := svc.GetAllActiveUserSubscriptions(userID)
+	require.NoError(t, err)
+	var ids []uuid.UUID
+	for _, sub := range all {
+		ids = append(ids, sub.ID)
+	}
+	assert.ElementsMatch(t, []uuid.UUID{cardSub.ID, assigned.ID}, ids)
+}

@@ -531,16 +531,18 @@ func (ss *subscriptionService) AdminAssignSubscription(userID string, planID uui
 		// subscription in place alongside the newly assigned one, and
 		// GetPrimaryUserSubscription resolves by plan priority — so the superseded
 		// plan could keep winning after an admin had reassigned the user.
-		var existingSub models.UserSubscription
-		findErr := tx.Scopes(models.ScopeEntitling).Where("user_id = ?", userID).First(&existingSub).Error
-		if findErr == nil {
-			// Cancel the existing subscription before assigning the new one
-			existingSub.Status = "replaced"
-			now := time.Now()
-			existingSub.CancelledAt = &now
-			if err := tx.Save(&existingSub).Error; err != nil {
-				return fmt.Errorf("failed to cancel existing subscription: %w", err)
-			}
+		//
+		// A card subscription (Stripe-backed) is left running (#703): marking it
+		// replaced here would not stop it in Stripe, so the user would keep paying
+		// for a plan they no longer get. The account page warns the user, who
+		// stops it with the usual cancel flow.
+		replaceErr := tx.Model(&models.UserSubscription{}).
+			Scopes(models.ScopeEntitling).
+			Where("user_id = ?", userID).
+			Where("stripe_subscription_id IS NULL OR stripe_subscription_id = ''").
+			Updates(map[string]any{"status": "replaced", "cancelled_at": time.Now()}).Error
+		if replaceErr != nil {
+			return fmt.Errorf("failed to cancel existing subscription: %w", replaceErr)
 		}
 
 		now := time.Now()
