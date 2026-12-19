@@ -201,7 +201,7 @@ func createUserIntoCasdoor(generatedUsername string, userCreateDTO dto.CreateUse
 	properties["tos_version"] = userCreateDTO.TosVersion
 
 	user1 := casdoorsdk.User{
-		Name:              userCreateDTO.UserName,
+		Name:              casdoor.NewUsername(userCreateDTO.FirstName, userCreateDTO.LastName, userCreateDTO.Email),
 		DisplayName:       userCreateDTO.DisplayName,
 		Email:             userCreateDTO.Email,
 		Password:          userCreateDTO.Password,

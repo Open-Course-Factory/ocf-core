@@ -151,15 +151,15 @@ func SetupRoles() {
 	}{
 		{
 			name:  "student",
-			users: []string{orgName + "/1_st", orgName + "/2_st", orgName + "/3_st", orgName + "/4_st"},
+			users: casdoorNames(orgName, "1.student@test.com", "2.student@test.com", "3.student@test.com", "4.student@test.com"),
 		},
 		{
 			name:  "supervisor",
-			users: []string{orgName + "/1_sup", orgName + "/2_sup"},
+			users: casdoorNames(orgName, "1.supervisor@test.com", "2.supervisor@test.com"),
 		},
 		{
 			name:  "administrator",
-			users: []string{orgName + "/1_sup"},
+			users: casdoorNames(orgName, "1.supervisor@test.com"),
 		},
 	}
 
@@ -195,6 +195,18 @@ func SetupRoles() {
 	log.Println("Permissions configurées pour les rôles")
 }
 
+// casdoorNames gives the "org/name" a Casdoor role lists for each email:
+// sign-up names accounts itself (casdoor.NewUsername).
+func casdoorNames(orgName string, emails ...string) []string {
+	names := make([]string, 0, len(emails))
+	for _, email := range emails {
+		if user, err := casdoorsdk.GetUserByEmail(email); err == nil && user != nil {
+			names = append(names, orgName+"/"+user.Name)
+		}
+	}
+	return names
+}
+
 func SetupUsers() {
 	userService := services.NewUserService(
 		services.NewCasdoorUserClient(),
@@ -203,24 +215,24 @@ func SetupUsers() {
 	tosTime := time.Now().UTC().Format(time.RFC3339)
 	tosVersion := "2025-01-01"
 
-	_, err := userService.AddUser(dto.CreateUserInput{UserName: "1_st", DisplayName: "1 Student", Email: "1.student@test.com", Password: "test", FirstName: "Student", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Student", Email: "1.student@test.com", Password: "test", FirstName: "Student", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{UserName: "2_st", DisplayName: "2 Student", Email: "2.student@test.com", Password: "test", FirstName: "Student", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Student", Email: "2.student@test.com", Password: "test", FirstName: "Student", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{UserName: "3_st", DisplayName: "3 Student", Email: "3.student@test.com", Password: "test", FirstName: "Student", LastName: "3", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "3 Student", Email: "3.student@test.com", Password: "test", FirstName: "Student", LastName: "3", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
-	_, err = userService.AddUser(dto.CreateUserInput{UserName: "4_st", DisplayName: "4 Student", Email: "4.student@test.com", Password: "test", FirstName: "Student", LastName: "4", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	_, err = userService.AddUser(dto.CreateUserInput{DisplayName: "4 Student", Email: "4.student@test.com", Password: "test", FirstName: "Student", LastName: "4", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
 
-	supervisor, err := userService.AddUser(dto.CreateUserInput{UserName: "1_sup", DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	supervisor, err := userService.AddUser(dto.CreateUserInput{DisplayName: "1 Supervisor", Email: "1.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "1", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
@@ -228,7 +240,7 @@ func SetupUsers() {
 	if _, err = casdoor.Enforcer.AddGroupingPolicy(supervisor.Id.String(), "administrator"); err != nil {
 		log.Fatal(err.Error())
 	}
-	supervisor, err = userService.AddUser(dto.CreateUserInput{UserName: "2_sup", DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
+	supervisor, err = userService.AddUser(dto.CreateUserInput{DisplayName: "2 Supervisor", Email: "2.supervisor@test.com", Password: "test", FirstName: "Supervisor", LastName: "2", TosAcceptedAt: tosTime, TosVersion: tosVersion})
 	if err != nil {
 		log.Fatal(err.Error())
 	}
