@@ -1225,10 +1225,10 @@ func (ss *stripeService) handleSubscriptionUpdated(event *stripe.Event) error {
 		}
 	}
 
-	// CRITICAL: Terminate terminals if subscription is being cancelled
+	// CRITICAL: end the user's terminals if the subscription is being cancelled,
+	// unless another subscription still entitles them
 	if isBeingCancelled {
-		utils.Info("Terminating all active terminals for user %s due to subscription cancellation", userSub.UserID)
-		if err := TerminateUserTerminals(ss.db, userSub.UserID, nil); err != nil {
+		if err := terminateUserTerminalsUnlessStillEntitled(ss.db, userSub.UserID, userSub.ID); err != nil {
 			utils.Error("Failed to terminate terminals for user %s: %v", userSub.UserID, err)
 			// Don't fail webhook processing if terminal termination fails
 		}
