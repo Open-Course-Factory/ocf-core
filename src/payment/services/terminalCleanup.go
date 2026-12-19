@@ -4,6 +4,7 @@ package services
 import (
 	"fmt"
 	organizationModels "soli/formations/src/organizations/models"
+	"soli/formations/src/payment/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalRepo "soli/formations/src/terminalTrainer/repositories"
 	"soli/formations/src/utils"
@@ -100,4 +101,24 @@ func TerminateOrganizationMemberTerminals(db *gorm.DB, orgID uuid.UUID) {
 			// Continue with other members — don't let one failure block the rest
 		}
 	}
+}
+
+// terminateUserTerminalsUnlessStillEntitled ends the user's terminals when the
+// subscription endingSubID stops, unless another subscription still entitles
+// them. A card plan stopped next to a plan paid directly (#703) must not take
+// the user's running machines with it.
+func terminateUserTerminalsUnlessStillEntitled(db *gorm.DB, userID string, endingSubID uuid.UUID) error {
+	var stillEntitling int64
+	err := db.Model(&models.UserSubscription{}).
+		Scopes(models.ScopeEntitling).
+		Where("user_id = ? AND id <> ?", userID, endingSubID).
+		Count(&stillEntitling).Error
+	if err != nil {
+		return fmt.Errorf("failed to count the user's other subscriptions: %w", err)
+	}
+	if stillEntitling > 0 {
+		utils.Info("User %s keeps another subscription: terminals stay", userID)
+		return nil
+	}
+	return TerminateUserTerminals(db, userID, nil)
 }
