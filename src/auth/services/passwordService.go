@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"soli/formations/src/utils"
-
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 )
 
@@ -18,12 +16,9 @@ func NewPasswordService() *PasswordService {
 
 // SetUserPassword updates a user's password using Casdoor's SetPassword API.
 // oldPassword is empty for password resets and required for user-initiated changes.
+// Callers check newPassword with utils.ValidatePassword first, before any
+// other side effect such as consuming a reset token.
 func (s *PasswordService) SetUserPassword(userID, oldPassword, newPassword string) error {
-	// Validate new password strength
-	if err := utils.ValidatePassword(newPassword); err != nil {
-		return err
-	}
-
 	// Get user from Casdoor to get owner and name
 	user, err := casdoorsdk.GetUserByUserId(userID)
 	if err != nil {

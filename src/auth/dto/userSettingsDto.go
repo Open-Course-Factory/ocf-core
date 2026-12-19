@@ -41,12 +41,12 @@ type EditUserSettingsInput struct {
 // ChangePasswordInput for password change endpoint
 type ChangePasswordInput struct {
 	CurrentPassword string `json:"current_password" binding:"required"`
-	NewPassword     string `json:"new_password" binding:"required,min=8"`
+	NewPassword     string `json:"new_password" binding:"required"`
 	ConfirmPassword string `json:"confirm_password" binding:"required"`
 }
 
 // ForceChangePasswordInput for forced password reset (no current password required)
 type ForceChangePasswordInput struct {
-	NewPassword     string `json:"new_password" binding:"required,min=8"`
+	NewPassword     string `json:"new_password" binding:"required"`
 	ConfirmPassword string `json:"confirm_password" binding:"required"`
 }
