@@ -64,15 +64,13 @@ const axisImbalanceRatio = 2
 type PlanHealthFinding struct {
 	Code     string `json:"code"`
 	Severity string `json:"severity"`
-	// Detail carries the numbers a reader needs to act — which axis, how many
-	// sessions, how many subscribers — in the platform's language rather than
-	// the reader's. The front end writes the sentence from Code; this fills in
-	// what it cannot know.
+	// Detail says the same as the fields below, as one English phrase, for
+	// logs and for fronts that predate those fields.
 	Detail string `json:"detail,omitempty"`
 
-	// The same numbers as Detail, as data, so a front end can write the whole
-	// sentence in the reader's language. Each is set only by the finding that
-	// needs it.
+	// The numbers a reader needs to act, as data: the front end writes the
+	// whole sentence from Code and these, in the reader's language. Each is
+	// set only by the finding that needs it.
 
 	// MissingAxes names each budget at zero (zero_budget), as
 	// SubscriptionPlan.MissingBudgetAxes does.
@@ -80,6 +78,12 @@ type PlanHealthFinding struct {
 	// Holders counts the live subscriptions and role mappings that still
 	// reference a deleted plan (dangling_plan_reference).
 	Holders int `json:"holders,omitempty"`
+	// Size is the reference size an axis imbalance is measured at, and
+	// SessionsByCPU / SessionsByMemory how many whole sessions of it each
+	// budget affords (axis_imbalance).
+	Size             string `json:"size,omitempty"`
+	SessionsByCPU    int    `json:"sessions_by_cpu,omitempty"`
+	SessionsByMemory int    `json:"sessions_by_memory,omitempty"`
 }
 
 // PlanHealth is the report for one plan.
@@ -258,6 +262,9 @@ func axisImbalanceFinding(plan *models.SubscriptionPlan) (PlanHealthFinding, boo
 			Detail: fmt.Sprintf(
 				"at size %s: %d session(s) by CPU, %d by memory — %s binds",
 				key, byCPU, byMem, binding),
+			Size:             key,
+			SessionsByCPU:    byCPU,
+			SessionsByMemory: byMem,
 		}, true
 	}
 
