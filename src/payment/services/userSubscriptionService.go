@@ -526,16 +526,15 @@ func (ss *subscriptionService) AdminAssignSubscription(userID string, planID uui
 	var subscription *models.UserSubscription
 
 	err = ss.db.Transaction(func(tx *gorm.DB) error {
-		// Replace whatever subscription still grants the user access, not just an
-		// 'active' one. Checking for 'active' alone left a past_due or trialing
-		// subscription in place alongside the newly assigned one, and
-		// GetPrimaryUserSubscription resolves by plan priority — so the superseded
-		// plan could keep winning after an admin had reassigned the user.
+		// Replace every subscription without a Stripe link that still grants the
+		// user access, not just an 'active' one: a past_due one left in place could
+		// keep winning plan resolution after an admin had reassigned the user.
 		//
 		// A card subscription (Stripe-backed) is left running (#703): marking it
 		// replaced here would not stop it in Stripe, so the user would keep paying
 		// for a plan they no longer get. The account page warns the user, who
-		// stops it with the usual cancel flow.
+		// stops it with the usual cancel flow. The assigned subscription is the
+		// newest, so GetActiveUserSubscription (effective plan, role sync) picks it.
 		replaceErr := tx.Model(&models.UserSubscription{}).
 			Scopes(models.ScopeEntitling).
 			Where("user_id = ?", userID).
