@@ -201,3 +201,24 @@ func TestSessionInfo_SaysWhetherTheRunCanContinueOnServers(t *testing.T) {
 		assert.Equal(t, false, f.canContinueOnServers(t))
 	})
 }
+
+// A browser-only plan gives no server to go on on: the move is refused with
+// the reason that offers another computer or a paid plan, and nothing is
+// built on the servers.
+func TestContinueOnServers_BrowserOnlyPlanIsRefused(t *testing.T) {
+	f := newBothRuntimesLab(t)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("local_machines", paymentModels.LocalMachinesBrowserOnly).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	browserRun := f.learnersRun(t)
+	require.Equal(t, models.ScenarioMachineLocal, browserRun.Machine)
+
+	w := f.continueOnServers(t, f.learner, browserRun)
+
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "needs_paid_plan_or_device", body["reason"])
+	assert.Empty(t, f.tt.labBodies, "nothing built on the servers")
+	assert.Equal(t, models.ScenarioMachineLocal, f.learnersRun(t).Machine)
+}
