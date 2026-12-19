@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"time"
 
@@ -431,6 +432,15 @@ func (c *terminalComposer) prepareComposedSession(userID string, input dto.Creat
 
 	if err := CheckCompositionAllowed(options, input.Size, input.Features); err != nil {
 		return input, nil, err
+	}
+	// After the plan check, which refuses inbound to every request: only a
+	// server-trial run asks for it (InboundOnly).
+	if input.InboundOnly {
+		input.Features = maps.Clone(input.Features)
+		if input.Features == nil {
+			input.Features = map[string]bool{}
+		}
+		input.Features[inboundFeatureKey] = true
 	}
 
 	// Custom startup packages install at container boot via cloud-init, which
