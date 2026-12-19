@@ -318,8 +318,9 @@ func (s *exposedPortService) GetActiveExposedPortsForTraefik() ([]models.Exposed
 }
 
 // checkExposureAllowed is the one gate for both the create and the list
-// path: the plan must carry PortExposureEnabled, and if the terminal is
-// running a scenario, that scenario must allow exposure too.
+// path: the plan must carry PortExposureEnabled (or the terminal run a
+// server-trial lab, exposurePlan), and if the terminal is running a scenario,
+// that scenario must allow exposure too.
 func (s *exposedPortService) checkExposureAllowed(terminal *models.Terminal) error {
 	if !s.portExposureEnabled() {
 		return &FeatureDisabledError{}
@@ -336,27 +337,35 @@ func (s *exposedPortService) checkExposureAllowed(terminal *models.Terminal) err
 // belongs to the scenarios package (OpenSessionStatuses), as in
 // terminalLifecycleService.
 func (s *exposedPortService) checkScenarioAllowsExposure(terminal *models.Terminal) error {
-	runSessions, err := models.RunSessionIDs(s.db, terminal.SessionID)
-	if err != nil {
-		return fmt.Errorf("failed to read the terminal's lab run: %w", err)
-	}
-	var disallowed int64
-	err = s.db.Table("scenario_sessions").
-		Joins("JOIN scenarios ON scenarios.id = scenario_sessions.scenario_id").
-		Where("scenario_sessions.terminal_session_id IN ? AND scenario_sessions.user_id = ? AND scenario_sessions.status IN ? AND scenarios.port_exposure_allowed = ?",
-			runSessions, terminal.UserID, scenarioModels.OpenSessionStatuses, false).
-		Count(&disallowed).Error
+	disallowed, err := s.runsOpenLabWhere(terminal, "scenarios.port_exposure_allowed = ?", false)
 	if err != nil {
 		return fmt.Errorf("failed to check scenario exposure policy: %w", err)
 	}
-	if disallowed > 0 {
+	if disallowed {
 		return &ScenarioDisallowsError{}
 	}
 	return nil
 }
 
+// runsOpenLabWhere is whether the terminal's own user has an open run on this
+// terminal (or its lab run) of a scenario matching the condition.
+func (s *exposedPortService) runsOpenLabWhere(terminal *models.Terminal, condition string, value any) (bool, error) {
+	runSessions, err := models.RunSessionIDs(s.db, terminal.SessionID)
+	if err != nil {
+		return false, fmt.Errorf("failed to read the terminal's lab run: %w", err)
+	}
+	var n int64
+	err = s.db.Table("scenario_sessions").
+		Joins("JOIN scenarios ON scenarios.id = scenario_sessions.scenario_id").
+		Where("scenario_sessions.terminal_session_id IN ? AND scenario_sessions.user_id = ? AND scenario_sessions.status IN ?",
+			runSessions, terminal.UserID, scenarioModels.OpenSessionStatuses).
+		Where(condition, value).
+		Count(&n).Error
+	return n > 0, err
+}
+
 // checkPlanAllowsExposure resolves the plan the session was launched under
-// and requires PortExposureEnabled. A terminal predating SubscriptionPlanID,
+// and requires PortExposureEnabled, or a server-trial lab (exposurePlan). A terminal predating SubscriptionPlanID,
 // or one whose plan no longer resolves, is treated as not entitled — this is
 // a newly opt-in capability, so the safe default on ambiguity is "off", not
 // "on".
@@ -366,8 +375,10 @@ func (s *exposedPortService) checkPlanAllowsExposure(terminal *models.Terminal) 
 }
 
 // exposurePlan loads the plan a terminal runs under and refuses exposure
-// unless it carries PortExposureEnabled. A terminal predating
-// SubscriptionPlanID, or whose plan cannot be loaded, is refused too.
+// unless it carries PortExposureEnabled, or the terminal runs a server-trial
+// lab (Scenario.ServerTrial), the showcase of what the paid plans give. A
+// terminal predating SubscriptionPlanID, or whose plan cannot be loaded, is
+// refused too.
 func (s *exposedPortService) exposurePlan(terminal *models.Terminal) (*paymentModels.SubscriptionPlan, error) {
 	if terminal.SubscriptionPlanID == nil {
 		return nil, &PlanDisabledError{}
@@ -377,7 +388,14 @@ func (s *exposedPortService) exposurePlan(terminal *models.Terminal) (*paymentMo
 		utils.Warn("exposurePlan: failed to load plan %s for session %s: %v", terminal.SubscriptionPlanID.String(), terminal.SessionID, err)
 		return nil, &PlanDisabledError{}
 	}
-	if !plan.PortExposureEnabled {
+	if plan.PortExposureEnabled {
+		return &plan, nil
+	}
+	trial, err := s.runsOpenLabWhere(terminal, "scenarios.server_trial = ?", true)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check for a server-trial lab: %w", err)
+	}
+	if !trial {
 		return nil, &PlanDisabledError{}
 	}
 	return &plan, nil
