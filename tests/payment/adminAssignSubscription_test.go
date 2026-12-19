@@ -244,3 +244,33 @@ func TestAdminAssignSubscription_CardSubscription_KeepsItActive(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []uuid.UUID{cardSub.ID, assigned.ID}, ids)
 }
+
+// #703: the card subscription stays next to the assigned one, yet the user gets
+// the assigned plan even when the card plan ranks higher: the effective plan
+// and role sync read the newest entitling subscription.
+func TestAdminAssignSubscription_CardSubscriptionOnHigherPlan_AssignedPlanStillApplies(t *testing.T) {
+	db := freshTestDB(t)
+	cardPlan := createTestPlan(t, "Higher Card Plan", 4900)
+	require.NoError(t, db.Model(cardPlan).Update("priority", 100).Error)
+	assignedPlan := createTestPlan(t, "Lower Assigned Plan", 0)
+	svc := services.NewSubscriptionService(db)
+
+	userID := uuid.New().String()
+	stripeSubID := "sub_card_" + uuid.NewString()
+	require.NoError(t, db.Create(&models.UserSubscription{
+		UserID:               userID,
+		SubscriptionPlanID:   cardPlan.ID,
+		SubscriptionType:     "personal",
+		StripeSubscriptionID: &stripeSubID,
+		Status:               "active",
+		CurrentPeriodStart:   time.Now(),
+		CurrentPeriodEnd:     time.Now().AddDate(0, 1, 0),
+	}).Error)
+
+	assigned, err := svc.AdminAssignSubscription(userID, assignedPlan.ID, 0, "admin-test-user")
+	require.NoError(t, err)
+
+	active, err := svc.GetActiveUserSubscription(userID)
+	require.NoError(t, err)
+	assert.Equal(t, assigned.ID, active.ID)
+}
