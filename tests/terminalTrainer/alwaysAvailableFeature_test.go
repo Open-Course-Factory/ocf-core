@@ -117,3 +117,18 @@ func TestComputeSessionOptions_NilPlanRefusesPlanGatedFeaturesInsteadOfPanicking
 	assert.True(t, featureOption(t, opts, "effects").Allowed,
 		"a feature that needs no plan and no image support stays available")
 }
+
+// inbound is always available on every image, yet no plan offers it: only a
+// server-trial lab run gets it, after the plan check (InboundOnly). A person
+// asking for it in the machines menu is refused, even on a plan with network.
+func TestComputeSessionOptions_InboundIsNeverOffered(t *testing.T) {
+	distro, sizes, features := debianLikeCatalog()
+	features = append(features, dto.TTFeature{Key: "inbound", Name: "Inbound Only", AlwaysAvailable: true})
+
+	opts := services.ComputeSessionOptions(distro, sizes, features, networkEnabledPlan())
+
+	inbound := featureOption(t, opts, "inbound")
+	assert.False(t, inbound.Allowed)
+	assert.Equal(t, "plan_disabled", inbound.Reason)
+	require.Error(t, services.CheckCompositionAllowed(opts, "s", map[string]bool{"inbound": true}))
+}

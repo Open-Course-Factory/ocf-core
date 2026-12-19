@@ -118,3 +118,20 @@ func TestOrgImportJSON_ServerTrial_Answers403(t *testing.T) {
 	require.NoError(t, db.Model(&models.Scenario{}).Where("title = ?", "Org Showcase").Count(&n).Error)
 	assert.Zero(t, n)
 }
+
+// A server-trial run on a plan without network gets the inbound NIC: its
+// exposed port has an address to reach, and the machine still opens no
+// connection (tt-backend's feature inbound).
+func TestLaunchScenario_ServerTrialWithoutNetwork_AsksForTheInboundNIC(t *testing.T) {
+	db, userID, scenario, rec := localLaunchFixture(t, true, paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineIncus)
+	require.NoError(t, db.Model(scenario).Update("server_trial", true).Error)
+
+	w := launchWithBody(t, db, userID, map[string]any{"scenario_id": scenario.ID.String()})
+
+	require.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	features, _ := rec.gotBody["features"].(map[string]any)
+	assert.Equal(t, true, features["inbound"], "body=%v", rec.gotBody)
+	assert.NotEqual(t, true, features["network"])
+}
