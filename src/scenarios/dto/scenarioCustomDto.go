@@ -367,6 +367,10 @@ type SeedScenarioInput struct {
 	// PortExposureAllowed is a pointer so that absent keeps: a re-seed that
 	// does not mention it must not switch exposure off.
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty"`
+	// ServerTrial makes the lab the showcase a browser-only plan may run on a
+	// server (models.Scenario.ServerTrial); platform administrators only.
+	// Absent keeps on a re-seed.
+	ServerTrial *bool `json:"server_trial,omitempty"`
 	// Kind is course or challenge (models.ScenarioKind*). A pointer so that
 	// absent keeps on a re-seed, and absent on a new scenario means course.
 	Kind *string `json:"kind,omitempty"`
