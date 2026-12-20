@@ -837,9 +837,11 @@ func BackfillPaidDirectly(db *gorm.DB) {
 }
 
 // BackfillLabAuthoring gives LabAuthoringEnabled to every plan but the
-// default free one (#710): the flag arrives off, and every plan sold before it
-// wrote labs. Contract plans cost nothing on the platform and keep it, so the
-// rule is the free-plan election, never the price.
+// default free one and the bulk-purchasable seats (#710): the flag arrives
+// off, and every plan sold before it wrote labs. Contract plans cost nothing
+// on the platform and keep it, so the rule is never the price. A learner on a
+// seat their trainer bought gets no editor by a migration; an administrator
+// switches a seat plan on by hand if wanted.
 //
 // Seeds ONCE, like BackfillBulkPurchasableFromGroupManagement: any plan already
 // marked proves the seeding happened, so a plan an administrator switched off
@@ -857,7 +859,7 @@ func BackfillLabAuthoring(db *gorm.DB) {
 	}
 
 	res := db.Model(&paymentModels.SubscriptionPlan{}).
-		Where("is_default_free = ?", false).
+		Where("is_default_free = ? AND bulk_purchasable = ?", false, false).
 		Update("lab_authoring_enabled", true)
 	if res.Error != nil {
 		log.Printf("[MIGRATION] BackfillLabAuthoring failed: %v", res.Error)

@@ -87,13 +87,14 @@ func TestSubscriptionPlan_LabAuthoringPatchedEndToEnd(t *testing.T) {
 }
 
 // A fresh environment seeds the plans the startup backfill leaves in
-// production: every paid plan writes labs, the free one does not.
-func TestCatalogue_EveryPaidPlanWritesLabsAndTheFreeOneDoesNot(t *testing.T) {
+// production: every paid plan but the learner seats writes labs, the free one
+// does not.
+func TestCatalogue_EveryPaidPlanButSeatsWritesLabsAndTheFreeOneDoesNot(t *testing.T) {
 	paid, err := services.PaidCatalogue()
 	require.NoError(t, err)
 	require.NotEmpty(t, paid)
 	for _, plan := range paid {
-		assert.True(t, plan.LabAuthoringEnabled, plan.Name)
+		assert.Equal(t, !plan.BulkPurchasable, plan.LabAuthoringEnabled, plan.Name)
 	}
 	free, err := services.FreePlanTemplate()
 	require.NoError(t, err)
