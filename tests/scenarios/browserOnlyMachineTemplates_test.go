@@ -77,3 +77,20 @@ func TestMachineTemplateStartOptions_BrowserOnlyPlan_TemplateOfATrialDistributio
 	assert.Equal(t, template.ID.String(), options[0].TemplateID)
 	assert.True(t, options[0].Allowed, options[0].Reason)
 }
+
+func TestMachineTemplateStartSession_BrowserOnlyPlan_TemplateOfATrialDistributionStarts(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	makeBrowserOnly(t, db)
+	require.NoError(t, db.Model(&paymentModels.SubscriptionPlan{}).Where("1 = 1").Update("trial_distributions", `["ubuntu"]`).Error)
+	seedPersistenceUserKey(t, db, learner)
+	template := makeTemplate(t, db, "client", nil, true)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.Equal(t, 1, rec.calls, "the machine is started")
+}
