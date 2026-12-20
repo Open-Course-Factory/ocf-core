@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 
+	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -36,15 +37,16 @@ func ResolveStepText(db *gorm.DB, step models.ScenarioStep, locale string) StepT
 		Text:  step.TextContent,
 		Hint:  step.HintContent,
 	}
-	translation, ok := findStepTranslation(db, step.ID, locale)
-	if !ok {
-		return text
+	if translation, ok := findStepTranslation(db, step.ID, locale); ok {
+		applyStepTranslation(&text, translation)
 	}
+	return text
+}
 
+func applyStepTranslation(text *StepText, translation models.ScenarioStepTranslation) {
 	overlay(&text.Title, translation.Title)
 	overlay(&text.Text, translation.TextContent)
 	overlay(&text.Hint, translation.HintContent)
-	return text
 }
 
 // StepHints returns the progressive hints a learner reveals on a step, in the
@@ -155,24 +157,94 @@ func ScenarioTextByLocale(db *gorm.DB, scenario models.Scenario) (map[string]dto
 		return nil, err
 	}
 
-	var rows []models.ScenarioTranslation
-	if err := db.Where("scenario_id = ?", scenario.ID).Find(&rows).Error; err != nil {
+	// The rows are read in one query rather than per locale, because this runs
+	// over the whole catalogue.
+	translations, err := LoadScenarioTranslations(db, []uuid.UUID{scenario.ID}, locales)
+	if err != nil {
 		return nil, err
 	}
-	byLocale := make(map[string]models.ScenarioTranslation, len(rows))
-	for _, row := range rows {
-		byLocale[row.Locale] = row
-	}
-
 	text := make(map[string]dto.ScenarioText, len(locales))
 	for _, locale := range locales {
-		prose := ScenarioProse{Title: scenario.Title, Description: scenario.Description}
-		if translation, ok := byLocale[locale]; ok {
-			applyScenarioTranslation(&prose, translation)
-		}
-		// The card shows two of the four; the rows are read in one query here
-		// rather than per locale, because this runs over the whole catalogue.
-		text[locale] = dto.ScenarioText{Title: prose.Title, Description: prose.Description}
+		text[locale] = translations.Text(scenario, locale)
 	}
 	return text, nil
+}
+
+// ScenarioTranslations are the translation rows of a list's scenarios, read
+// in one query, so a list shows each lab's title and description in a
+// language without asking once per lab.
+type ScenarioTranslations map[scenarioLocale]models.ScenarioTranslation
+
+type scenarioLocale struct {
+	scenarioID uuid.UUID
+	locale     string
+}
+
+// LoadScenarioTranslations reads the translations of scenarioIDs into locales.
+// None to read, nothing asked.
+func LoadScenarioTranslations(db *gorm.DB, scenarioIDs []uuid.UUID, locales []string) (ScenarioTranslations, error) {
+	translations := ScenarioTranslations{}
+	if len(scenarioIDs) == 0 || len(locales) == 0 {
+		return translations, nil
+	}
+	var rows []models.ScenarioTranslation
+	if err := db.Where("scenario_id IN ? AND locale IN ?", scenarioIDs, locales).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		translations[scenarioLocale{row.ScenarioID, row.Locale}] = row
+	}
+	return translations, nil
+}
+
+// Text is scenario's title and description in locale, by the rule of
+// ResolveScenarioText: its own wording where the translation has none, and
+// for a locale it is not translated into.
+func (t ScenarioTranslations) Text(scenario models.Scenario, locale string) dto.ScenarioText {
+	prose := ScenarioProse{Title: scenario.Title, Description: scenario.Description}
+	if translation, ok := t[scenarioLocale{scenario.ID, locale}]; ok {
+		applyScenarioTranslation(&prose, translation)
+	}
+	return dto.ScenarioText{Title: prose.Title, Description: prose.Description}
+}
+
+// Title is the title of the lab scenarioID, whose own title is ownTitle, in
+// locale, by the rule of Text: for a list that read the title alone.
+func (t ScenarioTranslations) Title(scenarioID uuid.UUID, ownTitle, locale string) string {
+	return t.Text(models.Scenario{BaseModel: entityManagementModels.BaseModel{ID: scenarioID}, Title: ownTitle}, locale).Title
+}
+
+// StepTranslations are the translation rows of many steps, read in one query,
+// for a view that shows the steps of several runs.
+type StepTranslations map[stepLocale]models.ScenarioStepTranslation
+
+type stepLocale struct {
+	stepID uuid.UUID
+	locale string
+}
+
+// LoadStepTranslations reads the translations of stepIDs into locales. None to
+// read, nothing asked.
+func LoadStepTranslations(db *gorm.DB, stepIDs []uuid.UUID, locales []string) (StepTranslations, error) {
+	translations := StepTranslations{}
+	if len(stepIDs) == 0 || len(locales) == 0 {
+		return translations, nil
+	}
+	var rows []models.ScenarioStepTranslation
+	if err := db.Where("step_id IN ? AND locale IN ?", stepIDs, locales).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		translations[stepLocale{row.StepID, row.Locale}] = row
+	}
+	return translations, nil
+}
+
+// Text is step's prose in locale, by the rule of ResolveStepText.
+func (t StepTranslations) Text(step models.ScenarioStep, locale string) StepText {
+	text := StepText{Title: step.Title, Text: step.TextContent, Hint: step.HintContent}
+	if translation, ok := t[stepLocale{step.ID, locale}]; ok {
+		applyStepTranslation(&text, translation)
+	}
+	return text
 }
