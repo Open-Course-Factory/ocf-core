@@ -428,9 +428,11 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 // machineBlockReason is the block reason of a run services.RunMachine
 // refuses, "" for an error that is no refusal.
 func machineBlockReason(err error) string {
-	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrLabRunNeedsContainers) ||
-		stderrors.Is(err, services.ErrMachineNeedsServer) {
+	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrLabRunNeedsContainers) {
 		return blockReasonNeedsContainer
+	}
+	if stderrors.Is(err, services.ErrMachineNeedsServer) {
+		return blockReasonMachineNeedsServer
 	}
 	if stderrors.Is(err, services.ErrExamNeedsServer) {
 		return blockReasonExamNeedsServer
@@ -468,6 +470,9 @@ const (
 	blockReasonNeedsContainer = "needs_container"
 	// A Local lab with an exam (services.ErrExamNeedsServer).
 	blockReasonExamNeedsServer = "exam_needs_server"
+	// A Local lab with a virtual machine or a machine with extra disks
+	// (services.ErrMachineNeedsServer).
+	blockReasonMachineNeedsServer = "machine_needs_server"
 	// A Local lab for a learner whose organization requires server runs
 	// (services.ErrServerRunsRequired).
 	blockReasonServersRequired = "servers_required"
