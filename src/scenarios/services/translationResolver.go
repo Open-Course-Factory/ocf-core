@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 
+	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -204,4 +205,10 @@ func (t ScenarioTranslations) Text(scenario models.Scenario, locale string) dto.
 		applyScenarioTranslation(&prose, translation)
 	}
 	return dto.ScenarioText{Title: prose.Title, Description: prose.Description}
+}
+
+// Title is the title of the lab scenarioID, whose own title is ownTitle, in
+// locale, by the rule of Text: for a list that read the title alone.
+func (t ScenarioTranslations) Title(scenarioID uuid.UUID, ownTitle, locale string) string {
+	return t.Text(models.Scenario{BaseModel: entityManagementModels.BaseModel{ID: scenarioID}, Title: ownTitle}, locale).Title
 }

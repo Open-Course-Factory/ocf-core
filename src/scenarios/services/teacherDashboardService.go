@@ -151,6 +151,23 @@ type TeacherDashboardService struct {
 	sessionRepo     *repositories.ScenarioSessionRepository
 	terminalService ttServices.TerminalTrainerService
 	sessionService  *ScenarioSessionService
+	// locale is the language the labs it lists are titled in (InLocale); ""
+	// keeps their own titles.
+	locale string
+}
+
+// InLocale is the service listing labs with their title in locale, where a
+// translation has one.
+func (s *TeacherDashboardService) InLocale(locale string) *TeacherDashboardService {
+	localised := *s
+	localised.locale = locale
+	return &localised
+}
+
+// labTranslations are the translations of scenarioIDs into the locale the
+// service lists labs in.
+func (s *TeacherDashboardService) labTranslations(scenarioIDs []uuid.UUID) (ScenarioTranslations, error) {
+	return LoadScenarioTranslations(s.db, scenarioIDs, []string{s.locale})
 }
 
 // NewTeacherDashboardService creates a new teacher dashboard service
