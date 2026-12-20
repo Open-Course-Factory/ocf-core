@@ -178,3 +178,67 @@ func TestGetSessionOptions_BrowserOnlyPlan_TrialDistributionKeepsThePlansVerdict
 		assert.True(t, size.Allowed, "%s: %s", size.Key, size.Reason)
 	}
 }
+
+// seedFreePlanForUser is the free plan as staging has it: browser only, with
+// ubuntu-24.04 (the stub's distribution) as its trial distribution, and the
+// budget of one XS machine.
+func seedFreePlanForUser(t *testing.T, userID string) {
+	t.Helper()
+	planID := seedBudgetPlanForUser(t, userID, 500, 256)
+	require.NoError(t, sharedTestDB.Model(&paymentModels.SubscriptionPlan{}).Where("id = ?", planID).Updates(map[string]any{
+		"local_machines": paymentModels.LocalMachinesBrowserOnly, "trial_distributions": `["ubuntu-24.04"]`,
+	}).Error)
+}
+
+// On a trial distribution the free plan's budget still decides, as on any
+// plan: the options say how many of each size fit (remaining_count), XS one,
+// bigger none.
+func TestGetSessionOptions_FreePlan_TrialDistributionFitsOneXSOnly(t *testing.T) {
+	ttServer := startComposedTTBackendStub(t)
+	defer ttServer.Close()
+	t.Setenv("TERMINAL_TRAINER_URL", ttServer.URL)
+	t.Setenv("TERMINAL_TRAINER_ADMIN_KEY", "test-admin-key")
+	t.Setenv("TERMINAL_TRAINER_API_VERSION", "1.0")
+	freshTestDB(t)
+	userID := "free-plan-options-user"
+	seedFreePlanForUser(t, userID)
+
+	options := sessionOptionsFor(t, userID, "ubuntu-24.04")
+
+	remaining := map[string]int{}
+	for _, size := range options.AllowedSizes {
+		remaining[size.Key] = size.RemainingCount
+	}
+	assert.Equal(t, map[string]int{"XS": 1, "S": 0, "M": 0, "L": 0, "XL": 0}, remaining)
+}
+
+// The budget is enforced at start: an XL on the free plan's trial
+// distribution is refused with the structured budget answer, and nothing runs.
+func TestStartComposedSession_FreePlan_XLOnTheTrialDistributionRefused(t *testing.T) {
+	ttServer := startComposedTTBackendStub(t)
+	defer ttServer.Close()
+	t.Setenv("TERMINAL_TRAINER_URL", ttServer.URL)
+	t.Setenv("TERMINAL_TRAINER_ADMIN_KEY", "test-admin-key")
+	t.Setenv("TERMINAL_TRAINER_API_VERSION", "1.0")
+	freshTestDB(t)
+	userID := "free-plan-xl-user"
+	seedFreePlanForUser(t, userID)
+	_, err := createTestUserKey(sharedTestDB, userID)
+	require.NoError(t, err)
+	router := setupBudgetHTTPRouter(t, userID, terminalServices.NewTerminalTrainerService(sharedTestDB))
+
+	body, _ := json.Marshal(map[string]any{"distribution": "ubuntu-24.04", "size": "XL", "terms": "accepted"})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/terminals/start-composed-session", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
+	assert.Equal(t, "budget", payload["source"])
+	assert.Equal(t, "budget_exhausted", payload["reason"], "a composed session answers the coarse budget code")
+	var terminals int64
+	sharedTestDB.Model(&terminalModels.Terminal{}).Where("user_id = ?", userID).Count(&terminals)
+	assert.Zero(t, terminals)
+}
