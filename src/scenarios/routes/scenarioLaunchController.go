@@ -118,6 +118,7 @@ func (sc *scenarioLaunchController) GetMySessions(ctx *gin.Context) {
 // @Description Get scenarios assigned to the current user's groups or organizations. Admins see all scenarios.
 // @Tags scenarios
 // @Produce json
+// @Param Accept-Language header string false "The language of each lab's title and description (its first entry, e.g. fr); a lab not translated into it keeps its own wording"
 // @Success 200 {array} map[string]any
 // @Failure 500 {object} errors.APIError
 // @Router /scenario-sessions/available [get]
@@ -277,15 +278,23 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, orgID: orgID,
 		plan: resolvedPlan, assignedServers: assignedServers}
 
+	locale := requestLocale(ctx)
+	translations, translationErr := services.LoadScenarioTranslations(sc.db, scenarioIDs, []string{locale})
+	if translationErr != nil {
+		// Not fatal: the cards keep the labs' own wording.
+		slog.Warn("could not read the labs' translations", "locale", locale, "err", translationErr)
+	}
+
 	// Convert to enriched output with launchability info
 	output := make([]dto.AvailableScenarioOutput, 0, len(scenarios))
 	for _, s := range scenarios {
 		machine := s.MainTemplate()
+		text := translations.Text(s, locale)
 		item := dto.AvailableScenarioOutput{
 			ID:                   s.ID,
 			Name:                 s.Name,
-			Title:                s.Title,
-			Description:          s.Description,
+			Title:                text.Title,
+			Description:          text.Description,
 			Difficulty:           s.Difficulty,
 			EstimatedTimeMinutes: s.EstimatedTimeMinutes,
 			InstanceType:         machine.InstanceType,
