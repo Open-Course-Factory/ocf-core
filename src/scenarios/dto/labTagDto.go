@@ -28,3 +28,11 @@ type LabTagOutput struct {
 	Color    string    `json:"color"`
 	Position int       `json:"position"`
 }
+
+// LabTagRef is one of a lab's tags as a list draws it: its name in the
+// reader's language and its colour.
+type LabTagRef struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}

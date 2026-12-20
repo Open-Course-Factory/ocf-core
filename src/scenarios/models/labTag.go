@@ -1,6 +1,7 @@
 package models
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -87,4 +88,13 @@ func LabsCarryingTag(db *gorm.DB, key string) (int64, error) {
 	var count int64
 	err := db.Model(&Scenario{}).Where("tags LIKE ?", "%"+strconv.Quote(key)+"%").Count(&count).Error
 	return count, err
+}
+
+// Name is the tag's name in locale: English for "en", French for any other,
+// the other one when that one is empty.
+func (t LabTag) Name(locale string) string {
+	if locale == "en" {
+		return cmp.Or(t.NameEn, t.NameFr)
+	}
+	return cmp.Or(t.NameFr, t.NameEn)
 }
