@@ -5,6 +5,7 @@ package payment_tests
 // so the rule is the plan flag, never the price.
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -97,4 +98,30 @@ func TestCatalogue_EveryPaidPlanWritesLabsAndTheFreeOneDoesNot(t *testing.T) {
 	free, err := services.FreePlanTemplate()
 	require.NoError(t, err)
 	assert.False(t, free.LabAuthoringEnabled)
+}
+
+// GET /users/me/features carries CanAuthorLabs so the front opens the lab
+// editor exactly when the write routes would accept the user: in the
+// organization asked about, or across all of them without one.
+func TestUsersMeFeatures_SaysWhetherThePlanWritesLabs(t *testing.T) {
+	canAuthorLabs := func(w *httptest.ResponseRecorder) bool {
+		t.Helper()
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var resp struct {
+			CanAuthorLabs *bool `json:"can_author_labs"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		require.NotNil(t, resp.CanAuthorLabs, "can_author_labs is part of the contract")
+		return *resp.CanAuthorLabs
+	}
+	for _, writesLabs := range []bool{false, true} {
+		db := freshTestDB(t)
+		const userID = "features-author"
+		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Plan", Priority: 20, LabAuthoringEnabled: writesLabs})
+		createUserSubscription(t, db, userID, plan)
+		org := createTeamOrgWithoutSubscription(t, db, "features-org", userID)
+
+		assert.Equal(t, writesLabs, canAuthorLabs(getFeaturesInOrg(t, db, userID, org.ID)), "in the organization")
+		assert.Equal(t, writesLabs, canAuthorLabs(getFeatures(t, db, userID, "")), "without one")
+	}
 }
