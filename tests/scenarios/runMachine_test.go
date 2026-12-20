@@ -122,8 +122,9 @@ func TestScenarioMachine_BrowserOnlyWithSwitchOffRefusesEverything(t *testing.T)
 
 // A By account scenario the browser cannot take never falls back to a
 // container on a browser-only plan. Where another browser or a paid plan
-// would run it, the refusal offers both; the refusals that no browser lifts
-// keep their own error.
+// would run it, the refusal offers both; where only a paid plan would (what
+// the learner could fake in a browser), it offers that; the organization's
+// rule keeps its own error.
 func TestScenarioMachine_BrowserOnlyNeverFallsBackToAContainer(t *testing.T) {
 	cases := map[string]struct {
 		ctx  services.MachineContext
@@ -133,8 +134,8 @@ func TestScenarioMachine_BrowserOnlyNeverFallsBackToAContainer(t *testing.T) {
 		"machine needs a server":    {services.MachineContext{BrowserRefusal: models.LocalLabRunNeedsServer}, services.ErrNeedsPaidPlanOrDevice},
 		"no browser image":          {services.MachineContext{BrowserRefusal: models.LocalLabRunNoImage}, services.ErrNeedsPaidPlanOrDevice},
 		"browser cannot run it":     {services.MachineContext{LocalMachineUnavailable: "browser"}, services.ErrNeedsPaidPlanOrDevice},
-		"exam":                      {services.MachineContext{Exam: true}, services.ErrScenarioNeedsContainer},
-		"crash traps":               {services.MachineContext{CrashTraps: true}, services.ErrScenarioNeedsContainer},
+		"exam":                      {services.MachineContext{Exam: true}, services.ErrNeedsPaidPlan},
+		"crash traps":               {services.MachineContext{CrashTraps: true}, services.ErrNeedsPaidPlan},
 		"servers required":          {services.MachineContext{ServersRequired: true}, services.ErrServerRunsRequired},
 	}
 	for name, c := range cases {
