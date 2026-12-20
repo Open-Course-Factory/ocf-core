@@ -49,6 +49,9 @@ func TestSeed_PublicCatalogueMatchesTheDecidedOffer(t *testing.T) {
 	assert.Equal(t, 256, decouverte.MaxMemoryMB)
 	assert.False(t, decouverte.DataPersistenceEnabled)
 	assert.Equal(t, []string{"alpine"}, decouverte.TrialDistributions, "a free account still starts an Alpine machine on the servers")
+	assert.False(t, decouverte.PortExposureEnabled, "no public URL on the free tier")
+	assert.Equal(t, "Découvrez Labinux gratuitement : des labs qui tournent dans votre navigateur, sans rien installer. "+
+		"Les labs sur nos serveurs demandent une offre payante.", decouverte.Description)
 
 	solo := seededPlan(t, db, "Solo")
 	assert.EqualValues(t, 1190, solo.PriceAmount, "Solo is 11,90€/month, VAT included")
@@ -62,6 +65,8 @@ func TestSeed_PublicCatalogueMatchesTheDecidedOffer(t *testing.T) {
 	assert.True(t, solo.NetworkAccessEnabled)
 	assert.True(t, solo.DataPersistenceEnabled)
 	assert.False(t, solo.GroupManagementEnabled, "Solo runs no classrooms")
+	assert.True(t, solo.PortExposureEnabled, "Solo publishes a port at a public URL")
+	assert.Equal(t, 60, solo.PortExposureTTLMinutes)
 
 	formateur := seededPlan(t, db, "Formateur")
 	// 19,90 € and not the 39 € of the April offer: that 39 € priced a pay-per-session
@@ -75,6 +80,8 @@ func TestSeed_PublicCatalogueMatchesTheDecidedOffer(t *testing.T) {
 	assert.Equal(t, 480, formateur.MaxSessionDurationMinutes)
 	assert.True(t, formateur.GroupManagementEnabled, "Formateur is the classroom plan")
 	assert.True(t, formateur.SessionSupervisionEnabled, "supervision is a trainer capability")
+	assert.True(t, formateur.PortExposureEnabled, "Formateur publishes a port at a public URL")
+	assert.Equal(t, 60, formateur.PortExposureTTLMinutes)
 }
 
 // TestSeed_FormateurNoLongerCarriesThePerLicenceLadder: learners are sold as
