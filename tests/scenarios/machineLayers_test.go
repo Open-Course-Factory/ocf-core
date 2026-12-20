@@ -104,3 +104,29 @@ func TestLoneMachine_BootsItsTemplatesLayersInTheBrowserOnly(t *testing.T) {
 		}
 	}
 }
+
+// A lab whose machine boots k3s in the browser needs a device of two CPUs:
+// its card says so, so the page warns before launch. A lab without such a
+// layer, or one that would run in a container, says nothing.
+func TestGetAvailableScenarios_CardCarriesTheLocalMachineMinCPUs(t *testing.T) {
+	for name, c := range map[string]struct {
+		inTheBrowser bool
+		layers       string
+		want         any
+	}{
+		"k3s in the browser": {true, `["k3s"]`, float64(2)},
+		"no layer":           {true, ``, nil},
+		"k3s in a container": {false, `["k3s"]`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, userID, scenario, _ := localLaunchFixture(t, c.inTheBrowser, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
+			require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).
+				Update("machine_layers", c.layers).Error)
+
+			got := cards(t, db, userID)
+
+			require.Len(t, got, 1)
+			assert.Equal(t, c.want, got[0]["local_machine_min_cpus"])
+		})
+	}
+}

@@ -683,6 +683,10 @@ type AvailableScenarioOutput struct {
 	// run would go to a container. The card warns, or refuses a computer too
 	// small, with it.
 	LocalMachineMemoryMiB int `json:"local_machine_memory_mib,omitempty"`
+	// LocalMachineMinCPUs is the fewest CPUs the learner's device needs for
+	// that run, its machines' layers decide (services.LocalRunMinCPUs);
+	// absent for no minimum, or when a run would go to a container.
+	LocalMachineMinCPUs int `json:"local_machine_min_cpus,omitempty"`
 	// Machine is where a launch would put the run ("incus" or "local") and
 	// MachineReason why, as on LaunchScenarioResponse. Absent when the
 	// launch would be refused before deciding.
