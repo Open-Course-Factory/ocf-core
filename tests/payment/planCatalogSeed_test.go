@@ -48,6 +48,7 @@ func TestSeed_PublicCatalogueMatchesTheDecidedOffer(t *testing.T) {
 	assert.Equal(t, 500, decouverte.MaxCPU)
 	assert.Equal(t, 256, decouverte.MaxMemoryMB)
 	assert.False(t, decouverte.DataPersistenceEnabled)
+	assert.Equal(t, []string{"alpine"}, decouverte.TrialDistributions, "a free account still starts an Alpine machine on the servers")
 	assert.False(t, decouverte.PortExposureEnabled, "no public URL on the free tier")
 	assert.Equal(t, "Découvrez Labinux gratuitement : des labs qui tournent dans votre navigateur, sans rien installer. "+
 		"Les labs sur nos serveurs demandent une offre payante.", decouverte.Description)

@@ -654,7 +654,15 @@ func EnsureFreePlanExists(db *gorm.DB) {
 		"is_active":                      template.IsActive,
 		"is_default_free":                true,
 		"command_history_retention_days": template.CommandHistoryRetentionDays,
+		"trial_distributions":            jsonColumn(template.TrialDistributions),
 	})
+}
+
+// jsonColumn is value as a serializer:json column holds it: a map update
+// does not run the field's serializer.
+func jsonColumn(value []string) string {
+	encoded, _ := json.Marshal(value) // a []string always encodes
+	return string(encoded)
 }
 
 // SetupDefaultSubscriptionPlans initializes default subscription plans

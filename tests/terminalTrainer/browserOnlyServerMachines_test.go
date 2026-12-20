@@ -97,20 +97,9 @@ func TestGetSessionOptions_BrowserOnlyPlan_EverySizeAndFeatureNeedsPaidPlan(t *t
 	userID := "browser-only-options-user"
 	seedBrowserOnlyPlanForUser(t, userID)
 	require.NoError(t, sharedTestDB.Model(&paymentModels.SubscriptionPlan{}).Where("1 = 1").Update("network_access_enabled", true).Error)
-	gin.SetMode(gin.TestMode)
-	router := gin.New()
-	router.Use(func(c *gin.Context) { c.Set("userId", userID); c.Set("userRoles", []string{"member"}); c.Next() })
-	ctrl := terminalController.NewTerminalControllerWithService(sharedTestDB, terminalServices.NewTerminalTrainerService(sharedTestDB))
-	router.GET("/api/v1/terminals/session-options", paymentMiddleware.InjectOrgContext(),
-		paymentMiddleware.InjectEffectivePlan(paymentServices.NewEffectivePlanService(sharedTestDB)),
-		paymentMiddleware.RequirePlan(), ctrl.GetSessionOptions)
 
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/terminals/session-options?distribution=ubuntu-24.04", nil))
+	options := sessionOptionsFor(t, userID, "ubuntu-24.04")
 
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var options terminalDto.SessionOptionsResponse
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &options))
 	require.NotEmpty(t, options.AllowedSizes)
 	for _, size := range options.AllowedSizes {
 		assert.False(t, size.Allowed, size.Key)
@@ -119,4 +108,73 @@ func TestGetSessionOptions_BrowserOnlyPlan_EverySizeAndFeatureNeedsPaidPlan(t *t
 	require.Len(t, options.AllowedFeatures, 1)
 	assert.False(t, options.AllowedFeatures[0].Allowed)
 	assert.Equal(t, "needs_paid_plan", options.AllowedFeatures[0].Reason)
+}
+
+// A browser-only plan still starts a blank machine of a distribution it lists
+// in its trial distributions (the free plan's Alpine), within its sizes and
+// budget.
+func TestStartComposedSession_BrowserOnlyPlan_TrialDistributionStarts(t *testing.T) {
+	ttServer := startComposedTTBackendStub(t)
+	defer ttServer.Close()
+	t.Setenv("TERMINAL_TRAINER_URL", ttServer.URL)
+	t.Setenv("TERMINAL_TRAINER_ADMIN_KEY", "test-admin-key")
+	t.Setenv("TERMINAL_TRAINER_API_VERSION", "1.0")
+	freshTestDB(t)
+	userID := "browser-only-trial-user"
+	seedBrowserOnlyPlanForUser(t, userID)
+	require.NoError(t, sharedTestDB.Model(&paymentModels.SubscriptionPlan{}).Where("1 = 1").
+		Update("trial_distributions", `["ubuntu-24.04"]`).Error)
+	_, err := createTestUserKey(sharedTestDB, userID)
+	require.NoError(t, err)
+	router := setupBudgetHTTPRouter(t, userID, terminalServices.NewTerminalTrainerService(sharedTestDB))
+
+	body, _ := json.Marshal(map[string]any{"distribution": "ubuntu-24.04", "size": "XS", "terms": "accepted"})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/terminals/start-composed-session", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var terminals int64
+	sharedTestDB.Model(&terminalModels.Terminal{}).Where("user_id = ?", userID).Count(&terminals)
+	assert.EqualValues(t, 1, terminals)
+}
+
+// sessionOptionsFor is GET /terminals/session-options of distribution for
+// userID, through the plan chain.
+func sessionOptionsFor(t *testing.T, userID, distribution string) terminalDto.SessionOptionsResponse {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userId", userID); c.Set("userRoles", []string{"member"}); c.Next() })
+	ctrl := terminalController.NewTerminalControllerWithService(sharedTestDB, terminalServices.NewTerminalTrainerService(sharedTestDB))
+	router.GET("/api/v1/terminals/session-options", paymentMiddleware.InjectOrgContext(),
+		paymentMiddleware.InjectEffectivePlan(paymentServices.NewEffectivePlanService(sharedTestDB)),
+		paymentMiddleware.RequirePlan(), ctrl.GetSessionOptions)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/terminals/session-options?distribution="+distribution, nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var options terminalDto.SessionOptionsResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &options))
+	return options
+}
+
+func TestGetSessionOptions_BrowserOnlyPlan_TrialDistributionKeepsThePlansVerdicts(t *testing.T) {
+	ttServer := catalogWithAFeatureStub(t)
+	defer ttServer.Close()
+	t.Setenv("TERMINAL_TRAINER_URL", ttServer.URL)
+	t.Setenv("TERMINAL_TRAINER_ADMIN_KEY", "test-admin-key")
+	t.Setenv("TERMINAL_TRAINER_API_VERSION", "1.0")
+	freshTestDB(t)
+	userID := "browser-only-trial-options-user"
+	seedBrowserOnlyPlanForUser(t, userID)
+	require.NoError(t, sharedTestDB.Model(&paymentModels.SubscriptionPlan{}).Where("1 = 1").
+		Update("trial_distributions", `["ubuntu-24.04"]`).Error)
+
+	options := sessionOptionsFor(t, userID, "ubuntu-24.04")
+
+	require.NotEmpty(t, options.AllowedSizes)
+	for _, size := range options.AllowedSizes {
+		assert.True(t, size.Allowed, "%s: %s", size.Key, size.Reason)
+	}
 }

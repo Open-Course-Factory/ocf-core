@@ -34,6 +34,7 @@ func TestTrialPlanSync_AllFieldsReset(t *testing.T) {
 		DataPersistenceGB:           100,   // should be reset to 0
 		IsActive:                    false, // should be reset to true
 		CommandHistoryRetentionDays: 999,
+		TrialDistributions:          []string{"debian"}, // should be reset to the catalogue's
 	}
 	require.NoError(t, db.Create(&driftedPlan).Error, "failed to seed drifted Trial plan")
 
@@ -56,4 +57,5 @@ func TestTrialPlanSync_AllFieldsReset(t *testing.T) {
 	assert.Equal(t, false, synced.DataPersistenceEnabled, "DataPersistenceEnabled must be reset to false")
 	assert.Equal(t, 0, synced.DataPersistenceGB, "DataPersistenceGB must be reset to 0")
 	assert.Equal(t, true, synced.IsActive, "IsActive must be reset to true")
+	assert.Equal(t, []string{"alpine"}, synced.TrialDistributions, "TrialDistributions must be reset to the catalogue's")
 }

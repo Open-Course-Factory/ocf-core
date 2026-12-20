@@ -90,8 +90,6 @@ var errAnotherLabsMachine = entityErrors.NewForbiddenError(
 
 var errOnlyAdminsPublish = entityErrors.NewForbiddenError("Only a platform administrator publishes or withdraws a machine template")
 
-var errOnlyAdminsChooseTheServerTrial = entityErrors.NewForbiddenError("Only a platform administrator makes a machine template the server trial (server_trial) or takes it off")
-
 var errMayNotApplyToAllLabs = entityErrors.NewForbiddenError(
 	"Only a manager of this organization changes a machine template under every lab running on it: keep the current version for them (mode freeze) or save a new template")
 
@@ -142,9 +140,6 @@ func (h *machineTemplateAuthorizationHook) authorizeEdit(ctx *hooks.HookContext,
 	}
 	if public, sent := updates["is_public"].(bool); sent && public != old.IsPublic && !ctx.IsAdmin() {
 		return errOnlyAdminsPublish
-	}
-	if trial, sent := updates["server_trial"].(bool); sent && trial != old.ServerTrial && !ctx.IsAdmin() {
-		return errOnlyAdminsChooseTheServerTrial
 	}
 	return nil
 }
