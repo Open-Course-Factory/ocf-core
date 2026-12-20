@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"soli/formations/src/scenarios/models"
+
+	"gorm.io/gorm"
 )
 
 // ScenarioContentError lists everything wrong with an imported scenario, each
@@ -229,4 +231,21 @@ func sortedOptionIndexes(answer string, options int) string {
 		return fmt.Sprintf("correct_answer %q must list the right option indexes (0 to %d), sorted, without spaces, like \"[0,2]\"", answer, options-1)
 	}
 	return ""
+}
+
+// labTagsContentProblems is models.LabTagsProblem for imported content, as a
+// problem list.
+func labTagsContentProblems(db *gorm.DB, tags []string) ([]string, error) {
+	problem, err := models.LabTagsProblem(db, tags)
+	if err != nil || problem == "" {
+		return nil, err
+	}
+	return []string{problem}, nil
+}
+
+// encodedTags is tags as their serializer:json column holds them: an update
+// map does not run the field's serializer.
+func encodedTags(tags []string) string {
+	encoded, _ := json.Marshal(tags) // a []string always encodes
+	return string(encoded)
 }
