@@ -712,7 +712,7 @@ func migrateMatrixDB(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.AutoMigrate(
 		&scenarioModels.ProjectFile{}, &scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSwitch{}, &scenarioModels.ScenarioCable{}, &scenarioModels.ScenarioStep{},
 		&scenarioModels.ScenarioStepHint{}, &scenarioModels.ScenarioStepQuestion{}, &scenarioModels.ScenarioSession{},
-		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{}, &scenarioModels.LabPreparation{},
+		&scenarioModels.ScenarioStepProgress{}, &scenarioModels.ScenarioFlag{}, &scenarioModels.ScenarioAssignment{}, &scenarioModels.LabPreparation{}, &scenarioModels.LabTag{},
 		&scenarioModels.ScenarioInstanceType{}, &scenarioModels.ScenarioTranslation{}, &scenarioModels.ScenarioStepTranslation{},
 		&scenarioModels.ScenarioLexiconEntry{}, &scenarioModels.ScenarioLexiconName{}, &scenarioModels.Challenge{},
 		&scenarioModels.ChallengeSubscriber{}, &scenarioModels.ChallengeSubscriberResult{}, &scenarioModels.ChallengeEvent{}, &scenarioModels.ChallengeMailing{}, &emailModels.EmailTemplate{},

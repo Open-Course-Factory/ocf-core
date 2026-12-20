@@ -4,7 +4,9 @@ package scenarios_test
 // key: the first gives its colour.
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/initialization"
 	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/scenarios/models"
@@ -175,4 +178,79 @@ func TestGetAvailableScenarios_CardCarriesTheTags(t *testing.T) {
 
 	require.NoError(t, db.Model(scenario).Update("tag_keys", `[]`).Error)
 	assert.Equal(t, []any{}, cardsIn(t, db, userID, "fr")[0]["tags"], "no tags is an empty list, never null")
+}
+
+// getJSONIn is GET path through router, asked in acceptLanguage, decoded.
+func getJSONIn(t *testing.T, router http.Handler, path, acceptLanguage string) any {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("Accept-Language", acceptLanguage)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	return out
+}
+
+// A lab read through the scenario routes carries its keys (tag_keys, what an
+// edit sends back) and its tags drawn in the request's language.
+func TestGetScenario_CarriesTagKeysAndTheTagsInTheRequestLanguage(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	scenario := buildLeakyScenario(t, db, "tagged-read", "creator", nil)
+	require.NoError(t, db.Model(scenario).Update("tag_keys", `["security"]`).Error)
+	router := setupScenarioReadAuthzTest(t, db, "admin-1", []string{"administrator"}, "/scenarios")
+
+	one := getJSONIn(t, router, "/api/v1/scenarios/"+scenario.ID.String(), "en").(map[string]any)
+	assert.Equal(t, []any{"security"}, one["tag_keys"])
+	assert.Equal(t, []any{map[string]any{"key": "security", "name": "Security", "color": "rose"}}, one["tags"])
+
+	page := getJSONIn(t, router, "/api/v1/scenarios", "fr").(map[string]any)
+	items, _ := page["data"].([]any)
+	require.Len(t, items, 1)
+	assert.Equal(t, []any{map[string]any{"key": "security", "name": "Sécurité", "color": "rose"}}, items[0].(map[string]any)["tags"])
+}
+
+// A lab created through the organization's route answers with its tags drawn.
+func TestOrgCreateScenario_AnswersWithTheTags(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	withScenarioHooks(t, db)
+	ownerID := "org-owner-tags-answer"
+	orgID := createTestOrg(t, db, ownerID)
+	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
+
+	w := sendJSON(t, router, http.MethodPost, "/organizations/"+orgID.String()+"/scenarios", map[string]any{
+		"name": "answered", "title": "Answered", "instance_type": "ubuntu:22.04", "tag_keys": []string{"containers"},
+	})
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	assert.Equal(t, []any{map[string]any{"key": "containers", "name": "Conteneurs", "color": "teal"}}, out["tags"])
+}
+
+// The managers' lab lists, an organization's and a group's, draw each lab's
+// tags in the request's language.
+func TestOrgAndGroupScenarioLists_DrawTheTags(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	ownerID := "owner-tag-lists"
+	orgID := createTestOrg(t, db, ownerID)
+	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	groupID := createTestGroupInOrg(t, db, orgID, ownerID)
+	addGroupMember(t, db, groupID, ownerID, groupModels.GroupMemberRoleOwner)
+	lab := createTestScenarioForOrg(t, db, orgID, "tagged-in-lists")
+	require.NoError(t, db.Model(lab).Update("tag_keys", `["programming"]`).Error)
+	createScenarioAssignment(t, db, lab.ID, &groupID, nil, "group")
+	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
+	want := []any{map[string]any{"key": "programming", "name": "Programming", "color": "yellow"}}
+
+	for _, path := range []string{"/api/v1/organizations/" + orgID.String() + "/scenarios", "/api/v1/groups/" + groupID.String() + "/scenarios"} {
+		rows, _ := getJSONIn(t, router, path, "en").([]any)
+		require.Len(t, rows, 1, path)
+		assert.Equal(t, want, rows[0].(map[string]any)["tags"], path)
+	}
 }
