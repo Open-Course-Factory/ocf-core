@@ -152,6 +152,7 @@ func TestOrgDuplicateScenario_CopiesAPublicScenarioIntoTheOrg(t *testing.T) {
 	source := createTestScenarioNoOrg(t, db, "catalogue-to-copy")
 	markScenarioPublic(t, db, source.ID)
 
+	grantLabAuthoring(t, db, "org-manager")
 	router := setupDuplicateTestRouter(t, db, "org-manager", []string{"member"})
 	w := postOrgDuplicate(t, router, orgID, source.ID)
 
@@ -202,6 +203,7 @@ func TestOrgDuplicateScenario_CopiesAPlatformScenarioAssignedToTheirClass(t *tes
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-manager")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	class := groupModels.ClassGroup{Name: "dup-class", DisplayName: "Class", OwnerUserID: "org-manager", OrganizationID: &orgID}
 	require.NoError(t, db.Omit("Metadata").Create(&class).Error)
 	source := createTestScenarioNoOrg(t, db, "assigned-platform")
