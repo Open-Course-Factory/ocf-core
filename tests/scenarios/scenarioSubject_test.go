@@ -103,3 +103,14 @@ func TestExportImport_KeepsTheSubject(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, models.ScenarioSubjectNetwork, subjectOf(t, db, seeded.ID))
 }
+
+func TestDuplicateScenario_KeepsTheSubject(t *testing.T) {
+	db := freshTestDB(t)
+	source := createFullSourceScenario(t, db, nil)
+	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Update("subject", models.ScenarioSubjectProgramming).Error)
+
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "user1", nil, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, models.ScenarioSubjectProgramming, subjectOf(t, db, copied.ID))
+}
