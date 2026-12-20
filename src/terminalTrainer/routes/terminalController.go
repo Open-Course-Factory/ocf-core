@@ -1995,6 +1995,7 @@ func (tc *terminalController) GetSessionOptions(ctx *gin.Context) {
 //	@Success		200	{object}	dto.TerminalSessionResponse
 //	@Failure		400	{object}	errors.APIError	"Bad request"
 //	@Failure		403	{object}	errors.APIError	"Access denied"
+//	@Failure		422	{object}	map[string]interface{}	"reason needs_paid_plan: the plan gives no machine on the servers"
 //	@Failure		500	{object}	errors.APIError	"Terminal trainer error"
 //	@Router			/terminals/start-composed-session [post]
 //

@@ -32,10 +32,11 @@ import (
 // @Success 202 {object} dto.MachineTemplateSessionOutput
 // @Failure 403 {object} errors.APIError
 // @Failure 404 {object} errors.APIError
+// @Failure 422 {object} map[string]interface{} "reason needs_paid_plan: the plan gives no machine on the servers"
 // @Security Bearer
 // @Router /machine-templates/{id}/start-session [post]
 func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context) {
-	if paymentMiddleware.GatePastDueBeyondGrace(ctx) {
+	if paymentMiddleware.GatePastDueBeyondGrace(ctx) || paymentMiddleware.GateServerMachines(ctx) {
 		return
 	}
 	templateID, err := uuid.Parse(ctx.Param("id"))
