@@ -81,6 +81,7 @@ func seedScenarioDeleteFixture(t *testing.T, db *gorm.DB, manager string) scenar
 	t.Helper()
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, manager, orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, manager)
 	scenario := createTestScenarioForOrg(t, db, orgID, "bulk-abandon")
 	groupID := createTestGroupInOrg(t, db, orgID, "org-owner")
 	createScenarioAssignment(t, db, scenario.ID, &groupID, &orgID, "group")

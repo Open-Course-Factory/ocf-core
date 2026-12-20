@@ -15,6 +15,8 @@ import (
 //   - "data_persistence"                      ← DataPersistenceEnabled
 //   - "command_history"                       ← CommandHistoryRetentionDays > 0
 //   - "session_supervision"                   ← SessionSupervisionEnabled
+//   - "machine_templates"                     ← MachineTemplatesEnabled
+//   - "lab_authoring"                         ← LabAuthoringEnabled
 //
 // Deliberately NOT emitted: api_access, advanced_terminals. A nil plan or a
 // zero-valued plan yields an empty slice.
@@ -42,6 +44,10 @@ func DerivePlanEntitlements(plan *models.SubscriptionPlan) []string {
 	// templates is CanAuthorMachineTemplates.
 	if plan.MachineTemplatesEnabled {
 		entitlements = append(entitlements, "machine_templates")
+	}
+	// The same kind of hint; the right to write labs is CanAuthorLabs.
+	if plan.LabAuthoringEnabled {
+		entitlements = append(entitlements, "lab_authoring")
 	}
 	return entitlements
 }
