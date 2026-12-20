@@ -39,8 +39,10 @@ func TestMachineTemplate_MachineLayers_FromTheListSaved_OthersRefused(t *testing
 	w = callTemplates(t, r, http.MethodPost, "/machine-templates", body("docker-node", `["docker"]`, false))
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "k3s", "the refusal names the list")
+	// Prebuilt on the servers (k3s installed by its script), layers in the
+	// browser, which builds no layer of it (browserTemplateBuilder.BackendsOf).
 	w = callTemplates(t, r, http.MethodPost, "/machine-templates", body("prebuilt-k3s", `["k3s"]`, true))
-	assert.Equal(t, http.StatusBadRequest, w.Code, "a template booting layers is not prebuilt: %s", w.Body.String())
+	assert.Equal(t, http.StatusCreated, w.Code, "a template booting layers may be prebuilt on the servers: %s", w.Body.String())
 
 	plain := makeTemplate(t, db, "plain", &orgID, false)
 	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, "/machine-templates/"+plain.ID.String(),

@@ -110,8 +110,9 @@ type MachineTemplate struct {
 	MachineApps string `gorm:"type:text" json:"machine_apps,omitempty" mapstructure:"machine_apps"`
 	// MachineLayers is the JSON array of the image layers, from
 	// LocalMachineLayers, a run's machine in the learner's browser boots over
-	// the network layer: k3s for a Kubernetes lab. Such a template is not
-	// prebuilt: its layers are what its build would hold.
+	// the network layer: k3s for a Kubernetes lab. The browser builds no layer
+	// of such a template (a build is made over the network layer only); the
+	// servers, which boot no layers, may prebuild it.
 	MachineLayers string `gorm:"type:text" json:"machine_layers,omitempty" mapstructure:"machine_layers"`
 	// MachineDisplay says what a run's machine in the learner's browser shows:
 	// one of the ScenarioMachineDisplay* values. MachineApps matter only on a
@@ -627,7 +628,7 @@ func (t *MachineTemplate) PrefersDesktop() bool {
 func (t MachineTemplate) MachineProblems() []SettingProblem {
 	return collectSettingProblems([]SettingProblem{
 		{"machine_apps", ScenarioMachineAppsProblem(t.MachineApps)},
-		{"machine_layers", MachineLayersProblem(t.MachineLayers, t.Prebuild)},
+		{"machine_layers", MachineLayersProblem(t.MachineLayers)},
 		{"machine_display", ScenarioMachineDisplayProblem(t.MachineDisplay)},
 		{"machine_boot", ScenarioMachineBootProblem(t.MachineBoot)},
 		{"shell_prompt", ScenarioShellPromptProblem(t.ShellPrompt)},
@@ -680,9 +681,8 @@ func (t MachineTemplate) GetMachineLayers() ([]string, error) {
 }
 
 // MachineLayersProblem says what is wrong with a template's machine_layers,
-// "" when nothing is: a layer of no list, or layers on a prebuilt template,
-// whose build would hold what the layers bring.
-func MachineLayersProblem(machineLayers string, prebuild bool) string {
+// "" when nothing is: a layer of no list.
+func MachineLayersProblem(machineLayers string) string {
 	layers, err := MachineTemplate{MachineLayers: machineLayers}.GetMachineLayers()
 	if err != nil {
 		return err.Error()
@@ -691,9 +691,6 @@ func MachineLayersProblem(machineLayers string, prebuild bool) string {
 		if !slices.Contains(LocalMachineLayers, layer) {
 			return fmt.Sprintf("machine_layers: %q is not one of %s", layer, strings.Join(LocalMachineLayers, ", "))
 		}
-	}
-	if len(layers) > 0 && prebuild {
-		return "machine_layers: a template that boots layers is not prebuilt, turn prebuild off"
 	}
 	return ""
 }
