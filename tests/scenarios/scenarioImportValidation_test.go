@@ -102,6 +102,7 @@ func TestOrgImportJSON_InvalidContent_Answers400WithDetails(t *testing.T) {
 	ownerID := "org-owner-invalid-import"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	body, _ := json.Marshal(map[string]any{
@@ -133,6 +134,7 @@ func TestOrgImportJSON_IgnoresIsPublic(t *testing.T) {
 	ownerID := "org-owner-public-import"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	body, _ := json.Marshal(map[string]any{

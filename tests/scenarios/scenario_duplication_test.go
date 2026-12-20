@@ -350,6 +350,7 @@ func TestOrgDuplicateScenarioController_Success(t *testing.T) {
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
 	source := createFullSourceScenario(t, db, &orgID)
 
+	grantLabAuthoring(t, db, "org-manager")
 	router := setupDuplicateTestRouter(t, db, "org-manager", []string{"member"})
 
 	w := httptest.NewRecorder()

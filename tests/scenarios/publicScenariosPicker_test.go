@@ -152,6 +152,7 @@ func TestOrgDuplicateScenario_CopiesAPublicScenarioIntoTheOrg(t *testing.T) {
 	source := createTestScenarioNoOrg(t, db, "catalogue-to-copy")
 	markScenarioPublic(t, db, source.ID)
 
+	grantLabAuthoring(t, db, "org-manager")
 	router := setupDuplicateTestRouter(t, db, "org-manager", []string{"member"})
 	w := postOrgDuplicate(t, router, orgID, source.ID)
 
