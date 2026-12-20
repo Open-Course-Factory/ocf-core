@@ -144,6 +144,9 @@ type KillerCodaOCF struct {
 	// Kind is course or challenge (models.ScenarioKind*). Absent keeps on
 	// re-import, and means course on a new scenario.
 	Kind *string `json:"kind,omitempty"`
+	// Subject is what the lab teaches (models.ScenarioSubject*). Absent keeps
+	// on re-import, and means none on a new scenario.
+	Subject *string `json:"subject,omitempty"`
 	// AllowRewiring lets the learner of a lab run cut and restore its cables.
 	// Absent keeps on re-import, as for PortExposureAllowed.
 	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
@@ -277,6 +280,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				if ocf.OCF.Kind != nil {
 					updates["kind"] = scenario.Kind
 				}
+				if ocf.OCF.Subject != nil {
+					updates["subject"] = scenario.Subject
+				}
 				if ocf.OCF.AllowRewiring != nil {
 					updates["allow_rewiring"] = scenario.AllowRewiring
 				}
@@ -399,6 +405,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	portExposureAllowed := false
 	machineNetwork := false
 	kind := models.ScenarioKindCourse
+	subject := ""
 	allowRewiring := false
 	needsDesktop := false
 	machine := models.ScenarioMachineIncus
@@ -426,6 +433,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		portExposureAllowed = index.Extensions.OCF.PortExposureAllowed != nil && *index.Extensions.OCF.PortExposureAllowed
 		machineNetwork = index.Extensions.OCF.MachineNetwork != nil && *index.Extensions.OCF.MachineNetwork
 		kind = orDefault(index.Extensions.OCF.Kind, kind)
+		subject = orDefault(index.Extensions.OCF.Subject, subject)
 		allowRewiring = index.Extensions.OCF.AllowRewiring != nil && *index.Extensions.OCF.AllowRewiring
 		needsDesktop = index.Extensions.OCF.NeedsDesktop != nil && *index.Extensions.OCF.NeedsDesktop
 		if index.Extensions.OCF.Machine != nil {
@@ -491,6 +499,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		NeedsDesktop:         needsDesktop,
 		Machine:              machine,
 		Kind:                 kind,
+		Subject:              subject,
 		MachineNetwork:       machineNetwork,
 		IntroText:            introText,
 		FinishText:           finishText,
