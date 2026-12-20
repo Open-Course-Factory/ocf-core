@@ -1,0 +1,76 @@
+package scenarios_test
+
+// A lab carries an ordered list of the platform's tags (Scenario.Tags), by
+// key: the first gives its colour.
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	"soli/formations/src/initialization"
+	orgModels "soli/formations/src/organizations/models"
+	"soli/formations/src/scenarios/models"
+)
+
+func tagsOf(t *testing.T, db *gorm.DB, id uuid.UUID) []string {
+	t.Helper()
+	var s models.Scenario
+	require.NoError(t, db.First(&s, "id = ?", id).Error)
+	return s.Tags
+}
+
+func seededLabTags(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, initialization.SeedLabTags(db))
+}
+
+func TestPATCHScenario_Tags_KnownKeysStoredInOrder_OthersRefused(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	scenario := &models.Scenario{Name: "tags", Title: "Tags", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}), SourceType: "builtin", CreatedByID: "creator"}
+	require.NoError(t, db.Create(scenario).Error)
+	r := setupScenarioPatchRouter(t, db, "creator", []string{"administrator"})
+	withScenarioHooks(t, db)
+	url := "/scenarios/" + scenario.ID.String()
+
+	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{"network", "linux"}}).Code)
+	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, scenario.ID))
+
+	w := sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{"network", "cooking"}})
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "cooking", "the refusal names the unknown key")
+	assert.Equal(t, http.StatusBadRequest, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{"linux", "linux"}}).Code, "a key twice")
+	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, scenario.ID), "a refused list changes nothing")
+
+	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"title": "Renamed"}).Code)
+	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, scenario.ID), "absent keeps")
+	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{}}).Code)
+	assert.Empty(t, tagsOf(t, db, scenario.ID), "an empty list clears")
+}
+
+func TestOrgCreateScenario_Tags_KnownSaved_UnknownRefused(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	withScenarioHooks(t, db)
+	ownerID := "org-owner-tags"
+	orgID := createTestOrg(t, db, ownerID)
+	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
+	create := func(name string, tags []string) int {
+		return sendJSON(t, router, http.MethodPost, "/organizations/"+orgID.String()+"/scenarios", map[string]any{
+			"name": name, "title": name, "instance_type": "ubuntu:22.04", "tags": tags,
+		}).Code
+	}
+
+	require.Equal(t, http.StatusCreated, create("tagged", []string{"security"}))
+	var tagged models.Scenario
+	require.NoError(t, db.First(&tagged, "name = ?", "tagged").Error)
+	assert.Equal(t, []string{"security"}, tagged.Tags)
+
+	assert.Equal(t, http.StatusBadRequest, create("unknown-tag", []string{"cooking"}))
+}

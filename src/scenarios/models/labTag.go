@@ -1,7 +1,12 @@
 package models
 
 import (
+	"fmt"
+	"slices"
+
 	entityManagementModels "soli/formations/src/entityManagement/models"
+
+	"gorm.io/gorm"
 )
 
 // LabTag is a tag the platform offers labs: a lab names its own by key
@@ -47,3 +52,29 @@ const (
 // LabTagColors is the palette, in the order a picker shows it.
 var LabTagColors = []string{LabTagColorGreen, LabTagColorBlue, LabTagColorViolet, LabTagColorTeal,
 	LabTagColorYellow, LabTagColorRose, LabTagColorMagenta, LabTagColorNavy}
+
+// LabTagsProblem says what is wrong with the tags a lab would carry, "" when
+// nothing is: a key twice, or a key no tag has. The one check of a lab's tags,
+// on the generic routes, the import and the seed.
+func LabTagsProblem(db *gorm.DB, keys []string) (string, error) {
+	seen := make(map[string]bool, len(keys))
+	for _, key := range keys {
+		if seen[key] {
+			return fmt.Sprintf("tags: %q is there twice", key), nil
+		}
+		seen[key] = true
+	}
+	if len(keys) == 0 {
+		return "", nil
+	}
+	var known []string
+	if err := db.Model(&LabTag{}).Where("key IN ?", keys).Pluck("key", &known).Error; err != nil {
+		return "", err
+	}
+	for _, key := range keys {
+		if !slices.Contains(known, key) {
+			return fmt.Sprintf("tags: %q is not one of the platform's tags", key), nil
+		}
+	}
+	return "", nil
+}
