@@ -136,6 +136,7 @@ func TestScenarioPatch_SameOrgOrNoOrgIsANormalEdit(t *testing.T) {
 	db := freshTestDB(t)
 	orgA := createTestOrg(t, db, "org-a-owner")
 	addOrgMember(t, db, orgA, "org-a-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-a-manager")
 
 	t.Run("unchanged organization_id", func(t *testing.T) {
 		scenario := createTestScenarioForOrg(t, db, orgA, "same-org")

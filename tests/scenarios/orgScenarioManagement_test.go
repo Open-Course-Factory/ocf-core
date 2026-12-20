@@ -292,6 +292,7 @@ func TestOrgImportJSON_Success(t *testing.T) {
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
 
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	payload := map[string]any{
@@ -323,6 +324,7 @@ func TestOrgImportJSON_NoAutoAssignment(t *testing.T) {
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
 
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	payload := map[string]any{
@@ -380,6 +382,7 @@ func TestOrgImportJSON_BadRequest_InvalidInput(t *testing.T) {
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
 
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	// Missing required "title" and "steps"
@@ -402,6 +405,7 @@ func TestOrgImportJSON_ManagerCanImport(t *testing.T) {
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
 	addOrgMember(t, db, orgID, managerID, orgModels.OrgRoleManager)
 
+	grantLabAuthoring(t, db, managerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, managerID, []string{"Member"})
 
 	payload := map[string]any{
@@ -430,6 +434,7 @@ func TestOrgDeleteScenario_Success(t *testing.T) {
 	ownerID := "org-owner-delete-001"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 
 	scenario := createTestScenarioForOrg(t, db, orgID, "delete-me")
 

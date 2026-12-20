@@ -26,6 +26,7 @@ func TestScenarioStep_CreateAsOrgManager_Allowed(t *testing.T) {
 
 	orgOwnerID := "step-org-owner-001"
 	orgManagerID := "step-org-manager-001"
+	grantLabAuthoring(t, db, orgManagerID)
 
 	orgID := uuid.New()
 	org := &orgModels.Organization{
@@ -228,6 +229,7 @@ func TestScenarioStep_DeleteAsCreator_Allowed(t *testing.T) {
 	hook := scenarioHooks.NewScenarioStepAuthorizationHook(db)
 
 	creatorID := "step-creator-delete-005"
+	grantLabAuthoring(t, db, creatorID)
 
 	scenario := &models.Scenario{
 		Name:        "step-creator-delete",
@@ -308,6 +310,7 @@ func TestScenarioStepQuestion_CreateAsOrgManager_Allowed(t *testing.T) {
 
 	orgOwnerID := "stepq-org-owner-001"
 	orgManagerID := "stepq-org-manager-001"
+	grantLabAuthoring(t, db, orgManagerID)
 
 	orgID := uuid.New()
 	org := &orgModels.Organization{
