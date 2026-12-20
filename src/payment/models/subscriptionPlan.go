@@ -158,12 +158,6 @@ const (
 	LocalMachinesBrowserOnly      = "browser_only"
 )
 
-// GivesServerMachines is GivesServerMachineFor a machine of no trial
-// distribution.
-func (p *SubscriptionPlan) GivesServerMachines() bool {
-	return p.GivesServerMachineFor("")
-}
-
 // GivesServerMachineFor is whether the plan's holders may start a machine of
 // distribution on the servers from the machines menu, blank or from a
 // template: any on most plans; on a browser-only plan, only one of its
