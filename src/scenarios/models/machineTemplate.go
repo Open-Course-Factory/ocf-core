@@ -680,6 +680,13 @@ func (t MachineTemplate) GetMachineLayers() ([]string, error) {
 	return parseJSONNames(t.MachineLayers, "machine_layers")
 }
 
+// HasMachineLayers is whether the template boots layers of its own in the
+// browser. Unparseable reads as none: the hooks refuse it on save.
+func (t MachineTemplate) HasMachineLayers() bool {
+	layers, _ := t.GetMachineLayers()
+	return len(layers) > 0
+}
+
 // MachineLayersProblem says what is wrong with a template's machine_layers,
 // "" when nothing is: a layer of no list.
 func MachineLayersProblem(machineLayers string) string {

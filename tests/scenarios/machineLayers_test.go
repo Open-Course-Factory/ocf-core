@@ -171,3 +171,21 @@ func TestSeedScenario_MachineLayers_ReadExportedAndKeptWhenAbsent(t *testing.T) 
 	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
 	assert.Error(t, err, "a layer of no list is refused")
 }
+
+// A browser build is made over the network layer only, so it would hold none
+// of what a template's own layers bring: the browser builds no layer of a
+// template with machine layers. The servers, which boot no layers, still
+// prebuild it (k3s installed by its script).
+func TestTemplateBuilds_MachineLayers_BuiltOnTheServersOnly(t *testing.T) {
+	db := freshTestDB(t)
+	servers := newFakeTemplateBuildTT(t)
+	browser := newFakeBrowserBuilds(t)
+	switchMachineTemplates(t, db, true)
+	template := browserTemplate(t, db, func(m *models.MachineTemplate) { m.MachineLayers = `["k3s"]` })
+
+	services.NewTemplateBuildService(db).RequestBuilds(template)
+	services.NewTemplateBuildService(db).SweepBuilds()
+
+	assert.Empty(t, browser.requested(), "no browser build")
+	assert.Len(t, servers.requested(), 1, "the servers build it")
+}
