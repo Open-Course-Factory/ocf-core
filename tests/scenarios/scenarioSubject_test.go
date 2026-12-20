@@ -77,3 +77,29 @@ func TestImportScenario_SubjectFromIndex(t *testing.T) {
 	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"subject": "cooking"`), "subject-user", nil, nil, "")
 	assert.Error(t, err, "an unknown subject is refused")
 }
+
+// An exported lab keeps its subject, from its archive and from its JSON
+// export.
+func TestExportImport_KeepsTheSubject(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := models.Scenario{
+		Name: "subject-export", Title: "Subject Export", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), SourceType: "seed", CreatedByID: "user-1",
+		Subject: models.ScenarioSubjectNetwork, Steps: []models.ScenarioStep{{Order: 0, Title: "Only Step", TextContent: "Content"}},
+	}
+	require.NoError(t, db.Create(&scenario).Error)
+	exporter := services.NewScenarioExportService(db)
+
+	archive, _, err := exporter.ExportAsArchive(scenario.ID)
+	require.NoError(t, err)
+	assert.Contains(t, string(indexJSONOf(t, archive)), `"subject": "network"`)
+
+	exported, err := exporter.ExportAsJSON(scenario.ID)
+	require.NoError(t, err)
+	require.NotNil(t, exported.Subject)
+	assert.Equal(t, models.ScenarioSubjectNetwork, *exported.Subject)
+	exported.Title = "Subject Export Again"
+	org := uuid.New()
+	seeded, _, err := services.NewScenarioSeedService(db).SeedScenario(*exported, "user-1", nil, &org)
+	require.NoError(t, err)
+	assert.Equal(t, models.ScenarioSubjectNetwork, subjectOf(t, db, seeded.ID))
+}

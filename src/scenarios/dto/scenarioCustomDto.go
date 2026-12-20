@@ -370,6 +370,9 @@ type SeedScenarioInput struct {
 	// Kind is course or challenge (models.ScenarioKind*). A pointer so that
 	// absent keeps on a re-seed, and absent on a new scenario means course.
 	Kind *string `json:"kind,omitempty"`
+	// Subject is what the lab teaches (models.ScenarioSubject*). A pointer so
+	// that absent keeps on a re-seed, and absent on a new scenario means none.
+	Subject *string `json:"subject,omitempty"`
 	// AllowRewiring lets the learner of a lab run cut and restore its cables.
 	// Absent keeps on a re-import; exported only when true.
 	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
