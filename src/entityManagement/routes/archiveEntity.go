@@ -43,7 +43,7 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 
 			entity, changed, err := genericService.SetArchived(entityName, id, at, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"))
 			if err != nil {
-				authErrors.HandleError(archiveErrorStatus(err), err, ctx)
+				respondArchiveError(ctx, err)
 				return
 			}
 			if !changed {
@@ -65,6 +65,23 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 			ctx.JSON(http.StatusOK, dto)
 		}
 	}
+}
+
+// respondArchiveError answers a failed SetArchived. A refusal that carries a
+// machine-readable reason (such as plan_lacks_lab_authoring) keeps it beside
+// the message, as the custom routes answer it, so a client can tell why.
+// NewForbiddenError repeats its message as its reason: that one adds nothing
+// and the answer stays as it was.
+func respondArchiveError(ctx *gin.Context, err error) {
+	status := archiveErrorStatus(err)
+	var structured *entityErrors.EntityError
+	if errors.As(err, &structured) {
+		if reason, ok := structured.Details["reason"].(string); ok && reason != structured.Message {
+			ctx.JSON(status, gin.H{"error_code": status, "error_message": err.Error(), "reason": reason})
+			return
+		}
+	}
+	authErrors.HandleError(status, err, ctx)
 }
 
 // archiveErrorStatus maps a SetArchived error to its HTTP status. A hook that

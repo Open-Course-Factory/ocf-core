@@ -24,14 +24,14 @@ func switchMultiMachineLabs(t *testing.T, db *gorm.DB, on bool) {
 }
 
 // seedLabAuthor makes a teacher of a team organization whose own plan
-// includes machine templates.
+// includes writing labs and machine templates.
 func seedLabAuthor(t *testing.T, db *gorm.DB) (string, uuid.UUID) {
 	t.Helper()
 	userID := uuid.NewString() // a Casdoor id, as the audit trail records it
 	orgID := createTestOrg(t, db, "someone-else")
 	addOrgMember(t, db, orgID, userID, "teacher")
 	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
-		MachineTemplatesEnabled: true}
+		LabAuthoringEnabled: true, MachineTemplatesEnabled: true}
 	require.NoError(t, db.Create(plan).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID, Status: "active",
 		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)

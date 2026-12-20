@@ -77,6 +77,7 @@ func buildListScopeFixture(t *testing.T, db *gorm.DB) listScopeFixture {
 		JoinedAt: time.Now(), IsActive: true,
 	}).Error)
 	f.orgB = makeOrgWithMember(t, db, "org-b-owner", "", orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, f.orgAManager)
 	// A class of org A whose manager is not an org member: a teacher.
 	f.groupG = makeGroupWithOwner(t, db, f.groupGManager)
 	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", f.groupG).Update("organization_id", f.orgA).Error)
