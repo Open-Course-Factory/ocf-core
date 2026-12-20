@@ -71,11 +71,10 @@ func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context
 }
 
 // templateStartsOnServers is whether plan lets its holder start template's
-// machine on the servers: any template on a plan that gives server machines,
-// the showcase template alone (MachineTemplate.ServerTrial) on one that does
-// not. The plan's sizes and budget still apply.
+// machine on the servers (SubscriptionPlan.GivesServerMachines). The plan's
+// sizes and budget still apply.
 func templateStartsOnServers(template *models.MachineTemplate, plan *paymentModels.SubscriptionPlan) bool {
-	return template.ServerTrial || plan == nil || plan.GivesServerMachines()
+	return plan == nil || plan.GivesServerMachines()
 }
 
 // loadStartableTemplate answers 404 for a template the caller may not start
