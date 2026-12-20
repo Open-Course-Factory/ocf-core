@@ -5,12 +5,17 @@ package scenarios_test
 // list (models.LocalMachineLayers): k3s for a Kubernetes lab.
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
+	paymentModels "soli/formations/src/payment/models"
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 )
 
@@ -45,4 +50,57 @@ func TestMachineTemplate_MachineLayers_FromTheListSaved_OthersRefused(t *testing
 // boots.
 func TestMachineTemplate_ACopyKeepsTheMachineLayers(t *testing.T) {
 	assert.Equal(t, `["k3s"]`, models.MachineTemplate{MachineLayers: `["k3s"]`}.MachineCopy().MachineLayers)
+}
+
+// runInfo is the info page of userID's run of the lab.
+func runInfo(t *testing.T, db *gorm.DB, userID string) dto.SessionResponse {
+	t.Helper()
+	var run models.ScenarioSession
+	require.NoError(t, db.First(&run, "user_id = ?", userID).Error)
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(db, userID).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.ID.String()+"/info", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info dto.SessionResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+	return info
+}
+
+// A machine of a browser lab boots its template's layers over the network
+// layer, which they need (its systemctl stand-in runs k3s).
+func TestBrowserLab_AMachineBootsItsTemplatesLayersOverTheNetworkLayer(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("name = ?", "router").Update("machine_layers", `["k3s"]`).Error)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+
+	info := runInfo(t, f.db, f.learner)
+
+	require.NotNil(t, info.Lab)
+	layers := map[string][]string{}
+	for _, machine := range info.Lab.Machines {
+		layers[machine.Name] = machine.Layers
+	}
+	assert.Equal(t, []string{"network", "k3s"}, layers["router"])
+	assert.Equal(t, []string{"network"}, layers[f.lab.MainMachine().Name], "a machine without layers of its own boots as before")
+}
+
+// A lab of one machine in the browser boots its template's layers too, with
+// no build of it; on a server it boots none.
+func TestLoneMachine_BootsItsTemplatesLayersInTheBrowserOnly(t *testing.T) {
+	for _, inTheBrowser := range []bool{true, false} {
+		db, userID, scenario, _ := localLaunchFixture(t, inTheBrowser, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
+		if !inTheBrowser {
+			require.NoError(t, db.Model(scenario).Update("machine", models.ScenarioMachineIncus).Error)
+		}
+		require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).
+			Update("machine_layers", `["k3s"]`).Error)
+		require.Equal(t, http.StatusOK, launchScenarioForTest(t, setupPersistenceRouter(t, db, userID), scenario.ID).Code)
+
+		info := runInfo(t, db, userID)
+
+		if inTheBrowser {
+			assert.Equal(t, []string{"network", "k3s"}, info.Layers)
+		} else {
+			assert.Empty(t, info.Layers, "a server boots no image layers")
+		}
+	}
 }

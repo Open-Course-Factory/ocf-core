@@ -190,7 +190,7 @@ func (sc *scenarioController) sessionResponse(session *models.ScenarioSession, r
 	}
 	response.Preparation = preparation
 	if response.Lab == nil {
-		response.Layers, response.TemplateLayer = services.LoneMachineLayers(sc.db, terminalSessionID)
+		response.Layers, response.TemplateLayer = services.LoneMachineLayers(sc.db, terminalSessionID, session.ScenarioID)
 	}
 	response.Runtime = cmp.Or(session.Machine, terminalModels.RuntimeServer)
 	response.Capabilities = terminalDto.RuntimeCapabilitiesOf(terminalModels.RuntimeCapabilities(response.Runtime, services.IsLabRunTerminal(sc.db, terminalSessionID)))

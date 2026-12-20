@@ -898,6 +898,9 @@ type RunLabMachine struct {
 	// Offline says the machine runs without the internet: the plan does
 	// not grant it, or a trainer cut it.
 	Offline bool `json:"-"`
+	// MachineLayers are its template's own image layers, which Layers boots
+	// over the network layer.
+	MachineLayers []string `json:"-"`
 	// SessionUser is the uid the machine's console runs as, its template's;
 	// absent, root, on every runtime.
 	SessionUser *int `json:"session_user,omitempty"`
