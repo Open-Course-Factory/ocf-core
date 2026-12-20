@@ -368,6 +368,7 @@ hook before_archive LabTagRuleHook
 hook before_create LabTagRuleHook
 hook before_create lab_tag_save
 hook before_delete LabTagRuleHook
+hook before_delete lab_tag_delete
 hook before_unarchive LabTagRuleHook
 hook before_update LabTagRuleHook
 hook before_update lab_tag_save
