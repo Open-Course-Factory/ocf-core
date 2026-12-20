@@ -111,6 +111,8 @@ func TestOrgImportJSON_OversizedBody_Returns413(t *testing.T) {
 	payload := `{"title":"Huge","instance_type":"ubuntu:22.04","description":"` +
 		strings.Repeat("a", 11*1024*1024) + `"}`
 
+	addOrgMember(t, db, orgID, ownerID, "owner")
+	grantLabAuthoring(t, db, ownerID)
 	router := setupImportHardeningRouter(db, ownerID)
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest("POST", "/organizations/"+orgID.String()+"/scenarios/import-json", strings.NewReader(payload))

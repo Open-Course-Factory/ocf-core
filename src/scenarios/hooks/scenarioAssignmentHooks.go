@@ -200,7 +200,8 @@ func CanManageAssignment(db *gorm.DB, groupSvc groupServices.GroupService, a *mo
 
 // ListableAssignmentIDs scopes GET /scenario-assignments: the caller manages
 // the assignment's group / organization, or the assigned scenario itself
-// (a scenario's author sees where it is deployed). Same per-row cost profile
+// (a scenario's author sees where it is deployed, whatever their plan: this is
+// reading, the role half of CanManageScenario). Same per-row cost profile
 // as ListableScenarioIDs; the scenario verdict is memoised per scenario.
 func ListableAssignmentIDs(db *gorm.DB, groupSvc groupServices.GroupService, userID string) ([]string, error) {
 	var assignments []models.ScenarioAssignment
@@ -216,7 +217,7 @@ func ListableAssignmentIDs(db *gorm.DB, groupSvc groupServices.GroupService, use
 			return nil, err
 		}
 		if !ok {
-			if ok, err = canManageScenarioByID(db, groupSvc, a.ScenarioID, userID, scenarioVerdicts); err != nil {
+			if ok, err = managesScenarioByRoleByID(db, a.ScenarioID, userID, scenarioVerdicts); err != nil {
 				return nil, err
 			}
 		}
@@ -227,7 +228,7 @@ func ListableAssignmentIDs(db *gorm.DB, groupSvc groupServices.GroupService, use
 	return ids, nil
 }
 
-func canManageScenarioByID(db *gorm.DB, groupSvc groupServices.GroupService, scenarioID uuid.UUID, userID string, memo map[uuid.UUID]bool) (bool, error) {
+func managesScenarioByRoleByID(db *gorm.DB, scenarioID uuid.UUID, userID string, memo map[uuid.UUID]bool) (bool, error) {
 	if verdict, seen := memo[scenarioID]; seen {
 		return verdict, nil
 	}
@@ -240,7 +241,7 @@ func canManageScenarioByID(db *gorm.DB, groupSvc groupServices.GroupService, sce
 	if err != nil {
 		return false, fmt.Errorf("load scenario %s: %w", scenarioID, err)
 	}
-	verdict, err := CanManageScenario(db, groupSvc, &scenario, userID)
+	verdict, err := managesScenarioByRole(db, &scenario, userID)
 	if err != nil {
 		return false, err
 	}
