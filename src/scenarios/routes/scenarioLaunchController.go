@@ -285,6 +285,11 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		// Not fatal: the cards keep the labs' own wording.
 		slog.Warn("could not read the labs' translations", "locale", locale, "err", translationErr)
 	}
+	tags, tagsErr := services.LoadLabTagIndex(sc.db)
+	if tagsErr != nil {
+		// Not fatal: the cards go without their tags.
+		slog.Warn("could not read the lab tags", "err", tagsErr)
+	}
 
 	// Convert to enriched output with launchability info
 	output := make([]dto.AvailableScenarioOutput, 0, len(scenarios))
@@ -297,6 +302,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			Title:                text.Title,
 			Description:          text.Description,
 			Difficulty:           s.Difficulty,
+			Tags:                 tags.Refs(s.TagKeys, locale),
 			EstimatedTimeMinutes: s.EstimatedTimeMinutes,
 			InstanceType:         machine.InstanceType,
 			OsType:               machine.OsType,

@@ -649,6 +649,8 @@ type AvailableScenarioOutput struct {
 	Title                   string                       `json:"title"`
 	Description             string                       `json:"description,omitempty"`
 	Difficulty              string                       `json:"difficulty"`
+	// Tags are the lab's tags in its order, named in the request's language.
+	Tags                    []LabTagRef                  `json:"tags"`
 	EstimatedTimeMinutes    int                          `json:"estimated_time_minutes"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`

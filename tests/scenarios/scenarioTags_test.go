@@ -156,3 +156,23 @@ func TestDuplicateScenario_KeepsTheTags(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"programming", "linux"}, tagsOf(t, db, copied.ID))
 }
+
+// The catalogue card draws a lab's tags: in its order, each named in the
+// request's language, with its colour.
+func TestGetAvailableScenarios_CardCarriesTheTags(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, false, "", models.ScenarioMachineIncus)
+	seededLabTags(t, db)
+	require.NoError(t, db.Model(scenario).Update("tag_keys", `["network","linux"]`).Error)
+
+	for acceptLanguage, want := range map[string][]any{
+		"fr": {map[string]any{"key": "network", "name": "Réseau", "color": "violet"}, map[string]any{"key": "linux", "name": "Linux et shell", "color": "green"}},
+		"en": {map[string]any{"key": "network", "name": "Networking", "color": "violet"}, map[string]any{"key": "linux", "name": "Linux and shell", "color": "green"}},
+	} {
+		got := cardsIn(t, db, userID, acceptLanguage)
+		require.Len(t, got, 1)
+		assert.Equal(t, want, got[0]["tags"], acceptLanguage)
+	}
+
+	require.NoError(t, db.Model(scenario).Update("tag_keys", `[]`).Error)
+	assert.Equal(t, []any{}, cardsIn(t, db, userID, "fr")[0]["tags"], "no tags is an empty list, never null")
+}
