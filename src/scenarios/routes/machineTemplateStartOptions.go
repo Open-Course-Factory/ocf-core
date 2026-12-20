@@ -171,8 +171,10 @@ func (j *startJudge) sessionOptions(provisioning services.ScenarioProvisioning) 
 	if index < 0 {
 		return nil, services.ErrBackendCatalogUnavailable
 	}
-	j.options[key] = terminalServices.ComputeSessionOptions(distributions[index], j.catalogs.Sizes, j.features, j.plan)
-	return j.options[key], nil
+	computed := terminalServices.ComputeSessionOptions(distributions[index], j.catalogs.Sizes, j.features, j.plan)
+	terminalServices.RefuseUnlessPlanGivesServerMachines(computed, j.plan)
+	j.options[key] = computed
+	return computed, nil
 }
 
 // size is the catalog's description of the size key.
