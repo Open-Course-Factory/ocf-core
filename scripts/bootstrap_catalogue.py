@@ -72,7 +72,8 @@ OWNED = ("price_amount", "tax_behavior", "currency", "billing_interval", "descri
          "is_active", "is_catalog", "priority", "required_role", "max_cpu", "max_memory_mb",
          "max_session_duration_minutes", "network_access_enabled", "data_persistence_enabled",
          "data_persistence_gb", "command_history_retention_days", "group_management_enabled",
-         "session_supervision_enabled", "lab_authoring_enabled", "bulk_purchasable", "seat_unit", "use_tiered_pricing")
+         "session_supervision_enabled", "lab_authoring_enabled", "port_exposure_enabled", "port_exposure_ttl_minutes",
+         "bulk_purchasable", "seat_unit", "use_tiered_pricing")
 
 
 def write_plan(plan_id, payload, name, args, what):
