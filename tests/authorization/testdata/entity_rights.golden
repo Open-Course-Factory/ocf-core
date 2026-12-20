@@ -831,6 +831,7 @@ casbin trainer /api/v1/scenario-assignments (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-assignments/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-assignments (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-assignments/:id (GET|POST|PATCH|DELETE)
+computed declared
 hook after_delete scenario_assignment_authorization
 hook before_create group_archived_ScenarioAssignment
 hook before_create scenario_assignment_archived
