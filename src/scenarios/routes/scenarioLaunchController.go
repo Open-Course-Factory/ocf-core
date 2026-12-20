@@ -726,7 +726,7 @@ func respondRunStartFailure(ctx *gin.Context, userID, scenarioName string, err e
 		return
 	}
 	if reason := machineBlockReason(err); reason != "" {
-		refuse(http.StatusUnprocessableEntity, reason, err.Error()).respond(ctx)
+		machineRefusalWithReason(reason, err).respond(ctx)
 		return
 	}
 	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {
