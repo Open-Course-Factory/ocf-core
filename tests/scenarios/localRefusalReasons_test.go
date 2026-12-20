@@ -5,13 +5,17 @@ package scenarios_test
 // sentence for all of them.
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	configModels "soli/formations/src/configuration/models"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
+	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 func TestGetAvailableScenarios_LocalLabWithAnExam_SaysTheExamNeedsAServer(t *testing.T) {
@@ -36,4 +40,20 @@ func TestGetAvailableScenarios_LocalLabOnAVirtualMachine_SaysTheMachineNeedsASer
 	require.Len(t, got, 1)
 	assert.Equal(t, false, got[0]["launchable"])
 	assert.Equal(t, "machine_needs_server", got[0]["block_reason"])
+}
+
+func TestGetAvailableScenarios_LocalLabBiggerThanTheBrowser_SaysTheLabIsTooBig(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
+	for _, key := range []string{terminalServices.MachineTemplatesFeatureKey, terminalServices.MultiMachineLabsFeatureKey} {
+		require.NoError(t, db.Create(&configModels.Feature{Key: key, Name: key, Enabled: true}).Error)
+	}
+	for i := 0; i <= terminalModels.BrowserCapabilities().MaxSwitches; i++ {
+		require.NoError(t, db.Create(&models.ScenarioSwitch{ScenarioID: scenario.ID, Name: fmt.Sprintf("lan%d", i), Kind: models.SwitchKindLab}).Error)
+	}
+
+	got := cards(t, db, userID)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, false, got[0]["launchable"])
+	assert.Equal(t, "lab_too_big_for_browser", got[0]["block_reason"])
 }
