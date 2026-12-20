@@ -40,9 +40,9 @@ type Scenario struct {
 	// of the catalogue and of classes; ScenarioKindChallenge, a lab a public
 	// challenge runs. Where it runs is Machine's business, not this one's.
 	Kind string `gorm:"type:varchar(20);not null;default:'course'" json:"kind" mapstructure:"kind"`
-	// Tags are the keys of the platform's tags the lab carries (LabTag.Key),
+	// TagKeys are the keys of the platform's tags the lab carries (LabTag.Key),
 	// in order: the first gives the lab its colour.
-	Tags []string `gorm:"type:text;serializer:json" json:"tags" mapstructure:"tags"`
+	TagKeys []string `gorm:"column:tag_keys;type:text;serializer:json" json:"tag_keys" mapstructure:"tag_keys"`
 	// AllowRewiring lets the learner of a lab run unplug and plug back its
 	// machines' cables.
 	AllowRewiring bool `gorm:"default:false" json:"allow_rewiring" mapstructure:"allow_rewiring"`

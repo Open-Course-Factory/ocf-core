@@ -109,7 +109,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		NeedsDesktop:         input.NeedsDesktop != nil && *input.NeedsDesktop,
 		Machine:              orDefault(input.Machine, models.ScenarioMachineIncus),
 		Kind:                 orDefault(input.Kind, models.ScenarioKindCourse),
-		Tags:                 orDefault(input.Tags, nil),
+		TagKeys:              orDefault(input.TagKeys, nil),
 		MachineNetwork:       input.MachineNetwork != nil && *input.MachineNetwork,
 		Objectives:           input.Objectives,
 		Prerequisites:        input.Prerequisites,
@@ -183,7 +183,7 @@ func buildSeedQuestions(inputs []dto.SeedQuestionInput) []models.ScenarioStepQue
 // the lexicon — to the checks every import path shares.
 func validateSeedContent(db *gorm.DB, built *models.Scenario, input dto.SeedScenarioInput) error {
 	problems := append(ScenarioContentProblems(built), topologyContentProblems(built.MainTemplate(), input.Topology)...)
-	tagsProblems, err := labTagsContentProblems(db, built.Tags)
+	tagsProblems, err := labTagsContentProblems(db, built.TagKeys)
 	if err != nil {
 		return err
 	}
@@ -371,8 +371,8 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	if input.Kind != nil {
 		updates["kind"] = built.Kind
 	}
-	if input.Tags != nil {
-		updates["tags"] = encodedTags(built.Tags)
+	if input.TagKeys != nil {
+		updates["tag_keys"] = encodedTags(built.TagKeys)
 	}
 	if input.AllowRewiring != nil {
 		updates["allow_rewiring"] = built.AllowRewiring

@@ -27,7 +27,7 @@ type CreateScenarioInput struct {
 	CrashTraps     bool       `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed bool  `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           string     `json:"kind,omitempty" mapstructure:"kind"`
-	Tags           []string   `json:"tags,omitempty" mapstructure:"tags"`
+	TagKeys        []string   `json:"tag_keys,omitempty" mapstructure:"tag_keys"`
 	AllowRewiring       bool  `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	NeedsDesktop        bool  `json:"needs_desktop,omitempty" mapstructure:"needs_desktop"`
 	Machine        string     `json:"machine,omitempty" mapstructure:"machine"`
@@ -68,7 +68,7 @@ type EditScenarioInput struct {
 	CrashTraps     *bool      `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           *string    `json:"kind,omitempty" mapstructure:"kind"`
-	Tags           *[]string  `json:"tags,omitempty" mapstructure:"tags"`
+	TagKeys        *[]string  `json:"tag_keys,omitempty" mapstructure:"tag_keys"`
 	AllowRewiring       *bool `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	NeedsDesktop        *bool `json:"needs_desktop,omitempty" mapstructure:"needs_desktop"`
 	Machine        *string    `json:"machine,omitempty" mapstructure:"machine"`
