@@ -165,3 +165,34 @@ func TestLabCreationRoutes_FollowThePlanInThePersonalOrganization(t *testing.T) 
 		}
 	}
 }
+
+// A free author's own lab is read-only over HTTP, and the refusal names the
+// plan so the front can offer the plans page instead of a bare 403.
+func TestFreeAuthor_EditAndArchiveRefusedForThePlanOverHTTP(t *testing.T) {
+	db := freshTestDB(t)
+	subscribeToLabPlan(t, db, "free-author", false)
+	lab := createTeacherScenario(t, db, createPersonalOrgOf(t, db, "free-author"), "free-lab", "free-author")
+	router := setupArchiveRouter(t, db, "free-author", []string{"member"})
+
+	for action, w := range map[string]*httptest.ResponseRecorder{
+		"edit":    patchScenarioJSON(t, router, lab.ID, `{"title":"renamed"}`),
+		"archive": postArchive(t, router, lab.ID, "archive"),
+	} {
+		assert.Equal(t, http.StatusForbidden, w.Code, "%s: %s", action, w.Body.String())
+		assert.Contains(t, w.Body.String(), `"reason":"`+paymentServices.LabAuthoringDeniedReason+`"`, action)
+	}
+	assert.Equal(t, "Test: free-lab", storedScenario(t, db, lab.ID).Title)
+}
+
+// The custom routes that need edit rights name the plan too.
+func TestFreeAuthor_OrgDeleteRefusedForThePlan(t *testing.T) {
+	db := freshTestDB(t)
+	subscribeToLabPlan(t, db, "free-author", false)
+	org := createPersonalOrgOf(t, db, "free-author")
+	lab := createTeacherScenario(t, db, org, "free-lab", "free-author")
+
+	w := serve(authoringRouter(t, db, "free-author"), http.MethodDelete, "/api/v1/organizations/"+org.String()+"/scenarios/"+lab.ID.String(), nil, "")
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"reason":"`+paymentServices.LabAuthoringDeniedReason+`"`)
+}
