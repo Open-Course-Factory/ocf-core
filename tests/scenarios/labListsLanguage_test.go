@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +20,7 @@ import (
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/scenarios/services"
 )
 
 // cardsIn is the catalogue as userID sees it, asked in acceptLanguage.
@@ -73,4 +75,26 @@ func TestGetAvailableScenarios_TitleFollowsTheRequestLanguage(t *testing.T) {
 			assert.Equal(t, offered, got[0]["available_locales"], "the language choice stays as offered")
 		})
 	}
+}
+
+// A learner's run is listed with the lab's title in the language it is
+// played in, so the list and the run read the same.
+func TestGetMySessions_TitleFollowsTheRunLanguage(t *testing.T) {
+	db := freshTestDB(t)
+	userID := "my-runs-language-user"
+	scenario := englishLabTranslatedToFrench(t, db, userID)
+	inFrench := models.ScenarioSession{ScenarioID: scenario.ID, UserID: userID, Status: "active", Locale: "fr", StartedAt: time.Now()}
+	inItsOwnLanguage := models.ScenarioSession{ScenarioID: scenario.ID, UserID: userID, Status: "completed", StartedAt: time.Now().Add(-time.Hour)}
+	require.NoError(t, db.Create(&inFrench).Error)
+	require.NoError(t, db.Create(&inItsOwnLanguage).Error)
+
+	runs, err := services.NewScenarioSessionService(db, &mockFlagService{}, &mockVerificationService{}).GetMySessions(userID)
+
+	require.NoError(t, err)
+	titles := map[string]string{}
+	for _, run := range runs {
+		titles[run.ID.String()] = run.ScenarioTitle
+	}
+	assert.Equal(t, "Les bases du shell", titles[inFrench.ID.String()])
+	assert.Equal(t, "Shell Basics", titles[inItsOwnLanguage.ID.String()])
 }
