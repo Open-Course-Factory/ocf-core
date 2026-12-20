@@ -17,6 +17,7 @@ import (
 	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/initialization"
 	orgModels "soli/formations/src/organizations/models"
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 )
@@ -271,4 +272,30 @@ func TestScenarioAssignments_SummaryDrawsTheTags(t *testing.T) {
 	require.Len(t, items, 1)
 	summary, _ := items[0].(map[string]any)["scenario"].(map[string]any)
 	assert.Equal(t, []any{map[string]any{"key": "sysadmin", "name": "Administration système", "color": "blue"}}, summary["tags"])
+}
+
+// The trainer's class console and live class draw each assigned lab's tags
+// in the trainer's language.
+func TestTeacherClassLists_DrawTheAssignedLabsTags(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	const teacher = "teacher-tags"
+	orgID := uuid.New()
+	group := createClassGroup(t, db, "class-tags", teacher, &orgID)
+	addGroupMember(t, db, group.ID, "learner-tags", groupModels.GroupMemberRoleMember)
+	lab := createTestScenarioNoOrg(t, db, "class-tagged")
+	require.NoError(t, db.Model(lab).Update("tag_keys", `["network"]`).Error)
+	createScenarioAssignment(t, db, lab.ID, &group.ID, nil, "group")
+
+	groups := teacherGroupsIn(t, db, teacher, "en")
+	require.Len(t, groups, 1)
+	assignments, _ := groups[0]["assignments"].([]any)
+	require.Len(t, assignments, 1)
+	assert.Equal(t, []any{map[string]any{"key": "network", "name": "Networking", "color": "violet"}}, assignments[0].(map[string]any)["tags"])
+
+	rows, err := services.NewTeacherDashboardService(db, nil, nil).InLocale("fr").GetGroupLiveProgress(group.ID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Len(t, rows[0].Assignments, 1)
+	assert.Equal(t, []dto.LabTagRef{{Key: "network", Name: "Réseau", Color: models.LabTagColorViolet}}, rows[0].Assignments[0].Tags)
 }
