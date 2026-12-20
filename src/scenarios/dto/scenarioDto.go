@@ -120,6 +120,11 @@ type ScenarioOutput struct {
 	// Kind is course or challenge (models.ScenarioKind*).
 	Kind string `json:"kind"`
 
+	// TagKeys are the keys of the lab's tags, in order: what an edit sends
+	// back. Tags are the same tags drawn in the request's language.
+	TagKeys []string    `json:"tag_keys"`
+	Tags    []LabTagRef `json:"tags"`
+
 	AllowRewiring bool `json:"allow_rewiring"`
 	// NeedsDesktop: the lab runs only where a desktop of it can be shown.
 	NeedsDesktop bool `json:"needs_desktop"`

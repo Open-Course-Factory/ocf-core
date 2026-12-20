@@ -27,6 +27,7 @@ import (
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementModels "soli/formations/src/entityManagement/models"
@@ -61,6 +62,9 @@ func setupArchiveRouter(t *testing.T, db *gorm.DB, userID string, roles []string
 
 	originalSvc := ems.GlobalEntityRegistrationService
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	// The generic reads' Computed (the labs' tags) reads the framework's database.
+	originalDB := sqldb.DB
+	sqldb.DB = db
 	scenarioController.RegisterScenarioPermissions(mockEnforcer)
 	scenarioRegistration.RegisterScenario(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioStep(ems.GlobalEntityRegistrationService)
@@ -75,6 +79,7 @@ func setupArchiveRouter(t *testing.T, db *gorm.DB, userID string, roles []string
 		hooks.GlobalHookRegistry.ClearAllHooks()
 		ems.GlobalEntityRegistrationService = originalSvc
 		casdoor.Enforcer = originalEnforcer
+		sqldb.DB = originalDB
 		access.RouteRegistry.Reset()
 		access.ResetEnforcers()
 	})

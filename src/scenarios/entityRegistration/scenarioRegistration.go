@@ -139,6 +139,7 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 			},
 			SubEntities:     []any{models.ScenarioStep{}},
 			DefaultIncludes: []string{"Steps.Questions", "Machines.MachineTemplate.CompatibleInstanceTypes"},
+			Computed:        scenarioTagsComputed,
 			// Archiving retires a scenario without deleting it; the
 			// ScenarioArchiveAuthorizationHook gates it on the same manage rule
 			// as PATCH and DELETE.
@@ -274,6 +275,8 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		CrashTraps:           model.CrashTraps,
 		PortExposureAllowed:  model.PortExposureAllowed,
 		Kind:                 model.Kind,
+		TagKeys:              append([]string{}, model.TagKeys...),
+		Tags:                 []dto.LabTagRef{},
 		AllowRewiring:        model.AllowRewiring,
 		NeedsDesktop:         model.NeedsDesktop,
 		MachineCount:         model.MachineCount(),

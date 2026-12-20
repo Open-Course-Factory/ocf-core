@@ -437,7 +437,7 @@ func (sc *scenarioController) DuplicateScenario(ctx *gin.Context) {
 		return
 	}
 
-	respondScenario(ctx, http.StatusCreated, newScenario)
+	sc.respondScenario(ctx, http.StatusCreated, newScenario)
 }
 
 
