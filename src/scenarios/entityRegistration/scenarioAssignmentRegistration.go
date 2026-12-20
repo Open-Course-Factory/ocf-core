@@ -46,6 +46,8 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 							Title:                model.Scenario.Title,
 							Description:          model.Scenario.Description,
 							Difficulty:           model.Scenario.Difficulty,
+							TagKeys:              append([]string{}, model.Scenario.TagKeys...),
+							Tags:                 []dto.LabTagRef{},
 							EstimatedTimeMinutes: model.Scenario.EstimatedTimeMinutes,
 							InstanceType:         machine.InstanceType,
 							OsType:               machine.OsType,
@@ -94,6 +96,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 				},
 			},
 			DefaultIncludes: []string{"Scenario", "Scenario.Machines.MachineTemplate"},
+			Computed:        assignmentScenarioTagsComputed,
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
