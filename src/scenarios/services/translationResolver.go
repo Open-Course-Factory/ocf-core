@@ -176,3 +176,41 @@ func ScenarioTextByLocale(db *gorm.DB, scenario models.Scenario) (map[string]dto
 	}
 	return text, nil
 }
+
+// ScenarioTranslations are the translation rows of a list's scenarios, read
+// in one query, so a list shows each lab's title and description in a
+// language without asking once per lab.
+type ScenarioTranslations map[scenarioLocale]models.ScenarioTranslation
+
+type scenarioLocale struct {
+	scenarioID uuid.UUID
+	locale     string
+}
+
+// LoadScenarioTranslations reads the translations of scenarioIDs into locales.
+// None to read, nothing asked.
+func LoadScenarioTranslations(db *gorm.DB, scenarioIDs []uuid.UUID, locales []string) (ScenarioTranslations, error) {
+	translations := ScenarioTranslations{}
+	if len(scenarioIDs) == 0 || len(locales) == 0 {
+		return translations, nil
+	}
+	var rows []models.ScenarioTranslation
+	if err := db.Where("scenario_id IN ? AND locale IN ?", scenarioIDs, locales).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		translations[scenarioLocale{row.ScenarioID, row.Locale}] = row
+	}
+	return translations, nil
+}
+
+// Text is scenario's title and description in locale, by the rule of
+// ResolveScenarioText: its own wording where the translation has none, and
+// for a locale it is not translated into.
+func (t ScenarioTranslations) Text(scenario models.Scenario, locale string) dto.ScenarioText {
+	prose := ScenarioProse{Title: scenario.Title, Description: scenario.Description}
+	if translation, ok := t[scenarioLocale{scenario.ID, locale}]; ok {
+		applyScenarioTranslation(&prose, translation)
+	}
+	return dto.ScenarioText{Title: prose.Title, Description: prose.Description}
+}
