@@ -112,7 +112,7 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario machine template hook registered")
 	}
 
-	for _, hook := range slices.Concat(NewMachineTemplateHooks(db), []hooks.Hook{NewScenarioImageRecipeHook(db)}, NewMachineTemplateCategoryHooks(db)) {
+	for _, hook := range slices.Concat(NewMachineTemplateHooks(db), []hooks.Hook{NewScenarioImageRecipeHook(db)}, NewMachineTemplateCategoryHooks(db), NewLabTagHooks(db)) {
 		if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
 			log.Printf("Failed to register %s hook: %v", hook.GetName(), err)
 		}

@@ -1,0 +1,49 @@
+package models
+
+import (
+	entityManagementModels "soli/formations/src/entityManagement/models"
+)
+
+// LabTag is a tag the platform offers labs: a lab names its own by key
+// (Scenario.Tags), and the first one gives the lab its colour. Platform
+// administrators keep the list; every member reads it.
+type LabTag struct {
+	entityManagementModels.BaseModel
+	// Key is what a lab names the tag by. It never changes: a lab would name
+	// a tag that is gone.
+	Key    string `gorm:"type:varchar(40);not null;index" json:"key" mapstructure:"key"`
+	NameFr string `gorm:"type:varchar(60);not null" json:"name_fr" mapstructure:"name_fr"`
+	NameEn string `gorm:"type:varchar(60);not null" json:"name_en" mapstructure:"name_en"`
+	// Color is one of the LabTagColors, the palette the page draws tags in.
+	Color string `gorm:"type:varchar(20);not null" json:"color" mapstructure:"color"`
+	// Position is the tag's place in the list, smallest first.
+	Position int `gorm:"not null;default:0" json:"position" mapstructure:"position"`
+}
+
+func (LabTag) TableName() string {
+	return "lab_tags"
+}
+
+func (t LabTag) GetBaseModel() entityManagementModels.BaseModel {
+	return t.BaseModel
+}
+
+func (t LabTag) GetReferenceObject() string {
+	return "LabTag"
+}
+
+// The palette a tag's colour is one of.
+const (
+	LabTagColorGreen   = "green"
+	LabTagColorBlue    = "blue"
+	LabTagColorViolet  = "violet"
+	LabTagColorTeal    = "teal"
+	LabTagColorYellow  = "yellow"
+	LabTagColorRose    = "rose"
+	LabTagColorMagenta = "magenta"
+	LabTagColorNavy    = "navy"
+)
+
+// LabTagColors is the palette, in the order a picker shows it.
+var LabTagColors = []string{LabTagColorGreen, LabTagColorBlue, LabTagColorViolet, LabTagColorTeal,
+	LabTagColorYellow, LabTagColorRose, LabTagColorMagenta, LabTagColorNavy}
