@@ -123,6 +123,9 @@ func (j *startJudge) option(template *models.MachineTemplate) dto.MachineTemplat
 		option.Reason = blockReasonFor(err)
 		return option
 	}
+	if !templateStartsOnServers(template, j.plan) {
+		sessionOptions = terminalServices.NeedingPaidPlan(sessionOptions)
+	}
 	option.Features = startFeatures(sessionOptions, provisioning.Features)
 	option.Reason = j.refusal(sessionOptions, provisioning, template.Name)
 	option.Allowed = option.Reason == ""
@@ -171,10 +174,8 @@ func (j *startJudge) sessionOptions(provisioning services.ScenarioProvisioning) 
 	if index < 0 {
 		return nil, services.ErrBackendCatalogUnavailable
 	}
-	computed := terminalServices.ComputeSessionOptions(distributions[index], j.catalogs.Sizes, j.features, j.plan)
-	terminalServices.RefuseUnlessPlanGivesServerMachines(computed, j.plan)
-	j.options[key] = computed
-	return computed, nil
+	j.options[key] = terminalServices.ComputeSessionOptions(distributions[index], j.catalogs.Sizes, j.features, j.plan)
+	return j.options[key], nil
 }
 
 // size is the catalog's description of the size key.
