@@ -65,12 +65,14 @@ type UserEffectiveFeaturesOutput struct {
 	// Only answered with an organization_id; false without one.
 	CanAuthorMachineTemplates bool `json:"can_author_machine_templates"`
 
-	// CanAuthorLabs is services.CanAuthorLabs: whether the plan that applies
-	// lets the user write labs, in the requested organization, or with the
-	// user's highest plan without one. It is the plan half only: who may write
-	// which lab inside an organization stays a matter of role, which the
-	// client already checks.
+	// CanAuthorLabs is scenarios/hooks.CanWriteLabsIn in the requested
+	// organization: the role that writes labs there and a plan there that
+	// includes it. Only answered with an organization_id; false without one.
 	CanAuthorLabs bool `json:"can_author_labs"`
+
+	// AuthorsLabsSomewhere is CanWriteLabsIn in at least one of the user's
+	// organizations: whether the lab editor is theirs at all.
+	AuthorsLabsSomewhere bool `json:"authors_labs_somewhere"`
 
 	// MaxMachinesPerLab is LabMachinesCap: how many machines a lab may have,
 	// LabMachinesCeiling with the multi_machine_labs switch on, 1 with it off.

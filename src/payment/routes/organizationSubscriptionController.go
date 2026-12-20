@@ -9,6 +9,7 @@ import (
 	"soli/formations/src/payment/dto"
 	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/services"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 	"soli/formations/src/utils"
 
@@ -282,8 +283,9 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 			ClassroomDeniedReason:   verdict.Reason,
 			CanAuthorMachineTemplates: terminalServices.CanAuthorMachineTemplates(
 				osc.db, userID, ctx.GetStringSlice("userRoles"), &orgID),
-			CanAuthorLabs:     services.CanAuthorLabs(osc.db, userID, ctx.GetStringSlice("userRoles"), &orgID),
-			MaxMachinesPerLab: terminalServices.LabMachinesCap(osc.db),
+			CanAuthorLabs:        scenarioHooks.CanWriteLabsIn(osc.db, userID, ctx.GetStringSlice("userRoles"), orgID),
+			AuthorsLabsSomewhere: scenarioHooks.WritesLabsSomewhere(osc.db, userID, ctx.GetStringSlice("userRoles")),
+			MaxMachinesPerLab:    terminalServices.LabMachinesCap(osc.db),
 			AuthorsMachineTemplatesSomewhere: terminalServices.AuthorsMachineTemplatesSomewhere(
 				osc.db, userID, ctx.GetStringSlice("userRoles")),
 		}
@@ -342,7 +344,7 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 		HasPersonalSubscription: features.HasPersonalSubscription,
 		CanRunClassrooms:        verdict.Allowed,
 		ClassroomDeniedReason:   verdict.Reason,
-		CanAuthorLabs:           services.CanAuthorLabs(osc.db, userID, ctx.GetStringSlice("userRoles"), nil),
+		AuthorsLabsSomewhere:    scenarioHooks.WritesLabsSomewhere(osc.db, userID, ctx.GetStringSlice("userRoles")),
 		AuthorsMachineTemplatesSomewhere: terminalServices.AuthorsMachineTemplatesSomewhere(
 			osc.db, userID, ctx.GetStringSlice("userRoles")),
 	}
