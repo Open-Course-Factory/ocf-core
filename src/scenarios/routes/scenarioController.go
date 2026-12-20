@@ -463,7 +463,7 @@ func (sc *scenarioController) loadManageableScenario(ctx *gin.Context) *models.S
 		return nil
 	}
 	if !allowed {
-		errors.Respond(ctx, http.StatusForbidden, "Access denied")
+		sc.respondManageRefused(ctx, scenario, "Access denied")
 		return nil
 	}
 
