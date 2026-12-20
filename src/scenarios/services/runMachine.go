@@ -15,12 +15,17 @@ import (
 
 // ErrScenarioNeedsContainer refuses a run that would go to the learner's
 // browser (Capabilities.LearnerOwnsMachine) although its result must not
-// be in the learner's hands: an exam, or a
-// crash-trap scenario, whose config file holds every flag of the run. A learner
-// who owns the machine can read every file of it and fake every check run in
-// it. Flag steps do run locally (decided 2026-11-25): one step's flag is no
-// more exposed than to a root learner in a container.
+// be in the learner's hands: a crash-trap scenario, whose config file holds
+// every flag of the run. A learner who owns the machine can read every file of
+// it and fake every check run in it. Flag steps do run locally (decided
+// 2026-11-25): one step's flag is no more exposed than to a root learner in a
+// container.
 var ErrScenarioNeedsContainer = errors.New("this scenario must run in a container: its checks cannot be trusted on a machine in your browser")
+
+// ErrExamNeedsServer refuses a run in the learner's browser of a lab with an
+// exam (an exam-mode quiz), for the reason of ErrScenarioNeedsContainer: the
+// learner who owns the machine could read or fake its answers.
+var ErrExamNeedsServer = errors.New("this lab has an exam: it runs on a server only, where its answers cannot be faked")
 
 // ErrLabRunNeedsContainers refuses a run in the learner's browser of a lab
 // larger than a browser run holds (BrowserCapabilities).
@@ -169,7 +174,10 @@ func localRefusal(ctx MachineContext) error {
 	if ctx.BrowserRefusal != "" {
 		return BrowserRefusalError(ctx.BrowserRefusal)
 	}
-	if ctx.Exam || ctx.CrashTraps {
+	if ctx.Exam {
+		return ErrExamNeedsServer
+	}
+	if ctx.CrashTraps {
 		return ErrScenarioNeedsContainer
 	}
 	if ctx.ServersRequired {

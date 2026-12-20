@@ -432,6 +432,9 @@ func machineBlockReason(err error) string {
 		stderrors.Is(err, services.ErrMachineNeedsServer) {
 		return blockReasonNeedsContainer
 	}
+	if stderrors.Is(err, services.ErrExamNeedsServer) {
+		return blockReasonExamNeedsServer
+	}
 	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
 		return blockReasonDesktopUnavailable
 	}
@@ -461,8 +464,10 @@ const (
 	blockReasonLocalMachineUnavailable = "local_machine_unavailable"
 	// A second run in the browser while the learner has one live.
 	blockReasonLocalMachineBusy = "local_machine_busy"
-	// A Local exam or crash-trap scenario: its checks need a container.
+	// A Local crash-trap scenario: its checks need a container.
 	blockReasonNeedsContainer = "needs_container"
+	// A Local lab with an exam (services.ErrExamNeedsServer).
+	blockReasonExamNeedsServer = "exam_needs_server"
 	// A Local lab for a learner whose organization requires server runs
 	// (services.ErrServerRunsRequired).
 	blockReasonServersRequired = "servers_required"
