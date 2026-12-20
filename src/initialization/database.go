@@ -191,6 +191,7 @@ func AutoMigrateAll(db *gorm.DB) {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] mark existing templates lab-owned: %v", err)
 	}
 	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
+	migrate(db, &scenarioModels.LabTag{})
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.TemplateBuild{})
 	migrate(db, &scenarioModels.MachineTemplateBoot{})
