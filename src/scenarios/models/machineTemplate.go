@@ -44,6 +44,11 @@ type MachineTemplate struct {
 	// IsPublic offers the template to every organization's labs. Only a
 	// platform administrator sets it.
 	IsPublic bool `gorm:"default:false" json:"is_public"`
+	// ServerTrial makes the template the machine a plan that runs labs in the
+	// browser only (the free plan) may still start on a server from the
+	// machines menu, as Scenario.ServerTrial is its lab. Only a platform
+	// administrator sets it, and a copy never keeps it (MachineCopy).
+	ServerTrial bool `gorm:"default:false" json:"server_trial"`
 	// Kind is what the machine is in a lab's network drawing: one of the
 	// MachineKind* values.
 	Kind string `gorm:"type:varchar(20);default:'server'" json:"kind"`
@@ -250,11 +255,12 @@ func jsonStringToSlice(from, to reflect.Type, data any) (any, error) {
 	return decoded.Elem().Interface(), nil
 }
 
-// SameAs says other saves nothing new over t: same identity, publication and
-// machine. No interfaces and no disks are the same, however written.
+// SameAs says other saves nothing new over t: same identity, publication,
+// server trial and machine. No interfaces and no disks are the same, however
+// written.
 func (t MachineTemplate) SameAs(other MachineTemplate) bool {
 	return t.Name == other.Name && t.Title == other.Title && t.Description == other.Description && sameCategory(t.CategoryID, other.CategoryID) &&
-		t.IsPublic == other.IsPublic && reflect.DeepEqual(t.comparableMachine(), other.comparableMachine())
+		t.IsPublic == other.IsPublic && t.ServerTrial == other.ServerTrial && reflect.DeepEqual(t.comparableMachine(), other.comparableMachine())
 }
 
 func sameCategory(a, b *uuid.UUID) bool {
