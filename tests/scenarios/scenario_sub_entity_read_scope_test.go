@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	entityManagementController "soli/formations/src/entityManagement/routes"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	groupModels "soli/formations/src/groups/models"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
@@ -42,7 +43,13 @@ func setupSubEntityReadTest(t *testing.T, db *gorm.DB, userID string, roles []st
 	scenarioRegistration.RegisterScenarioTranslation(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioStepTranslation(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioAssignment(ems.GlobalEntityRegistrationService)
-	t.Cleanup(func() { ems.GlobalEntityRegistrationService = originalSvc })
+	// The generic reads' Computed (the labs' tags) reads the framework's database.
+	originalDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() {
+		ems.GlobalEntityRegistrationService = originalSvc
+		sqldb.DB = originalDB
+	})
 
 	gen := entityManagementController.NewGenericController(db, nil)
 	gin.SetMode(gin.TestMode)

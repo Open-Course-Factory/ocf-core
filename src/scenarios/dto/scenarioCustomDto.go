@@ -374,6 +374,10 @@ type SeedScenarioInput struct {
 	// Kind is course or challenge (models.ScenarioKind*). A pointer so that
 	// absent keeps on a re-seed, and absent on a new scenario means course.
 	Kind *string `json:"kind,omitempty"`
+	// TagKeys are the keys of the platform's tags the lab carries, in order. A
+	// pointer so that absent keeps on a re-seed, and absent on a new scenario
+	// means none.
+	TagKeys *[]string `json:"tag_keys,omitempty"`
 	// AllowRewiring lets the learner of a lab run cut and restore its cables.
 	// Absent keeps on a re-import; exported only when true.
 	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
@@ -649,6 +653,8 @@ type AvailableScenarioOutput struct {
 	Title                   string                       `json:"title"`
 	Description             string                       `json:"description,omitempty"`
 	Difficulty              string                       `json:"difficulty"`
+	// Tags are the lab's tags in its order, named in the request's language.
+	Tags                    []LabTagRef                  `json:"tags"`
 	EstimatedTimeMinutes    int                          `json:"estimated_time_minutes"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`

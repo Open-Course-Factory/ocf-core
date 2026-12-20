@@ -27,6 +27,7 @@ type CreateScenarioInput struct {
 	CrashTraps     bool       `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed bool  `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           string     `json:"kind,omitempty" mapstructure:"kind"`
+	TagKeys        []string   `json:"tag_keys,omitempty" mapstructure:"tag_keys"`
 	AllowRewiring       bool  `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	NeedsDesktop        bool  `json:"needs_desktop,omitempty" mapstructure:"needs_desktop"`
 	Machine        string     `json:"machine,omitempty" mapstructure:"machine"`
@@ -67,6 +68,7 @@ type EditScenarioInput struct {
 	CrashTraps     *bool      `json:"crash_traps,omitempty" mapstructure:"crash_traps"`
 	PortExposureAllowed *bool `json:"port_exposure_allowed,omitempty" mapstructure:"port_exposure_allowed"`
 	Kind           *string    `json:"kind,omitempty" mapstructure:"kind"`
+	TagKeys        *[]string  `json:"tag_keys,omitempty" mapstructure:"tag_keys"`
 	AllowRewiring       *bool `json:"allow_rewiring,omitempty" mapstructure:"allow_rewiring"`
 	NeedsDesktop        *bool `json:"needs_desktop,omitempty" mapstructure:"needs_desktop"`
 	Machine        *string    `json:"machine,omitempty" mapstructure:"machine"`
@@ -117,6 +119,11 @@ type ScenarioOutput struct {
 
 	// Kind is course or challenge (models.ScenarioKind*).
 	Kind string `json:"kind"`
+
+	// TagKeys are the keys of the lab's tags, in order: what an edit sends
+	// back. Tags are the same tags drawn in the request's language.
+	TagKeys []string    `json:"tag_keys"`
+	Tags    []LabTagRef `json:"tags"`
 
 	AllowRewiring bool `json:"allow_rewiring"`
 	// NeedsDesktop: the lab runs only where a desktop of it can be shown.

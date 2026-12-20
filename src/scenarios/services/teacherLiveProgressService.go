@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 
 	groupModels "soli/formations/src/groups/models"
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
@@ -110,6 +111,8 @@ type LearnerAssignmentProgress struct {
 	ScenarioTitle string     `json:"scenario_title"`
 	CourseName    string     `json:"course_name,omitempty"`
 	Deadline      *time.Time `json:"deadline,omitempty"`
+	// Tags are the lab's tags, drawn in the trainer's language.
+	Tags []dto.LabTagRef `json:"tags"`
 	// SessionID is the attempt this row describes, nil when not started.
 	SessionID *uuid.UUID `json:"session_id,omitempty"`
 	// Status is the three-value standing the class view renders:
@@ -377,8 +380,16 @@ func (s *TeacherDashboardService) labByMachine(presence map[string][]string) (ma
 	if err != nil {
 		return nil, fmt.Errorf("failed to load the labs of live sessions: %w", err)
 	}
+	scenarioIDs := make([]uuid.UUID, 0, len(runs))
 	for _, run := range runs {
-		labs[run.TerminalSessionID] = CurrentLab{ScenarioID: run.ScenarioID, Title: run.Title}
+		scenarioIDs = append(scenarioIDs, run.ScenarioID)
+	}
+	translations, err := s.labTranslations(scenarioIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the labs' translations: %w", err)
+	}
+	for _, run := range runs {
+		labs[run.TerminalSessionID] = CurrentLab{ScenarioID: run.ScenarioID, Title: translations.Title(run.ScenarioID, run.Title, s.locale)}
 	}
 	return labs, nil
 }
@@ -603,6 +614,7 @@ func buildLearnerAssignmentProgress(assignment groupAssignmentRow, attempt *lear
 		AssignmentID:  assignment.AssignmentID,
 		ScenarioID:    assignment.ScenarioID,
 		ScenarioTitle: assignment.ScenarioTitle,
+		Tags:          assignment.Tags,
 		CourseName:    assignment.CourseName,
 		Deadline:      assignment.Deadline,
 		TotalSteps:    steps.total,
