@@ -46,6 +46,7 @@ func buildStepLibraryFixture(t *testing.T, db *gorm.DB) stepLibraryFixture {
 	addOrgMember(t, db, f.org, libTeacher, orgModels.OrganizationMemberRole(access.RoleTeacher))
 	addOrgMember(t, db, f.org, libColleague, orgModels.OrganizationMemberRole(access.RoleTeacher))
 	addOrgMember(t, db, f.org, libLearner, orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, libTeacher, libColleague)
 
 	f.public = &models.Scenario{Name: "lib-public", Title: "Public lab", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian", SetupScript: "SECRET-SETUP"}), CreatedByID: "platform-admin", IsPublic: true,
 		FlagsEnabled: true, FlagSecret: "FLAG-SECRET-NEVER-SENT"}

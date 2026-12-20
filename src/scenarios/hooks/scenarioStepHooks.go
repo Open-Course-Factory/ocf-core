@@ -6,6 +6,7 @@ import (
 
 	"soli/formations/src/entityManagement/hooks"
 	groupServices "soli/formations/src/groups/services"
+	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/utils"
 
@@ -15,10 +16,14 @@ import (
 
 // CanManageScenario is the one owner of "may this user edit this scenario"
 // (the scenario itself, its steps, questions, translations, lexicon). The
-// user is allowed if any of the following holds:
+// user is allowed if both of these hold:
 //
-//   - they are the scenario creator (CreatedByID),
-//   - they are a manager or owner of the scenario's organisation.
+//   - they are the scenario creator (CreatedByID), or a manager or owner of
+//     the scenario's organisation (managesScenarioByRole);
+//   - the plan that applies to them in the scenario's organisation includes
+//     writing labs (paymentServices.CanAuthorLabs, #710). A free account's own
+//     labs stay runnable and readable — CanRunScenario falls back on teaching —
+//     but no longer editable.
 //
 // Teaching in the organisation is not enough: one teacher never rewrites,
 // archives or deletes another's lab. They run it instead — see CanRunScenario.
@@ -30,6 +35,18 @@ import (
 // see CanSeeScenario for who may look at it. Admin bypass is handled by
 // callers via ctx.IsAdmin() (hooks) or access.IsAdmin(roles) (controllers).
 func CanManageScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenario *models.Scenario, userID string) (bool, error) {
+	byRole, err := managesScenarioByRole(db, scenario, userID)
+	if err != nil || !byRole {
+		return false, err
+	}
+	// Asked last: resolving the plan costs several queries, and list pages
+	// ask this of every scenario.
+	return paymentServices.CanAuthorLabs(db, userID, nil, scenario.OrganizationID), nil
+}
+
+// managesScenarioByRole is the role half of CanManageScenario: the creator,
+// or a manager or owner of the scenario's organisation.
+func managesScenarioByRole(db *gorm.DB, scenario *models.Scenario, userID string) (bool, error) {
 	if userID == "" {
 		return false, nil
 	}
@@ -49,11 +66,13 @@ func CanManageScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenari
 
 // CanRunScenario is the one owner of "may this user run this scenario with a
 // class": read its full content (answers included), preview, export and copy
-// it. The user manages it, or it belongs to an organisation the user teaches
-// in (CanTeachInOrg) — a teacher runs every lab of their school, not only the
+// it. The user wrote it or manages its organisation (the role half of
+// CanManageScenario, whatever their plan: running a lab never depends on
+// writing labs), or it belongs to an organisation the user teaches in
+// (CanTeachInOrg) — a teacher runs every lab of their school, not only the
 // ones they wrote.
 func CanRunScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenario *models.Scenario, userID string) (bool, error) {
-	if ok, err := CanManageScenario(db, groupSvc, scenario, userID); ok || err != nil {
+	if ok, err := managesScenarioByRole(db, scenario, userID); ok || err != nil {
 		return ok, err
 	}
 	if scenario.OrganizationID == nil || userID == "" {

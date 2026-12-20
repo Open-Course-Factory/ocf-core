@@ -202,6 +202,7 @@ func TestOrgDuplicateScenario_CopiesAPlatformScenarioAssignedToTheirClass(t *tes
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-manager")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	class := groupModels.ClassGroup{Name: "dup-class", DisplayName: "Class", OwnerUserID: "org-manager", OrganizationID: &orgID}
 	require.NoError(t, db.Omit("Metadata").Create(&class).Error)
 	source := createTestScenarioNoOrg(t, db, "assigned-platform")
