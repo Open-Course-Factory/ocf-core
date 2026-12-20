@@ -784,6 +784,7 @@ hook after_delete scenario_delete_cleanup
 hook before_archive scenario_archive_authorization
 hook before_create scenario_authorization
 hook before_create scenario_machine
+hook before_create scenario_tags
 hook before_delete scenario_authorization
 hook before_unarchive scenario_archive_authorization
 hook before_update lab_machine_policy
@@ -791,6 +792,7 @@ hook before_update lab_needs_desktop
 hook before_update scenario_authorization
 hook before_update scenario_machine
 hook before_update scenario_machine_template
+hook before_update scenario_tags
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope
 redactor soli/formations/src/scenarios/entityRegistration.scenarioRedactor
