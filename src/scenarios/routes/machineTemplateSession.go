@@ -36,7 +36,7 @@ import (
 // @Security Bearer
 // @Router /machine-templates/{id}/start-session [post]
 func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context) {
-	if paymentMiddleware.GatePastDueBeyondGrace(ctx) || paymentMiddleware.GateServerMachines(ctx) {
+	if paymentMiddleware.GatePastDueBeyondGrace(ctx) {
 		return
 	}
 	templateID, err := uuid.Parse(ctx.Param("id"))
@@ -55,6 +55,10 @@ func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context
 		return
 	}
 	plan, _ := ctx.MustGet("subscription_plan").(*paymentModels.SubscriptionPlan)
+	if !templateStartsOnServers(template, plan) {
+		paymentMiddleware.RefuseNeedsPaidPlan(ctx)
+		return
+	}
 	name := strings.TrimSpace(input.Name)
 	if name == "" {
 		name = template.Title
@@ -64,6 +68,14 @@ func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context
 		return
 	}
 	ctx.JSON(http.StatusAccepted, dto.MachineTemplateSessionOutput{TerminalSessionResponse: *session, BootID: boot.ID})
+}
+
+// templateStartsOnServers is whether plan lets its holder start template's
+// machine on the servers: any template on a plan that gives server machines,
+// the showcase template alone (MachineTemplate.ServerTrial) on one that does
+// not. The plan's sizes and budget still apply.
+func templateStartsOnServers(template *models.MachineTemplate, plan *paymentModels.SubscriptionPlan) bool {
+	return template.ServerTrial || plan == nil || plan.GivesServerMachines()
 }
 
 // loadStartableTemplate answers 404 for a template the caller may not start

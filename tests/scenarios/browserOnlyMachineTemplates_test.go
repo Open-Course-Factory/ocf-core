@@ -58,3 +58,22 @@ func TestMachineTemplateStartOptions_BrowserOnlyPlan_EveryTemplateNeedsPaidPlan(
 	assert.False(t, options[0].Allowed)
 	assert.Equal(t, "needs_paid_plan", options[0].Reason)
 }
+
+// The machines menu's showcase (MachineTemplate.ServerTrial) starts on a server
+// for a browser-only plan, as the showcase lab does.
+func TestMachineTemplateStartSession_BrowserOnlyPlan_ServerTrialTemplateStarts(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	makeBrowserOnly(t, db)
+	seedPersistenceUserKey(t, db, learner)
+	template := makeTemplate(t, db, "debian", nil, true)
+	require.NoError(t, db.Model(&template).Update("server_trial", true).Error)
+	ttSrv, rec := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	w := startTemplateSession(t, db, learner, template.ID.String(), map[string]any{"organization_id": orgID.String()})
+
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.Equal(t, 1, rec.calls, "the machine is started")
+}
