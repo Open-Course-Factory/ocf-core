@@ -189,3 +189,17 @@ func TestTemplateBuilds_MachineLayers_BuiltOnTheServersOnly(t *testing.T) {
 	assert.Empty(t, browser.requested(), "no browser build")
 	assert.Len(t, servers.requested(), 1, "the servers build it")
 }
+
+// A browser run of a template with layers of its own is offered no build, even
+// one ready for its recipe: a build holds none of what the layers bring. The
+// page boots the layers and runs the script.
+func TestLaunchLoneBrowserMachine_TemplateWithLayers_NoBuildOffered(t *testing.T) {
+	f, hash := newPrebuiltLoneLab(t)
+	require.NoError(t, f.db.Model(&models.MachineTemplate{}).Where("recipe_hash = ?", hash).Update("machine_layers", `["k3s"]`).Error)
+
+	terminal, info, _ := loneRun(t, f)
+
+	assert.Empty(t, terminal.TemplateBuild, "no build offered")
+	assert.Equal(t, []string{"network", "k3s"}, info.Layers)
+	assert.Nil(t, info.TemplateLayer)
+}
