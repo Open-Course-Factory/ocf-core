@@ -145,3 +145,14 @@ func TestExportImport_KeepsTheTags(t *testing.T) {
 	_, _, err = seeder.SeedScenario(*exported, "user-1", nil, &org)
 	assert.Error(t, err, "an unknown tag is refused")
 }
+
+func TestDuplicateScenario_KeepsTheTags(t *testing.T) {
+	db := freshTestDB(t)
+	source := createFullSourceScenario(t, db, nil)
+	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Update("tags", `["programming","linux"]`).Error)
+
+	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "user1", nil, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"programming", "linux"}, tagsOf(t, db, copied.ID))
+}
