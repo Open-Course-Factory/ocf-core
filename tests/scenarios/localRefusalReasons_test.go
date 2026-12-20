@@ -25,3 +25,15 @@ func TestGetAvailableScenarios_LocalLabWithAnExam_SaysTheExamNeedsAServer(t *tes
 	assert.Equal(t, false, got[0]["launchable"])
 	assert.Equal(t, "exam_needs_server", got[0]["block_reason"])
 }
+
+func TestGetAvailableScenarios_LocalLabOnAVirtualMachine_SaysTheMachineNeedsAServer(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
+	require.NoError(t, db.Model(&models.MachineTemplate{}).Where("id = ?", scenario.MainMachine().MachineTemplateID).
+		Update("instance_kind", models.InstanceKindVM).Error)
+
+	got := cards(t, db, userID)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, false, got[0]["launchable"])
+	assert.Equal(t, "machine_needs_server", got[0]["block_reason"])
+}
