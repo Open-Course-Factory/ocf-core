@@ -104,3 +104,26 @@ func TestLabTagEdit_KeyNeverChanges(t *testing.T) {
 	assert.Equal(t, "Networks", saved.NameEn)
 	assert.Equal(t, models.LabTagColorNavy, saved.Color)
 }
+
+// A tag a lab carries is not deleted: the lab would name a tag that is gone.
+// Once no lab carries it, it goes.
+func TestLabTagDelete_RefusedWhileALabCarriesIt(t *testing.T) {
+	db := freshTestDB(t)
+	r := labTagRouter(t, db)
+	w := callTemplates(t, r, http.MethodPost, "/lab-tags", labTag("network"))
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+	lab := models.Scenario{Name: "tagged", Title: "Tagged", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
+		CreatedByID: "author", Tags: []string{"linux-more", "network"}}
+	require.NoError(t, db.Create(&lab).Error)
+
+	w = callTemplates(t, r, http.MethodDelete, "/lab-tags/"+created.ID, nil)
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+
+	require.NoError(t, db.Model(&lab).Update("tags", `["linux-more"]`).Error)
+	w = callTemplates(t, r, http.MethodDelete, "/lab-tags/"+created.ID, nil)
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
