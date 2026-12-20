@@ -287,6 +287,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			Title:                s.Title,
 			Description:          s.Description,
 			Difficulty:           s.Difficulty,
+			Subject:              s.Subject,
 			EstimatedTimeMinutes: s.EstimatedTimeMinutes,
 			InstanceType:         machine.InstanceType,
 			OsType:               machine.OsType,

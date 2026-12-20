@@ -645,6 +645,7 @@ type AvailableScenarioOutput struct {
 	Title                   string                       `json:"title"`
 	Description             string                       `json:"description,omitempty"`
 	Difficulty              string                       `json:"difficulty"`
+	Subject                 string                       `json:"subject"`
 	EstimatedTimeMinutes    int                          `json:"estimated_time_minutes"`
 	InstanceType            string                       `json:"instance_type"`
 	OsType                  string                       `json:"os_type,omitempty"`

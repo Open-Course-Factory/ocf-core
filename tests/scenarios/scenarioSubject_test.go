@@ -47,3 +47,14 @@ func TestPATCHScenario_Subject_OneOfTheListStored_UnknownRefused(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"subject": ""}).Code)
 	assert.Equal(t, "", subjectOf(t, db, scenario.ID), "no subject is allowed")
 }
+
+// The catalogue card says what the lab teaches, so the page colours it.
+func TestGetAvailableScenarios_CardCarriesTheSubject(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, false, "", models.ScenarioMachineIncus)
+	require.NoError(t, db.Model(scenario).Update("subject", models.ScenarioSubjectContainers).Error)
+
+	got := cards(t, db, userID)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, models.ScenarioSubjectContainers, got[0]["subject"])
+}
