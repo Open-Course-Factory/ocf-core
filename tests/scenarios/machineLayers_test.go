@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -17,6 +18,7 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 )
 
 func TestMachineTemplate_MachineLayers_FromTheListSaved_OthersRefused(t *testing.T) {
@@ -129,4 +131,41 @@ func TestGetAvailableScenarios_CardCarriesTheLocalMachineMinCPUs(t *testing.T) {
 			assert.Equal(t, c.want, got[0]["local_machine_min_cpus"])
 		})
 	}
+}
+
+// A lab file names its machine's layers (machine_layers): the seed reads them,
+// the export writes them back, and a re-seed that says nothing keeps them.
+func TestSeedScenario_MachineLayers_ReadExportedAndKeptWhenAbsent(t *testing.T) {
+	db := freshTestDB(t)
+	seeder := services.NewScenarioSeedService(db)
+	org := uuid.New()
+	input := dto.SeedScenarioInput{Title: "Kubernetes in the browser", InstanceType: "alpine", MachineLayers: []string{"k3s"},
+		Steps: []dto.SeedStepInput{{Title: "Look", TextContent: "kubectl get nodes"}}}
+
+	seeded, _, err := seeder.SeedScenario(input, "author", nil, &org)
+	require.NoError(t, err)
+	layersOf := func() string {
+		var lab models.Scenario
+		require.NoError(t, db.Preload("Machines.MachineTemplate").First(&lab, "id = ?", seeded.ID).Error)
+		return lab.MainTemplate().MachineLayers
+	}
+	assert.Equal(t, `["k3s"]`, layersOf())
+
+	exported, err := services.NewScenarioExportService(db).ExportAsJSON(seeded.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"k3s"}, exported.MachineLayers)
+
+	input.MachineLayers = nil
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
+	require.NoError(t, err)
+	assert.Equal(t, `["k3s"]`, layersOf(), "absent keeps")
+
+	input.MachineLayers = []string{}
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
+	require.NoError(t, err)
+	assert.Empty(t, layersOf(), "an empty list takes them off")
+
+	input.MachineLayers = []string{"docker"}
+	_, _, err = seeder.SeedScenario(input, "author", nil, &org)
+	assert.Error(t, err, "a layer of no list is refused")
 }
