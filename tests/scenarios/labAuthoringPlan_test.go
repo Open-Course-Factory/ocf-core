@@ -81,7 +81,8 @@ func TestCanManageScenario_FreeAuthorKeepsTheirLabRunnableButReadOnly(t *testing
 }
 
 // Running stays a matter of role: an author whose plan writes no labs still
-// runs and sees a lab they wrote, even one outside any organization.
+// runs and sees a lab they wrote, even one outside any organization, and the
+// public catalogue.
 func TestCanRunScenario_FreeAuthorRunsTheirLabOutsideAnyOrganization(t *testing.T) {
 	db := freshTestDB(t)
 	groupSvc := groupServices.NewGroupService(db)
@@ -96,6 +97,13 @@ func TestCanRunScenario_FreeAuthorRunsTheirLabOutsideAnyOrganization(t *testing.
 	sees, err := scenarioHooks.CanSeeScenario(db, groupSvc, lab, "free-author")
 	require.NoError(t, err)
 	assert.True(t, sees)
+
+	catalogueLab := createTestScenarioNoOrg(t, db, "catalogue-lab")
+	markScenarioPublic(t, db, catalogueLab.ID)
+	catalogueLab.IsPublic = true
+	sees, err = scenarioHooks.CanSeeScenario(db, groupSvc, catalogueLab, "free-author")
+	require.NoError(t, err)
+	assert.True(t, sees, "a public lab stays open to a free account")
 }
 
 // assertRefusedForThePlan checks err is the 403 a front can tell apart from
