@@ -267,7 +267,7 @@ func (c *terminalCatalogService) GetCatalogFeatures() ([]dto.TTFeature, error) {
 
 // NeedingPaidPlan is options with every size and feature refused,
 // needs_paid_plan: what the machines menu previews of a machine on the servers
-// the learner's plan does not include (SubscriptionPlan.GivesServerMachines),
+// the learner's plan does not include (SubscriptionPlan.GivesServerMachineFor),
 // as paymentMiddleware.RefuseNeedsPaidPlan refuses its start. options is left
 // as it is: a list judging several machines shares it. A lab run's options
 // keep the plan's own verdicts, so the showcase lab still runs.
