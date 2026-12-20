@@ -5,7 +5,9 @@ package scenarios_test
 // sentence for all of them.
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -56,4 +58,19 @@ func TestGetAvailableScenarios_LocalLabBiggerThanTheBrowser_SaysTheLabIsTooBig(t
 	require.Len(t, got, 1)
 	assert.Equal(t, false, got[0]["launchable"])
 	assert.Equal(t, "lab_too_big_for_browser", got[0]["block_reason"])
+}
+
+// The launch answers the refusal with the card's reason, so the launcher shows
+// the same sentence rather than the Go error.
+func TestLaunchScenario_LocalLabWithAnExam_AnswersTheReason(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesAllowed, models.ScenarioMachineLocal)
+	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 1, Title: "Final quiz",
+		StepType: models.StepTypeQuiz, ShowImmediateFeedback: false}).Error)
+
+	w := launchScenarioForTest(t, setupPersistenceRouter(t, db, userID), scenario.ID)
+
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "exam_needs_server", body["reason"])
 }
