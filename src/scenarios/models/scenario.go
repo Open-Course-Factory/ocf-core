@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -40,6 +41,9 @@ type Scenario struct {
 	// of the catalogue and of classes; ScenarioKindChallenge, a lab a public
 	// challenge runs. Where it runs is Machine's business, not this one's.
 	Kind string `gorm:"type:varchar(20);not null;default:'course'" json:"kind" mapstructure:"kind"`
+	// Subject is what the lab teaches, one of the ScenarioSubject* values, ""
+	// for none: the catalogue colours a lab by it.
+	Subject string `gorm:"type:varchar(30);not null;default:''" json:"subject" mapstructure:"subject"`
 	// AllowRewiring lets the learner of a lab run unplug and plug back its
 	// machines' cables.
 	AllowRewiring bool `gorm:"default:false" json:"allow_rewiring" mapstructure:"allow_rewiring"`
@@ -277,6 +281,30 @@ func ScenarioKindProblem(kind string) string {
 	return fmt.Sprintf("kind %q is not one of %s, %s", kind, ScenarioKindCourse, ScenarioKindChallenge)
 }
 
+// What a lab teaches (Scenario.Subject).
+const (
+	ScenarioSubjectLinux       = "linux"    // Linux and the shell
+	ScenarioSubjectSysadmin    = "sysadmin" // system administration
+	ScenarioSubjectNetwork     = "network"
+	ScenarioSubjectContainers  = "containers"
+	ScenarioSubjectProgramming = "programming"
+	ScenarioSubjectSecurity    = "security"
+)
+
+// ScenarioSubjects is the list a lab's subject is one of, in the order a
+// picker shows them.
+var ScenarioSubjects = []string{ScenarioSubjectLinux, ScenarioSubjectSysadmin, ScenarioSubjectNetwork,
+	ScenarioSubjectContainers, ScenarioSubjectProgramming, ScenarioSubjectSecurity}
+
+// ScenarioSubjectProblem says what is wrong with a lab's subject, "" when
+// nothing is. Empty is no subject.
+func ScenarioSubjectProblem(subject string) string {
+	if subject == "" || slices.Contains(ScenarioSubjects, subject) {
+		return ""
+	}
+	return fmt.Sprintf("subject %q is not one of %s", subject, strings.Join(ScenarioSubjects, ", "))
+}
+
 // Where a scenario runs. Incus: a container, always. Local: a machine in the
 // learner's browser tab, for plans that allow it. ByAccount: a machine in the
 // browser for plans that make it their default, a container for the others.
@@ -351,6 +379,7 @@ func (s Scenario) SettingProblems() []SettingProblem {
 	_, localRunProblem := LocalLabRunProblem(s.Machine, LabNetwork{Machines: s.Machines, Switches: s.Switches, Cables: s.Cables})
 	problems := collectSettingProblems([]SettingProblem{
 		{"kind", ScenarioKindProblem(s.Kind)},
+		{"subject", ScenarioSubjectProblem(s.Subject)},
 		{"machine", ScenarioMachineProblem(s.Machine)},
 		{"machine", localRunProblem},
 	})

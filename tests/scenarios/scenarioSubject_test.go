@@ -1,0 +1,49 @@
+package scenarios_test
+
+// A lab says what it teaches (Scenario.Subject), one of a fixed list or none:
+// the catalogue colours a lab by it.
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	"soli/formations/src/scenarios/models"
+)
+
+func subjectOf(t *testing.T, db *gorm.DB, id uuid.UUID) string {
+	t.Helper()
+	var s models.Scenario
+	require.NoError(t, db.First(&s, "id = ?", id).Error)
+	return s.Subject
+}
+
+func TestPATCHScenario_Subject_OneOfTheListStored_UnknownRefused(t *testing.T) {
+	db := freshTestDB(t)
+	scenario := &models.Scenario{Name: "subject", Title: "Subject", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}), SourceType: "builtin", CreatedByID: "creator"}
+	require.NoError(t, db.Create(scenario).Error)
+	r := setupScenarioPatchRouter(t, db, "creator", []string{"administrator"})
+	withScenarioHooks(t, db)
+	url := "/scenarios/" + scenario.ID.String()
+
+	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"subject": models.ScenarioSubjectNetwork}).Code)
+	assert.Equal(t, models.ScenarioSubjectNetwork, subjectOf(t, db, scenario.ID))
+	var stored models.Scenario
+	require.NoError(t, db.Preload("Machines.MachineTemplate").First(&stored, "id = ?", scenario.ID).Error)
+	output, err := scenarioRegistration.ScenarioToOutput(&stored)
+	require.NoError(t, err)
+	assert.Equal(t, models.ScenarioSubjectNetwork, output.Subject)
+
+	w := sendJSON(t, r, http.MethodPatch, url, map[string]any{"subject": "cooking"})
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "linux, sysadmin, network, containers, programming, security", "the refusal names the list")
+	assert.Equal(t, models.ScenarioSubjectNetwork, subjectOf(t, db, scenario.ID), "a refused subject changes nothing")
+
+	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"subject": ""}).Code)
+	assert.Equal(t, "", subjectOf(t, db, scenario.ID), "no subject is allowed")
+}
