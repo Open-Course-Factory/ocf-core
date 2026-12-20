@@ -781,6 +781,7 @@ casbin trainer /api/v1/scenarios (GET|PATCH|DELETE)
 casbin trainer /api/v1/scenarios/:id (GET|PATCH|DELETE)
 casbin user /api/v1/scenarios (GET|PATCH|DELETE)
 casbin user /api/v1/scenarios/:id (GET|PATCH|DELETE)
+computed declared
 hook after_delete scenario_delete_cleanup
 hook before_archive scenario_archive_authorization
 hook before_create scenario_authorization
