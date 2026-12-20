@@ -106,7 +106,6 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		OrganizationID:          model.OrganizationID,
 		CreatedByID:             model.CreatedByID,
 		IsPublic:                model.IsPublic,
-		ServerTrial:             model.ServerTrial,
 		Kind:                    model.Kind,
 		Ports:                   orEmpty(model.Ports),
 		InstanceKind:            model.InstanceKind,
@@ -165,7 +164,6 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 		CategoryID:              input.CategoryID,
 		OrganizationID:          input.OrganizationID,
 		IsPublic:                input.IsPublic,
-		ServerTrial:             input.ServerTrial,
 		Kind:                    input.Kind,
 		Ports:                   input.Ports,
 		InstanceKind:            input.InstanceKind,
@@ -208,7 +206,6 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, "description", input.Description)
 	updates["category_id"] = categoryIDEdit(input.CategoryID)
 	setUpdate(updates, "is_public", input.IsPublic)
-	setUpdate(updates, "server_trial", input.ServerTrial)
 	setUpdate(updates, "kind", input.Kind)
 	setUpdate(updates, "ports", input.Ports)
 	setUpdate(updates, "instance_kind", input.InstanceKind)
