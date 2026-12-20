@@ -764,7 +764,7 @@ func (sc *scenarioManagementController) orgScenarioIf(ctx *gin.Context, orgID, s
 		return nil, false
 	}
 	if !ok {
-		errors.Respond(ctx, http.StatusForbidden, "You do not have permission to "+action+" this scenario")
+		sc.respondManageRefused(ctx, scenario, "You do not have permission to "+action+" this scenario")
 		return nil, false
 	}
 	return scenario, true

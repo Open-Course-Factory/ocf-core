@@ -162,12 +162,28 @@ func (b *scenarioControllerBase) mayWriteLabsIn(ctx *gin.Context, orgID *uuid.UU
 	if paymentServices.CanAuthorLabs(b.db, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), orgID) {
 		return true
 	}
+	respondLabWritingRefused(ctx)
+	return false
+}
+
+// respondManageRefused answers 403 for a scenario the caller may not edit:
+// the plan's refusal when only the plan stands in the way, message otherwise.
+func (b *scenarioControllerBase) respondManageRefused(ctx *gin.Context, scenario *models.Scenario, message string) {
+	if scenario != nil && scenarioHooks.RefusedForThePlan(b.db, scenario, ctx.GetString("userId")) {
+		respondLabWritingRefused(ctx)
+		return
+	}
+	errors.Respond(ctx, http.StatusForbidden, message)
+}
+
+// respondLabWritingRefused is the 403 of a lab write the plan refuses, with
+// its reason code beside the message.
+func respondLabWritingRefused(ctx *gin.Context) {
 	ctx.JSON(http.StatusForbidden, gin.H{
 		"error_code":    http.StatusForbidden,
 		"error_message": "Your plan does not include writing labs",
 		"reason":        paymentServices.LabAuthoringDeniedReason,
 	})
-	return false
 }
 
 // importUploadedArchive imports the scenario archive sent in the "file" form

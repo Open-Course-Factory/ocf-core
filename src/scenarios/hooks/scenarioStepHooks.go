@@ -59,6 +59,13 @@ func refuseUnlessManagesScenario(db *gorm.DB, scenario *models.Scenario, userID 
 	return nil
 }
 
+// RefusedForThePlan says CanManageScenario refuses the user only because of
+// their plan: a route answering the refusal itself names the plan with it.
+func RefusedForThePlan(db *gorm.DB, scenario *models.Scenario, userID string) bool {
+	verdict, err := manageVerdict(db, scenario, userID)
+	return err == nil && verdict == notByPlan
+}
+
 // scenarioManageVerdict says whether a user may edit a scenario, and which
 // half of the rule refuses when they may not.
 type scenarioManageVerdict int
