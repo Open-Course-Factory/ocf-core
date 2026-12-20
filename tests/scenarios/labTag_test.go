@@ -16,9 +16,11 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
+	"soli/formations/src/scenarios/dto"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 )
 
 // labTagRouter serves the generic tag routes as an administrator uses them,
@@ -126,4 +128,24 @@ func TestLabTagDelete_RefusedWhileALabCarriesIt(t *testing.T) {
 	require.NoError(t, db.Model(&lab).Update("tags", `["linux-more"]`).Error)
 	w = callTemplates(t, r, http.MethodDelete, "/lab-tags/"+created.ID, nil)
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
+
+// A lab's tags read as the list the page draws: in the lab's order, each with
+// its name in the reader's language and its colour. English reads the
+// English name, any other language the French one, and an empty name falls
+// back to the other. A key no tag has any more is left out.
+func TestLabTagIndex_RefsInOrderAndLanguage(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	require.NoError(t, db.Model(&models.LabTag{}).Where("key = ?", "linux").Update("name_en", "").Error)
+	index, err := services.LoadLabTagIndex(db)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dto.LabTagRef{
+		{Key: "network", Name: "Networking", Color: models.LabTagColorViolet},
+		{Key: "linux", Name: "Linux et shell", Color: models.LabTagColorGreen},
+	}, index.Refs([]string{"network", "gone", "linux"}, "en"))
+	assert.Equal(t, []dto.LabTagRef{{Key: "network", Name: "Réseau", Color: models.LabTagColorViolet}}, index.Refs([]string{"network"}, "fr"))
+	assert.Equal(t, []dto.LabTagRef{{Key: "network", Name: "Réseau", Color: models.LabTagColorViolet}}, index.Refs([]string{"network"}, "de"))
+	assert.Equal(t, []dto.LabTagRef{}, index.Refs(nil, "fr"), "no tags is an empty list, never null")
 }
