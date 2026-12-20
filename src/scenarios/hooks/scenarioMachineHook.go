@@ -46,6 +46,7 @@ func (h *ScenarioMachineHook) Execute(ctx *hooks.HookContext) error {
 			return entityErrors.NewValidationError("kind", "kind is empty")
 		}
 		scenario.Kind, _ = v["kind"].(string)
+		scenario.Subject, _ = v["subject"].(string)
 		scenario.Machine, _ = v["machine"].(string)
 		machine := &models.MachineTemplate{}
 		machine.MachineApps, _ = v["machine_apps"].(string)

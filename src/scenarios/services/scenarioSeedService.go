@@ -119,6 +119,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		NeedsDesktop:         input.NeedsDesktop != nil && *input.NeedsDesktop,
 		Machine:              orDefault(input.Machine, models.ScenarioMachineIncus),
 		Kind:                 orDefault(input.Kind, models.ScenarioKindCourse),
+		Subject:              orDefault(input.Subject, ""),
 		MachineNetwork:       input.MachineNetwork != nil && *input.MachineNetwork,
 		Objectives:           input.Objectives,
 		Prerequisites:        input.Prerequisites,
@@ -377,6 +378,9 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	}
 	if input.Kind != nil {
 		updates["kind"] = built.Kind
+	}
+	if input.Subject != nil {
+		updates["subject"] = built.Subject
 	}
 	if input.AllowRewiring != nil {
 		updates["allow_rewiring"] = built.AllowRewiring
