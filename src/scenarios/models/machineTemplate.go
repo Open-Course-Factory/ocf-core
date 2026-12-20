@@ -255,11 +255,12 @@ func jsonStringToSlice(from, to reflect.Type, data any) (any, error) {
 	return decoded.Elem().Interface(), nil
 }
 
-// SameAs says other saves nothing new over t: same identity, publication and
-// machine. No interfaces and no disks are the same, however written.
+// SameAs says other saves nothing new over t: same identity, publication,
+// server trial and machine. No interfaces and no disks are the same, however
+// written.
 func (t MachineTemplate) SameAs(other MachineTemplate) bool {
 	return t.Name == other.Name && t.Title == other.Title && t.Description == other.Description && sameCategory(t.CategoryID, other.CategoryID) &&
-		t.IsPublic == other.IsPublic && reflect.DeepEqual(t.comparableMachine(), other.comparableMachine())
+		t.IsPublic == other.IsPublic && t.ServerTrial == other.ServerTrial && reflect.DeepEqual(t.comparableMachine(), other.comparableMachine())
 }
 
 func sameCategory(a, b *uuid.UUID) bool {
