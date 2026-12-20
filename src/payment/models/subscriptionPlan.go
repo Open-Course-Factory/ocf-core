@@ -155,6 +155,19 @@ const (
 	LocalMachinesBrowserOnly      = "browser_only"
 )
 
+// GivesServerMachines is whether the plan's holders may start a machine on
+// the servers of their own choosing (the machines menu). A browser-only plan
+// gives none: its only server run is the showcase lab (Scenario.ServerTrial),
+// which the lab's own machine decision lets through.
+func (p *SubscriptionPlan) GivesServerMachines() bool {
+	return p.LocalMachines != LocalMachinesBrowserOnly
+}
+
+// ReasonNeedsPaidPlan is the refusal reason of what runs on the servers, which
+// the learner's plan does not include. The launcher and the machines menu
+// switch their copy on it.
+const ReasonNeedsPaidPlan = "needs_paid_plan"
+
 // Seat units. One purchased unit of a seat product buys either a seat for a
 // billing period, or one learner for one day — the prepaid pack's quantity is
 // learners x days, which is exactly why it needs a unit of its own.

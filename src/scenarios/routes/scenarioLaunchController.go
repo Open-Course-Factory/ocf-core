@@ -490,7 +490,7 @@ const (
 	blockReasonServersRequired = "servers_required"
 	// A server lab for a learner whose plan runs labs in the browser only
 	// (services.ErrNeedsPaidPlan).
-	blockReasonNeedsPaidPlan = "needs_paid_plan"
+	blockReasonNeedsPaidPlan = paymentModels.ReasonNeedsPaidPlan
 	// A By account lab their browser cannot run, for the same learner: another
 	// browser or a paid plan runs it (services.ErrNeedsPaidPlanOrDevice).
 	blockReasonNeedsPaidPlanOrDevice = "needs_paid_plan_or_device"

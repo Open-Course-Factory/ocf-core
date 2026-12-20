@@ -1,7 +1,7 @@
 [
   {
     "name": "Découverte",
-    "description": "Découvrez la plateforme gratuitement : une machine XS éphémère, sessions d'une heure, sans accès réseau.",
+    "description": "Découvrez Labinux gratuitement : des labs qui tournent dans votre navigateur, sans rien installer. Les labs sur nos serveurs demandent une offre payante.",
     "price_amount": 0,
     "currency": "eur",
     "billing_interval": "month",
@@ -36,6 +36,8 @@
     "network_access_enabled": true,
     "data_persistence_enabled": true,
     "data_persistence_gb": 5,
+    "port_exposure_enabled": true,
+    "port_exposure_ttl_minutes": 60,
     "command_history_retention_days": 90,
     "tax_behavior": "inclusive"
   },
@@ -56,6 +58,8 @@
     "network_access_enabled": true,
     "data_persistence_enabled": true,
     "data_persistence_gb": 20,
+    "port_exposure_enabled": true,
+    "port_exposure_ttl_minutes": 60,
     "group_management_enabled": true,
     "session_supervision_enabled": true,
     "command_history_retention_days": 365,

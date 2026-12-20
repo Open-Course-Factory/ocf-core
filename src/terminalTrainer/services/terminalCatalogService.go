@@ -264,6 +264,23 @@ func (c *terminalCatalogService) GetCatalogFeatures() ([]dto.TTFeature, error) {
 	return features, nil
 }
 
+// RefuseUnlessPlanGivesServerMachines refuses every size and feature of
+// options, needs_paid_plan, for a plan that gives no machine on the servers
+// (SubscriptionPlan.GivesServerMachines). For the machines menu's previews
+// only, as paymentMiddleware.GateServerMachines refuses its starts: a lab
+// run's options keep the plan's own verdicts, so the showcase lab still runs.
+func RefuseUnlessPlanGivesServerMachines(options *dto.SessionOptionsResponse, plan *paymentModels.SubscriptionPlan) {
+	if plan == nil || plan.GivesServerMachines() {
+		return
+	}
+	for i := range options.AllowedSizes {
+		options.AllowedSizes[i].Allowed, options.AllowedSizes[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
+	}
+	for i := range options.AllowedFeatures {
+		options.AllowedFeatures[i].Allowed, options.AllowedFeatures[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
+	}
+}
+
 // ComputeSessionOptions computes allowed sizes and features given catalogs, a distribution, and a plan.
 // Exported for testing.
 func ComputeSessionOptions(

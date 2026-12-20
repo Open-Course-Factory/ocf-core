@@ -1979,6 +1979,7 @@ func (tc *terminalController) GetSessionOptions(ctx *gin.Context) {
 	// charges collectively (#457).
 	userID := ctx.GetString("userId")
 	tc.service.EnrichSessionOptionsBudget(options, plan, userID)
+	services.RefuseUnlessPlanGivesServerMachines(options, plan)
 
 	ctx.JSON(http.StatusOK, options)
 }
@@ -1995,6 +1996,7 @@ func (tc *terminalController) GetSessionOptions(ctx *gin.Context) {
 //	@Success		200	{object}	dto.TerminalSessionResponse
 //	@Failure		400	{object}	errors.APIError	"Bad request"
 //	@Failure		403	{object}	errors.APIError	"Access denied"
+//	@Failure		422	{object}	map[string]interface{}	"reason needs_paid_plan: the plan gives no machine on the servers"
 //	@Failure		500	{object}	errors.APIError	"Terminal trainer error"
 //	@Router			/terminals/start-composed-session [post]
 //
@@ -2017,6 +2019,9 @@ func (tc *terminalController) StartComposedSession(ctx *gin.Context) {
 	// Dunning gate (MANDATORY on every new session-creation route): block new
 	// sessions for a past_due sub beyond its grace window.
 	if tc.gatePastDueBeyondGrace(ctx) {
+		return
+	}
+	if paymentMiddleware.GateServerMachines(ctx) {
 		return
 	}
 
