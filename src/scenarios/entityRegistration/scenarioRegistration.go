@@ -86,8 +86,8 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 					if input.Kind != nil {
 						updates["kind"] = *input.Kind
 					}
-					if input.Subject != nil {
-						updates["subject"] = *input.Subject
+					if input.TagKeys != nil {
+						updates["tag_keys"] = *input.TagKeys
 					}
 					if input.AllowRewiring != nil {
 						updates["allow_rewiring"] = *input.AllowRewiring
@@ -139,6 +139,7 @@ func RegisterScenario(service *ems.EntityRegistrationService) {
 			},
 			SubEntities:     []any{models.ScenarioStep{}},
 			DefaultIncludes: []string{"Steps.Questions", "Machines.MachineTemplate.CompatibleInstanceTypes"},
+			Computed:        scenarioTagsComputed,
 			// Archiving retires a scenario without deleting it; the
 			// ScenarioArchiveAuthorizationHook gates it on the same manage rule
 			// as PATCH and DELETE.
@@ -215,7 +216,7 @@ func ScenarioFromCreateInput(input dto.CreateScenarioInput) *models.Scenario {
 		CrashTraps:           input.CrashTraps,
 		PortExposureAllowed:  input.PortExposureAllowed,
 		Kind:                 input.Kind,
-		Subject:              input.Subject,
+		TagKeys:              input.TagKeys,
 		AllowRewiring:        input.AllowRewiring,
 		NeedsDesktop:         input.NeedsDesktop,
 		Machine:              input.Machine,
@@ -274,7 +275,8 @@ func ScenarioToOutput(model *models.Scenario) (dto.ScenarioOutput, error) {
 		CrashTraps:           model.CrashTraps,
 		PortExposureAllowed:  model.PortExposureAllowed,
 		Kind:                 model.Kind,
-		Subject:              model.Subject,
+		TagKeys:              append([]string{}, model.TagKeys...),
+		Tags:                 []dto.LabTagRef{},
 		AllowRewiring:        model.AllowRewiring,
 		NeedsDesktop:         model.NeedsDesktop,
 		MachineCount:         model.MachineCount(),

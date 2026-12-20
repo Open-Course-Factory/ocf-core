@@ -15,6 +15,7 @@ import (
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	terminalServices "soli/formations/src/terminalTrainer/services"
+	appUtils "soli/formations/src/utils"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -225,6 +226,11 @@ func (sc *scenarioManagementController) OrgListScenarios(ctx *gin.Context) {
 		out.CanManage, out.CanRun = manageable[scenarios[i].ID], runnable[scenarios[i].ID]
 		output = append(output, out)
 	}
+	if err := sc.fillTags(ctx, output); err != nil {
+		slog.Error("cannot draw the scenarios' tags", "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list scenarios")
+		return
+	}
 	ctx.JSON(http.StatusOK, output)
 }
 
@@ -305,7 +311,7 @@ func (sc *scenarioManagementController) OrgCreateScenario(ctx *gin.Context) {
 		return
 	}
 
-	respondScenario(ctx, http.StatusCreated, scenario)
+	sc.respondScenario(ctx, http.StatusCreated, scenario)
 }
 
 // runScenarioBeforeCreateHooks runs the checks the generic POST /scenarios
@@ -400,7 +406,7 @@ func (sc *scenarioManagementController) GroupCreateScenario(ctx *gin.Context) {
 		// Don't fail the whole request — the scenario was already created.
 	}
 
-	respondScenario(ctx, http.StatusCreated, scenario)
+	sc.respondScenario(ctx, http.StatusCreated, scenario)
 }
 
 // GroupDuplicateScenario godoc
@@ -463,7 +469,7 @@ func (sc *scenarioManagementController) GroupDuplicateScenario(ctx *gin.Context)
 		// The copy exists; the teacher can still assign it by hand.
 	}
 
-	respondScenario(ctx, http.StatusCreated, newScenario)
+	sc.respondScenario(ctx, http.StatusCreated, newScenario)
 }
 
 // OrgUploadScenario godoc
@@ -668,6 +674,14 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 		}
 	}
 
+	tags, err := services.LoadLabTagIndex(sc.db)
+	if err != nil {
+		slog.Error("cannot read the lab tags", "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to fetch scenarios")
+		return
+	}
+	locale := appUtils.RequestLocale(ctx)
+
 	// Build output with source field
 	output := make([]gin.H, 0, len(scenarioMap))
 	for _, sw := range scenarioMap {
@@ -683,6 +697,7 @@ func (sc *scenarioManagementController) ListGroupAvailableScenarios(ctx *gin.Con
 			"title":           scenarioOutput.Title,
 			"description":     scenarioOutput.Description,
 			"difficulty":      scenarioOutput.Difficulty,
+			"tags":            tags.Refs(sw.Scenario.TagKeys, locale),
 			"estimated_time_minutes": scenarioOutput.EstimatedTimeMinutes,
 			"instance_type":   scenarioOutput.InstanceType,
 			"os_type":         scenarioOutput.OsType,
@@ -747,7 +762,7 @@ func (sc *scenarioManagementController) OrgDuplicateScenario(ctx *gin.Context) {
 		return
 	}
 
-	respondScenario(ctx, http.StatusCreated, newScenario)
+	sc.respondScenario(ctx, http.StatusCreated, newScenario)
 }
 
 // orgScenarioIf loads a scenario of the organization and checks it against
@@ -817,4 +832,14 @@ func (sc *scenarioManagementController) mayCopyScenarioInto(ctx *gin.Context, sc
 		return false
 	}
 	return sc.mayWriteLabsIn(ctx, targetOrgID)
+}
+
+// fillTags draws the tags of a list of scenario outputs in the request's
+// language (scenarioRegistration.FillScenarioTags).
+func (sc *scenarioManagementController) fillTags(ctx *gin.Context, outputs []dto.ScenarioOutput) error {
+	pointers := make([]*dto.ScenarioOutput, len(outputs))
+	for i := range outputs {
+		pointers[i] = &outputs[i]
+	}
+	return scenarioRegistration.FillScenarioTags(sc.db, appUtils.RequestLocale(ctx), pointers...)
 }

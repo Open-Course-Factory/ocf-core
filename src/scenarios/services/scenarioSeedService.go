@@ -33,7 +33,7 @@ func (s *ScenarioSeedService) SeedScenario(input dto.SeedScenarioInput, userID s
 	if err != nil {
 		return nil, false, err
 	}
-	if err := validateSeedContent(built, input); err != nil {
+	if err := validateSeedContent(s.db, built, input); err != nil {
 		return nil, false, err
 	}
 	if built.ServerTrial && !access.IsAdmin(roles) {
@@ -119,7 +119,7 @@ func buildSeedScenario(input dto.SeedScenarioInput) (*models.Scenario, error) {
 		NeedsDesktop:         input.NeedsDesktop != nil && *input.NeedsDesktop,
 		Machine:              orDefault(input.Machine, models.ScenarioMachineIncus),
 		Kind:                 orDefault(input.Kind, models.ScenarioKindCourse),
-		Subject:              orDefault(input.Subject, ""),
+		TagKeys:              orDefault(input.TagKeys, nil),
 		MachineNetwork:       input.MachineNetwork != nil && *input.MachineNetwork,
 		Objectives:           input.Objectives,
 		Prerequisites:        input.Prerequisites,
@@ -191,8 +191,13 @@ func buildSeedQuestions(inputs []dto.SeedQuestionInput) []models.ScenarioStepQue
 
 // validateSeedContent adds what only the JSON shape carries — translations and
 // the lexicon — to the checks every import path shares.
-func validateSeedContent(built *models.Scenario, input dto.SeedScenarioInput) error {
+func validateSeedContent(db *gorm.DB, built *models.Scenario, input dto.SeedScenarioInput) error {
 	problems := append(ScenarioContentProblems(built), topologyContentProblems(built.MainTemplate(), input.Topology)...)
+	tagsProblems, err := labTagsContentProblems(db, built.TagKeys)
+	if err != nil {
+		return err
+	}
+	problems = append(problems, tagsProblems...)
 
 	scenarioLocales := make([]string, len(input.Translations))
 	for i, t := range input.Translations {
@@ -379,8 +384,8 @@ func seedScenarioUpdates(built *models.Scenario, input dto.SeedScenarioInput) ma
 	if input.Kind != nil {
 		updates["kind"] = built.Kind
 	}
-	if input.Subject != nil {
-		updates["subject"] = built.Subject
+	if input.TagKeys != nil {
+		updates["tag_keys"] = encodedTags(built.TagKeys)
 	}
 	if input.AllowRewiring != nil {
 		updates["allow_rewiring"] = built.AllowRewiring
@@ -525,7 +530,7 @@ func recreateStepChildren(tx *gorm.DB, step *models.ScenarioStep) error {
 
 // orDefault is what a seed file says, fallback when it says nothing: a
 // seeded scenario runs on Incus and shows a terminal unless told otherwise.
-func orDefault(value *string, fallback string) string {
+func orDefault[T any](value *T, fallback T) T {
 	if value == nil {
 		return fallback
 	}

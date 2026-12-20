@@ -191,6 +191,7 @@ func AutoMigrateAll(db *gorm.DB) {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] mark existing templates lab-owned: %v", err)
 	}
 	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
+	migrate(db, &scenarioModels.LabTag{})
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.TemplateBuild{})
 	migrate(db, &scenarioModels.MachineTemplateBoot{})
@@ -337,6 +338,11 @@ func AutoMigrateAll(db *gorm.DB) {
 	// Without them the library lists its templates unfiled; startup goes on.
 	if err := SeedMachineTemplateCategories(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-CATEGORIES] seed the default categories: %v", err)
+	}
+	// Without them a lab can carry no tag, and an import naming one is
+	// refused; startup goes on.
+	if err := SeedLabTags(db); err != nil {
+		log.Printf("[LAB-TAGS] seed the default tags: %v", err)
 	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines

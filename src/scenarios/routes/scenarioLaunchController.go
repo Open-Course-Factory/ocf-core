@@ -29,6 +29,7 @@ import (
 	"soli/formations/src/terminalTrainer/httperrors"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
+	"soli/formations/src/utils"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 	"github.com/gin-gonic/gin"
@@ -278,11 +279,16 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, orgID: orgID,
 		plan: resolvedPlan, assignedServers: assignedServers}
 
-	locale := requestLocale(ctx)
+	locale := utils.RequestLocale(ctx)
 	translations, translationErr := services.LoadScenarioTranslations(sc.db, scenarioIDs, []string{locale})
 	if translationErr != nil {
 		// Not fatal: the cards keep the labs' own wording.
 		slog.Warn("could not read the labs' translations", "locale", locale, "err", translationErr)
+	}
+	tags, tagsErr := services.LoadLabTagIndex(sc.db)
+	if tagsErr != nil {
+		// Not fatal: the cards go without their tags.
+		slog.Warn("could not read the lab tags", "err", tagsErr)
 	}
 
 	// Convert to enriched output with launchability info
@@ -296,7 +302,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			Title:                text.Title,
 			Description:          text.Description,
 			Difficulty:           s.Difficulty,
-			Subject:              s.Subject,
+			Tags:                 tags.Refs(s.TagKeys, locale),
 			EstimatedTimeMinutes: s.EstimatedTimeMinutes,
 			InstanceType:         machine.InstanceType,
 			OsType:               machine.OsType,
