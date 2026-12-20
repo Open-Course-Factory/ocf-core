@@ -156,3 +156,39 @@ func TestGroupLiveProgress_LabTitlesFollowTheTrainersLanguage(t *testing.T) {
 	require.NotNil(t, rows[0].CurrentLab)
 	assert.Equal(t, "Les bases du shell", rows[0].CurrentLab.Title)
 }
+
+// The trainer's detail of a run titles the lab and its steps in the language
+// the run is played in: what the learner saw.
+func TestGetSessionDetails_TitlesFollowTheRunLanguage(t *testing.T) {
+	db := freshTestDB(t)
+	groupID := uuid.New()
+	scenario := englishLabTranslatedToFrench(t, db, "teacher-detail-language")
+	var step models.ScenarioStep
+	require.NoError(t, db.Where("scenario_id = ?", scenario.ID).First(&step).Error)
+	require.NoError(t, db.Model(&step).Update("title", "Open a shell").Error)
+	require.NoError(t, db.Create(&models.ScenarioStepTranslation{StepID: step.ID, Locale: "fr", Title: "Ouvrir un shell"}).Error)
+	require.NoError(t, db.Create(&models.ScenarioAssignment{ScenarioID: scenario.ID, GroupID: &groupID, Scope: "group",
+		CreatedByID: "teacher-detail-language", IsActive: true}).Error)
+	runs := map[string]models.ScenarioSession{}
+	for user, locale := range map[string]string{"learner-fr": "fr", "learner-own": ""} {
+		require.NoError(t, db.Omit("Metadata").Create(&groupModels.GroupMember{GroupID: groupID, UserID: user, Role: "member",
+			JoinedAt: time.Now(), IsActive: true}).Error)
+		run := models.ScenarioSession{ScenarioID: scenario.ID, UserID: user, Status: "active", Locale: locale, StartedAt: time.Now()}
+		require.NoError(t, db.Create(&run).Error)
+		require.NoError(t, db.Create(&models.ScenarioStepProgress{SessionID: run.ID, StepOrder: step.Order, Status: "active"}).Error)
+		runs[user] = run
+	}
+
+	details, err := services.NewTeacherDashboardService(db, nil, nil).
+		GetSessionDetails(groupID, []uuid.UUID{runs["learner-fr"].ID, runs["learner-own"].ID})
+
+	require.NoError(t, err)
+	require.Len(t, details, 2)
+	inFrench, inItsOwnLanguage := details[0], details[1]
+	assert.Equal(t, "Les bases du shell", inFrench.ScenarioTitle)
+	require.Len(t, inFrench.Steps, 1)
+	assert.Equal(t, "Ouvrir un shell", inFrench.Steps[0].StepTitle)
+	assert.Equal(t, "Shell Basics", inItsOwnLanguage.ScenarioTitle)
+	require.Len(t, inItsOwnLanguage.Steps, 1)
+	assert.Equal(t, "Open a shell", inItsOwnLanguage.Steps[0].StepTitle)
+}
