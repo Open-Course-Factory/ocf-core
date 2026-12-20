@@ -45,7 +45,9 @@ func TestTrialPlanSync_AllFieldsReset(t *testing.T) {
 	require.NoError(t, db.Where("name = ? AND price_amount = 0", services.FreePlanName).First(&synced).Error)
 
 	// Fields that were already synced before this fix:
-	assert.Equal(t, "Découvrez la plateforme gratuitement : une machine XS éphémère, sessions d'une heure, sans accès réseau.", synced.Description)
+	template, err := services.FreePlanTemplate()
+	require.NoError(t, err)
+	assert.Equal(t, template.Description, synced.Description, "the catalogue's wording, whatever it is")
 	assert.Equal(t, 60, synced.MaxSessionDurationMinutes)
 	assert.Equal(t, false, synced.NetworkAccessEnabled)
 	assert.Equal(t, 7, synced.CommandHistoryRetentionDays)
