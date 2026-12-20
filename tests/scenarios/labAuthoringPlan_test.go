@@ -4,6 +4,8 @@ package scenarios_test
 // labs and writes none: a free account's own labs stay runnable, read-only.
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,10 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	entityErrors "soli/formations/src/entityManagement/errors"
+	"soli/formations/src/entityManagement/hooks"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	groupServices "soli/formations/src/groups/services"
 	orgModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
+	paymentServices "soli/formations/src/payment/services"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 )
 
@@ -89,4 +94,28 @@ func TestCanRunScenario_FreeAuthorRunsTheirLabOutsideAnyOrganization(t *testing.
 	sees, err := scenarioHooks.CanSeeScenario(db, groupSvc, lab, "free-author")
 	require.NoError(t, err)
 	assert.True(t, sees)
+}
+
+// assertRefusedForThePlan checks err is the 403 a front can tell apart from
+// any other refusal: the plan, not the role, said no.
+func assertRefusedForThePlan(t *testing.T, err error) {
+	t.Helper()
+	var refusal *entityErrors.EntityError
+	require.True(t, errors.As(err, &refusal), "want an EntityError, got %v", err)
+	assert.Equal(t, http.StatusForbidden, refusal.HTTPStatus)
+	assert.Equal(t, paymentServices.LabAuthoringDeniedReason, refusal.Details["reason"])
+}
+
+func TestScenarioPatch_FreeAuthor_RefusedForThePlan(t *testing.T) {
+	db := freshTestDB(t)
+	subscribeToLabPlan(t, db, "free-author", false)
+	lab := createTeacherScenario(t, db, createPersonalOrgOf(t, db, "free-author"), "free-lab", "free-author")
+
+	err := scenarioHooks.NewScenarioAuthorizationHook(db).Execute(&hooks.HookContext{
+		EntityName: "Scenario", HookType: hooks.BeforeUpdate, EntityID: lab.ID,
+		OldEntity: lab, NewEntity: map[string]any{"title": "renamed"},
+		UserID: "free-author", UserRoles: []string{"member"},
+	})
+
+	assertRefusedForThePlan(t, err)
 }

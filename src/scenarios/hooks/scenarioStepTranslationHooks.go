@@ -162,12 +162,8 @@ func (h *ScenarioStepTranslationAuthorizationHook) assertCanManage(scenarioID uu
 	if err != nil {
 		return err
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, userID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return utils.PermissionDeniedError(action, "scenario")
+	if err := refuseUnlessManagesScenario(h.db, scenario, userID, utils.PermissionDeniedError(action, "scenario")); err != nil {
+		return err
 	}
 	return nil
 }
@@ -210,12 +206,8 @@ func (h *ScenarioTranslationAuthorizationHook) Execute(ctx *hooks.HookContext) e
 	if err != nil {
 		return err
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, ctx.UserID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return utils.PermissionDeniedError("translate", "scenario")
+	if err := refuseUnlessManagesScenario(h.db, scenario, ctx.UserID, utils.PermissionDeniedError("translate", "scenario")); err != nil {
+		return err
 	}
 	return nil
 }

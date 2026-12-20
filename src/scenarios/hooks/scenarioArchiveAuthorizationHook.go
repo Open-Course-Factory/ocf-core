@@ -45,12 +45,8 @@ func (h *ScenarioArchiveAuthorizationHook) Execute(ctx *hooks.HookContext) error
 	if !ok {
 		return fmt.Errorf("expected *models.Scenario, got %T", ctx.NewEntity)
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, ctx.UserID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return entityErrors.NewUnauthorizedError(ctx.UserID, "scenario", string(ctx.HookType))
+	if err := refuseUnlessManagesScenario(h.db, scenario, ctx.UserID, entityErrors.NewUnauthorizedError(ctx.UserID, "scenario", string(ctx.HookType))); err != nil {
+		return err
 	}
 	return nil
 }

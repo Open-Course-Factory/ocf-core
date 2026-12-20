@@ -76,12 +76,8 @@ func (h *ScenarioAuthorizationHook) checkExisting(ctx *hooks.HookContext, raw an
 	if !ok {
 		return fmt.Errorf("expected *models.Scenario, got %T", raw)
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, ctx.UserID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return utils.PermissionDeniedError(action, entityLabel)
+	if err := refuseUnlessManagesScenario(h.db, scenario, ctx.UserID, utils.PermissionDeniedError(action, entityLabel)); err != nil {
+		return err
 	}
 	return nil
 }
