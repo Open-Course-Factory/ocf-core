@@ -363,6 +363,9 @@ func AutoMigrateAll(db *gorm.DB) {
 	// #700: mark the admin assignments that already exist as paid directly.
 	BackfillPaidDirectly(db)
 
+	// #710: every plan but the free one keeps writing labs.
+	BackfillLabAuthoring(db)
+
 	// Enforce "one active subscription per organization" on existing data.
 	// Runs BEFORE ensureOrganizationsHaveTrialPlan so the latter sees a
 	// clean state (zero or one active sub per org). Idempotent and safe
@@ -830,6 +833,38 @@ func BackfillPaidDirectly(db *gorm.DB) {
 	}
 	if res.RowsAffected > 0 {
 		log.Printf("[MIGRATION] marked %d admin-assigned subscription(s) paid directly", res.RowsAffected)
+	}
+}
+
+// BackfillLabAuthoring gives LabAuthoringEnabled to every plan but the
+// default free one (#710): the flag arrives off, and every plan sold before it
+// wrote labs. Contract plans cost nothing on the platform and keep it, so the
+// rule is the free-plan election, never the price.
+//
+// Seeds ONCE, like BackfillBulkPurchasableFromGroupManagement: any plan already
+// marked proves the seeding happened, so a plan an administrator switched off
+// stays off after a restart. Runs after MarkDefaultFreePlan, which names the
+// plan to leave out.
+func BackfillLabAuthoring(db *gorm.DB) {
+	var alreadyMarked int64
+	if err := db.Model(&paymentModels.SubscriptionPlan{}).
+		Where("lab_authoring_enabled = ?", true).Count(&alreadyMarked).Error; err != nil {
+		log.Printf("[MIGRATION] BackfillLabAuthoring probe failed: %v", err)
+		return
+	}
+	if alreadyMarked > 0 {
+		return
+	}
+
+	res := db.Model(&paymentModels.SubscriptionPlan{}).
+		Where("is_default_free = ?", false).
+		Update("lab_authoring_enabled", true)
+	if res.Error != nil {
+		log.Printf("[MIGRATION] BackfillLabAuthoring failed: %v", res.Error)
+		return
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("[MIGRATION] gave lab authoring to %d plan(s)", res.RowsAffected)
 	}
 }
 
