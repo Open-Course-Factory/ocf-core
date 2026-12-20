@@ -29,6 +29,7 @@ import (
 	"soli/formations/src/terminalTrainer/httperrors"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
+	"soli/formations/src/utils"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 	"github.com/gin-gonic/gin"
@@ -278,7 +279,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 	judge := cardJudge{sc: sc, switches: switches, quota: quotaSvc, userID: userID, orgID: orgID,
 		plan: resolvedPlan, assignedServers: assignedServers}
 
-	locale := requestLocale(ctx)
+	locale := utils.RequestLocale(ctx)
 	translations, translationErr := services.LoadScenarioTranslations(sc.db, scenarioIDs, []string{locale})
 	if translationErr != nil {
 		// Not fatal: the cards keep the labs' own wording.
