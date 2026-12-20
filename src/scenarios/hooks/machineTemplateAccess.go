@@ -25,9 +25,11 @@ var MachineTemplateReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 // POST or the organization's route, which sets the organization from its
 // path: one who authors templates in its organization
 // (MachineTemplateAuthors), which a template of none never passes; and not a
-// public one, which only administrators publish.
+// public one, which only administrators publish, nor the machines menu's
+// showcase (ServerTrial), which only administrators choose.
 var MachineTemplateCreators = rules.AllOf(
 	rules.Not(rules.Flag("IsPublic")),
+	rules.Not(rules.Flag("ServerTrial")),
 	ttServices.MachineTemplateAuthors,
 )
 
