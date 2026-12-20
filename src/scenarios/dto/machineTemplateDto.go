@@ -34,6 +34,7 @@ type CreateMachineTemplateInput struct {
 	BuildFeatures    string               `json:"build_features" mapstructure:"build_features"`
 	SetupScript      string               `json:"setup_script" mapstructure:"setup_script"`
 	MachineApps      string               `json:"machine_apps" mapstructure:"machine_apps"`
+	MachineLayers    string               `json:"machine_layers" mapstructure:"machine_layers"`
 	MachineDisplay   string               `json:"machine_display" mapstructure:"machine_display"`
 	MachineBoot      string               `json:"machine_boot" mapstructure:"machine_boot"`
 	// CompatibleInstanceTypes are the distributions the machine boots, first
@@ -73,6 +74,7 @@ type EditMachineTemplateInput struct {
 	BuildFeatures    *string               `json:"build_features" mapstructure:"build_features"`
 	SetupScript      *string               `json:"setup_script" mapstructure:"setup_script"`
 	MachineApps      *string               `json:"machine_apps" mapstructure:"machine_apps"`
+	MachineLayers    *string               `json:"machine_layers" mapstructure:"machine_layers"`
 	MachineDisplay   *string               `json:"machine_display" mapstructure:"machine_display"`
 	MachineBoot      *string               `json:"machine_boot" mapstructure:"machine_boot"`
 	// CompatibleInstanceTypes, when sent, replaces the template's images.
@@ -129,6 +131,7 @@ type MachineTemplateOutput struct {
 	BuildFeatures           string                       `json:"build_features,omitempty"`
 	SetupScript             string                       `json:"setup_script,omitempty"`
 	MachineApps             string                       `json:"machine_apps,omitempty"`
+	MachineLayers           string                       `json:"machine_layers,omitempty"`
 	MachineDisplay          string                       `json:"machine_display,omitempty"`
 	MachineBoot             string                       `json:"machine_boot,omitempty"`
 	CompatibleInstanceTypes []ScenarioInstanceTypeOutput `json:"compatible_instance_types"`

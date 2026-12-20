@@ -124,6 +124,7 @@ func MachineTemplateToOutput(model *models.MachineTemplate) dto.MachineTemplateO
 		BuildFeatures:           model.BuildFeatures,
 		SetupScript:             model.SetupScript,
 		MachineApps:             model.MachineApps,
+		MachineLayers:           model.MachineLayers,
 		MachineDisplay:          model.MachineDisplay,
 		MachineBoot:             model.MachineBoot,
 		CompatibleInstanceTypes: orEmpty(InstanceTypesToOutput(model.CompatibleInstanceTypes)),
@@ -179,6 +180,7 @@ func MachineTemplateFromCreateInput(input dto.CreateMachineTemplateInput) *model
 		BuildFeatures:           input.BuildFeatures,
 		SetupScript:             input.SetupScript,
 		MachineApps:             input.MachineApps,
+		MachineLayers:           input.MachineLayers,
 		MachineDisplay:          input.MachineDisplay,
 		MachineBoot:             input.MachineBoot,
 		CompatibleInstanceTypes: TemplateImagesFromInput(input.CompatibleInstanceTypes),
@@ -221,6 +223,7 @@ func MachineTemplateUpdates(input dto.EditMachineTemplateInput) map[string]any {
 	setUpdate(updates, "build_features", input.BuildFeatures)
 	setUpdate(updates, "setup_script", input.SetupScript)
 	setUpdate(updates, "machine_apps", input.MachineApps)
+	setUpdate(updates, "machine_layers", input.MachineLayers)
 	setUpdate(updates, "machine_display", input.MachineDisplay)
 	setUpdate(updates, "machine_boot", input.MachineBoot)
 	setUpdate(updates, models.MachineTemplateImagesKey, input.CompatibleInstanceTypes)

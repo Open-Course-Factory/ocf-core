@@ -108,6 +108,11 @@ type MachineTemplate struct {
 	// learner's browser offers to install, from LocalMachineApps, in the
 	// launcher of unkernel's desktop (see MachineDisplay).
 	MachineApps string `gorm:"type:text" json:"machine_apps,omitempty" mapstructure:"machine_apps"`
+	// MachineLayers is the JSON array of the image layers, from
+	// LocalMachineLayers, a run's machine in the learner's browser boots over
+	// the network layer: k3s for a Kubernetes lab. Such a template is not
+	// prebuilt: its layers are what its build would hold.
+	MachineLayers string `gorm:"type:text" json:"machine_layers,omitempty" mapstructure:"machine_layers"`
 	// MachineDisplay says what a run's machine in the learner's browser shows:
 	// one of the ScenarioMachineDisplay* values. MachineApps matter only on a
 	// desktop; a terminal scenario keeps them and ignores them.
@@ -195,6 +200,7 @@ func (t MachineTemplate) MachineCopy() *MachineTemplate {
 		SessionUser:      t.SessionUser,
 		SetupScript:      t.SetupScript,
 		MachineApps:      t.MachineApps,
+		MachineLayers:    t.MachineLayers,
 		MachineDisplay:   t.MachineDisplay,
 		MachineBoot:      t.MachineBoot,
 		Kind:             t.Kind,
@@ -621,6 +627,7 @@ func (t *MachineTemplate) PrefersDesktop() bool {
 func (t MachineTemplate) MachineProblems() []SettingProblem {
 	return collectSettingProblems([]SettingProblem{
 		{"machine_apps", ScenarioMachineAppsProblem(t.MachineApps)},
+		{"machine_layers", MachineLayersProblem(t.MachineLayers, t.Prebuild)},
 		{"machine_display", ScenarioMachineDisplayProblem(t.MachineDisplay)},
 		{"machine_boot", ScenarioMachineBootProblem(t.MachineBoot)},
 		{"shell_prompt", ScenarioShellPromptProblem(t.ShellPrompt)},
@@ -661,6 +668,34 @@ func parseJSONNames(raw, field string) ([]string, error) {
 		return nil, fmt.Errorf("invalid %s format (must be JSON array): %w", field, err)
 	}
 	return names, nil
+}
+
+// LocalMachineLayers are the image layers a template may have its machine in
+// the learner's browser boot over the network layer (MachineLayers).
+var LocalMachineLayers = []string{"k3s"}
+
+// GetMachineLayers parses the MachineLayers JSON array. None means none.
+func (t MachineTemplate) GetMachineLayers() ([]string, error) {
+	return parseJSONNames(t.MachineLayers, "machine_layers")
+}
+
+// MachineLayersProblem says what is wrong with a template's machine_layers,
+// "" when nothing is: a layer of no list, or layers on a prebuilt template,
+// whose build would hold what the layers bring.
+func MachineLayersProblem(machineLayers string, prebuild bool) string {
+	layers, err := MachineTemplate{MachineLayers: machineLayers}.GetMachineLayers()
+	if err != nil {
+		return err.Error()
+	}
+	for _, layer := range layers {
+		if !slices.Contains(LocalMachineLayers, layer) {
+			return fmt.Sprintf("machine_layers: %q is not one of %s", layer, strings.Join(LocalMachineLayers, ", "))
+		}
+	}
+	if len(layers) > 0 && prebuild {
+		return "machine_layers: a template that boots layers is not prebuilt, turn prebuild off"
+	}
+	return ""
 }
 
 // ScenarioMachineAppsProblem says what is wrong with a scenario's
