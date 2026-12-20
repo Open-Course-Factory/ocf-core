@@ -65,6 +65,13 @@ type UserEffectiveFeaturesOutput struct {
 	// Only answered with an organization_id; false without one.
 	CanAuthorMachineTemplates bool `json:"can_author_machine_templates"`
 
+	// CanAuthorLabs is services.CanAuthorLabs: whether the plan that applies
+	// lets the user write labs, in the requested organization, or with the
+	// user's highest plan without one. It is the plan half only: who may write
+	// which lab inside an organization stays a matter of role, which the
+	// client already checks.
+	CanAuthorLabs bool `json:"can_author_labs"`
+
 	// MaxMachinesPerLab is LabMachinesCap: how many machines a lab may have,
 	// LabMachinesCeiling with the multi_machine_labs switch on, 1 with it off.
 	// No plan caps it; a lab's budget is weighed at launch. Only answered with
