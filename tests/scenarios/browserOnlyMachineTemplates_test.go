@@ -58,3 +58,22 @@ func TestMachineTemplateStartOptions_BrowserOnlyPlan_EveryTemplateNeedsPaidPlan(
 	assert.False(t, options[0].Allowed)
 	assert.Equal(t, "needs_paid_plan", options[0].Reason)
 }
+
+// A template runs on a distribution: on a browser-only plan that lists it in
+// its trial distributions, the template is offered as its blank machine is.
+func TestMachineTemplateStartOptions_BrowserOnlyPlan_TemplateOfATrialDistributionAllowed(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	makeBrowserOnly(t, db)
+	require.NoError(t, db.Model(&paymentModels.SubscriptionPlan{}).Where("1 = 1").Update("trial_distributions", `["ubuntu"]`).Error)
+	template := makeTemplate(t, db, "client", nil, true)
+	ttSrv, _ := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	options := templateStartOptions(t, db, learner, orgID.String())
+
+	require.Len(t, options, 1)
+	assert.Equal(t, template.ID.String(), options[0].TemplateID)
+	assert.True(t, options[0].Allowed, options[0].Reason)
+}
