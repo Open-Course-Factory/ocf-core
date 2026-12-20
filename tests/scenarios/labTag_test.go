@@ -1,7 +1,7 @@
 package scenarios_test
 
 // Lab tags are a list the platform keeps: an administrator writes them, every
-// member reads them, and a lab names its own by key (Scenario.Tags).
+// member reads them, and a lab names its own by key (Scenario.TagKeys).
 
 import (
 	"encoding/json"
@@ -119,13 +119,13 @@ func TestLabTagDelete_RefusedWhileALabCarriesIt(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
 	lab := models.Scenario{Name: "tagged", Title: "Tagged", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "S"}),
-		CreatedByID: "author", Tags: []string{"linux-more", "network"}}
+		CreatedByID: "author", TagKeys: []string{"linux-more", "network"}}
 	require.NoError(t, db.Create(&lab).Error)
 
 	w = callTemplates(t, r, http.MethodDelete, "/lab-tags/"+created.ID, nil)
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 
-	require.NoError(t, db.Model(&lab).Update("tags", `["linux-more"]`).Error)
+	require.NoError(t, db.Model(&lab).Update("tag_keys", `["linux-more"]`).Error)
 	w = callTemplates(t, r, http.MethodDelete, "/lab-tags/"+created.ID, nil)
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }

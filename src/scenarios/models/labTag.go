@@ -12,7 +12,7 @@ import (
 )
 
 // LabTag is a tag the platform offers labs: a lab names its own by key
-// (Scenario.Tags), and the first one gives the lab its colour. Platform
+// (Scenario.TagKeys), and the first one gives the lab its colour. Platform
 // administrators keep the list; every member reads it.
 type LabTag struct {
 	entityManagementModels.BaseModel
@@ -62,7 +62,7 @@ func LabTagsProblem(db *gorm.DB, keys []string) (string, error) {
 	seen := make(map[string]bool, len(keys))
 	for _, key := range keys {
 		if seen[key] {
-			return fmt.Sprintf("tags: %q is there twice", key), nil
+			return fmt.Sprintf("tag_keys: %q is there twice", key), nil
 		}
 		seen[key] = true
 	}
@@ -75,7 +75,7 @@ func LabTagsProblem(db *gorm.DB, keys []string) (string, error) {
 	}
 	for _, key := range keys {
 		if !slices.Contains(known, key) {
-			return fmt.Sprintf("tags: %q is not one of the platform's tags", key), nil
+			return fmt.Sprintf("tag_keys: %q is not one of the platform's tags", key), nil
 		}
 	}
 	return "", nil
@@ -86,7 +86,7 @@ func LabTagsProblem(db *gorm.DB, keys []string) (string, error) {
 // a lab tagged "network-more".
 func LabsCarryingTag(db *gorm.DB, key string) (int64, error) {
 	var count int64
-	err := db.Model(&Scenario{}).Where("tags LIKE ?", "%"+strconv.Quote(key)+"%").Count(&count).Error
+	err := db.Model(&Scenario{}).Where("tag_keys LIKE ?", "%"+strconv.Quote(key)+"%").Count(&count).Error
 	return count, err
 }
 

@@ -1,6 +1,6 @@
 package scenarios_test
 
-// A lab carries an ordered list of the platform's tags (Scenario.Tags), by
+// A lab carries an ordered list of the platform's tags (Scenario.TagKeys), by
 // key: the first gives its colour.
 
 import (
@@ -22,7 +22,7 @@ func tagsOf(t *testing.T, db *gorm.DB, id uuid.UUID) []string {
 	t.Helper()
 	var s models.Scenario
 	require.NoError(t, db.First(&s, "id = ?", id).Error)
-	return s.Tags
+	return s.TagKeys
 }
 
 func seededLabTags(t *testing.T, db *gorm.DB) {
@@ -39,18 +39,18 @@ func TestPATCHScenario_Tags_KnownKeysStoredInOrder_OthersRefused(t *testing.T) {
 	withScenarioHooks(t, db)
 	url := "/scenarios/" + scenario.ID.String()
 
-	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{"network", "linux"}}).Code)
+	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tag_keys": []string{"network", "linux"}}).Code)
 	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, scenario.ID))
 
-	w := sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{"network", "cooking"}})
+	w := sendJSON(t, r, http.MethodPatch, url, map[string]any{"tag_keys": []string{"network", "cooking"}})
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "cooking", "the refusal names the unknown key")
-	assert.Equal(t, http.StatusBadRequest, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{"linux", "linux"}}).Code, "a key twice")
+	assert.Equal(t, http.StatusBadRequest, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tag_keys": []string{"linux", "linux"}}).Code, "a key twice")
 	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, scenario.ID), "a refused list changes nothing")
 
 	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"title": "Renamed"}).Code)
 	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, scenario.ID), "absent keeps")
-	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tags": []string{}}).Code)
+	require.Equal(t, http.StatusNoContent, sendJSON(t, r, http.MethodPatch, url, map[string]any{"tag_keys": []string{}}).Code)
 	assert.Empty(t, tagsOf(t, db, scenario.ID), "an empty list clears")
 }
 
@@ -64,14 +64,14 @@ func TestOrgCreateScenario_Tags_KnownSaved_UnknownRefused(t *testing.T) {
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 	create := func(name string, tags []string) int {
 		return sendJSON(t, router, http.MethodPost, "/organizations/"+orgID.String()+"/scenarios", map[string]any{
-			"name": name, "title": name, "instance_type": "ubuntu:22.04", "tags": tags,
+			"name": name, "title": name, "instance_type": "ubuntu:22.04", "tag_keys": tags,
 		}).Code
 	}
 
 	require.Equal(t, http.StatusCreated, create("tagged", []string{"security"}))
 	var tagged models.Scenario
 	require.NoError(t, db.First(&tagged, "name = ?", "tagged").Error)
-	assert.Equal(t, []string{"security"}, tagged.Tags)
+	assert.Equal(t, []string{"security"}, tagged.TagKeys)
 
 	assert.Equal(t, http.StatusBadRequest, create("unknown-tag", []string{"cooking"}))
 }
@@ -114,7 +114,7 @@ func TestExportImport_KeepsTheTags(t *testing.T) {
 	seededLabTags(t, db)
 	scenario := models.Scenario{
 		Name: "tags-export", Title: "Tags Export", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), SourceType: "seed", CreatedByID: "user-1",
-		Tags: []string{"security", "network"}, Steps: []models.ScenarioStep{{Order: 0, Title: "Only Step", TextContent: "Content"}},
+		TagKeys: []string{"security", "network"}, Steps: []models.ScenarioStep{{Order: 0, Title: "Only Step", TextContent: "Content"}},
 	}
 	require.NoError(t, db.Create(&scenario).Error)
 	exporter := services.NewScenarioExportService(db)
@@ -125,8 +125,8 @@ func TestExportImport_KeepsTheTags(t *testing.T) {
 
 	exported, err := exporter.ExportAsJSON(scenario.ID)
 	require.NoError(t, err)
-	require.NotNil(t, exported.Tags)
-	assert.Equal(t, []string{"security", "network"}, *exported.Tags)
+	require.NotNil(t, exported.TagKeys)
+	assert.Equal(t, []string{"security", "network"}, *exported.TagKeys)
 	exported.Title = "Tags Export Again"
 	org := uuid.New()
 	seeder := services.NewScenarioSeedService(db)
@@ -134,14 +134,14 @@ func TestExportImport_KeepsTheTags(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"security", "network"}, tagsOf(t, db, seeded.ID))
 
-	exported.Tags = nil
+	exported.TagKeys = nil
 	reseeded, _, err := seeder.SeedScenario(*exported, "user-1", nil, &org)
 	require.NoError(t, err)
 	require.Equal(t, seeded.ID, reseeded.ID, "the same lab, seeded again")
 	assert.Equal(t, []string{"security", "network"}, tagsOf(t, db, seeded.ID), "absent keeps")
 
 	unknown := []string{"cooking"}
-	exported.Tags = &unknown
+	exported.TagKeys = &unknown
 	_, _, err = seeder.SeedScenario(*exported, "user-1", nil, &org)
 	assert.Error(t, err, "an unknown tag is refused")
 }
@@ -149,7 +149,7 @@ func TestExportImport_KeepsTheTags(t *testing.T) {
 func TestDuplicateScenario_KeepsTheTags(t *testing.T) {
 	db := freshTestDB(t)
 	source := createFullSourceScenario(t, db, nil)
-	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Update("tags", `["programming","linux"]`).Error)
+	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", source.ID).Update("tag_keys", `["programming","linux"]`).Error)
 
 	copied, err := services.NewScenarioDuplicateService(db).DuplicateScenario(source.ID, "user1", nil, nil)
 

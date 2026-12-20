@@ -145,7 +145,7 @@ type KillerCodaOCF struct {
 	// re-import, and means course on a new scenario.
 	Kind *string `json:"kind,omitempty"`
 	// Tags are the keys of the platform's tags the lab carries, in order
-	// (models.Scenario.Tags). Absent keeps on re-import, and means none on a
+	// (models.Scenario.TagKeys). Absent keeps on re-import, and means none on a
 	// new scenario.
 	Tags []string `json:"tags,omitempty"`
 	// Subject is the former single subject, read as a one-tag list when Tags
@@ -285,7 +285,7 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 					updates["kind"] = scenario.Kind
 				}
 				if _, declared := ocf.OCF.declaredTags(); declared {
-					updates["tags"] = encodedTags(scenario.Tags)
+					updates["tag_keys"] = encodedTags(scenario.TagKeys)
 				}
 				if ocf.OCF.AllowRewiring != nil {
 					updates["allow_rewiring"] = scenario.AllowRewiring
@@ -503,7 +503,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		NeedsDesktop:         needsDesktop,
 		Machine:              machine,
 		Kind:                 kind,
-		Tags:                 tags,
+		TagKeys:              tags,
 		MachineNetwork:       machineNetwork,
 		IntroText:            introText,
 		FinishText:           finishText,
@@ -600,7 +600,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	scenario.Steps = steps
 
 	problems := append(ScenarioContentProblems(scenario), topologyContentProblems(scenario.MainTemplate(), index.topology())...)
-	tagsProblems, err := labTagsContentProblems(s.db, scenario.Tags)
+	tagsProblems, err := labTagsContentProblems(s.db, scenario.TagKeys)
 	if err != nil {
 		return nil, err
 	}

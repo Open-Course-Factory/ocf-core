@@ -35,7 +35,7 @@ func (h *scenarioTagsHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 	if problem != "" {
-		return entityErrors.NewValidationError("tags", problem)
+		return entityErrors.NewValidationError("tag_keys", problem)
 	}
 	return nil
 }
@@ -45,15 +45,15 @@ func (h *scenarioTagsHook) Execute(ctx *hooks.HookContext) error {
 func tagsSaved(entity any) ([]string, bool, error) {
 	switch v := entity.(type) {
 	case *models.Scenario:
-		return v.Tags, true, nil
+		return v.TagKeys, true, nil
 	case map[string]any:
-		switch raw := v["tags"].(type) {
+		switch raw := v["tag_keys"].(type) {
 		case []string:
 			return raw, true, nil
 		case string:
 			var keys []string
 			if err := json.Unmarshal([]byte(raw), &keys); err != nil {
-				return nil, true, entityErrors.NewValidationError("tags", "tags: not a list of keys")
+				return nil, true, entityErrors.NewValidationError("tag_keys", "tag_keys: not a list of keys")
 			}
 			return keys, true, nil
 		}

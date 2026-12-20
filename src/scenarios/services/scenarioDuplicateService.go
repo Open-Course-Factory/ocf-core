@@ -83,7 +83,7 @@ func (s *ScenarioDuplicateService) DuplicateScenario(sourceID uuid.UUID, userID 
 			Title:                source.Title + " (Copy)",
 			Description:          source.Description,
 			Difficulty:           source.Difficulty,
-			Tags:                 slices.Clone(source.Tags),
+			TagKeys:              slices.Clone(source.TagKeys),
 			EstimatedTimeMinutes: source.EstimatedTimeMinutes,
 			SourceType:           source.SourceType,
 			GitRepository:        source.GitRepository,
