@@ -101,29 +101,46 @@ func TestCatalogue_EveryPaidPlanButSeatsWritesLabsAndTheFreeOneDoesNot(t *testin
 	assert.False(t, free.LabAuthoringEnabled)
 }
 
-// GET /users/me/features carries CanAuthorLabs so the front opens the lab
-// editor exactly when the write routes would accept the user: in the
-// organization asked about, or across all of them without one.
-func TestUsersMeFeatures_SaysWhetherThePlanWritesLabs(t *testing.T) {
-	canAuthorLabs := func(w *httptest.ResponseRecorder) bool {
-		t.Helper()
-		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-		var resp struct {
-			CanAuthorLabs *bool `json:"can_author_labs"`
-		}
-		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-		require.NotNil(t, resp.CanAuthorLabs, "can_author_labs is part of the contract")
-		return *resp.CanAuthorLabs
-	}
-	for _, writesLabs := range []bool{false, true} {
-		db := freshTestDB(t)
-		const userID = "features-author"
-		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Plan", Priority: 20, LabAuthoringEnabled: writesLabs})
-		createUserSubscription(t, db, userID, plan)
-		org := createTeamOrgWithoutSubscription(t, db, "features-org", userID)
+// featureVerdict reads one boolean verdict of GET /users/me/features, which
+// must always be present.
+func featureVerdict(t *testing.T, w *httptest.ResponseRecorder, field string) bool {
+	t.Helper()
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	verdict, present := resp[field].(bool)
+	require.True(t, present, "%s is part of the contract: %s", field, w.Body.String())
+	return verdict
+}
 
-		assert.Equal(t, writesLabs, canAuthorLabs(getFeaturesInOrg(t, db, userID, org.ID)), "in the organization")
-		assert.Equal(t, writesLabs, canAuthorLabs(getFeatures(t, db, userID, "")), "without one")
+// GET /users/me/features says whether the user may write labs, as the write
+// routes decide it: the role that writes labs in the organization asked
+// about AND a plan there that includes it (can_author_labs), and whether that
+// holds in at least one of their organizations (authors_labs_somewhere). A
+// student owns a personal organization on the free plan and learns in a
+// paying school: neither half alone may open the editor.
+func TestUsersMeFeatures_SaysWhereTheUserWritesLabs(t *testing.T) {
+	db := freshTestDB(t)
+	free := seedPlan(t, db, models.SubscriptionPlan{Name: "Découverte", IsDefaultFree: true})
+	school := seedPlan(t, db, models.SubscriptionPlan{Name: "Contrat — école", Priority: 50, LabAuthoringEnabled: true})
+	const teacher, student = "school-teacher", "school-student"
+	schoolOrg, _ := createOrgWithSubscription(t, db, "school", "school-owner", school)
+	addOrgMemberWithRole(t, db, schoolOrg.ID, teacher, "teacher")
+	addOrgMemberWithRole(t, db, schoolOrg.ID, student, "member")
+	for _, user := range []string{teacher, student} {
+		createUserSubscription(t, db, user, free)
+	}
+	studentOwn := createPersonalOrgWithoutSubscription(t, db, "personal-"+student, student)
+
+	assert.True(t, featureVerdict(t, getFeaturesInOrg(t, db, teacher, schoolOrg.ID), "can_author_labs"), "a teacher of a paying school")
+	assert.False(t, featureVerdict(t, getFeaturesInOrg(t, db, student, schoolOrg.ID), "can_author_labs"), "a student of the school: the role refuses")
+	assert.False(t, featureVerdict(t, getFeaturesInOrg(t, db, student, studentOwn.ID), "can_author_labs"), "the student's own organization: the plan refuses")
+
+	for _, w := range []*httptest.ResponseRecorder{getFeatures(t, db, teacher, ""), getFeaturesInOrg(t, db, teacher, schoolOrg.ID)} {
+		assert.True(t, featureVerdict(t, w, "authors_labs_somewhere"), "the teacher writes labs in the school")
+	}
+	for _, w := range []*httptest.ResponseRecorder{getFeatures(t, db, student, ""), getFeaturesInOrg(t, db, student, studentOwn.ID)} {
+		assert.False(t, featureVerdict(t, w, "authors_labs_somewhere"), "the student writes labs nowhere")
 	}
 }
 
