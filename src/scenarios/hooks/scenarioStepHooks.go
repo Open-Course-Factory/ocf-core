@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	groupServices "soli/formations/src/groups/services"
 	paymentServices "soli/formations/src/payment/services"
@@ -35,13 +36,50 @@ import (
 // see CanSeeScenario for who may look at it. Admin bypass is handled by
 // callers via ctx.IsAdmin() (hooks) or access.IsAdmin(roles) (controllers).
 func CanManageScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenario *models.Scenario, userID string) (bool, error) {
+	verdict, err := manageVerdict(db, scenario, userID)
+	return verdict == managesIt, err
+}
+
+// refuseUnlessManagesScenario is CanManageScenario as a write hook answers it:
+// nil when the user may edit the scenario, notManager when their role does
+// not let them, and a 403 with reason plan_lacks_lab_authoring when only
+// their plan stands in the way, so the front can offer the plans page.
+func refuseUnlessManagesScenario(db *gorm.DB, scenario *models.Scenario, userID string, notManager error) error {
+	verdict, err := manageVerdict(db, scenario, userID)
+	if err != nil {
+		return fmt.Errorf("permission check failed: %w", err)
+	}
+	switch verdict {
+	case notByRole:
+		return notManager
+	case notByPlan:
+		return entityErrors.NewForbiddenError("Your plan does not include writing labs").
+			WithDetails("reason", paymentServices.LabAuthoringDeniedReason)
+	}
+	return nil
+}
+
+// scenarioManageVerdict says whether a user may edit a scenario, and which
+// half of the rule refuses when they may not.
+type scenarioManageVerdict int
+
+const (
+	managesIt scenarioManageVerdict = iota
+	notByRole
+	notByPlan
+)
+
+func manageVerdict(db *gorm.DB, scenario *models.Scenario, userID string) (scenarioManageVerdict, error) {
 	byRole, err := managesScenarioByRole(db, scenario, userID)
 	if err != nil || !byRole {
-		return false, err
+		return notByRole, err
 	}
 	// Asked last: resolving the plan costs several queries, and list pages
 	// ask this of every scenario.
-	return paymentServices.CanAuthorLabs(db, userID, nil, scenario.OrganizationID), nil
+	if !paymentServices.CanAuthorLabs(db, userID, nil, scenario.OrganizationID) {
+		return notByPlan, nil
+	}
+	return managesIt, nil
 }
 
 // managesScenarioByRole is the role half of CanManageScenario: the creator,
@@ -294,12 +332,8 @@ func (h *ScenarioStepAuthorizationHook) checkCreate(ctx *hooks.HookContext) erro
 	if err != nil {
 		return err
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, ctx.UserID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return utils.PermissionDeniedError("add steps to", "scenario")
+	if err := refuseUnlessManagesScenario(h.db, scenario, ctx.UserID, utils.PermissionDeniedError("add steps to", "scenario")); err != nil {
+		return err
 	}
 	return nil
 }
@@ -313,12 +347,8 @@ func (h *ScenarioStepAuthorizationHook) checkUpdateOrDelete(ctx *hooks.HookConte
 	if err != nil {
 		return err
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, ctx.UserID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return utils.PermissionDeniedError(action, entityLabel)
+	if err := refuseUnlessManagesScenario(h.db, scenario, ctx.UserID, utils.PermissionDeniedError(action, entityLabel)); err != nil {
+		return err
 	}
 	return nil
 }
@@ -384,12 +414,8 @@ func (h *ScenarioStepQuestionAuthorizationHook) checkCreate(ctx *hooks.HookConte
 	if err != nil {
 		return err
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, ctx.UserID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return utils.PermissionDeniedError("add questions to", "scenario step")
+	if err := refuseUnlessManagesScenario(h.db, scenario, ctx.UserID, utils.PermissionDeniedError("add questions to", "scenario step")); err != nil {
+		return err
 	}
 	return nil
 }
@@ -407,12 +433,8 @@ func (h *ScenarioStepQuestionAuthorizationHook) checkExisting(ctx *hooks.HookCon
 	if err != nil {
 		return err
 	}
-	allowed, err := CanManageScenario(h.db, h.groupService, scenario, ctx.UserID)
-	if err != nil {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return utils.PermissionDeniedError(action, entityLabel)
+	if err := refuseUnlessManagesScenario(h.db, scenario, ctx.UserID, utils.PermissionDeniedError(action, entityLabel)); err != nil {
+		return err
 	}
 	return nil
 }
