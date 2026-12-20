@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"slices"
+	"strconv"
 
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
@@ -77,4 +78,13 @@ func LabTagsProblem(db *gorm.DB, keys []string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// LabsCarryingTag counts the labs that carry the tag key. A lab's tags are a
+// JSON list, so the key is matched with its quotes: "network" is not found in
+// a lab tagged "network-more".
+func LabsCarryingTag(db *gorm.DB, key string) (int64, error) {
+	var count int64
+	err := db.Model(&Scenario{}).Where("tags LIKE ?", "%"+strconv.Quote(key)+"%").Count(&count).Error
+	return count, err
 }

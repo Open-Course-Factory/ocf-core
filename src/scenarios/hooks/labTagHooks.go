@@ -29,7 +29,34 @@ func NewLabTagHooks(db *gorm.DB) []hooks.Hook {
 			Name: "lab_tag_save", EntityName: "LabTag", Enabled: true, Priority: 10,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
+		&labTagDeleteHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "lab_tag_delete", EntityName: "LabTag", Enabled: true, Priority: 10,
+			HookTypes: []hooks.HookType{hooks.BeforeDelete},
+		}},
 	}
+}
+
+// labTagDeleteHook refuses to delete a tag a lab carries: the lab would name
+// a tag that is gone. Taking it off the labs first is the administrator's
+// call, made lab by lab.
+type labTagDeleteHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *labTagDeleteHook) Execute(ctx *hooks.HookContext) error {
+	tag, ok := ctx.NewEntity.(*models.LabTag)
+	if !ok {
+		return fmt.Errorf("lab tag delete: unexpected %T", ctx.NewEntity)
+	}
+	carriers, err := models.LabsCarryingTag(h.db, tag.Key)
+	if err != nil {
+		return err
+	}
+	if carriers > 0 {
+		return entityErrors.NewConflictError(fmt.Sprintf("%d lab(s) carry the tag %q: take it off them before deleting it", carriers, tag.Key))
+	}
+	return nil
 }
 
 type labTagSaveHook struct {
