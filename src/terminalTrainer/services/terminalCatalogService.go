@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -264,21 +265,23 @@ func (c *terminalCatalogService) GetCatalogFeatures() ([]dto.TTFeature, error) {
 	return features, nil
 }
 
-// RefuseUnlessPlanGivesServerMachines refuses every size and feature of
-// options, needs_paid_plan, for a plan that gives no machine on the servers
-// (SubscriptionPlan.GivesServerMachines). For the machines menu's previews
-// only, as paymentMiddleware.GateServerMachines refuses its starts: a lab
-// run's options keep the plan's own verdicts, so the showcase lab still runs.
-func RefuseUnlessPlanGivesServerMachines(options *dto.SessionOptionsResponse, plan *paymentModels.SubscriptionPlan) {
-	if plan == nil || plan.GivesServerMachines() {
-		return
+// NeedingPaidPlan is options with every size and feature refused,
+// needs_paid_plan: what the machines menu previews of a machine on the servers
+// the learner's plan does not include (SubscriptionPlan.GivesServerMachines),
+// as paymentMiddleware.RefuseNeedsPaidPlan refuses its start. options is left
+// as it is: a list judging several machines shares it. A lab run's options
+// keep the plan's own verdicts, so the showcase lab still runs.
+func NeedingPaidPlan(options *dto.SessionOptionsResponse) *dto.SessionOptionsResponse {
+	refused := *options
+	refused.AllowedSizes = slices.Clone(options.AllowedSizes)
+	for i := range refused.AllowedSizes {
+		refused.AllowedSizes[i].Allowed, refused.AllowedSizes[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
 	}
-	for i := range options.AllowedSizes {
-		options.AllowedSizes[i].Allowed, options.AllowedSizes[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
+	refused.AllowedFeatures = slices.Clone(options.AllowedFeatures)
+	for i := range refused.AllowedFeatures {
+		refused.AllowedFeatures[i].Allowed, refused.AllowedFeatures[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
 	}
-	for i := range options.AllowedFeatures {
-		options.AllowedFeatures[i].Allowed, options.AllowedFeatures[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
-	}
+	return &refused
 }
 
 // ComputeSessionOptions computes allowed sizes and features given catalogs, a distribution, and a plan.
