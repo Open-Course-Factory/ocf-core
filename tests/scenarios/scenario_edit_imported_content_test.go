@@ -26,6 +26,7 @@ const importedContentAuthor = "imported-content-teacher"
 
 func seedImportedScenario(t *testing.T, db *gorm.DB) (*models.Scenario, *models.ScenarioStep) {
 	t.Helper()
+	grantLabAuthoring(t, db, importedContentAuthor)
 	scenario, _, err := services.NewScenarioSeedService(db).SeedScenario(dto.SeedScenarioInput{
 		Title:       "Imported Content Editing",
 		IntroText:   "imported intro",

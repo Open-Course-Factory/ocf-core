@@ -1,0 +1,92 @@
+package scenarios_test
+
+// Writing labs is for the plans that include it (#710). The free plan runs
+// labs and writes none: a free account's own labs stay runnable, read-only.
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	entityManagementModels "soli/formations/src/entityManagement/models"
+	groupServices "soli/formations/src/groups/services"
+	orgModels "soli/formations/src/organizations/models"
+	paymentModels "soli/formations/src/payment/models"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+)
+
+// subscribeToLabPlan gives userID an active personal subscription to a plan
+// that writes labs or not.
+func subscribeToLabPlan(t *testing.T, db *gorm.DB, userID string, writesLabs bool) {
+	t.Helper()
+	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
+		Name: "Plan of " + userID, IsActive: true, Currency: "eur", BillingInterval: "month",
+		LabAuthoringEnabled: writesLabs}
+	require.NoError(t, db.Create(plan).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID,
+		Status: "active", SubscriptionType: "personal"}).Error)
+}
+
+// grantLabAuthoring subscribes each user to one shared plan that writes labs:
+// the paying teachers and managers the authoring tests act as.
+func grantLabAuthoring(t *testing.T, db *gorm.DB, userIDs ...string) {
+	t.Helper()
+	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
+		Name: "Lab authoring " + uuid.NewString(), IsActive: true, Currency: "eur", BillingInterval: "month",
+		LabAuthoringEnabled: true}
+	require.NoError(t, db.Create(plan).Error)
+	for _, userID := range userIDs {
+		require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID,
+			Status: "active", SubscriptionType: "personal"}).Error)
+	}
+}
+
+// createPersonalOrgOf creates the personal organization every account owns.
+func createPersonalOrgOf(t *testing.T, db *gorm.DB, userID string) uuid.UUID {
+	t.Helper()
+	personal := orgModels.Organization{Name: "personal-" + userID, DisplayName: "Personal", OwnerUserID: userID,
+		OrganizationType: orgModels.OrgTypePersonal, MaxMembers: 1, IsActive: true}
+	require.NoError(t, db.Omit("Metadata").Create(&personal).Error)
+	addOrgMember(t, db, personal.ID, userID, orgModels.OrgRoleOwner)
+	return personal.ID
+}
+
+func TestCanManageScenario_FreeAuthorKeepsTheirLabRunnableButReadOnly(t *testing.T) {
+	db := freshTestDB(t)
+	groupSvc := groupServices.NewGroupService(db)
+	for author, writesLabs := range map[string]bool{"free-author": false, "paying-author": true} {
+		subscribeToLabPlan(t, db, author, writesLabs)
+		lab := createTeacherScenario(t, db, createPersonalOrgOf(t, db, author), "lab-of-"+author, author)
+
+		manages, err := scenarioHooks.CanManageScenario(db, groupSvc, lab, author)
+		require.NoError(t, err)
+		assert.Equal(t, writesLabs, manages, author)
+		runs, err := scenarioHooks.CanRunScenario(db, groupSvc, lab, author)
+		require.NoError(t, err)
+		assert.True(t, runs, "%s still runs their own lab", author)
+		sees, err := scenarioHooks.CanSeeScenario(db, groupSvc, lab, author)
+		require.NoError(t, err)
+		assert.True(t, sees, "%s still sees their own lab", author)
+	}
+}
+
+// Running stays a matter of role: an author whose plan writes no labs still
+// runs and sees a lab they wrote, even one outside any organization.
+func TestCanRunScenario_FreeAuthorRunsTheirLabOutsideAnyOrganization(t *testing.T) {
+	db := freshTestDB(t)
+	groupSvc := groupServices.NewGroupService(db)
+	subscribeToLabPlan(t, db, "free-author", false)
+	lab := createTestScenarioNoOrg(t, db, "platform-lab-of-free-author")
+	require.NoError(t, db.Model(lab).Update("created_by_id", "free-author").Error)
+	lab.CreatedByID = "free-author"
+
+	runs, err := scenarioHooks.CanRunScenario(db, groupSvc, lab, "free-author")
+	require.NoError(t, err)
+	assert.True(t, runs)
+	sees, err := scenarioHooks.CanSeeScenario(db, groupSvc, lab, "free-author")
+	require.NoError(t, err)
+	assert.True(t, sees)
+}

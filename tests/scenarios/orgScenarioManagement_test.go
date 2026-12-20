@@ -430,6 +430,7 @@ func TestOrgDeleteScenario_Success(t *testing.T) {
 	ownerID := "org-owner-delete-001"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 
 	scenario := createTestScenarioForOrg(t, db, orgID, "delete-me")
 

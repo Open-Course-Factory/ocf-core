@@ -99,6 +99,9 @@ func TestOrgIsolation_CanManageScenario(t *testing.T) {
 	db := freshTestDB(t)
 	f := buildOrgIsolationFixture(t, db)
 	groupSvc := groupServices.NewGroupService(db)
+	// The creator writes labs in org B: a member there, on a plan that writes labs.
+	addOrgMember(t, db, f.orgB, "test-creator", orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, "test-creator")
 
 	cases := []struct {
 		name     string
@@ -162,6 +165,7 @@ func TestOrgIsolation_PublicFlagIsRefusedOnOrgScenario(t *testing.T) {
 		require.Error(t, err, "an org scenario cannot be made public")
 	})
 	t.Run("update on platform scenario", func(t *testing.T) {
+		grantLabAuthoring(t, db, "test-creator")
 		err := hook.Execute(&hooks.HookContext{
 			EntityName: "Scenario", HookType: hooks.BeforeUpdate, EntityID: f.platformPrivate.ID,
 			OldEntity: f.platformPrivate, NewEntity: map[string]any{"is_public": true},

@@ -27,6 +27,7 @@ func translatableStep(t *testing.T, db *gorm.DB, ownerID string) models.Scenario
 		CreatedByID:  ownerID,
 	}
 	require.NoError(t, db.Create(scenario).Error)
+	grantLabAuthoring(t, db, ownerID)
 
 	step := models.ScenarioStep{ScenarioID: scenario.ID, Order: 0, Title: "Step", StepType: "info"}
 	require.NoError(t, db.Create(&step).Error)

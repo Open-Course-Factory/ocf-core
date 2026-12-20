@@ -33,12 +33,13 @@ func seedTemplateAuthor(t *testing.T, db *gorm.DB, role orgModels.OrganizationMe
 }
 
 // seedTemplateAuthorIn is seedTemplateAuthor in an organization that exists.
+// The plan writes labs either way: planAllows is about machine templates.
 func seedTemplateAuthorIn(t *testing.T, db *gorm.DB, orgID uuid.UUID, role orgModels.OrganizationMemberRole, planAllows bool) string {
 	t.Helper()
 	userID := uuid.NewString() // a Casdoor id, as the audit trail records it
 	addOrgMember(t, db, orgID, userID, role)
 	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
-		MachineTemplatesEnabled: planAllows}
+		LabAuthoringEnabled: true, MachineTemplatesEnabled: planAllows}
 	require.NoError(t, db.Create(plan).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID, Status: "active",
 		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)

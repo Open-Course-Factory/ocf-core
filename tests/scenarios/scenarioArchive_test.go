@@ -107,6 +107,7 @@ func TestArchiveScenario_StampsArchivedAtAndUnarchiveClearsIt(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	scenario := createTestScenarioForOrg(t, db, orgID, "archive-roundtrip")
 
 	router := setupArchiveRouter(t, db, "org-manager", []string{"member"})
@@ -161,6 +162,9 @@ func TestArchiveScenario_RefusedForAManagerOfAnAssignedGroup(t *testing.T) {
 	groupID := createTestGroupInOrg(t, db, orgID, "org-owner")
 	addGroupMember(t, db, groupID, "class-teacher", groupModels.GroupMemberRoleManager)
 	createScenarioAssignment(t, db, scenario.ID, &groupID, nil, "group")
+	// The author writes labs in the organization: a member there, on a plan that writes labs.
+	addOrgMember(t, db, orgID, scenario.CreatedByID, orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, "class-teacher", scenario.CreatedByID)
 
 	w := postArchive(t, setupArchiveRouter(t, db, "class-teacher", []string{"member"}), scenario.ID, "archive")
 	require.Equal(t, http.StatusForbidden, w.Code, "Body: %s", w.Body.String())
@@ -176,6 +180,7 @@ func TestArchivedScenario_LeavesTheAssignmentPicker(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	groupID := createTestGroupInOrg(t, db, orgID, "org-manager")
 	addGroupMember(t, db, groupID, "org-manager", groupModels.GroupMemberRoleOwner)
 	scenario := createTestScenarioForOrg(t, db, orgID, "picker-archive")
@@ -212,6 +217,7 @@ func TestArchivedScenario_LeavesThePickerWhenItGotThereByAssignment(t *testing.T
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	groupID := createTestGroupInOrg(t, db, orgID, "org-manager")
 	addGroupMember(t, db, groupID, "org-manager", groupModels.GroupMemberRoleOwner)
 
@@ -335,6 +341,7 @@ func TestArchivingKeepsPastResultsAndRunningSessionsIntact(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	scenario := createTestScenarioForOrg(t, db, orgID, "history-archive")
 
 	grade := 17.5
@@ -401,6 +408,7 @@ func TestScenarioList_HidesArchivedByDefault_AndIncludeArchivedShowsThem(t *test
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	createTestScenarioForOrg(t, db, orgID, "list-active")
 	archived := createTestScenarioForOrg(t, db, orgID, "list-archived")
 	now := time.Now()
@@ -458,6 +466,7 @@ func TestArchiveScenario_ResponseHasTheShapeOfAListRow(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	scenario := createTestScenarioForOrg(t, db, orgID, "archive-shape")
 	require.NoError(t, db.Model(&models.Scenario{}).Where("id = ?", scenario.ID).
 		Updates(map[string]any{"git_branch": "main", "git_repository": "https://example.org/labs.git"}).Error)
@@ -537,6 +546,7 @@ func TestDeleteScenario_ViaGenericRoute_AbandonsOpenRunsAndDropsAssignments(t *t
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	scenario := createTestScenarioForOrg(t, db, orgID, "generic-delete")
 	groupID := createTestGroupInOrg(t, db, orgID, "org-owner")
 	createScenarioAssignment(t, db, scenario.ID, &groupID, &orgID, "group")
@@ -571,6 +581,7 @@ func TestDeleteScenario_ViaGenericRoute_LeavesFinishedRunsAndOtherScenariosAlone
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "org-manager")
 	deleted := createTestScenarioForOrg(t, db, orgID, "deleted")
 	kept := createTestScenarioForOrg(t, db, orgID, "kept")
 	groupID := createTestGroupInOrg(t, db, orgID, "org-owner")

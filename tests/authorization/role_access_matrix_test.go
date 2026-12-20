@@ -823,11 +823,11 @@ func matrixOrg(t *testing.T, db *gorm.DB, name, owner string) uuid.UUID {
 }
 
 // matrixOrgPlan gives École the school plan every member inherits: classes
-// allowed, so only the role separates staff from students.
+// and lab writing allowed, so only the role separates staff from students.
 func matrixOrgPlan(t *testing.T, db *gorm.DB, org uuid.UUID) {
 	t.Helper()
 	plan := paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
-		Name: "school-" + org.String()[:8], Priority: 30, IsActive: true, GroupManagementEnabled: true}
+		Name: "school-" + org.String()[:8], Priority: 30, IsActive: true, GroupManagementEnabled: true, LabAuthoringEnabled: true}
 	require.NoError(t, db.Create(&plan).Error)
 	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{
 		BaseModel: entityManagementModels.BaseModel{ID: uuid.New()}, OrganizationID: org, SubscriptionPlanID: plan.ID,
