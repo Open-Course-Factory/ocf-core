@@ -32,3 +32,15 @@ func FillScenarioTags(db *gorm.DB, locale string, outputs ...*dto.ScenarioOutput
 	}
 	return nil
 }
+
+// assignmentScenarioTagsComputed draws the tags of each assignment's lab
+// summary, as scenarioTagsComputed draws a lab's.
+func assignmentScenarioTagsComputed(c *gin.Context, items []*dto.ScenarioAssignmentOutput) error {
+	summaries := make([]*dto.ScenarioOutput, 0, len(items))
+	for _, item := range items {
+		if item.Scenario != nil {
+			summaries = append(summaries, item.Scenario)
+		}
+	}
+	return FillScenarioTags(sqldb.DB, utils.RequestLocale(c), summaries...)
+}

@@ -254,3 +254,21 @@ func TestOrgAndGroupScenarioLists_DrawTheTags(t *testing.T) {
 		assert.Equal(t, want, rows[0].(map[string]any)["tags"], path)
 	}
 }
+
+// An assignment's lab summary draws the lab's tags in the request's language.
+func TestScenarioAssignments_SummaryDrawsTheTags(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	lab := createTestScenarioNoOrg(t, db, "assigned-tagged")
+	require.NoError(t, db.Model(lab).Update("tag_keys", `["sysadmin"]`).Error)
+	groupID := uuid.New()
+	createScenarioAssignment(t, db, lab.ID, &groupID, nil, "group")
+	router := setupSubEntityReadTest(t, db, "x", []string{"administrator"})
+
+	page := getJSONIn(t, router, "/api/v1/scenario-assignments", "fr").(map[string]any)
+
+	items, _ := page["data"].([]any)
+	require.Len(t, items, 1)
+	summary, _ := items[0].(map[string]any)["scenario"].(map[string]any)
+	assert.Equal(t, []any{map[string]any{"key": "sysadmin", "name": "Administration système", "color": "blue"}}, summary["tags"])
+}
