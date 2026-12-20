@@ -44,6 +44,11 @@ type MachineTemplate struct {
 	// IsPublic offers the template to every organization's labs. Only a
 	// platform administrator sets it.
 	IsPublic bool `gorm:"default:false" json:"is_public"`
+	// ServerTrial makes the template the machine a plan that runs labs in the
+	// browser only (the free plan) may still start on a server from the
+	// machines menu, as Scenario.ServerTrial is its lab. Only a platform
+	// administrator sets it, and a copy never keeps it (MachineCopy).
+	ServerTrial bool `gorm:"default:false" json:"server_trial"`
 	// Kind is what the machine is in a lab's network drawing: one of the
 	// MachineKind* values.
 	Kind string `gorm:"type:varchar(20);default:'server'" json:"kind"`
