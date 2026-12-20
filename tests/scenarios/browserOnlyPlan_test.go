@@ -60,6 +60,20 @@ func TestGetAvailableScenarios_BrowserOnlyPlan_ServerLabCardNeedsPaidPlan(t *tes
 	assert.Equal(t, "needs_paid_plan", got[0]["block_reason"])
 }
 
+// A By account lab with an exam runs on a server with a paid plan: a free
+// learner is offered that, not told the lab must be set to run on a server.
+func TestGetAvailableScenarios_BrowserOnlyPlan_ByAccountLabWithAnExamNeedsPaidPlan(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineByAccount)
+	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 1, Title: "Final quiz",
+		StepType: models.StepTypeQuiz, ShowImmediateFeedback: false}).Error)
+
+	got := cards(t, db, userID)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, false, got[0]["launchable"])
+	assert.Equal(t, "needs_paid_plan", got[0]["block_reason"])
+}
+
 // The showcase lab's setting reaches the decision: a browser-only plan runs
 // it on a server, and refuses the same lab without it.
 func TestRunMachine_BrowserOnlyPlan_ReadsTheServerTrial(t *testing.T) {

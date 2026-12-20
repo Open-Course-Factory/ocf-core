@@ -132,8 +132,9 @@ func TestScenarioMachine_BrowserOnlyWithSwitchOffRefusesEverything(t *testing.T)
 
 // A By account scenario the browser cannot take never falls back to a
 // container on a browser-only plan. Where another browser or a paid plan
-// would run it, the refusal offers both; the refusals that no browser lifts
-// keep their own error.
+// would run it, the refusal offers both; where only a paid plan would (what
+// the learner could fake in a browser), it offers that; the organization's
+// rule keeps its own error.
 func TestScenarioMachine_BrowserOnlyNeverFallsBackToAContainer(t *testing.T) {
 	cases := map[string]struct {
 		ctx  services.MachineContext
@@ -143,8 +144,8 @@ func TestScenarioMachine_BrowserOnlyNeverFallsBackToAContainer(t *testing.T) {
 		"machine needs a server":    {services.MachineContext{BrowserRefusal: models.LocalLabRunNeedsServer}, services.ErrNeedsPaidPlanOrDevice},
 		"no browser image":          {services.MachineContext{BrowserRefusal: models.LocalLabRunNoImage}, services.ErrNeedsPaidPlanOrDevice},
 		"browser cannot run it":     {services.MachineContext{LocalMachineUnavailable: "browser"}, services.ErrNeedsPaidPlanOrDevice},
-		"exam":                      {services.MachineContext{Exam: true}, services.ErrScenarioNeedsContainer},
-		"crash traps":               {services.MachineContext{CrashTraps: true}, services.ErrScenarioNeedsContainer},
+		"exam":                      {services.MachineContext{Exam: true}, services.ErrNeedsPaidPlan},
+		"crash traps":               {services.MachineContext{CrashTraps: true}, services.ErrNeedsPaidPlan},
 		"servers required":          {services.MachineContext{ServersRequired: true}, services.ErrServerRunsRequired},
 	}
 	for name, c := range cases {
@@ -162,16 +163,20 @@ func TestScenarioMachine_BrowserOnlyNeverFallsBackToAContainer(t *testing.T) {
 // locally. Set to Local, it is refused with a reason; set to By account, it goes
 // to Incus, which that setting allows.
 func TestScenarioMachine_RefusesWhatTheLearnerCouldFake(t *testing.T) {
-	for name, ctx := range map[string]services.MachineContext{
-		"exam":        {Exam: true},
-		"crash traps": {CrashTraps: true},
+	for name, c := range map[string]struct {
+		ctx  services.MachineContext
+		want error
+	}{
+		"exam":        {services.MachineContext{Exam: true}, services.ErrExamNeedsServer},
+		"crash traps": {services.MachineContext{CrashTraps: true}, services.ErrScenarioNeedsContainer},
 	} {
 		t.Run(name, func(t *testing.T) {
+			ctx := c.ctx
 			ctx.SwitchOn, ctx.PlanSetting = true, paymentModels.LocalMachinesByAccountDefault
 
 			ctx.ScenarioMachine = models.ScenarioMachineLocal
 			_, err := services.ScenarioMachine(ctx)
-			require.ErrorIs(t, err, services.ErrScenarioNeedsContainer)
+			require.ErrorIs(t, err, c.want)
 
 			ctx.ScenarioMachine = models.ScenarioMachineByAccount
 			got, err := services.ScenarioMachine(ctx)
@@ -228,7 +233,7 @@ func TestRunMachine_ReadsTheSwitchPlanAndScenario(t *testing.T) {
 	require.NoError(t, db.Create(&models.ScenarioStep{ScenarioID: scenario.ID, Order: 2, Title: "Exam",
 		StepType: models.StepTypeQuiz, ShowImmediateFeedback: false}).Error)
 	_, err = services.ReadMachineSwitches(db).RunMachine(db, &scenario, services.RunRequest{Plan: plan})
-	require.ErrorIs(t, err, services.ErrScenarioNeedsContainer, "an exam-mode quiz makes it an exam")
+	require.ErrorIs(t, err, services.ErrExamNeedsServer, "an exam-mode quiz makes it an exam")
 }
 
 // A browser that cannot run a machine (the tab says why) sends a By account

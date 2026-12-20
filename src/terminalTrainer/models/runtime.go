@@ -102,7 +102,7 @@ type Capabilities struct {
 	// LearnerOwnsMachine is whether the learner owns the machine a run's
 	// checks run on, so could fake any of them: its results are their own
 	// word. The reason an exam or a crash-trap lab never runs there
-	// (services.ErrScenarioNeedsContainer).
+	// (services.ErrExamNeedsServer, services.ErrScenarioNeedsContainer).
 	LearnerOwnsMachine bool
 	// ImageLayers is whether a machine boots a base image plus the layers
 	// it needs, named for the page (the network layer for a cabled machine).
