@@ -289,6 +289,9 @@ func (sc *scenarioManagementController) OrgCreateScenario(ctx *gin.Context) {
 
 	userID := ctx.GetString("userId")
 
+	if !sc.mayWriteLabsIn(ctx, input.OrganizationID) {
+		return
+	}
 	scenario := scenarioRegistration.ScenarioFromCreateInput(input)
 	scenario.CreatedByID = userID
 	if err := runScenarioBeforeCreateHooks(ctx, scenario); err != nil {
@@ -367,6 +370,9 @@ func (sc *scenarioManagementController) GroupCreateScenario(ctx *gin.Context) {
 
 	userID := ctx.GetString("userId")
 
+	if !sc.mayWriteLabsIn(ctx, input.OrganizationID) {
+		return
+	}
 	scenario := scenarioRegistration.ScenarioFromCreateInput(input)
 	scenario.CreatedByID = userID
 	if err := runScenarioBeforeCreateHooks(ctx, scenario); err != nil {
@@ -786,8 +792,9 @@ func (sc *scenarioManagementController) mayTeachInOrg(ctx *gin.Context, orgID uu
 	return true
 }
 
-// mayCopyScenarioInto applies CanCopyScenarioInto to the caller, platform
-// admins excepted, for both duplicate routes. A source the caller may not copy
+// mayCopyScenarioInto applies mayWriteLabsIn on the target and
+// CanCopyScenarioInto on the source to the caller, platform admins excepted,
+// for both duplicate routes. A source the caller may not copy
 // is reported as absent, so the route is no probe for other organisations'
 // scenarios. It answers the request itself when it returns false.
 func (sc *scenarioManagementController) mayCopyScenarioInto(ctx *gin.Context, scenarioID uuid.UUID, targetOrgID *uuid.UUID) bool {
@@ -809,5 +816,5 @@ func (sc *scenarioManagementController) mayCopyScenarioInto(ctx *gin.Context, sc
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return false
 	}
-	return true
+	return sc.mayWriteLabsIn(ctx, targetOrgID)
 }

@@ -6,6 +6,7 @@ package scenarios_test
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
+	"soli/formations/src/scenarios/models"
 )
 
 // subscribeToLabPlan gives userID an active personal subscription to a plan
@@ -118,4 +120,40 @@ func TestScenarioPatch_FreeAuthor_RefusedForThePlan(t *testing.T) {
 	})
 
 	assertRefusedForThePlan(t, err)
+}
+
+// Every route that writes a new lab into an organization asks the plan: a
+// free account writes none into its personal organization, a paying or
+// contract one does. Copying the public catalogue is writing a lab too.
+func TestLabCreationRoutes_FollowThePlanInThePersonalOrganization(t *testing.T) {
+	for _, writesLabs := range []bool{false, true} {
+		db := freshTestDB(t)
+		const author = "solo-author"
+		subscribeToLabPlan(t, db, author, writesLabs)
+		org := createPersonalOrgOf(t, db, author).String()
+		catalogueLab := createTestScenarioNoOrg(t, db, "catalogue-lab")
+		markScenarioPublic(t, db, catalogueLab.ID)
+		upload, uploadType := scenarioArchive(t, "Uploaded lab")
+		router := authoringRouter(t, db, author)
+
+		for route, w := range map[string]*httptest.ResponseRecorder{
+			"create": serve(router, http.MethodPost, "/api/v1/organizations/"+org+"/scenarios",
+				jsonBody(t, map[string]any{"name": "new-lab", "title": "New lab", "instance_type": "ubuntu:22.04"}), "application/json"),
+			"import":    serve(router, http.MethodPost, "/api/v1/organizations/"+org+"/scenarios/import-json", seedScenarioJSON(t, "Imported lab"), "application/json"),
+			"upload":    serve(router, http.MethodPost, "/api/v1/organizations/"+org+"/scenarios/upload", upload, uploadType),
+			"duplicate": serve(router, http.MethodPost, "/api/v1/organizations/"+org+"/scenarios/"+catalogueLab.ID.String()+"/duplicate", nil, ""),
+		} {
+			if writesLabs {
+				assert.Contains(t, []int{http.StatusOK, http.StatusCreated}, w.Code, "%s: %s", route, w.Body.String())
+				continue
+			}
+			assert.Equal(t, http.StatusForbidden, w.Code, "%s: %s", route, w.Body.String())
+			assert.Contains(t, w.Body.String(), `"reason":"`+paymentServices.LabAuthoringDeniedReason+`"`, route)
+		}
+		if !writesLabs {
+			var written int64
+			require.NoError(t, db.Model(&models.Scenario{}).Where("created_by_id = ?", author).Count(&written).Error)
+			assert.Zero(t, written, "a refused route writes nothing")
+		}
+	}
 }

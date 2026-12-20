@@ -229,6 +229,9 @@ func TestOrgIsolation_AssignmentCreateRequiresVisibleScenario(t *testing.T) {
 func TestOrgIsolation_TeacherCopiesPublicScenarioIntoTheirClass(t *testing.T) {
 	db := freshTestDB(t)
 	f := buildOrgIsolationFixture(t, db)
+	// Writing labs in the organization takes a member there on a plan that writes labs.
+	addOrgMember(t, db, f.orgA, f.teacherA, orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, f.teacherA)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, f.teacherA, []string{"member"})
 
 	post := func(scenarioID uuid.UUID) *httptest.ResponseRecorder {
