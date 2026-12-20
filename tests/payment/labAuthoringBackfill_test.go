@@ -2,7 +2,8 @@ package payment_tests
 
 // #710 adds LabAuthoringEnabled with a default of false, so every plan sold
 // before it would stop writing labs on deploy. The startup backfill gives it,
-// once, to every plan but the default free one.
+// once, to every plan but the default free one and the seats a trainer buys
+// for learners.
 
 import (
 	"testing"
@@ -23,15 +24,17 @@ func writesLabs(t *testing.T, db *gorm.DB, id uuid.UUID) bool {
 	return plan.LabAuthoringEnabled
 }
 
-func TestLabAuthoringBackfill_GivesEveryPlanButTheFreeOneLabAuthoring(t *testing.T) {
+func TestLabAuthoringBackfill_GivesEveryPlanButTheFreeOneAndSeatsLabAuthoring(t *testing.T) {
 	db := freshTestDB(t)
 	free := seedPlan(t, db, models.SubscriptionPlan{Name: "Découverte", IsDefaultFree: true})
+	seat := seedPlan(t, db, models.SubscriptionPlan{Name: "Siège élève", PriceAmount: 1000, BulkPurchasable: true})
 	paying := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", PriceAmount: 1990})
 	contract := seedPlan(t, db, models.SubscriptionPlan{Name: "Contrat — école", PriceAmount: 0})
 
 	initialization.BackfillLabAuthoring(db)
 
 	assert.False(t, writesLabs(t, db, free.ID), "the free plan runs labs and writes none")
+	assert.False(t, writesLabs(t, db, seat.ID), "a learner on a seat their trainer bought gets no editor by a migration")
 	assert.True(t, writesLabs(t, db, paying.ID))
 	assert.True(t, writesLabs(t, db, contract.ID), "a contract plan costs nothing on the platform and still writes labs")
 }
