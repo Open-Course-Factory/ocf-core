@@ -125,3 +125,10 @@ func TestUsersMeFeatures_SaysWhetherThePlanWritesLabs(t *testing.T) {
 		assert.Equal(t, writesLabs, canAuthorLabs(getFeatures(t, db, userID, "")), "without one")
 	}
 }
+
+// The features list carries a hint for menus ("available in organization X");
+// the right itself is can_author_labs.
+func TestDerivePlanEntitlements_ProjectsLabAuthoring(t *testing.T) {
+	assert.Contains(t, services.DerivePlanEntitlements(&models.SubscriptionPlan{LabAuthoringEnabled: true}), "lab_authoring")
+	assert.NotContains(t, services.DerivePlanEntitlements(&models.SubscriptionPlan{}), "lab_authoring")
+}
