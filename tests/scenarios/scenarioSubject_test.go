@@ -14,6 +14,7 @@ import (
 
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 )
 
 func subjectOf(t *testing.T, db *gorm.DB, id uuid.UUID) string {
@@ -57,4 +58,22 @@ func TestGetAvailableScenarios_CardCarriesTheSubject(t *testing.T) {
 
 	require.Len(t, got, 1)
 	assert.Equal(t, models.ScenarioSubjectContainers, got[0]["subject"])
+}
+
+// A lab's repository says what it teaches in its index.json
+// (extensions.ocf.subject); a re-import that says nothing keeps it.
+func TestImportScenario_SubjectFromIndex(t *testing.T) {
+	db := freshTestDB(t)
+	importer := services.NewScenarioImporterService(db)
+
+	lab, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"subject": "security"`), "subject-user", nil, nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, models.ScenarioSubjectSecurity, subjectOf(t, db, lab.ID))
+
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"flags": false`), "subject-user", nil, nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, models.ScenarioSubjectSecurity, subjectOf(t, db, lab.ID), "absent keeps")
+
+	_, err = importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"subject": "cooking"`), "subject-user", nil, nil, "")
+	assert.Error(t, err, "an unknown subject is refused")
 }
