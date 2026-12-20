@@ -78,7 +78,7 @@ func (sc *scenarioLaunchController) checkableLab(ctx *gin.Context) (*models.Scen
 		errors.Respond(ctx, http.StatusBadRequest, "Invalid scenario ID")
 		return nil, false
 	}
-	_, allowed, err := sc.canManageScenarioByID(ctx, scenarioID)
+	manageable, allowed, err := sc.canManageScenarioByID(ctx, scenarioID)
 	if stderrors.Is(err, gorm.ErrRecordNotFound) {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
 		return nil, false
@@ -89,7 +89,7 @@ func (sc *scenarioLaunchController) checkableLab(ctx *gin.Context) (*models.Scen
 		return nil, false
 	}
 	if !allowed {
-		errors.Respond(ctx, http.StatusForbidden, "Access denied")
+		sc.respondManageRefused(ctx, manageable, "Access denied")
 		return nil, false
 	}
 	var lab models.Scenario
