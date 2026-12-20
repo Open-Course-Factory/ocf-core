@@ -13,9 +13,7 @@ import (
 // (SubscriptionPlan.GivesServerMachines), with RefuseNeedsPaidPlan. It reads
 // the plan InjectEffectivePlan resolved, and returns true when it refused —
 // callers must return immediately. Lab runs do not go through it: their
-// machine decision has its own rule, which lets the showcase lab through; a
-// machine template's start has the template's, which lets the showcase
-// template through.
+// machine decision has its own rule, which lets the showcase lab through.
 func GateServerMachines(ctx *gin.Context) bool {
 	plan, _ := ctx.Value("subscription_plan").(*models.SubscriptionPlan)
 	if plan == nil || plan.GivesServerMachines() {

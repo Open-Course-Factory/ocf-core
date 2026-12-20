@@ -19,7 +19,6 @@ type CreateMachineTemplateInput struct {
 	CategoryID       *uuid.UUID           `json:"category_id" mapstructure:"category_id"`
 	OrganizationID   *uuid.UUID           `json:"organization_id" mapstructure:"organization_id"`
 	IsPublic         bool                 `json:"is_public" mapstructure:"is_public"`
-	ServerTrial      bool                 `json:"server_trial" mapstructure:"server_trial"`
 	Kind             string               `json:"kind" mapstructure:"kind"`
 	Ports            []models.MachinePort `json:"ports" mapstructure:"ports"`
 	InstanceKind     string               `json:"instance_kind" mapstructure:"instance_kind"`
@@ -59,7 +58,6 @@ type EditMachineTemplateInput struct {
 	Description      *string               `json:"description" mapstructure:"description"`
 	CategoryID       *string               `json:"category_id" mapstructure:"category_id"`
 	IsPublic         *bool                 `json:"is_public" mapstructure:"is_public"`
-	ServerTrial      *bool                 `json:"server_trial" mapstructure:"server_trial"`
 	Kind             *string               `json:"kind" mapstructure:"kind"`
 	Ports            *[]models.MachinePort `json:"ports" mapstructure:"ports"`
 	InstanceKind     *string               `json:"instance_kind" mapstructure:"instance_kind"`
@@ -95,7 +93,6 @@ type MachineTemplateOutput struct {
 	OrganizationID *uuid.UUID                  `json:"organization_id,omitempty"`
 	CreatedByID    string                      `json:"created_by_id"`
 	IsPublic       bool                        `json:"is_public"`
-	ServerTrial    bool                        `json:"server_trial"`
 	Kind           string                      `json:"kind"`
 	Ports          []models.MachinePort        `json:"ports"`
 	InstanceKind   string                      `json:"instance_kind"`
