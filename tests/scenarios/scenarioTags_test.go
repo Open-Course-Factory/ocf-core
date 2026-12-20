@@ -106,3 +106,42 @@ func TestImportScenario_TagsFromIndex(t *testing.T) {
 	assert.Error(t, err, "an unknown tag is refused")
 	assert.Equal(t, []string{"containers"}, tagsOf(t, db, id))
 }
+
+// An exported lab keeps its tags in order, from its archive and from its JSON
+// export, and a re-seed that says nothing keeps them.
+func TestExportImport_KeepsTheTags(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	scenario := models.Scenario{
+		Name: "tags-export", Title: "Tags Export", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "s"}), SourceType: "seed", CreatedByID: "user-1",
+		Tags: []string{"security", "network"}, Steps: []models.ScenarioStep{{Order: 0, Title: "Only Step", TextContent: "Content"}},
+	}
+	require.NoError(t, db.Create(&scenario).Error)
+	exporter := services.NewScenarioExportService(db)
+
+	archive, _, err := exporter.ExportAsArchive(scenario.ID)
+	require.NoError(t, err)
+	assert.Contains(t, string(indexJSONOf(t, archive)), `"tags": [`)
+
+	exported, err := exporter.ExportAsJSON(scenario.ID)
+	require.NoError(t, err)
+	require.NotNil(t, exported.Tags)
+	assert.Equal(t, []string{"security", "network"}, *exported.Tags)
+	exported.Title = "Tags Export Again"
+	org := uuid.New()
+	seeder := services.NewScenarioSeedService(db)
+	seeded, _, err := seeder.SeedScenario(*exported, "user-1", nil, &org)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"security", "network"}, tagsOf(t, db, seeded.ID))
+
+	exported.Tags = nil
+	reseeded, _, err := seeder.SeedScenario(*exported, "user-1", nil, &org)
+	require.NoError(t, err)
+	require.Equal(t, seeded.ID, reseeded.ID, "the same lab, seeded again")
+	assert.Equal(t, []string{"security", "network"}, tagsOf(t, db, seeded.ID), "absent keeps")
+
+	unknown := []string{"cooking"}
+	exported.Tags = &unknown
+	_, _, err = seeder.SeedScenario(*exported, "user-1", nil, &org)
+	assert.Error(t, err, "an unknown tag is refused")
+}
