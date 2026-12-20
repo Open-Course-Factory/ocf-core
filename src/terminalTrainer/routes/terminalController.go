@@ -1979,7 +1979,9 @@ func (tc *terminalController) GetSessionOptions(ctx *gin.Context) {
 	// charges collectively (#457).
 	userID := ctx.GetString("userId")
 	tc.service.EnrichSessionOptionsBudget(options, plan, userID)
-	services.RefuseUnlessPlanGivesServerMachines(options, plan)
+	if !plan.GivesServerMachines() {
+		options = services.NeedingPaidPlan(options)
+	}
 
 	ctx.JSON(http.StatusOK, options)
 }

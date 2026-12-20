@@ -77,3 +77,24 @@ func TestMachineTemplateStartSession_BrowserOnlyPlan_ServerTrialTemplateStarts(t
 	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 	assert.Equal(t, 1, rec.calls, "the machine is started")
 }
+
+func TestMachineTemplateStartOptions_BrowserOnlyPlan_ServerTrialTemplateAllowed(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	makeBrowserOnly(t, db)
+	showcase := makeTemplate(t, db, "alpine-client", nil, true)
+	require.NoError(t, db.Model(&showcase).Update("server_trial", true).Error)
+	other := makeTemplate(t, db, "debian", nil, true)
+	ttSrv, _ := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	byTemplate := map[string]startOption{}
+	for _, option := range templateStartOptions(t, db, learner, orgID.String()) {
+		byTemplate[option.TemplateID] = option
+	}
+
+	assert.True(t, byTemplate[showcase.ID.String()].Allowed, byTemplate[showcase.ID.String()].Reason)
+	assert.False(t, byTemplate[other.ID.String()].Allowed)
+	assert.Equal(t, "needs_paid_plan", byTemplate[other.ID.String()].Reason)
+}
