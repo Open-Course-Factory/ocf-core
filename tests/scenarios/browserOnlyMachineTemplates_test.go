@@ -41,3 +41,20 @@ func TestMachineTemplateStartSession_BrowserOnlyPlan_NeedsPaidPlanAndNoMachine(t
 	assert.Equal(t, "needs_paid_plan", body["reason"])
 	assert.Zero(t, rec.calls, "no machine is started")
 }
+
+func TestMachineTemplateStartOptions_BrowserOnlyPlan_EveryTemplateNeedsPaidPlan(t *testing.T) {
+	db := freshTestDB(t)
+	switchMachineTemplates(t, db, true)
+	learner, orgID := seedTemplateAuthor(t, db, "member", false)
+	makeBrowserOnly(t, db)
+	template := makeTemplate(t, db, "debian", nil, true)
+	ttSrv, _ := newPersistenceTTBackend(t)
+	configureTTServerForPersistence(t, ttSrv.URL)
+
+	options := templateStartOptions(t, db, learner, orgID.String())
+
+	require.Len(t, options, 1)
+	assert.Equal(t, template.ID.String(), options[0].TemplateID)
+	assert.False(t, options[0].Allowed)
+	assert.Equal(t, "needs_paid_plan", options[0].Reason)
+}
