@@ -339,6 +339,11 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := SeedMachineTemplateCategories(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-CATEGORIES] seed the default categories: %v", err)
 	}
+	// Without them a lab can carry no tag, and an import naming one is
+	// refused; startup goes on.
+	if err := SeedLabTags(db); err != nil {
+		log.Printf("[LAB-TAGS] seed the default tags: %v", err)
+	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines
 	// below: EnsureFreePlanExists keys on the current name and would otherwise
