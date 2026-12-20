@@ -58,6 +58,7 @@ func fullyPopulatedPlan() *models.SubscriptionPlan {
 		PortExposureEnabled:       true,
 		PortExposureTTLMinutes:    90,
 		LocalMachines:             models.LocalMachinesAllowed,
+		TrialDistributions:        []string{"alpine"},
 		MachineTemplatesEnabled:   true,
 		DataPersistenceEnabled:    true,
 		SessionSupervisionEnabled: true,

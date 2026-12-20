@@ -68,6 +68,7 @@ func SubscriptionPlanToOutput(plan *models.SubscriptionPlan) dto.SubscriptionPla
 		PortExposureEnabled:       plan.PortExposureEnabled,
 		PortExposureTTLMinutes:    plan.PortExposureTTLMinutes,
 		LocalMachines:             plan.LocalMachines,
+		TrialDistributions:        plan.TrialDistributions,
 		MachineTemplatesEnabled:   plan.MachineTemplatesEnabled,
 		DataPersistenceEnabled:    plan.DataPersistenceEnabled,
 		SessionSupervisionEnabled: plan.SessionSupervisionEnabled,
