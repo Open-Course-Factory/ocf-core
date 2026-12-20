@@ -2019,6 +2019,9 @@ func (tc *terminalController) StartComposedSession(ctx *gin.Context) {
 	if tc.gatePastDueBeyondGrace(ctx) {
 		return
 	}
+	if paymentMiddleware.GateServerMachines(ctx) {
+		return
+	}
 
 	var input dto.CreateComposedSessionInput
 	if err := ctx.ShouldBindBodyWith(&input, binding.JSON); err != nil {
