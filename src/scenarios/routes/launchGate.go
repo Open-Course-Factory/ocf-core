@@ -323,8 +323,8 @@ func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req se
 	if stderrors.Is(err, services.ErrNoBrowserImage) {
 		return decision, provisioningRefusal(scenario.Name, err), nil
 	}
-	// Without the reason in the answer: the page has no launch message for
-	// needs_container, and would tell the learner to try again.
+	// With its reason (machineBlockReason): without one, the page would tell
+	// the learner to try again.
 	if reason := machineBlockReason(err); reason != "" {
 		return decision, refuse(http.StatusUnprocessableEntity, reason, err.Error()), nil
 	}
