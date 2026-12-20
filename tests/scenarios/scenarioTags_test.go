@@ -15,6 +15,7 @@ import (
 	"soli/formations/src/initialization"
 	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
 )
 
 func tagsOf(t *testing.T, db *gorm.DB, id uuid.UUID) []string {
@@ -73,4 +74,35 @@ func TestOrgCreateScenario_Tags_KnownSaved_UnknownRefused(t *testing.T) {
 	assert.Equal(t, []string{"security"}, tagged.Tags)
 
 	assert.Equal(t, http.StatusBadRequest, create("unknown-tag", []string{"cooking"}))
+}
+
+// A lab's repository names its tags in its index.json (extensions.ocf.tags).
+// A re-import that says nothing keeps them, and for one release the former
+// single subject (extensions.ocf.subject) reads as a one-tag list.
+func TestImportScenario_TagsFromIndex(t *testing.T) {
+	db := freshTestDB(t)
+	seededLabTags(t, db)
+	importer := services.NewScenarioImporterService(db)
+	imported := func(extensions string) uuid.UUID {
+		t.Helper()
+		lab, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, extensions), "tags-user", nil, nil, "")
+		require.NoError(t, err)
+		return lab.ID
+	}
+
+	id := imported(`"tags": ["network", "linux"]`)
+	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, id))
+
+	imported(`"flags": false`)
+	assert.Equal(t, []string{"network", "linux"}, tagsOf(t, db, id), "absent keeps")
+
+	imported(`"subject": "security"`)
+	assert.Equal(t, []string{"security"}, tagsOf(t, db, id), "the former subject is a one-tag list")
+
+	imported(`"subject": "security", "tags": ["containers"]`)
+	assert.Equal(t, []string{"containers"}, tagsOf(t, db, id), "tags win over the former subject")
+
+	_, err := importer.ImportFromDirectory(writeHostnameScenarioDir(t, `"tags": ["cooking"]`), "tags-user", nil, nil, "")
+	assert.Error(t, err, "an unknown tag is refused")
+	assert.Equal(t, []string{"containers"}, tagsOf(t, db, id))
 }
