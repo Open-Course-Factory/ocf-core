@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	groupModels "soli/formations/src/groups/models"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
@@ -97,4 +99,60 @@ func TestGetMySessions_TitleFollowsTheRunLanguage(t *testing.T) {
 	}
 	assert.Equal(t, "Les bases du shell", titles[inFrench.ID.String()])
 	assert.Equal(t, "Shell Basics", titles[inItsOwnLanguage.ID.String()])
+}
+
+// teacherGroupsIn is GET /teacher/groups for teacher, asked in acceptLanguage.
+func teacherGroupsIn(t *testing.T, db *gorm.DB, teacher, acceptLanguage string) []map[string]any {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userId", teacher); c.Set("userRoles", []string{"member"}); c.Next() })
+	router.GET("/api/v1/teacher/groups", scenarioController.NewTeacherController(db).GetMyGroups)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/teacher/groups", nil)
+	req.Header.Set("Accept-Language", acceptLanguage)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out []map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	return out
+}
+
+func TestTeacherGroups_AssignedLabTitleFollowsTheRequestLanguage(t *testing.T) {
+	db := freshTestDB(t)
+	const teacher = "teacher-language"
+	group := createClassGroup(t, db, "class-language", teacher, nil)
+	scenario := englishLabTranslatedToFrench(t, db, teacher)
+	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+
+	for acceptLanguage, want := range map[string]string{"fr": "Les bases du shell", "en": "Shell Basics", "de": "Shell Basics"} {
+		t.Run(acceptLanguage, func(t *testing.T) {
+			groups := teacherGroupsIn(t, db, teacher, acceptLanguage)
+			require.Len(t, groups, 1)
+			assignments, _ := groups[0]["assignments"].([]any)
+			require.Len(t, assignments, 1)
+			assert.Equal(t, want, assignments[0].(map[string]any)["scenario_title"])
+		})
+	}
+}
+
+// The live class names the lab a learner is on, assigned or running, in the
+// trainer's language.
+func TestGroupLiveProgress_LabTitlesFollowTheTrainersLanguage(t *testing.T) {
+	db := freshTestDB(t)
+	orgID := uuid.New()
+	group := createClassGroup(t, db, "live-language", "teacher-live-language", &orgID)
+	addGroupMember(t, db, group.ID, "learner-on-it", groupModels.GroupMemberRoleMember)
+	scenario := englishLabTranslatedToFrench(t, db, "teacher-live-language")
+	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
+	seedLiveRun(t, db, orgID, scenario.ID, "learner-on-it", models.ScenarioStepProgress{Status: "active"})
+
+	rows, err := services.NewTeacherDashboardService(db, nil, nil).InLocale("fr").GetGroupLiveProgress(group.ID)
+
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Len(t, rows[0].Assignments, 1)
+	assert.Equal(t, "Les bases du shell", rows[0].Assignments[0].ScenarioTitle)
+	require.NotNil(t, rows[0].CurrentLab)
+	assert.Equal(t, "Les bases du shell", rows[0].CurrentLab.Title)
 }

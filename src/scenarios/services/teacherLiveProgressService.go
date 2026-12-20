@@ -377,8 +377,16 @@ func (s *TeacherDashboardService) labByMachine(presence map[string][]string) (ma
 	if err != nil {
 		return nil, fmt.Errorf("failed to load the labs of live sessions: %w", err)
 	}
+	scenarioIDs := make([]uuid.UUID, 0, len(runs))
 	for _, run := range runs {
-		labs[run.TerminalSessionID] = CurrentLab{ScenarioID: run.ScenarioID, Title: run.Title}
+		scenarioIDs = append(scenarioIDs, run.ScenarioID)
+	}
+	translations, err := s.labTranslations(scenarioIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the labs' translations: %w", err)
+	}
+	for _, run := range runs {
+		labs[run.TerminalSessionID] = CurrentLab{ScenarioID: run.ScenarioID, Title: translations.Title(run.ScenarioID, run.Title, s.locale)}
 	}
 	return labs, nil
 }

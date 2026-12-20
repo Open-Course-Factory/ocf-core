@@ -455,8 +455,13 @@ func (s *TeacherDashboardService) activeAssignmentsByGroup(groupIDs []uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
+	translations, err := s.labTranslations(assignedScenarioIDs(rows))
+	if err != nil {
+		return nil, err
+	}
 	byGroup := make(map[uuid.UUID][]groupAssignmentRow, len(groupIDs))
 	for _, row := range rows {
+		row.ScenarioTitle = translations.Title(row.ScenarioID, row.ScenarioTitle, s.locale)
 		byGroup[row.GroupID] = append(byGroup[row.GroupID], row)
 	}
 	return byGroup, nil
