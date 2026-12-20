@@ -155,24 +155,15 @@ func ScenarioTextByLocale(db *gorm.DB, scenario models.Scenario) (map[string]dto
 		return nil, err
 	}
 
-	var rows []models.ScenarioTranslation
-	if err := db.Where("scenario_id = ?", scenario.ID).Find(&rows).Error; err != nil {
+	// The rows are read in one query rather than per locale, because this runs
+	// over the whole catalogue.
+	translations, err := LoadScenarioTranslations(db, []uuid.UUID{scenario.ID}, locales)
+	if err != nil {
 		return nil, err
 	}
-	byLocale := make(map[string]models.ScenarioTranslation, len(rows))
-	for _, row := range rows {
-		byLocale[row.Locale] = row
-	}
-
 	text := make(map[string]dto.ScenarioText, len(locales))
 	for _, locale := range locales {
-		prose := ScenarioProse{Title: scenario.Title, Description: scenario.Description}
-		if translation, ok := byLocale[locale]; ok {
-			applyScenarioTranslation(&prose, translation)
-		}
-		// The card shows two of the four; the rows are read in one query here
-		// rather than per locale, because this runs over the whole catalogue.
-		text[locale] = dto.ScenarioText{Title: prose.Title, Description: prose.Description}
+		text[locale] = translations.Text(scenario, locale)
 	}
 	return text, nil
 }
