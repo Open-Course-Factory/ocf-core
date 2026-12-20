@@ -90,6 +90,7 @@ func classArchiveDB(t *testing.T) *gorm.DB {
 		&scenarioModels.ScenarioStep{},
 		&scenarioModels.ScenarioInstanceType{},
 		&scenarioModels.ScenarioAssignment{},
+		&scenarioModels.LabTag{},
 		&scenarioModels.ScenarioSession{},
 		&scenarioModels.ScenarioStepProgress{},
 		&terminalModels.Terminal{},
