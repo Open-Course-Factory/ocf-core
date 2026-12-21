@@ -148,6 +148,10 @@ func buildSeedMachineTemplate(in dto.SeedMachineInput) (*models.MachineTemplate,
 	if err != nil {
 		return nil, err
 	}
+	machineLayers, err := EncodeNameList(in.MachineLayers)
+	if err != nil {
+		return nil, err
+	}
 	machineBoot, err := models.EncodeScenarioMachineBoot(in.MachineBoot)
 	if err != nil {
 		return nil, err
@@ -160,6 +164,7 @@ func buildSeedMachineTemplate(in dto.SeedMachineInput) (*models.MachineTemplate,
 		RequiredFeatures:        requiredFeatures,
 		BuildFeatures:           buildFeatures,
 		MachineApps:             machineApps,
+		MachineLayers:           machineLayers,
 		MachineDisplay:          orDefault(in.MachineDisplay, models.ScenarioMachineDisplayTerminal),
 		MachineBoot:             machineBoot,
 		SessionUser:             in.SessionUser,
@@ -258,7 +263,12 @@ func (s *ScenarioSeedService) updateSeededScenario(existing models.Scenario, bui
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		updates := seedScenarioUpdates(built, input)
-		if err := rewriteFileMain(tx, &existing, built, models.TakeMachineTemplateUpdates(updates)); err != nil {
+		machineUpdates := models.TakeMachineTemplateUpdates(updates)
+		// A template's own column, which no scenario ever had: absent keeps.
+		if input.MachineLayers != nil {
+			machineUpdates["machine_layers"] = built.MainTemplate().MachineLayers
+		}
+		if err := rewriteFileMain(tx, &existing, built, machineUpdates); err != nil {
 			return fmt.Errorf("failed to update scenario machine: %w", err)
 		}
 		if err := tx.Model(&existing).Updates(updates).Error; err != nil {

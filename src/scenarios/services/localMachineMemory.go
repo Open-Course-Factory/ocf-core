@@ -41,3 +41,24 @@ func LocalRunMemoryMiB(lab models.Scenario) int {
 	}
 	return total
 }
+
+// localMachineLayerMinCPUs are the CPUs the learner's device needs to boot a
+// machine with that layer at all: k3s's control plane does not start on one.
+var localMachineLayerMinCPUs = map[string]int{"k3s": 2}
+
+// LocalRunMinCPUs is the fewest CPUs the learner's device needs to run lab in
+// the browser: the most any of its machines' layers needs, 0 for none.
+func LocalRunMinCPUs(lab models.Scenario) int {
+	minimum := 0
+	for _, machine := range lab.Machines {
+		if machine.MachineTemplate == nil {
+			continue
+		}
+		// Unparseable reads as none: the hooks refuse it on save.
+		layers, _ := machine.MachineTemplate.GetMachineLayers()
+		for _, layer := range layers {
+			minimum = max(minimum, localMachineLayerMinCPUs[layer])
+		}
+	}
+	return minimum
+}
