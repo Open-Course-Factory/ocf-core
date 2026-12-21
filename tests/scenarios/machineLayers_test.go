@@ -203,3 +203,27 @@ func TestLaunchLoneBrowserMachine_TemplateWithLayers_NoBuildOffered(t *testing.T
 	assert.Equal(t, []string{"network", "k3s"}, info.Layers)
 	assert.Nil(t, info.TemplateLayer)
 }
+
+// A lab file that puts its machines on a public template with layers (the k3s
+// lab's serveur-k3s) need not repeat them: its machines run on that template,
+// whose layers the run reads (RunLabOf, LoneMachineLayers).
+func TestLabFile_MachinesOnATemplateWithLayers_RunOnItsLayers(t *testing.T) {
+	db := freshTestDB(t)
+	input, workstation := workstationLabInput(t, db)
+	require.NoError(t, db.Model(&workstation).Updates(map[string]any{"machine_layers": `["k3s"]`, "build_features": `["network"]`}).Error)
+	input.Topology.Machines = append(input.Topology.Machines, dto.SeedLabMachineInput{Name: "node", Order: 3, Template: "workstation"})
+	require.Nil(t, input.MachineLayers, "the lab file says nothing of layers")
+
+	lab, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+
+	require.NoError(t, err)
+	var machines []models.ScenarioMachine
+	require.NoError(t, db.Preload("MachineTemplate").Where("scenario_id = ? AND name IN ?", lab.ID, []string{"admin", "node"}).Order(`"order"`).Find(&machines).Error)
+	require.Len(t, machines, 2, "the main machine and another, both on the template")
+	for _, machine := range machines {
+		assert.Equal(t, workstation.ID, machine.MachineTemplateID, machine.Name)
+		layers, err := machine.MachineTemplate.GetMachineLayers()
+		require.NoError(t, err)
+		assert.Equal(t, []string{"k3s"}, layers, machine.Name)
+	}
+}
