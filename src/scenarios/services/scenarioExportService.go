@@ -178,6 +178,7 @@ func (s *ScenarioExportService) buildExportOutput(scenario *models.Scenario) (*d
 		NeedsDesktop:            trueOrAbsent(scenario.NeedsDesktop),
 		Machine:                 &runsOn,
 		MachineApps:             main.MachineApps,
+		MachineLayers:           main.MachineLayers,
 		MachineDisplay:          main.MachineDisplay,
 		MachineBoot:             main.MachineBoot,
 		MachineNetwork:          &machineNetwork,
@@ -215,6 +216,10 @@ func exportMachine(machine *models.MachineTemplate) (dto.SeedMachineInput, error
 	if err != nil {
 		return dto.SeedMachineInput{}, err
 	}
+	machineLayers, err := machine.GetMachineLayers()
+	if err != nil {
+		return dto.SeedMachineInput{}, err
+	}
 	return dto.SeedMachineInput{
 		InstanceType:            machine.InstanceType,
 		Hostname:                machine.Hostname,
@@ -226,6 +231,7 @@ func exportMachine(machine *models.MachineTemplate) (dto.SeedMachineInput, error
 		RequiredFeatures:        requiredFeatures,
 		BuildFeatures:           buildFeatures,
 		MachineApps:             machineApps,
+		MachineLayers:           machineLayers,
 		MachineDisplay:          nonEmpty(machine.MachineDisplay),
 		MachineBoot:             models.DecodeScenarioMachineBoot(machine.MachineBoot),
 		Ports:                   machine.Ports,

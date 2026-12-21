@@ -142,6 +142,10 @@ func RunLabOf(db *gorm.DB, labID uuid.UUID, runTerminalID string) (*dto.RunLab, 
 			TerminalSessionID: terminals[m.Name], Console: ttDto.ConsoleRouteOf(terminals[m.Name]), NICs: []dto.RunLabNIC{},
 			SessionUser: sessionUser}
 		showMachine(&machine, m.MachineTemplate, desktops[m.Order])
+		if m.MachineTemplate != nil {
+			// Unparseable reads as none: the hooks refuse it on save.
+			machine.MachineLayers, _ = m.MachineTemplate.GetMachineLayers()
+		}
 		if terminalModels.SessionCapabilities(terminals[m.Name]).NeedsDeviceFit {
 			machine.MemoryMiB = LocalMachineMemoryMiB(labMachineView(&lab, m))
 		}
@@ -266,25 +270,56 @@ func DescribeMachineNetworks(db *gorm.DB, lab *dto.RunLab, readerID string) {
 		if machine.Internet && capabilities.InternetRelay {
 			machine.Relay = terminalServices.LocalMachineRelayFor(db, machine.TerminalSessionID, readerID)
 		}
+		// Every machine the page boots gets the network layer (#706), then its
+		// template's own layers, which run over it.
 		if capabilities.ImageLayers {
-			machine.Layers = []string{networkLayer}
+			machine.Layers = bootLayers(machine.MachineLayers, true)
 		}
 	}
 }
 
-// LoneMachineLayers are the layers the page boots the lone machine of terminalID
-// with: the network layer, as every machine it boots (DescribeMachineNetworks),
-// and its template's built over it when there is one; none on a runtime that
-// boots no layers.
-func LoneMachineLayers(db *gorm.DB, terminalID string) (layers []string, template *dto.TemplateLayer) {
+// bootLayers are the image layers a machine the page boots needs: none when
+// it needs neither the network layer nor layers of its own; else the network
+// layer, then its template's own (MachineTemplate.MachineLayers), which run
+// over it: k3s needs its systemctl stand-in.
+func bootLayers(own []string, needsNetwork bool) []string {
+	if !needsNetwork && len(own) == 0 {
+		return nil
+	}
+	return append([]string{networkLayer}, own...)
+}
+
+// LoneMachineLayers are the layers the page boots the lone machine of
+// terminalID, a run of lab labID, with (bootLayers): the network layer its
+// template's build was built on (DescribeMachineNetworks), and the main
+// machine's own layers; and the build's layer, if any. None on a runtime that
+// boots no image layers.
+func LoneMachineLayers(db *gorm.DB, terminalID string, labID uuid.UUID) (layers []string, template *dto.TemplateLayer) {
+	if !terminalModels.SessionCapabilities(terminalID).ImageLayers {
+		return nil, nil
+	}
 	var terminal terminalModels.Terminal
 	if err := db.Select("session_id", "template_build", "backend", "lab_run_id").Where("session_id = ?", terminalID).First(&terminal).Error; err != nil || terminal.LabRunID != "" {
 		return nil, nil
 	}
-	if !terminalModels.SessionCapabilities(terminal.SessionID).ImageLayers {
-		return nil, nil
+	template = templateLayerToBoot(db, terminal)
+	return bootLayers(mainMachineLayers(db, labID), true), template
+}
+
+// mainMachineLayers are the own image layers of lab labID's main machine,
+// none when it cannot be read.
+func mainMachineLayers(db *gorm.DB, labID uuid.UUID) []string {
+	templateID, err := models.MainMachineTemplateID(db, labID)
+	if err != nil {
+		return nil
 	}
-	return []string{networkLayer}, templateLayerToBoot(db, terminal)
+	var template models.MachineTemplate
+	if err := db.Select("machine_layers").First(&template, "id = ?", templateID).Error; err != nil {
+		return nil
+	}
+	// Unparseable reads as none: the hooks refuse it on save.
+	layers, _ := template.GetMachineLayers()
+	return layers
 }
 
 // templateLayerToBoot is the layer of the template build terminal's machine is

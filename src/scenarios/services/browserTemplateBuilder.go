@@ -38,8 +38,11 @@ func (b browserTemplateBuilder) Backends() ([]ttDto.BackendInfo, error) {
 // browser, whose machine a browser runs. Public only: the service publishes
 // every layer, and a layer holds what the script fetched. An organization's
 // templates will also need their author's plan to allow browser machines.
+// None for a template with layers of its own (MachineLayers): a build is
+// made over the network layer only, so it would hold none of what they
+// bring, and the page runs the script over them instead.
 func (b browserTemplateBuilder) BackendsOf(template models.MachineTemplate, backends []ttDto.BackendInfo) []string {
-	if !template.IsPublic || !template.BrowserReady || !browserBoots(template) {
+	if !template.IsPublic || !template.BrowserReady || !browserBoots(template) || template.HasMachineLayers() {
 		return nil
 	}
 	return connectedBackends(backends)

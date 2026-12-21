@@ -213,8 +213,14 @@ func (s *TemplateBuildService) refreshBuild(build models.TemplateBuild) BuildRep
 // StartLabRun).
 // One owner for every run: a lab's machine, or each machine of a lab run.
 func templateBuildToUse(db *gorm.DB, template *models.MachineTemplate, backend string) string {
-	if template == nil || !template.WantsBuilds() || backend == "" ||
-		!terminalModels.RuntimeCapabilities(terminalModels.RuntimeOfBackend(backend), true).TemplateBuilds {
+	if template == nil || !template.WantsBuilds() || backend == "" {
+		return ""
+	}
+	capabilities := terminalModels.RuntimeCapabilities(terminalModels.RuntimeOfBackend(backend), true)
+	// A runtime that boots image layers boots a template's own layers
+	// (MachineLayers) under its build, which was made without them
+	// (browserTemplateBuilder.BackendsOf): such a run runs the script instead.
+	if !capabilities.TemplateBuilds || (capabilities.ImageLayers && template.HasMachineLayers()) {
 		return ""
 	}
 	ready, err := models.ReadyTemplateBuild(db, template.RecipeHash, backend)

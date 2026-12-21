@@ -391,6 +391,10 @@ type SeedScenarioInput struct {
 	// MachineApps names the apps a run's machine in the learner's browser
 	// offers to install (models.LocalMachineApps). Absent keeps.
 	MachineApps []string `json:"machine_apps,omitempty"`
+	// MachineLayers names the image layers a run's machine in the learner's
+	// browser boots over the network layer (models.LocalMachineLayers).
+	// Absent keeps.
+	MachineLayers []string `json:"machine_layers,omitempty"`
 	// MachineDisplay is what that machine shows (models.ScenarioMachineDisplay*).
 	// Absent keeps on a re-seed, and means a terminal on a new scenario.
 	MachineDisplay *string `json:"machine_display,omitempty"`
@@ -491,6 +495,7 @@ type SeedMachineInput struct {
 	RequiredFeatures        []string                 `json:"required_features,omitempty"`
 	BuildFeatures           []string                 `json:"build_features,omitempty"`
 	MachineApps             []string                 `json:"machine_apps,omitempty"`
+	MachineLayers           []string                 `json:"machine_layers,omitempty"`
 	MachineDisplay          *string                  `json:"machine_display,omitempty"`
 	MachineBoot             *models.LocalMachineBoot `json:"machine_boot,omitempty"`
 	Ports                   []models.MachinePort     `json:"ports,omitempty"`
@@ -502,7 +507,7 @@ func (in SeedScenarioInput) MainMachine() SeedMachineInput {
 		InstanceType: in.InstanceType, Hostname: in.Hostname, ShellPrompt: in.ShellPrompt, OsType: in.OsType,
 		SessionUser: in.SessionUser, SetupScript: in.SetupScript, CompatibleInstanceTypes: in.CompatibleInstanceTypes,
 		RequiredFeatures: in.RequiredFeatures, BuildFeatures: in.BuildFeatures, MachineApps: in.MachineApps,
-		MachineDisplay: in.MachineDisplay, MachineBoot: in.MachineBoot, Ports: in.Ports,
+		MachineLayers: in.MachineLayers, MachineDisplay: in.MachineDisplay, MachineBoot: in.MachineBoot, Ports: in.Ports,
 	}
 }
 
@@ -693,6 +698,10 @@ type AvailableScenarioOutput struct {
 	// run would go to a container. The card warns, or refuses a computer too
 	// small, with it.
 	LocalMachineMemoryMiB int `json:"local_machine_memory_mib,omitempty"`
+	// LocalMachineMinCPUs is the fewest CPUs the learner's device needs for
+	// that run, its machines' layers decide (services.LocalRunMinCPUs);
+	// absent for no minimum, or when a run would go to a container.
+	LocalMachineMinCPUs int `json:"local_machine_min_cpus,omitempty"`
 	// Machine is where a launch would put the run ("incus" or "local") and
 	// MachineReason why, as on LaunchScenarioResponse. Absent when the
 	// launch would be refused before deciding.
@@ -908,6 +917,9 @@ type RunLabMachine struct {
 	// Offline says the machine runs without the internet: the plan does
 	// not grant it, or a trainer cut it.
 	Offline bool `json:"-"`
+	// MachineLayers are its template's own image layers, which Layers boots
+	// over the network layer.
+	MachineLayers []string `json:"-"`
 	// SessionUser is the uid the machine's console runs as, its template's;
 	// absent, root, on every runtime.
 	SessionUser *int `json:"session_user,omitempty"`
