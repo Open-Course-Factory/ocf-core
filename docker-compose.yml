@@ -53,6 +53,7 @@ services:
   casdoor:
     image: casbin/casdoor:v4.29.0
     entrypoint: /bin/sh -c './server --createDatabase=true'
+    restart: on-failure
     ports:
       - "8000:8000"
     depends_on:
@@ -73,10 +74,13 @@ services:
     volumes:
       - mysql:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      # TCP + authenticated query: the temporary init server only listens on the
+      # Unix socket, so this stays unhealthy until the real server accepts root
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD -e 'SELECT 1' >/dev/null 2>&1"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 30s
     networks:
       - devcontainer-network
 
