@@ -261,16 +261,8 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 
 	guestID := casdoor.GuestUserIDPrefix + uuid.NewString()
-	input, err := services.LocalProvisioning(*scenario).ComposedSessionInput(c.db, guestID, scenario, "", nil, nil)
-	if err != nil {
-		slog.Error("failed to compose a guest machine", "scenario", scenario.Name, "err", err)
-		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
-		return startNotCharged
-	}
-	input.Name = "challenge-" + input.Name
 	locale := c.offeredLocale(scenario.ID, start.Locale)
-	input.TemplateBuild = services.BuildForRun(c.db, scenario, locale, input.Backend)
-	terminal, err := terminalServices.StartGuestLocalSession(c.db, guestID, input, time.Duration(settings.TTLMinutes)*time.Minute, settings.Cap)
+	terminal, err := c.startGuestMachines(guestID, scenario, locale, settings)
 	if stderrors.Is(err, terminalServices.ErrGuestMachinesFull) {
 		if !preview {
 			services.RecordChallengeEvent(c.db, challenge.Number, services.ChallengeEventFull, "", device, level)
@@ -279,7 +271,7 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 		return startCharged
 	}
 	if err != nil {
-		slog.Error("failed to start a guest machine", "scenario", scenario.Name, "err", err)
+		slog.Error("failed to start a guest's machines", "scenario", scenario.Name, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to start the challenge")
 		return startNotCharged
 	}
@@ -306,6 +298,28 @@ func (c *challengeController) startGuestRun(ctx *gin.Context, settings services.
 	}
 	ctx.JSON(http.StatusCreated, dto.GuestStartOutput{SessionID: session.ID.String(), Token: token, ExpiresAt: terminal.ExpiresAt})
 	return startCharged
+}
+
+// startGuestMachines starts the machines of guestID's run of scenario in
+// their browser, every machine of a lab run (as browserRuntime starts a
+// learner's) or its lone one, and answers its main machine.
+func (c *challengeController) startGuestMachines(guestID string, scenario *models.Scenario, locale string, settings services.GuestChallengeSettings) (*terminalModels.Terminal, error) {
+	ttl := time.Duration(settings.TTLMinutes) * time.Minute
+	main := services.LocalProvisioning(*scenario)
+	if services.IsLabRun(scenario) {
+		run, err := c.launch.provisioningService.BrowserLabRunInput(scenario, main, guestID, locale, nil, nil)
+		if err != nil {
+			return nil, fmt.Errorf("compose the guest's lab run: %w", err)
+		}
+		return terminalServices.StartGuestLocalLabRun(c.db, guestID, run, ttl, settings.Cap)
+	}
+	input, err := main.ComposedSessionInput(c.db, guestID, scenario, "", nil, nil)
+	if err != nil {
+		return nil, fmt.Errorf("compose the guest's machine: %w", err)
+	}
+	input.Name = "challenge-" + input.Name
+	input.TemplateBuild = services.BuildForRun(c.db, scenario, locale, input.Backend)
+	return terminalServices.StartGuestLocalSession(c.db, guestID, input, ttl, settings.Cap)
 }
 
 // guestRunMarks mark a guest's run: a visitor's run of challenge number, its
@@ -667,12 +681,13 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 		return nil, false
 	}
 	decision, err := services.ReadMachineSwitches(c.db).RunMachine(c.db, &scenario, services.RunRequest{Plan: &guestPlan})
-	// A guest has no budget on a server, and a guest's start (startGuestRun)
-	// starts one machine.
-	// ponytail: guests get no lab run yet; give StartGuestLocalSession the
-	// run's machines, counted against the guest cap, when a challenge needs one.
-	if err != nil || terminalModels.RuntimeCapabilities(decision.Machine, false).ServerBudget || services.IsLabRun(&scenario) ||
-		scenario.IsArchived() {
+	// A guest has no budget on a server; a lab run is allowed as a learner's
+	// is.
+	labRunRefused := ""
+	if services.IsLabRun(&scenario) {
+		labRunRefused, _ = labRunRefusal(c.db, &scenario)
+	}
+	if err != nil || terminalModels.RuntimeCapabilities(decision.Machine, false).ServerBudget || scenario.IsArchived() || labRunRefused != "" {
 		errors.Respond(ctx, http.StatusConflict, "This challenge cannot run in the browser")
 		return nil, false
 	}

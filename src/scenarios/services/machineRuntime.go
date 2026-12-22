@@ -163,16 +163,27 @@ func (r browserRuntime) StartRun(spec RunSpec) (*ttDto.TerminalSessionResponse, 
 	return r.terminals.StartLocalSession(spec.UserID, input, spec.Plan)
 }
 
-// startLabRun starts every machine of the lab in the tab, each provisioned
-// for the browser, with its cables and its template's build when one is ready.
+// startLabRun starts every machine of the lab in the tab (BrowserLabRunInput).
 func (r browserRuntime) startLabRun(spec RunSpec) (*ttDto.TerminalSessionResponse, error) {
-	inTheTab := func(view models.Scenario) (ScenarioProvisioning, error) { return LocalProvisioning(view), nil }
-	run, err := r.provisioning.LabRunInput(spec.Lab, spec.Main, inTheTab, spec.UserID, "", spec.OrgID, spec.Plan)
+	run, err := r.provisioning.BrowserLabRunInput(spec.Lab, spec.Main, spec.UserID, spec.Locale, spec.OrgID, spec.Plan)
 	if err != nil {
 		return nil, &RunNotPrepared{Stage: RunStageProvisioning, Err: err}
 	}
-	copyLabMachineBuilds(r.db, spec.Lab, spec.Locale, run.Machines)
 	return r.terminals.StartLocalLabRun(spec.UserID, run, spec.Plan)
+}
+
+// BrowserLabRunInput is the lab run of lab in the learner's browser tab: every
+// machine provisioned for the browser, with its cables and its template's
+// build in locale when one is ready. A learner's run and a guest's share it.
+func (s *ScenarioProvisioningService) BrowserLabRunInput(lab *models.Scenario, main ScenarioProvisioning, userID, locale string,
+	orgID *uuid.UUID, plan *paymentModels.SubscriptionPlan) (ttDto.LabRunInput, error) {
+	inTheTab := func(view models.Scenario) (ScenarioProvisioning, error) { return LocalProvisioning(view), nil }
+	run, err := s.LabRunInput(lab, main, inTheTab, userID, "", orgID, plan)
+	if err != nil {
+		return run, err
+	}
+	copyLabMachineBuilds(s.db, lab, locale, run.Machines)
+	return run, nil
 }
 
 var (

@@ -1,15 +1,20 @@
 package authorization_tests
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
+	configModels "soli/formations/src/configuration/models"
 	scenarioModels "soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
+	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
 // A lab with a switch is a lab run (services.IsLabRun), which a browser cannot
@@ -54,4 +59,60 @@ func TestStartChallenge_TemplateWithAReadyBuild_TheGuestsMachineIsOfferedIt(t *t
 	var terminal terminalModels.Terminal
 	require.NoError(t, stack.db.Where("user_id LIKE ?", "guest%").First(&terminal).Error)
 	assert.Equal(t, template.RecipeHash, terminal.TemplateBuild)
+}
+
+// seedGuestLabChallenge publishes challenge number on a lab run in the
+// browser: its main machine and a router on one switch, cables not to be cut.
+func seedGuestLabChallenge(t *testing.T, db *gorm.DB, number int) uuid.UUID {
+	t.Helper()
+	for _, key := range []string{terminalServices.MachineTemplatesFeatureKey, terminalServices.MultiMachineLabsFeatureKey} {
+		require.NoError(t, db.Unscoped().Where("key = ?", key).Delete(&configModels.Feature{}).Error)
+		require.NoError(t, db.Create(&configModels.Feature{Key: key, Name: key, Enabled: true}).Error)
+	}
+	labID := seedChallenge(t, db, number, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	var lab scenarioModels.Scenario
+	require.NoError(t, db.Preload("Machines").First(&lab, "id = ?", labID).Error)
+	router := scenarioModels.MachineTemplate{Name: "router-" + uuid.NewString()[:8], InstanceType: "s", OsType: "deb", IsPublic: true}
+	require.NoError(t, db.Create(&router).Error)
+	routerMachine := scenarioModels.ScenarioMachine{ScenarioID: labID, Name: "router", Order: 1, MachineTemplateID: router.ID}
+	require.NoError(t, db.Create(&routerMachine).Error)
+	lan := scenarioModels.ScenarioSwitch{ScenarioID: labID, Name: "lan", Kind: scenarioModels.SwitchKindLab}
+	require.NoError(t, db.Create(&lan).Error)
+	for _, machineID := range []uuid.UUID{lab.MainMachine().ID, routerMachine.ID} {
+		require.NoError(t, db.Create(&scenarioModels.ScenarioCable{ScenarioID: labID, MachineID: machineID, Port: "eth0", SwitchID: lan.ID}).Error)
+	}
+	return labID
+}
+
+// A challenge from #7 on is a lab run in the visitor's browser: every
+// machine gets its terminal, linked as one lab run, and each counts against
+// the guests' cap.
+func TestStartChallenge_GuestLabRun_EveryMachineStartsInOneLabRun(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	seedGuestLabChallenge(t, stack.db, 7)
+
+	w := startChallenge(t, stack, 7, "198.51.100.70")
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var started struct {
+		SessionID string `json:"session_id"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &started))
+	var run scenarioModels.ScenarioSession
+	require.NoError(t, stack.db.First(&run, "id = ?", started.SessionID).Error)
+	var terminals []terminalModels.Terminal
+	require.NoError(t, stack.db.Where("user_id = ?", run.UserID).Order("lab_machine").Find(&terminals).Error)
+	require.Len(t, terminals, 2)
+	assert.NotEmpty(t, terminals[0].LabRunID)
+	assert.Equal(t, terminals[0].LabRunID, terminals[1].LabRunID)
+	assert.Equal(t, "router", terminals[1].LabMachine)
+	assert.Equal(t, []terminalModels.LabPort{{Port: "eth0", Switch: "lan", Connected: true}}, terminals[1].LabPorts)
+	assert.True(t, terminalModels.IsLocalSessionID(terminals[1].SessionID))
+	assert.Contains(t, []string{terminals[0].SessionID, terminals[1].SessionID}, *run.TerminalSessionID)
+	live, err := terminalServices.CountLiveGuestMachines(stack.db)
+	require.NoError(t, err)
+	assert.Equal(t, 2, live)
 }

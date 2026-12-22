@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
@@ -36,17 +38,38 @@ func CountLiveGuestMachines(db *gorm.DB) (int, error) {
 // belong to, and nothing reads its API key, since a machine in the browser
 // never asks tt-backend for anything.
 func StartGuestLocalSession(db *gorm.DB, guestID string, input dto.CreateComposedSessionInput, ttl time.Duration, capacity int) (*models.Terminal, error) {
-	input.Backend = models.LocalBackend
-	input.PersistenceMode = PersistenceModeEphemeral
-	input.Features, input.BuildFeatures, input.Packages = nil, nil, nil
-	input.Expiry = int(ttl.Seconds())
-	created, err := browserHost{}.createSession(input.Backend, map[string]any{"expiry": input.Expiry}, "")
-	if err != nil {
-		return nil, err
+	return startGuestMachines(db, guestID, "", []dto.LabRunMachine{{Session: input}}, ttl, capacity)
+}
+
+// StartGuestLocalLabRun starts every machine of a guest's lab run in their
+// browser, linked as one lab run as StartLocalLabRun links a learner's: the
+// run takes one guest machine per machine, all or none. It answers the main
+// machine, the first of run.
+func StartGuestLocalLabRun(db *gorm.DB, guestID string, run dto.LabRunInput, ttl time.Duration, capacity int) (*models.Terminal, error) {
+	return startGuestMachines(db, guestID, uuid.NewString(), run.Machines, ttl, capacity)
+}
+
+// startGuestMachines stores the rows of machines, linked as lab run labRunID
+// when it is not "", unless they do not all fit under capacity: the count and
+// the inserts share one transaction under the cap's lock.
+func startGuestMachines(db *gorm.DB, guestID, labRunID string, machines []dto.LabRunMachine, ttl time.Duration, capacity int) (*models.Terminal, error) {
+	if len(machines) == 0 {
+		return nil, fmt.Errorf("a guest run needs at least one machine")
+	}
+	sessions := make([]*models.Terminal, 0, len(machines))
+	for _, machine := range machines {
+		session, err := guestSessionRow(guestID, machine.Session, ttl)
+		if err != nil {
+			return nil, err
+		}
+		if labRunID != "" {
+			session.LabRunID, session.LabMachine = labRunID, machine.Name
+			session.LabPorts = pluggedLabPorts(machine.NICs)
+		}
+		sessions = append(sessions, session)
 	}
 
-	var session *models.Terminal
-	err = db.Transaction(func(tx *gorm.DB) error {
+	err := db.Transaction(func(tx *gorm.DB) error {
 		// Serialises concurrent starts on PostgreSQL so the cap holds; SQLite
 		// serialises writers itself.
 		if tx.Name() == "postgres" {
@@ -58,23 +81,40 @@ func StartGuestLocalSession(db *gorm.DB, guestID string, input dto.CreateCompose
 		if err := liveGuestMachines(tx).Count(&live).Error; err != nil {
 			return fmt.Errorf("count guest machines: %w", err)
 		}
-		if int(live) >= capacity {
+		if int(live)+len(sessions) > capacity {
 			return ErrGuestMachinesFull
 		}
 		key := models.UserTerminalKey{UserID: guestID, KeyName: "guest", IsActive: true}
 		if err := tx.Create(&key).Error; err != nil {
 			return fmt.Errorf("create guest key row: %w", err)
 		}
-		session = newTerminalRow(guestID, nil, &key, input)
-		session.SessionID = created.SessionID
-		session.State = models.StateRunning
-		session.ExpiresAt = time.Unix(created.ExpiresAt, 0)
-		session.Backend = created.Backend
-		session.TemplateBuild = input.TemplateBuild // offered to the page, as localSessionRow's
-		return tx.Create(session).Error
+		for _, session := range sessions {
+			session.UserTerminalKeyID = key.ID
+		}
+		return tx.Create(sessions).Error
 	})
 	if err != nil {
 		return nil, err
 	}
+	return sessions[0], nil
+}
+
+// guestSessionRow is the row of one guest machine in the browser, running for
+// ttl, before it is stored: no feature, no package, nothing kept.
+func guestSessionRow(guestID string, input dto.CreateComposedSessionInput, ttl time.Duration) (*models.Terminal, error) {
+	input.Backend = models.LocalBackend
+	input.PersistenceMode = PersistenceModeEphemeral
+	input.Features, input.BuildFeatures, input.Packages = nil, nil, nil
+	input.Expiry = int(ttl.Seconds())
+	created, err := browserHost{}.createSession(input.Backend, map[string]any{"expiry": input.Expiry}, "")
+	if err != nil {
+		return nil, err
+	}
+	session := newTerminalRow(guestID, nil, &models.UserTerminalKey{}, input)
+	session.SessionID = created.SessionID
+	session.State = models.StateRunning
+	session.ExpiresAt = time.Unix(created.ExpiresAt, 0)
+	session.Backend = created.Backend
+	session.TemplateBuild = input.TemplateBuild // offered to the page, as localSessionRow's
 	return session, nil
 }
