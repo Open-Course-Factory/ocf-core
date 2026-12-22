@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/casdoor"
 	configModels "soli/formations/src/configuration/models"
 	scenarioModels "soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -115,4 +116,75 @@ func TestStartChallenge_GuestLabRun_EveryMachineStartsInOneLabRun(t *testing.T) 
 	live, err := terminalServices.CountLiveGuestMachines(stack.db)
 	require.NoError(t, err)
 	assert.Equal(t, 2, live)
+}
+
+// A lab run takes all its machines or none: with fewer free guest machines
+// than it has, the platform is full and nothing of the run is kept.
+func TestStartChallenge_GuestLabRunWithFewerFreeMachinesThanItHas_FullAndNothingStarted(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	openGuestChallenges(t, stack.db, true, `{"cap":2,"per_ip_per_10min":100}`)
+	seedGuestLabChallenge(t, stack.db, 7)
+	require.NoError(t, stack.db.Create(&terminalModels.Terminal{
+		SessionID: terminalModels.LocalSessionIDPrefix + uuid.NewString(), UserID: casdoor.GuestUserIDPrefix + "busy",
+		State: terminalModels.StateRunning, ExpiresAt: time.Now().Add(time.Minute), UserTerminalKeyID: uuid.New(),
+	}).Error)
+
+	w := startChallenge(t, stack, 7, "198.51.100.71")
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"state":"full","retry_after":60}`, w.Body.String())
+	live, err := terminalServices.CountLiveGuestMachines(stack.db)
+	require.NoError(t, err)
+	assert.Equal(t, 1, live, "no machine of the refused run")
+	var keys int64
+	require.NoError(t, stack.db.Model(&terminalModels.UserTerminalKey{}).Where("user_id LIKE ?", casdoor.GuestUserIDPrefix+"%").Count(&keys).Error)
+	assert.Zero(t, keys)
+
+	openGuestChallenges(t, stack.db, true, `{"cap":3,"per_ip_per_10min":100}`)
+	assert.Equal(t, http.StatusCreated, startChallenge(t, stack, 7, "198.51.100.72").Code, "two free machines hold it")
+}
+
+// The guest's token names the run, and every route of GuestRoutes is the
+// run's: it reaches each machine of the lab through them (one agent runs
+// them all, the info describes them all), and nothing else: not the cables
+// (a challenge's are not cut), nor a route that finds the run by a machine.
+func TestGuestToken_GuestLabRun_ReachesEveryMachineThroughTheRunOnly(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	seedGuestLabChallenge(t, stack.db, 7)
+	w := startChallenge(t, stack, 7, "198.51.100.73")
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var started struct {
+		SessionID string `json:"session_id"`
+		Token     string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &started))
+	var router terminalModels.Terminal
+	require.NoError(t, stack.db.First(&router, "lab_machine = ?", "router").Error)
+
+	code, body := stack.do(t, started.Token, matrixRequest{method: http.MethodGet, path: "/api/v1/scenario-sessions/" + started.SessionID + "/info"})
+	require.Equal(t, http.StatusOK, code, body)
+	var info struct {
+		Lab struct {
+			Machines []struct {
+				Name string `json:"name"`
+			} `json:"machines"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &info))
+	require.Len(t, info.Lab.Machines, 2)
+	assert.Equal(t, "router", info.Lab.Machines[1].Name)
+
+	for _, req := range []matrixRequest{
+		{method: http.MethodPost, path: "/api/v1/scenario-sessions/" + started.SessionID + "/machines/router/ports/eth0", body: map[string]any{"connected": false}},
+		{method: http.MethodPost, path: "/api/v1/scenario-sessions/" + started.SessionID + "/skip-to-step", body: map[string]any{"step_order": 0}},
+		{method: http.MethodGet, path: "/api/v1/scenario-sessions/by-terminal/" + router.SessionID},
+	} {
+		code, body := stack.do(t, started.Token, req)
+		assert.Truef(t, refused(code), "%s %s: %d %s", req.method, req.path, code, body)
+	}
 }
