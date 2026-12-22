@@ -3,6 +3,8 @@ package authorization_tests
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"soli/formations/src/auth/casdoor"
 	configModels "soli/formations/src/configuration/models"
 	scenarioModels "soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
@@ -187,4 +190,37 @@ func TestGuestToken_GuestLabRun_ReachesEveryMachineThroughTheRunOnly(t *testing.
 		code, body := stack.do(t, started.Token, req)
 		assert.Truef(t, refused(code), "%s %s: %d %s", req.method, req.path, code, body)
 	}
+}
+
+// The challenge's page says, before the start, how many machines each level
+// runs in the visitor's browser and how much memory they take together, so a
+// computer too small is told before it takes guest machines.
+func TestGetChallenge_EachLevelSaysItsMachinesAndTheirMemory(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	labID := seedGuestLabChallenge(t, stack.db, 7)
+	seedChallenge(t, stack.db, 8, scenarioModels.ScenarioMachineLocal, time.Now().Add(-time.Hour))
+	var lab scenarioModels.Scenario
+	require.NoError(t, scenarioServices.LabTopologyPreload(stack.db).First(&lab, "id = ?", labID).Error)
+
+	levelOf := func(number int) map[string]any {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/public/challenges/"+strconv.Itoa(number), nil)
+		rec := httptest.NewRecorder()
+		stack.router.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct {
+			Levels []map[string]any `json:"levels"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		require.Len(t, out.Levels, 1)
+		return out.Levels[0]
+	}
+
+	labRun := levelOf(7)
+	assert.Equal(t, float64(2), labRun["machine_count"])
+	assert.Equal(t, float64(scenarioServices.LocalRunMemoryMiB(lab)), labRun["memory_mib"])
+	assert.GreaterOrEqual(t, labRun["memory_mib"], float64(2048), "two machines of at least 1 GiB each")
+	lone := levelOf(8)
+	assert.Equal(t, float64(1), lone["machine_count"])
+	assert.GreaterOrEqual(t, lone["memory_mib"], float64(1024))
 }

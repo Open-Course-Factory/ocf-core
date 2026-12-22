@@ -77,6 +77,11 @@ type ChallengeLevelOutput struct {
 	Level            string `json:"level"`
 	StepCount        int    `json:"step_count"`
 	EstimatedMinutes int    `json:"estimated_minutes"`
+	// MachineCount and MemoryMiB are what a run of the level starts in the
+	// visitor's browser: its machines and their memory together, for the page
+	// to refuse a computer too small before the start takes guest machines.
+	MachineCount int `json:"machine_count"`
+	MemoryMiB    int `json:"memory_mib"`
 }
 
 // SharedChallengeResult is a run's time, hint penalty included, hints, and

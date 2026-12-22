@@ -86,7 +86,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
 		return
 	}
-	stepCounts, err := c.stepCounts(challenges)
+	levels, err := c.levelFacts(challenges)
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list the challenges")
 		return
@@ -98,7 +98,7 @@ func (c *challengeController) ListChallenges(ctx *gin.Context) {
 	}
 	out := dto.PublicChallengeListOutput{Challenges: make([]dto.PublicChallengeOutput, 0, len(challenges))}
 	for i := range challenges {
-		challenge := publicChallenge(&challenges[i], stepCounts)
+		challenge := publicChallenge(&challenges[i], levels)
 		challenge.SolvedCount = solved[challenges[i].Number]
 		out.Challenges = append(out.Challenges, challenge)
 	}
@@ -125,12 +125,12 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	stepCounts, err := c.stepCounts([]models.Challenge{*challenge})
+	levels, err := c.levelFacts([]models.Challenge{*challenge})
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to read the challenge")
 		return
 	}
-	out := publicChallenge(challenge, stepCounts)
+	out := publicChallenge(challenge, levels)
 	if result, ok := services.VerifiedChallengeResult(challenge, ctx.Query("r")); ok {
 		out.SharedResult = &dto.SharedChallengeResult{Seconds: result.Seconds, Hints: result.Hints, Level: result.Level}
 	}
@@ -694,8 +694,16 @@ func (c *challengeController) browserScenario(ctx *gin.Context, scenarioID uuid.
 	return &scenario, true
 }
 
-// stepCounts is the number of steps of each level's scenario of the challenges.
-func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uuid.UUID]int, error) {
+// challengeLevelFacts are what the public page says of each level's
+// scenario, by its id: its steps, and the lab its run starts.
+type challengeLevelFacts struct {
+	steps map[uuid.UUID]int
+	labs  map[uuid.UUID]models.Scenario
+}
+
+// levelFacts reads the facts of every level of the challenges, in one query
+// for the steps and one for the labs.
+func (c *challengeController) levelFacts(challenges []models.Challenge) (challengeLevelFacts, error) {
 	ids := make([]uuid.UUID, 0, len(challenges))
 	for _, challenge := range challenges {
 		ids = append(ids, challenge.ScenarioID)
@@ -703,19 +711,42 @@ func (c *challengeController) stepCounts(challenges []models.Challenge) (map[uui
 			ids = append(ids, *challenge.ExpertScenarioID)
 		}
 	}
-	return services.StepCounts(c.db, ids)
+	facts := challengeLevelFacts{steps: map[uuid.UUID]int{}, labs: map[uuid.UUID]models.Scenario{}}
+	if len(ids) == 0 {
+		return facts, nil
+	}
+	var err error
+	if facts.steps, err = services.StepCounts(c.db, ids); err != nil {
+		return facts, err
+	}
+	var labs []models.Scenario
+	if err := services.LabTopologyPreload(c.db).Find(&labs, "id IN ?", ids).Error; err != nil {
+		return facts, err
+	}
+	for _, lab := range labs {
+		facts.labs[lab.ID] = lab
+	}
+	return facts, nil
 }
 
-func publicChallenge(c *models.Challenge, stepCounts map[uuid.UUID]int) dto.PublicChallengeOutput {
+// level is the public output of level, run on scenarioID: its machines in the
+// browser are LocalRunMemoryMiB's, the memory the page checks a run against.
+func (f challengeLevelFacts) level(level string, scenarioID uuid.UUID, minutes int) dto.ChallengeLevelOutput {
+	out := dto.ChallengeLevelOutput{Level: level, StepCount: f.steps[scenarioID], EstimatedMinutes: minutes}
+	if lab, ok := f.labs[scenarioID]; ok {
+		out.MachineCount, out.MemoryMiB = lab.MachineCount(), services.LocalRunMemoryMiB(lab)
+	}
+	return out
+}
+
+func publicChallenge(c *models.Challenge, levels challengeLevelFacts) dto.PublicChallengeOutput {
 	out := dto.PublicChallengeOutput{
 		Number: c.Number, TitleFr: c.TitleFr, TitleEn: c.TitleEn, HookFr: c.HookFr, HookEn: c.HookEn,
-		EstimatedMinutes: c.EstimatedMinutes, OgImageURL: c.OgImageURL, PublishAt: c.PublishAt, StepCount: stepCounts[c.ScenarioID],
-		Levels: []dto.ChallengeLevelOutput{{Level: models.ChallengeLevelDiscovery, StepCount: stepCounts[c.ScenarioID], EstimatedMinutes: c.EstimatedMinutes}},
+		EstimatedMinutes: c.EstimatedMinutes, OgImageURL: c.OgImageURL, PublishAt: c.PublishAt, StepCount: levels.steps[c.ScenarioID],
+		Levels: []dto.ChallengeLevelOutput{levels.level(models.ChallengeLevelDiscovery, c.ScenarioID, c.EstimatedMinutes)},
 	}
 	if c.ExpertScenarioID != nil {
-		out.Levels = append(out.Levels, dto.ChallengeLevelOutput{
-			Level: models.ChallengeLevelExpert, StepCount: stepCounts[*c.ExpertScenarioID], EstimatedMinutes: c.ExpertEstimatedMinutes,
-		})
+		out.Levels = append(out.Levels, levels.level(models.ChallengeLevelExpert, *c.ExpertScenarioID, c.ExpertEstimatedMinutes))
 	}
 	return out
 }
