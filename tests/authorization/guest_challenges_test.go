@@ -346,6 +346,7 @@ func TestStartChallenge_Success_TokenReachesTheRun(t *testing.T) {
 	var terminal terminalModels.Terminal
 	require.NoError(t, stack.db.First(&terminal, "session_id = ?", *run.TerminalSessionID).Error)
 	assert.Equal(t, run.UserID, terminal.UserID)
+	assert.Empty(t, terminal.LabRunID, "a lone machine is no lab run")
 
 	code, body := stack.do(t, started.Token, matrixRequest{method: http.MethodGet, path: "/api/v1/scenario-sessions/" + started.SessionID + "/info"})
 	require.Equal(t, http.StatusOK, code, body)

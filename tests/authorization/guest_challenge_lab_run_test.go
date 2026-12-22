@@ -224,3 +224,28 @@ func TestGetChallenge_EachLevelSaysItsMachinesAndTheirMemory(t *testing.T) {
 	assert.Equal(t, float64(1), lone["machine_count"])
 	assert.GreaterOrEqual(t, lone["memory_mib"], float64(1024))
 }
+
+// A guest who gives up frees every machine of the lab run, not its main one
+// alone: the cap counts them all.
+func TestAbandonChallenge_GuestLabRun_FreesEveryMachine(t *testing.T) {
+	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	openGuestChallenges(t, stack.db, true, roomySettings)
+	seedGuestLabChallenge(t, stack.db, 7)
+	w := startChallenge(t, stack, 7, "198.51.100.74")
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var started struct {
+		SessionID string `json:"session_id"`
+		Token     string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &started))
+
+	code, body := stack.do(t, started.Token, matrixRequest{method: http.MethodPost, path: "/api/v1/scenario-sessions/" + started.SessionID + "/abandon"})
+
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Eventually(t, func() bool {
+		live, err := terminalServices.CountLiveGuestMachines(stack.db)
+		return err == nil && live == 0
+	}, 2*time.Second, 20*time.Millisecond)
+}
