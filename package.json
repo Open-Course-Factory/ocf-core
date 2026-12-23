@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "playwright-chromium": "^1.42.1",
-    "sass": "^1.72.0",
+    "sass": "^2.0.0",
     "vite-svg-loader": "^5.1.0"
   }
 }
