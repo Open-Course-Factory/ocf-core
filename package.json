@@ -11,7 +11,7 @@
     "@marp-team/marp-core": "^3.7.0",
     "@slidev/cli": "^51.6.0",
     "codemirror-theme-vars": "^0.1.2",
-    "markdown-it": "^13.0.1",
+    "markdown-it": "^15.0.0",
     "markdown-it-attrs": "^4.1.6",
     "markdown-it-container": "^3.0.0",
     "markdown-it-include": "^2.0.0",
