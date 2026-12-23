@@ -170,9 +170,9 @@ func TestGetChallenge_LoadsNoSetupScript(t *testing.T) {
 	stack.freshWorld(t)
 	seedGuestLabChallenge(t, stack.db, 7)
 	log := &queryLog{Interface: logger.Discard}
-	quiet := stack.db.Config.Logger
-	stack.db.Config.Logger = log
-	t.Cleanup(func() { stack.db.Config.Logger = quiet })
+	quiet := stack.db.Logger
+	stack.db.Logger = log
+	t.Cleanup(func() { stack.db.Logger = quiet })
 
 	rec := httptest.NewRecorder()
 	stack.router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/public/challenges/7", nil))
