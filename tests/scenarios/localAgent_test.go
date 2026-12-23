@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -341,6 +344,38 @@ func TestLocalAgent_OutputIsCapped(t *testing.T) {
 
 	conn2, _ := f.dialBoot(t, f.run.ID, f.learner, "member", "boot-2")
 	assert.Equal(t, services.AgentCloseOtherTab, closeCode(t, conn2), "still one agent per run")
+}
+
+// The machine's terminal link refuses a command of more than 65535 bytes: a
+// large file arrives in several, and whole.
+func TestLocalAgent_PushFileSendsALargeFileInSeveralCommands(t *testing.T) {
+	f := newAgentFixture(t)
+	conn, _ := f.dial(t, f.run.ID, f.learner, "member")
+	require.NotNil(t, conn)
+	largest := make(chan int, 100)
+	serveAgent(conn, func(req agentRequest) any {
+		largest <- len(strings.Join(req.Command, " "))
+		out, err := exec.Command(req.Command[0], req.Command[1:]...).CombinedOutput()
+		if err != nil {
+			return map[string]any{"id": req.ID, "exit_code": 1, "stderr": string(out)}
+		}
+		return map[string]any{"id": req.ID, "exit_code": 0}
+	})
+	target := filepath.Join(t.TempDir(), "setup.sh")
+	require.NoError(t, os.WriteFile(target, []byte("left by an earlier push"), 0600))
+	content := strings.Repeat("echo 'été' # a line of a long setup\n", 4000)
+
+	require.NoError(t, f.machines().PushFile(f.terminal, target, content, "0700"))
+	close(largest)
+	for size := range largest {
+		assert.Less(t, size, 65000)
+	}
+	pushed, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.True(t, content == string(pushed), "the file arrives whole")
+	info, err := os.Stat(target)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0700), info.Mode().Perm())
 }
 
 func TestLocalAgent_PushFileGoesThroughExec(t *testing.T) {

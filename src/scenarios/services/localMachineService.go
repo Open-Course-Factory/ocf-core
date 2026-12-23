@@ -51,23 +51,34 @@ func (s *LocalMachineService) ExecInContainer(sessionID string, command []string
 	return reply.ExitCode, capped(reply.Stdout, MaxAgentOutput), capped(reply.Stderr, MaxAgentOutput), nil
 }
 
-// PushFile writes the file with a command, as tt-backend's file push would:
-// the content travels base64-encoded as an argument, never as shell text.
-//
-// ponytail: one argument holds at most 128 KiB, so a file above ~96 KiB fails;
-// add a chunked push if a scenario ever ships one.
+// maxPushChunk is how much of a file one command carries: base64 makes it a
+// third larger, and the browser machine refuses a command of more than 65535
+// bytes, arguments and environment included.
+const maxPushChunk = 36 << 10
+
+// PushFile writes the file with commands, as tt-backend's file push would: the
+// content travels base64-encoded as an argument, never as shell text, in as
+// many pieces as it takes.
 func (s *LocalMachineService) PushFile(sessionID string, targetPath string, content string, mode string) error {
-	exitCode, _, stderr, err := s.ExecInContainer(sessionID, []string{
-		"sh", "-c", `printf %s "$1" | base64 -d > "$2" && chmod "$3" "$2"`, "sh",
-		base64.StdEncoding.EncodeToString([]byte(content)), targetPath, mode,
-	}, nil, 10)
-	if err != nil {
-		return fmt.Errorf("push file to the machine failed: %w", err)
+	redirect := ">"
+	for {
+		chunk := content[:min(len(content), maxPushChunk)]
+		content = content[len(chunk):]
+		exitCode, _, stderr, err := s.ExecInContainer(sessionID, []string{
+			"sh", "-c", `printf %s "$1" | base64 -d ` + redirect + ` "$2" && chmod "$3" "$2"`, "sh",
+			base64.StdEncoding.EncodeToString([]byte(chunk)), targetPath, mode,
+		}, nil, 10)
+		if err != nil {
+			return fmt.Errorf("push file to the machine failed: %w", err)
+		}
+		if exitCode != 0 {
+			return fmt.Errorf("push file to the machine failed: exit %d: %s", exitCode, capped(stderr, 200))
+		}
+		if content == "" {
+			return nil
+		}
+		redirect = ">>"
 	}
-	if exitCode != 0 {
-		return fmt.Errorf("push file to the machine failed: exit %d: %s", exitCode, capped(stderr, 200))
-	}
-	return nil
 }
 
 // WriteToConsole types text into the learner's shell, as one line.
