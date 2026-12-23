@@ -353,7 +353,7 @@ func TestStartChallenge_Success_TokenReachesTheRun(t *testing.T) {
 	assert.Contains(t, body, run.UserID)
 	assert.NotContains(t, body, "ready_at", "the clock starts when the console opens, not at the start")
 
-	live, err := terminalServices.CountLiveGuestMachines(stack.db)
+	live, err := terminalServices.CountLiveGuestRuns(stack.db)
 	require.NoError(t, err)
 	assert.Equal(t, 1, live)
 }

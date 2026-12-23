@@ -64,7 +64,7 @@ func (s *ScenariosModuleConfig) GetFeatures() []models.FeatureDefinition {
 			// (services.ChallengeLinkKeyEnv), and is not gated by this flag.
 			Key:         services.GuestChallengesFeatureKey,
 			Name:        "Public challenges without an account",
-			Description: "Let visitors run the published challenges in their browser without an account. JSON value: cap (guest machines at once), busy_ratio, ttl_minutes, per_ip_per_10min, subscribes_per_ip_per_10min (mailing-list sign-ups).",
+			Description: "Let visitors run the published challenges in their browser without an account. JSON value: cap (guest runs at once), busy_ratio, ttl_minutes, per_ip_per_10min, subscribes_per_ip_per_10min (mailing-list sign-ups).",
 			Enabled:     false,
 			Category:    "settings",
 			Module:      "scenarios",

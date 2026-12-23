@@ -14,26 +14,24 @@ import (
 	"gorm.io/gorm"
 )
 
-// ErrGuestMachinesFull refuses a guest a machine while the platform's cap of
-// live guest machines is reached.
+// ErrGuestMachinesFull refuses a guest a run while the platform's cap of live
+// guest runs is reached.
 var ErrGuestMachinesFull = errors.New("every machine for visitors is in use")
 
-// liveGuestMachines are the guests' machines running right now: the one count
-// the start cap and the public availability both read.
-func liveGuestMachines(tx *gorm.DB) *gorm.DB {
-	return tx.Model(&models.Terminal{}).Scopes(models.RunningDisplayScope).
-		Where("terminals.user_id LIKE ?", casdoor.GuestUserIDPrefix+"%")
-}
-
-// CountLiveGuestMachines is how many guest machines are running.
-func CountLiveGuestMachines(db *gorm.DB) (int, error) {
+// CountLiveGuestRuns is how many guest runs have a machine running right now,
+// a lab run counting once whatever its machines: the one count the start cap
+// and the public availability both read.
+func CountLiveGuestRuns(db *gorm.DB) (int, error) {
 	var live int64
-	err := liveGuestMachines(db).Count(&live).Error
+	err := db.Model(&models.Terminal{}).Scopes(models.RunningDisplayScope).
+		Where("terminals.user_id LIKE ?", casdoor.GuestUserIDPrefix+"%").
+		// Written out: gorm counts rows when Distinct takes an expression.
+		Select("COUNT(DISTINCT COALESCE(NULLIF(terminals.lab_run_id, ''), terminals.session_id))").Scan(&live).Error
 	return int(live), err
 }
 
 // StartGuestLocalSession starts the machine of a guest's run in their browser,
-// for ttl, unless capacity guest machines already run. A guest has no
+// for ttl, unless capacity guest runs are already live. A guest has no
 // tt-backend key and none is asked for: the terminal row needs a key row to
 // belong to, and nothing reads its API key, since a machine in the browser
 // never asks tt-backend for anything.
@@ -43,14 +41,14 @@ func StartGuestLocalSession(db *gorm.DB, guestID string, input dto.CreateCompose
 
 // StartGuestLocalLabRun starts every machine of a guest's lab run in their
 // browser, linked as one lab run as StartLocalLabRun links a learner's: the
-// run takes one guest machine per machine, all or none. It answers the main
-// machine, the first of run.
+// run takes one place under the cap, and starts whole or not at all. It answers
+// the main machine, the first of run.
 func StartGuestLocalLabRun(db *gorm.DB, guestID string, run dto.LabRunInput, ttl time.Duration, capacity int) (*models.Terminal, error) {
 	return startGuestMachines(db, guestID, uuid.NewString(), run.Machines, ttl, capacity)
 }
 
 // startGuestMachines stores the rows of machines, linked as lab run labRunID
-// when it is not "", unless they do not all fit under capacity: the count and
+// when it is not "", unless capacity guest runs are already live: the count and
 // the inserts share one transaction under the cap's lock.
 func startGuestMachines(db *gorm.DB, guestID, labRunID string, machines []dto.LabRunMachine, ttl time.Duration, capacity int) (*models.Terminal, error) {
 	if len(machines) == 0 {
@@ -74,14 +72,14 @@ func startGuestMachines(db *gorm.DB, guestID, labRunID string, machines []dto.La
 		// serialises writers itself.
 		if tx.Name() == "postgres" {
 			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "guest_machines").Error; err != nil {
-				return fmt.Errorf("lock guest machines: %w", err)
+				return fmt.Errorf("lock guest runs: %w", err)
 			}
 		}
-		var live int64
-		if err := liveGuestMachines(tx).Count(&live).Error; err != nil {
-			return fmt.Errorf("count guest machines: %w", err)
+		live, err := CountLiveGuestRuns(tx)
+		if err != nil {
+			return fmt.Errorf("count guest runs: %w", err)
 		}
-		if int(live)+len(sessions) > capacity {
+		if live >= capacity {
 			return ErrGuestMachinesFull
 		}
 		key := models.UserTerminalKey{UserID: guestID, KeyName: "guest", IsActive: true}

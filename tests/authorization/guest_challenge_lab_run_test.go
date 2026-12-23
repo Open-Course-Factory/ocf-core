@@ -1,10 +1,12 @@
 package authorization_tests
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"soli/formations/src/auth/casdoor"
 	configModels "soli/formations/src/configuration/models"
@@ -21,9 +24,8 @@ import (
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
-// A lab with a switch is a lab run (services.IsLabRun), which a browser cannot
-// hold: a "by account" one goes to containers for a learner, and a guest, who
-// has no container, is refused, as for a lab of several machines.
+// A lab with a switch is a lab run (services.IsLabRun): while labs of several
+// machines are off (multi_machine_labs), a guest is refused one, as a learner is.
 func TestStartChallenge_ByAccountLabWithASwitch_NotInTheBrowser(t *testing.T) {
 	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
 	stack := newMatrixStack(t)
@@ -89,8 +91,8 @@ func seedGuestLabChallenge(t *testing.T, db *gorm.DB, number int) uuid.UUID {
 }
 
 // A challenge from #7 on is a lab run in the visitor's browser: every
-// machine gets its terminal, linked as one lab run, and each counts against
-// the guests' cap.
+// machine gets its terminal, linked as one lab run, and the run counts once
+// against the guests' cap.
 func TestStartChallenge_GuestLabRun_EveryMachineStartsInOneLabRun(t *testing.T) {
 	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
 	stack := newMatrixStack(t)
@@ -116,14 +118,14 @@ func TestStartChallenge_GuestLabRun_EveryMachineStartsInOneLabRun(t *testing.T) 
 	assert.Equal(t, []terminalModels.LabPort{{Port: "eth0", Switch: "lan", Connected: true}}, terminals[1].LabPorts)
 	assert.True(t, terminalModels.IsLocalSessionID(terminals[1].SessionID))
 	assert.Contains(t, []string{terminals[0].SessionID, terminals[1].SessionID}, *run.TerminalSessionID)
-	live, err := terminalServices.CountLiveGuestMachines(stack.db)
+	live, err := terminalServices.CountLiveGuestRuns(stack.db)
 	require.NoError(t, err)
-	assert.Equal(t, 2, live)
+	assert.Equal(t, 1, live)
 }
 
-// A lab run takes all its machines or none: with fewer free guest machines
-// than it has, the platform is full and nothing of the run is kept.
-func TestStartChallenge_GuestLabRunWithFewerFreeMachinesThanItHas_FullAndNothingStarted(t *testing.T) {
+// The cap counts runs, whatever their machines: the last free place takes a
+// lab run whole, and once full nothing of the next one is kept.
+func TestStartChallenge_GuestLabRun_TakesOnePlaceAndNothingStartsOnceFull(t *testing.T) {
 	t.Setenv("GUEST_TOKEN_KEY", guestTestKey)
 	stack := newMatrixStack(t)
 	stack.freshWorld(t)
@@ -134,19 +136,57 @@ func TestStartChallenge_GuestLabRunWithFewerFreeMachinesThanItHas_FullAndNothing
 		State: terminalModels.StateRunning, ExpiresAt: time.Now().Add(time.Minute), UserTerminalKeyID: uuid.New(),
 	}).Error)
 
-	w := startChallenge(t, stack, 7, "198.51.100.71")
+	require.Equal(t, http.StatusCreated, startChallenge(t, stack, 7, "198.51.100.71").Code, "one free place holds it")
+	var before int64
+	require.NoError(t, stack.db.Model(&terminalModels.Terminal{}).Count(&before).Error)
+
+	w := startChallenge(t, stack, 7, "198.51.100.72")
 
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 	assert.JSONEq(t, `{"state":"full","retry_after":60}`, w.Body.String())
-	live, err := terminalServices.CountLiveGuestMachines(stack.db)
+	var after int64
+	require.NoError(t, stack.db.Model(&terminalModels.Terminal{}).Count(&after).Error)
+	assert.Equal(t, before, after, "no machine of the refused run")
+	live, err := terminalServices.CountLiveGuestRuns(stack.db)
 	require.NoError(t, err)
-	assert.Equal(t, 1, live, "no machine of the refused run")
-	var keys int64
-	require.NoError(t, stack.db.Model(&terminalModels.UserTerminalKey{}).Where("user_id LIKE ?", casdoor.GuestUserIDPrefix+"%").Count(&keys).Error)
-	assert.Zero(t, keys)
+	assert.Equal(t, 2, live)
+}
 
-	openGuestChallenges(t, stack.db, true, `{"cap":3,"per_ip_per_10min":100}`)
-	assert.Equal(t, http.StatusCreated, startChallenge(t, stack, 7, "198.51.100.72").Code, "two free machines hold it")
+// queryLog keeps the SQL a database runs.
+type queryLog struct {
+	logger.Interface
+	queries []string
+}
+
+func (l *queryLog) Trace(_ context.Context, _ time.Time, fc func() (string, int64), _ error) {
+	sql, _ := fc()
+	l.queries = append(l.queries, sql)
+}
+
+// A setup script is tens of kilobytes per machine: the public page, read by
+// everyone, never loads them.
+func TestGetChallenge_LoadsNoSetupScript(t *testing.T) {
+	stack := newMatrixStack(t)
+	stack.freshWorld(t)
+	seedGuestLabChallenge(t, stack.db, 7)
+	log := &queryLog{Interface: logger.Discard}
+	quiet := stack.db.Config.Logger
+	stack.db.Config.Logger = log
+	t.Cleanup(func() { stack.db.Config.Logger = quiet })
+
+	rec := httptest.NewRecorder()
+	stack.router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/public/challenges/7", nil))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	read := false
+	for _, sql := range log.queries {
+		if strings.Contains(sql, "FROM `machine_templates`") || strings.Contains(sql, `FROM "machine_templates"`) {
+			read = true
+			assert.NotContains(t, sql, "SELECT *")
+			assert.NotContains(t, sql, "setup_script")
+		}
+	}
+	assert.True(t, read, "the levels' machines are read")
 }
 
 // The guest's token names the run, and every route of GuestRoutes is the
@@ -245,7 +285,7 @@ func TestAbandonChallenge_GuestLabRun_FreesEveryMachine(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Eventually(t, func() bool {
-		live, err := terminalServices.CountLiveGuestMachines(stack.db)
+		live, err := terminalServices.CountLiveGuestRuns(stack.db)
 		return err == nil && live == 0
 	}, 2*time.Second, 20*time.Millisecond)
 }

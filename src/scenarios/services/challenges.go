@@ -23,7 +23,7 @@ const GuestChallengesFeatureKey = "guest_challenges"
 
 // GuestChallengeSettings is the feature row's JSON Value.
 type GuestChallengeSettings struct {
-	// Cap is how many guest machines may run at once.
+	// Cap is how many guest runs may be live at once.
 	Cap int `json:"cap"`
 	// BusyRatio of Cap in use reads as busy.
 	BusyRatio float64 `json:"busy_ratio"`

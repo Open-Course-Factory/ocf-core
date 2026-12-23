@@ -79,7 +79,7 @@ type ChallengeLevelOutput struct {
 	EstimatedMinutes int    `json:"estimated_minutes"`
 	// MachineCount and MemoryMiB are what a run of the level starts in the
 	// visitor's browser: its machines and their memory together, for the page
-	// to refuse a computer too small before the start takes guest machines.
+	// to refuse a computer too small before the start takes a guest place.
 	MachineCount int `json:"machine_count"`
 	MemoryMiB    int `json:"memory_mib"`
 }

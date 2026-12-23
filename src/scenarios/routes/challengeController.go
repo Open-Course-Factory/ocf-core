@@ -145,7 +145,7 @@ func (c *challengeController) GetChallenge(ctx *gin.Context) {
 
 // GetAvailability godoc
 // @Summary Whether a visitor can start a challenge now
-// @Description state is open, busy, full or closed; free and cap count guest machines. No sign-in needed.
+// @Description state is open, busy, full or closed; free and cap count guest runs. No sign-in needed.
 // @Tags public
 // @Produce json
 // @Success 200 {object} dto.GuestAvailabilityOutput
@@ -720,7 +720,9 @@ func (c *challengeController) levelFacts(challenges []models.Challenge) (challen
 		return facts, err
 	}
 	var labs []models.Scenario
-	if err := services.LabTopologyPreload(c.db).Find(&labs, "id IN ?", ids).Error; err != nil {
+	// Without the setup scripts, tens of kilobytes per machine.
+	withoutScripts := func(tx *gorm.DB) *gorm.DB { return tx.Omit("setup_script") }
+	if err := services.LabTopologyPreload(c.db).Preload("Machines.MachineTemplate", withoutScripts).Find(&labs, "id IN ?", ids).Error; err != nil {
 		return facts, err
 	}
 	for _, lab := range labs {
@@ -733,7 +735,7 @@ func (c *challengeController) levelFacts(challenges []models.Challenge) (challen
 // browser are LocalRunMemoryMiB's, the memory the page checks a run against.
 func (f challengeLevelFacts) level(level string, scenarioID uuid.UUID, minutes int) dto.ChallengeLevelOutput {
 	out := dto.ChallengeLevelOutput{Level: level, StepCount: f.steps[scenarioID], EstimatedMinutes: minutes}
-	if lab, ok := f.labs[scenarioID]; ok {
+	if lab, ok := f.labs[scenarioID]; ok && lab.MachineCount() > 0 {
 		out.MachineCount, out.MemoryMiB = lab.MachineCount(), services.LocalRunMemoryMiB(lab)
 	}
 	return out
@@ -758,16 +760,16 @@ func respondGuestsRefused(ctx *gin.Context, state string) {
 	ctx.JSON(http.StatusServiceUnavailable, gin.H{"state": state, "retry_after": guestRetryAfterSeconds})
 }
 
-// guestAvailability reads the guest machines against the cap.
+// guestAvailability reads the live guest runs against the cap.
 func guestAvailability(db *gorm.DB) dto.GuestAvailabilityOutput {
 	open, settings := services.ReadGuestChallenges(db)
 	out := dto.GuestAvailabilityOutput{State: "closed", Cap: settings.Cap, RetryAfter: guestRetryAfterSeconds}
 	if !open {
 		return out
 	}
-	live, err := terminalServices.CountLiveGuestMachines(db)
+	live, err := terminalServices.CountLiveGuestRuns(db)
 	if err != nil {
-		slog.Error("failed to count guest machines", "err", err)
+		slog.Error("failed to count guest runs", "err", err)
 		return out
 	}
 	out.Free = max(settings.Cap-live, 0)
@@ -850,7 +852,7 @@ const startWindow = 10 * time.Minute
 // startsPerAddress counts the challenges each address started in the window.
 //
 // ponytail: in memory, per ocf-core replica, so N replicas allow N times the
-// limit; the guest machine cap is the hard limit. Move to the database or
+// limit; the guest run cap is the hard limit. Move to the database or
 // Redis if one address must be limited across replicas.
 type startsPerAddress struct {
 	mu     sync.Mutex
