@@ -422,9 +422,9 @@ func TestClassPath_APathListsOnlyTheReadersOrganizationsClasses(t *testing.T) {
 	assert.ElementsMatch(t, []uuid.UUID{f.class, theirClass}, classIDsOf(t, w.Body.Bytes()))
 }
 
-// A class's paths are set up by who may write paths in its organization
-// (CanWriteLearningPathsIn): a manager of the class whose plan does not run
-// classrooms neither assigns, dates nor takes off a path.
+// Assigning a path to a class takes the right to write paths in its
+// organization (CanWriteLearningPathsIn); dating it and taking it off take the
+// class's manager only, as any edit of the class's assignments does.
 func TestClassPath_TheClassRoutesNeedTheRightToWritePaths(t *testing.T) {
 	f := newClassPathFixture(t)
 	addGroupMember(t, f.db, f.class, "unplanned-teacher", "manager")
@@ -432,9 +432,26 @@ func TestClassPath_TheClassRoutesNeedTheRightToWritePaths(t *testing.T) {
 	r := classPathRouter(t, f.db, "unplanned-teacher")
 
 	assert.Equal(t, http.StatusForbidden, f.assignPath(t, r, f.path.ID).Code)
-	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, f.pathURL(), map[string]any{"deadline": nil}).Code)
-	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
-	assert.Equal(t, f.path.ID, *f.classAssignments(t)[f.first.ID].LearningPathID, "the class is left as it was")
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, f.pathURL(), map[string]any{"deadline": nil}).Code)
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
+}
+
+// The owner of a class of no organization manages its migrated path, which
+// the migration filed under their personal organization: they date it and
+// take it off the class.
+func TestClassPath_TheOwnerOfAClassOfNoOrganizationManagesItsMigratedPath(t *testing.T) {
+	db := freshTestDB(t)
+	createPersonalOrgOf(t, db, "solo-trainer")
+	class := createClassGroup(t, db, "solo-class", "solo-trainer", nil)
+	addGroupMember(t, db, class.ID, "solo-trainer", "manager")
+	fileUnderCourse(t, db, class.ID, newLaunchableScenario(t, db, "solo-lab"), "Linux", "solo-trainer", time.Now())
+	require.NoError(t, services.MigrateCourseNamesToPaths(db))
+	path := pathsOf(t, db)[0]
+	r := classPathRouter(t, db, "solo-trainer")
+	at := "/teacher/groups/" + class.ID.String() + "/learning-paths/" + path.ID.String()
+
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, at, map[string]any{"deadline": time.Now().Add(time.Hour)}).Code)
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, at, nil).Code)
 }
 
 // A lab taken off a path stays readable in the class's results, as a lab its

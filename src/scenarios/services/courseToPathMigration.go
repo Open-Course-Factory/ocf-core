@@ -68,7 +68,7 @@ var errCourseMigratedElsewhere = errors.New("the course was migrated by another 
 // migrateClassCourse makes the course's path and puts its assignments on it;
 // false when the class's organization cannot be told.
 func migrateClassCourse(db *gorm.DB, course classCourse) (bool, error) {
-	orgID, err := classPathOrganization(db, course.GroupID)
+	orgID, err := ClassPathOrganization(db, course.GroupID)
 	if err != nil {
 		return false, err
 	}
@@ -101,10 +101,11 @@ func migrateClassCourse(db *gorm.DB, course classCourse) (bool, error) {
 	return err == nil, err
 }
 
-// classPathOrganization is the organization a class's path belongs to: the
-// class's, or for a class of none, its owner's personal organization; nil when
-// neither can be found.
-func classPathOrganization(db *gorm.DB, groupID uuid.UUID) (*uuid.UUID, error) {
+// ClassPathOrganization is the one answer to "which organization do a class's
+// learning paths belong to": the class's, or for a class of none, its owner's
+// personal organization; nil when neither can be found. The migration files a
+// class's course there, and the class path routes match paths against it.
+func ClassPathOrganization(db *gorm.DB, groupID uuid.UUID) (*uuid.UUID, error) {
 	var class groupModels.ClassGroup
 	if err := db.Select("id", "organization_id", "owner_user_id").First(&class, "id = ?", groupID).Error; err != nil {
 		return nil, err
