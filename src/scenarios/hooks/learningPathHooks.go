@@ -102,14 +102,19 @@ func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.Le
 		path.IsPublic = public
 	}
 	switch labs := updates["scenario_ids"].(type) {
-	case []uuid.UUID:
-		path.ScenarioIDs = labs
+	case nil: // not sent
 	case string:
 		if err := json.Unmarshal([]byte(labs), &path.ScenarioIDs); err != nil {
-			return nil, entityErrors.NewValidationError("scenario_ids", "scenario_ids: not a list of lab ids")
+			return nil, notALabList()
 		}
+	default:
+		return nil, notALabList()
 	}
 	return &path, nil
+}
+
+func notALabList() error {
+	return entityErrors.NewValidationError("scenario_ids", "scenario_ids: not a list of lab ids")
 }
 
 // pathTitleProblem refuses an empty title, and one longer than its column.
