@@ -425,6 +425,39 @@ swagger GET /learning-paths bearer
 swagger GET /learning-paths/{id} bearer
 swagger PATCH /learning-paths/{id} bearer
 swagger POST /learning-paths bearer
+== LearningPathFollow
+casbin admin /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin admin /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin administrator /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin administrator /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin member /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin member /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin premium_student /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin premium_student /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin student /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin student /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin supervisor /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin supervisor /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin teacher /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin teacher /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin trainer /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin trainer /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+casbin user /api/v1/learning-path-follows (GET|POST|DELETE)
+casbin user /api/v1/learning-path-follows/:id (GET|POST|DELETE)
+hook before_create LearningPathFollowRuleHook
+hook before_create learning_path_follow
+hook before_delete LearningPathFollowRuleHook
+page create={"type":"self_scoped","description":"Any logged-in user, recorded as the row's owner"} read={"type":"entity_owner","entity":"LearningPathFollow","field":"UserID","description":"The row's owner"} update={"type":"admin_only","description":"No one: the operation is not offered"} delete={"type":"entity_owner","entity":"LearningPathFollow","field":"UserID","description":"The row's owner"}
+read-scope rule:{"type":"entity_owner","field":"UserID","description":"The row's owner"}
+redactor none
+route DELETE /learning-path-follows/:id login
+route GET /learning-path-follows login
+route GET /learning-path-follows/:id login
+route POST /learning-path-follows login
+swagger DELETE /learning-path-follows/{id} bearer
+swagger GET /learning-path-follows bearer
+swagger GET /learning-path-follows/{id} bearer
+swagger POST /learning-path-follows bearer
 == LocalMachineRelay
 casbin admin /api/v1/local-machine-relays (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/local-machine-relays/:id (GET|POST|PATCH|DELETE)

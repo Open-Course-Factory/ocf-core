@@ -76,3 +76,19 @@ func keepInPathOrder(ordered, kept []uuid.UUID) []uuid.UUID {
 	}
 	return labs
 }
+
+// LearningPathFollow records that a user follows a path: what puts a locked
+// path's order on their launches. Progress is never stored: it is read from
+// their runs. One live follow per user and path; an unfollowed one may be
+// followed again.
+type LearningPathFollow struct {
+	entityManagementModels.BaseModel
+	UserID         string    `gorm:"type:varchar(255);not null;index:idx_learning_path_follow,unique,where:deleted_at IS NULL" json:"user_id" mapstructure:"user_id"`
+	LearningPathID uuid.UUID `gorm:"type:uuid;not null;index;index:idx_learning_path_follow,unique,where:deleted_at IS NULL" json:"learning_path_id" mapstructure:"learning_path_id"`
+}
+
+func (f LearningPathFollow) GetBaseModel() entityManagementModels.BaseModel { return f.BaseModel }
+
+func (LearningPathFollow) GetReferenceObject() string { return "LearningPathFollow" }
+
+func (LearningPathFollow) TableName() string { return "learning_path_follows" }

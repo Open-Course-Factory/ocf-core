@@ -113,3 +113,40 @@ func (h *learningPathSaveHook) labReadersWouldNotGet(path *models.LearningPath) 
 	}
 	return nil
 }
+
+// NewLearningPathFollowHooks guard following a path. Whose follow it is, is
+// the registration's access.
+func NewLearningPathFollowHooks(db *gorm.DB) []hooks.Hook {
+	return []hooks.Hook{&learningPathFollowHook{db: db, BaseHook: hooks.BaseHook{
+		Name: "learning_path_follow", EntityName: "LearningPathFollow", Enabled: true, Priority: 20,
+		HookTypes: []hooks.HookType{hooks.BeforeCreate},
+	}}}
+}
+
+type learningPathFollowHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+// Execute runs after the rule hook has made the follow the caller's.
+func (h *learningPathFollowHook) Execute(ctx *hooks.HookContext) error {
+	follow, ok := ctx.NewEntity.(*models.LearningPathFollow)
+	if !ok {
+		return fmt.Errorf("learning path follow: unexpected %T", ctx.NewEntity)
+	}
+	return h.alreadyFollowed(follow)
+}
+
+// alreadyFollowed answers a second follow with a conflict; the unique index
+// catches the one that races it.
+func (h *learningPathFollowHook) alreadyFollowed(follow *models.LearningPathFollow) error {
+	var live int64
+	if err := h.db.Model(&models.LearningPathFollow{}).
+		Where("user_id = ? AND learning_path_id = ?", follow.UserID, follow.LearningPathID).Count(&live).Error; err != nil {
+		return err
+	}
+	if live > 0 {
+		return entityErrors.NewConflictError("you already follow this learning path")
+	}
+	return nil
+}

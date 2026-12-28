@@ -41,3 +41,14 @@ type LearningPathOutput struct {
 	CreatedAt      time.Time   `json:"created_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
 }
+
+type CreateLearningPathFollowInput struct {
+	LearningPathID uuid.UUID `json:"learning_path_id" mapstructure:"learning_path_id"`
+}
+
+type LearningPathFollowOutput struct {
+	ID             uuid.UUID `json:"id"`
+	UserID         string    `json:"user_id"`
+	LearningPathID uuid.UUID `json:"learning_path_id"`
+	CreatedAt      time.Time `json:"created_at"`
+}

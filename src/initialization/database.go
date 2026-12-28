@@ -193,6 +193,7 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
 	migrate(db, &scenarioModels.LabTag{})
 	migrate(db, &scenarioModels.LearningPath{})
+	migrate(db, &scenarioModels.LearningPathFollow{})
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.TemplateBuild{})
 	migrate(db, &scenarioModels.MachineTemplateBoot{})

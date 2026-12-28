@@ -54,3 +54,28 @@ func labsStillOnPaths(_ *gin.Context, items []*dto.LearningPathOutput) error {
 	}
 	return nil
 }
+
+// RegisterLearningPathFollow lets a member follow paths for themselves, as
+// BillingAddress keeps each row its owner's: they list and delete only their
+// own follows, and following is creating one. A follow is never edited.
+func RegisterLearningPathFollow(service *ems.EntityRegistrationService) {
+	ems.RegisterTypedEntity[models.LearningPathFollow, dto.CreateLearningPathFollowInput, struct{}, dto.LearningPathFollowOutput](
+		service,
+		"LearningPathFollow",
+		entityManagementInterfaces.TypedEntityRegistration[models.LearningPathFollow, dto.CreateLearningPathFollowInput, struct{}, dto.LearningPathFollowOutput]{
+			Access: &access.EntityAccess{
+				Read:   rules.Owner("UserID"),
+				Create: rules.Owner("UserID"),
+				Delete: rules.Owner("UserID"),
+			},
+			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
+				Tag:        "learning-path-follows",
+				EntityName: "LearningPathFollow",
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List the paths I follow", Tags: []string{"learning-path-follows"}, Security: true},
+				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get one of my follows", Tags: []string{"learning-path-follows"}, Security: true},
+				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Follow a learning path", Description: "A path the caller may read, once (409 when already followed). On a locked path, each of its labs then waits for the caller to complete the one before", Tags: []string{"learning-path-follows"}, Security: true},
+				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Unfollow a learning path", Description: "Lifts the path's order from the caller's launches", Tags: []string{"learning-path-follows"}, Security: true},
+			},
+		},
+	)
+}
