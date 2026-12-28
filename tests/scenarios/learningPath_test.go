@@ -312,3 +312,20 @@ func TestLearningPathWrite_TitleRequiredAndCapped(t *testing.T) {
 	w := callTemplates(t, admin, http.MethodPost, "/learning-paths", map[string]any{"title": strings.Repeat("é", 200)})
 	assert.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 }
+
+// An edit that touches neither the labs nor the publicity does not re-check
+// the stored labs: a lab unpublished since stays on the path, dropped on read,
+// and the title still changes.
+func TestLearningPathEdit_RenameKeepsALabThatLeftTheCatalogue(t *testing.T) {
+	db := freshTestDB(t)
+	kept, unpublished := publicLab(t, db, "kept"), publicLab(t, db, "unpublished")
+	path := seedLearningPath(t, db, models.LearningPath{Title: "Linux basics", IsPublic: true, ScenarioIDs: []uuid.UUID{kept.ID, unpublished.ID}})
+	require.NoError(t, db.Model(&unpublished).Update("is_public", false).Error)
+	admin := learningPathRouter(t, db, "platform-admin", asAdministrator)
+
+	w := callTemplates(t, admin, http.MethodPatch, "/learning-paths/"+path.ID.String(), map[string]any{"title": "Renamed"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var saved models.LearningPath
+	require.NoError(t, db.First(&saved, "id = ?", path.ID).Error)
+	assert.Equal(t, "Renamed", saved.Title)
+}

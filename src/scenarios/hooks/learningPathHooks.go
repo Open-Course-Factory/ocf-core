@@ -40,10 +40,29 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	if err := cmp.Or(pathTitleProblem(path.Title), tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
+	if err := pathTitleProblem(path.Title); err != nil {
+		return err
+	}
+	if !savesLabsOrPublicity(ctx.NewEntity) {
+		return nil
+	}
+	if err := cmp.Or(tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
 		return err
 	}
 	return h.labReadersWouldNotGet(path)
+}
+
+// savesLabsOrPublicity says whether a write sets what the lab checks read: a
+// create does, an edit when it sends scenario_ids or is_public. A rename
+// leaves alone a lab that left the catalogue since, which reads drop.
+func savesLabsOrPublicity(entity any) bool {
+	updates, isEdit := entity.(map[string]any)
+	if !isEdit {
+		return true
+	}
+	_, labs := updates["scenario_ids"]
+	_, publicity := updates["is_public"]
+	return labs || publicity
 }
 
 // pathAsSaved is the path a write leaves: the new one, or the loaded one with
