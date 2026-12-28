@@ -430,3 +430,45 @@ func TestRunMachine_DebianMachines_MayRunLocally(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, local, got.Machine)
 }
+
+// A By account lab on a plan that gives a container goes there when the
+// learner's browser cannot run it, and the card says so.
+func TestBrowserFallback_ByAccountLabOnAPlanWithServers_Server(t *testing.T) {
+	for _, plan := range []string{paymentModels.LocalMachinesOff, paymentModels.LocalMachinesAllowed, paymentModels.LocalMachinesByAccountDefault} {
+		got := services.BrowserFallback(services.MachineContext{SwitchOn: true, PlanSetting: plan, ScenarioMachine: models.ScenarioMachineByAccount})
+		assert.Equal(t, services.BrowserFallbackServer, got, plan)
+	}
+}
+
+// A Local lab has no container to go to, nor a By account lab on a plan that
+// runs labs in the browser only: the run is refused.
+func TestBrowserFallback_LocalLabOrBrowserOnlyPlan_None(t *testing.T) {
+	cases := map[string]services.MachineContext{
+		"local lab, paid plan":         {PlanSetting: paymentModels.LocalMachinesAllowed, ScenarioMachine: models.ScenarioMachineLocal},
+		"local lab, browser only":      {PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: models.ScenarioMachineLocal},
+		"by account lab, browser only": {PlanSetting: paymentModels.LocalMachinesBrowserOnly, ScenarioMachine: models.ScenarioMachineByAccount},
+	}
+	for name, ctx := range cases {
+		ctx.SwitchOn = true
+		assert.Equal(t, services.BrowserFallbackNone, services.BrowserFallback(ctx), name)
+	}
+}
+
+// The card's fallback is the decision's: wherever a run goes to the browser,
+// the same run from a browser that cannot run it goes to a container exactly
+// when the fallback says "server".
+func TestBrowserFallback_AgreesWithTheDecision(t *testing.T) {
+	plans := []string{paymentModels.LocalMachinesOff, paymentModels.LocalMachinesAllowed, paymentModels.LocalMachinesByAccountDefault, paymentModels.LocalMachinesBrowserOnly}
+	for _, plan := range plans {
+		for _, scenario := range []string{models.ScenarioMachineLocal, models.ScenarioMachineByAccount} {
+			ctx := services.MachineContext{SwitchOn: true, PlanSetting: plan, ScenarioMachine: scenario}
+			if wanted, err := services.ScenarioMachine(ctx); err != nil || wanted.Machine != local {
+				continue
+			}
+			ctx.LocalMachineUnavailable = "memory"
+			decision, err := services.ScenarioMachine(ctx)
+			toServer := err == nil && decision.Machine == incus
+			assert.Equal(t, toServer, services.BrowserFallback(ctx) == services.BrowserFallbackServer, "plan=%s scenario=%s", plan, scenario)
+		}
+	}
+}
