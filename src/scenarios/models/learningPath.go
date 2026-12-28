@@ -1,8 +1,6 @@
 package models
 
 import (
-	"slices"
-
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
 	"github.com/google/uuid"
@@ -52,28 +50,43 @@ func (p *LearningPath) BeforeSave(tx *gorm.DB) error {
 }
 
 // LabsOnPath is the one answer to "which labs of this path does a reader get":
-// its labs in order, less those that no longer resolve. A lab deleted or
-// archived drops out; on a public path, so does a lab no longer in the public
-// catalogue. The stored list keeps them, so a lab brought back returns.
+// its labs in order, less those that no longer resolve (ResolvingLabs). The
+// stored list keeps them, so a lab brought back returns.
 func LabsOnPath(db *gorm.DB, path *LearningPath) ([]uuid.UUID, error) {
-	if len(path.ScenarioIDs) == 0 {
-		return []uuid.UUID{}, nil
-	}
-	resolving := NotArchived(db.Model(&Scenario{}))
-	if path.IsPublic {
-		resolving = PublicCatalogue(db.Model(&Scenario{}))
-	}
-	var found []uuid.UUID
-	if err := resolving.Where("scenarios.id IN ?", path.ScenarioIDs).Pluck("scenarios.id", &found).Error; err != nil {
+	resolving, err := ResolvingLabs(db, path.ScenarioIDs, path.IsPublic)
+	if err != nil {
 		return nil, err
 	}
-	return keepInPathOrder(path.ScenarioIDs, found), nil
+	return KeepResolvingInOrder(path.ScenarioIDs, resolving), nil
 }
 
-func keepInPathOrder(ordered, kept []uuid.UUID) []uuid.UUID {
-	labs := make([]uuid.UUID, 0, len(kept))
+// ResolvingLabs are those of ids a path still resolves, in one query for any
+// number of paths of the same publicity: a lab deleted or archived drops out,
+// and on a public path so does a lab no longer in the public catalogue.
+func ResolvingLabs(db *gorm.DB, ids []uuid.UUID, public bool) (map[uuid.UUID]bool, error) {
+	resolving := map[uuid.UUID]bool{}
+	if len(ids) == 0 {
+		return resolving, nil
+	}
+	labs := NotArchived(db.Model(&Scenario{}))
+	if public {
+		labs = PublicCatalogue(db.Model(&Scenario{}))
+	}
+	var found []uuid.UUID
+	if err := labs.Where("scenarios.id IN ?", ids).Pluck("scenarios.id", &found).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range found {
+		resolving[id] = true
+	}
+	return resolving, nil
+}
+
+// KeepResolvingInOrder is ordered less the labs resolving does not hold.
+func KeepResolvingInOrder(ordered []uuid.UUID, resolving map[uuid.UUID]bool) []uuid.UUID {
+	labs := make([]uuid.UUID, 0, len(ordered))
 	for _, id := range ordered {
-		if slices.Contains(kept, id) {
+		if resolving[id] {
 			labs = append(labs, id)
 		}
 	}

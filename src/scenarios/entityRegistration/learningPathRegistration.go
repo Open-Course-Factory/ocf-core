@@ -11,6 +11,7 @@ import (
 	"soli/formations/src/scenarios/models"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // RegisterLearningPath lets platform administrators publish learning paths
@@ -42,15 +43,24 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 	)
 }
 
-// labsStillOnPaths leaves on each path read only the labs that still resolve.
-// ponytail: one query per path of the page; batch them if pages grow large.
+// labsStillOnPaths leaves on each path read only the labs that still resolve
+// (models.ResolvingLabs), with one query for the page's public paths and one
+// for the others.
 func labsStillOnPaths(_ *gin.Context, items []*dto.LearningPathOutput) error {
+	idsByPublicity := map[bool][]uuid.UUID{}
 	for _, item := range items {
-		labs, err := models.LabsOnPath(sqldb.DB, &models.LearningPath{IsPublic: item.IsPublic, ScenarioIDs: item.ScenarioIDs})
+		idsByPublicity[item.IsPublic] = append(idsByPublicity[item.IsPublic], item.ScenarioIDs...)
+	}
+	resolvingByPublicity := map[bool]map[uuid.UUID]bool{}
+	for public, ids := range idsByPublicity {
+		resolving, err := models.ResolvingLabs(sqldb.DB, ids, public)
 		if err != nil {
 			return err
 		}
-		item.ScenarioIDs = labs
+		resolvingByPublicity[public] = resolving
+	}
+	for _, item := range items {
+		item.ScenarioIDs = models.KeepResolvingInOrder(item.ScenarioIDs, resolvingByPublicity[item.IsPublic])
 	}
 	return nil
 }

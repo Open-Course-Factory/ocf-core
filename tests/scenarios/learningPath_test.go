@@ -329,3 +329,26 @@ func TestLearningPathEdit_RenameKeepsALabThatLeftTheCatalogue(t *testing.T) {
 	require.NoError(t, db.First(&saved, "id = ?", path.ID).Error)
 	assert.Equal(t, "Renamed", saved.Title)
 }
+
+// A page of several paths, public and not, keeps each path's own order and
+// drops from each the labs it no longer resolves: a private lab stays on a
+// draft, an archived one leaves both.
+func TestLearningPathRead_APageOfPathsKeepsEachOrderAndDropsItsUnresolvedLabs(t *testing.T) {
+	db := freshTestDB(t)
+	first, private, archived, last := publicLab(t, db, "first"), publicLab(t, db, "private"), publicLab(t, db, "archived"), publicLab(t, db, "last")
+	require.NoError(t, db.Model(&private).Update("is_public", false).Error)
+	require.NoError(t, db.Model(&archived).Update("archived_at", time.Now()).Error)
+	seedLearningPath(t, db, models.LearningPath{Title: "Public", IsPublic: true, ScenarioIDs: []uuid.UUID{last.ID, private.ID, archived.ID, first.ID}})
+	seedLearningPath(t, db, models.LearningPath{Title: "Draft", ScenarioIDs: []uuid.UUID{private.ID, first.ID, archived.ID, last.ID}})
+	seedLearningPath(t, db, models.LearningPath{Title: "Empty", IsPublic: true})
+
+	byTitle := map[string][]uuid.UUID{}
+	for _, path := range listedPaths(t, learningPathRouter(t, db, "platform-admin", asAdministrator)) {
+		byTitle[path.Title] = path.ScenarioIDs
+	}
+	assert.Equal(t, map[string][]uuid.UUID{
+		"Public": {last.ID, first.ID},
+		"Draft":  {private.ID, first.ID, last.ID},
+		"Empty":  {},
+	}, byTitle)
+}
