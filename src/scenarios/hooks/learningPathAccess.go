@@ -16,6 +16,8 @@ import (
 var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 	rules.AllOf(rules.Flag("IsPublic"), pathFollowerPlan{}),
 	rules.AllOf(rules.Flag("SharedInOrg"), rules.OrgRoleAtLeast("OrganizationID", access.RoleMember)),
+	// The author's own: today only administrators write paths, who pass
+	// anyway; this is for the trainer-authored paths of slice 2.
 	rules.Owner("CreatedByID"),
 ))
 
