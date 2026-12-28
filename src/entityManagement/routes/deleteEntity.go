@@ -32,6 +32,10 @@ func (genericController genericController) DeleteEntity(ctx *gin.Context, scoped
 		statusCode := http.StatusInternalServerError // default
 		if entityErr, ok := stderrors.AsType[*entityErrors.EntityError](errorDelete); ok {
 			statusCode = entityErr.HTTPStatus
+			if len(entityErr.Details) > 0 {
+				respondDeleteRefusalWithDetails(ctx, entityErr)
+				return
+			}
 		}
 		if errors.HandleError(statusCode, errorDelete, ctx) {
 			return
@@ -54,4 +58,15 @@ func (genericController genericController) DeleteEntity(ctx *gin.Context, scoped
 	}
 
 	ctx.JSON(http.StatusNoContent, "Done")
+}
+
+// respondDeleteRefusalWithDetails answers a refused delete as HandleError
+// does, with the refusal's details beside it (a reason code and what the
+// client words from it, such as the classes that run a learning path).
+func respondDeleteRefusalWithDetails(ctx *gin.Context, entityErr *entityErrors.EntityError) {
+	ctx.AbortWithStatusJSON(entityErr.HTTPStatus, gin.H{
+		"error_code":    entityErr.HTTPStatus,
+		"error_message": entityErr.Error(),
+		"details":       entityErr.Details,
+	})
 }

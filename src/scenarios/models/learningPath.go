@@ -144,23 +144,23 @@ func OpenClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
 		Where("scenario_assignments.learning_path_id IN ?", pathIDs)
 }
 
-// ClassesUsingPaths counts, for each of pathIDs, the classes that run it: a
-// live assignment of the class belongs to it. The path's output and its
-// delete check read it.
-func ClassesUsingPaths(db *gorm.DB, pathIDs []uuid.UUID) (map[uuid.UUID]int, error) {
-	var rows []struct {
-		LearningPathID uuid.UUID
-		Classes        int
-	}
+// ClassUsingPath is a class that runs a path, archived or not.
+type ClassUsingPath struct {
+	Name     string
+	Archived bool
+}
+
+// ClassesUsingPath are the classes with a live assignment of the path, archived
+// ones included: an archived class's history keeps its path. The path's
+// delete check reads them.
+func ClassesUsingPath(db *gorm.DB, pathID uuid.UUID) ([]ClassUsingPath, error) {
+	var classes []ClassUsingPath
 	err := db.Model(&ScenarioAssignment{}).
-		Select("learning_path_id, COUNT(DISTINCT group_id) AS classes").
-		Where("learning_path_id IN ? AND group_id IS NOT NULL AND is_active = ?", pathIDs, true).
-		Group("learning_path_id").Scan(&rows).Error
-	counts := map[uuid.UUID]int{}
-	for _, row := range rows {
-		counts[row.LearningPathID] = row.Classes
-	}
-	return counts, err
+		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
+		Where("scenario_assignments.learning_path_id = ? AND scenario_assignments.is_active = ?", pathID, true).
+		Distinct("class_groups.id", "class_groups.display_name AS name", "class_groups.archived_at IS NOT NULL AS archived").
+		Order("class_groups.display_name").Scan(&classes).Error
+	return classes, err
 }
 
 // KeepResolvingInOrder is ordered less the labs resolving does not hold.

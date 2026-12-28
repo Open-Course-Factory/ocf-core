@@ -155,9 +155,13 @@ func TestClassPath_ALabAlreadyInAnotherPathOfTheClassRefused(t *testing.T) {
 
 	w := f.assignPath(t, r, other.ID)
 
-	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	assert.Contains(t, w.Body.String(), f.last.Title)
-	assert.Contains(t, w.Body.String(), "Networking")
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	var refusal map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
+	assert.Equal(t, "lab_in_other_path", refusal["reason"])
+	assert.Equal(t, f.last.Title, refusal["scenario_title"])
+	assert.Equal(t, "Networking", refusal["learning_path_title"])
+	assert.Contains(t, refusal["error"], "Networking", "the English sentence stays")
 	assert.Equal(t, f.path.ID, *f.classAssignments(t)[f.last.ID].LearningPathID)
 }
 
@@ -224,8 +228,10 @@ func TestClassPath_ALabInAPathRefusesItsOwnDateEdit(t *testing.T) {
 	deadline := time.Now().Add(72 * time.Hour)
 
 	w := callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+inPath.ID.String(), map[string]any{"deadline": deadline})
-	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	assert.Contains(t, w.Body.String(), "learning path")
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	details := entityErrorDetails(t, w.Body.Bytes())
+	assert.Equal(t, "date_set_by_path", details["reason"])
+	assert.Contains(t, w.Body.String(), "learning path", "the English sentence stays")
 	w = callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+inPath.ID.String(), map[string]any{"is_active": false})
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	w = callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+alone.ID.String(), map[string]any{"deadline": deadline})
@@ -237,6 +243,7 @@ func TestClassPath_ALabInAPathRefusesItsOwnDateEdit(t *testing.T) {
 func TestClassPath_APathListsItsClassesAndIsNotDeletedWhileInUse(t *testing.T) {
 	f := newClassPathFixture(t)
 	second := createTestGroupInOrg(t, f.db, f.school, "school-teacher")
+	require.NoError(t, f.db.Model(&groupModels.ClassGroup{}).Where("id = ?", second).Updates(map[string]any{"display_name": "Archived class"}).Error)
 	for _, class := range []uuid.UUID{f.class, second} {
 		for _, lab := range []models.Scenario{f.first, f.last} {
 			a := createScenarioAssignment(t, f.db, lab.ID, &class, nil, "group")
@@ -249,9 +256,18 @@ func TestClassPath_APathListsItsClassesAndIsNotDeletedWhileInUse(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.ElementsMatch(t, []uuid.UUID{f.class, second}, classIDsOf(t, w.Body.Bytes()))
 
+	require.NoError(t, f.db.Model(&groupModels.ClassGroup{}).Where("id = ?", second).Update("archived_at", time.Now()).Error)
 	w = callTemplates(t, r, http.MethodDelete, "/learning-paths/"+f.path.ID.String(), nil)
-	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	assert.Contains(t, w.Body.String(), "2 class")
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	var refusal struct {
+		Details map[string]any `json:"details"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
+	details := refusal.Details
+	assert.Equal(t, "path_in_use", details["reason"])
+	assert.ElementsMatch(t, []any{"Test Group", "Archived class"}, details["classes"], "an archived class's history keeps its path")
+	assert.EqualValues(t, 1, details["archived_count"])
+	assert.Contains(t, w.Body.String(), "2 class(es) run this learning path, 1 of them archived")
 
 	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ?", f.path.ID).Update("learning_path_id", nil).Error)
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, "/learning-paths/"+f.path.ID.String(), nil).Code)
@@ -483,4 +499,16 @@ func TestClassPath_TheClasssAssignmentsPlaceEachLabInItsPath(t *testing.T) {
 		}
 		assert.EqualValues(t, wantPosition, row["path_position"])
 	}
+}
+
+// entityErrorDetails reads the details of a generic route's error body.
+func entityErrorDetails(t *testing.T, body []byte) map[string]any {
+	t.Helper()
+	var answer struct {
+		Error struct {
+			Details map[string]any `json:"details"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(body, &answer))
+	return answer.Error.Details
 }

@@ -29,8 +29,8 @@ func (h *pathAssignmentDatesHook) Execute(ctx *hooks.HookContext) error {
 	_, start := updates["start_date"]
 	_, deadline := updates["deadline"]
 	if start || deadline {
-		return entityErrors.NewConflictError("this lab takes the dates of its learning path: set them for the whole path " +
-			"(PATCH /teacher/groups/{groupId}/learning-paths/{pathId})")
+		return entityErrors.NewConflictError("this lab takes the dates of its learning path: set them for the whole path "+
+			"(PATCH /teacher/groups/{groupId}/learning-paths/{pathId})").WithDetails("reason", "date_set_by_path")
 	}
 	return nil
 }

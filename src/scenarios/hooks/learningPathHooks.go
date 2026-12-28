@@ -109,14 +109,26 @@ func (h *learningPathDeleteHook) Execute(ctx *hooks.HookContext) error {
 	if !ok {
 		return fmt.Errorf("learning path delete: unexpected %T", ctx.NewEntity)
 	}
-	counts, err := models.ClassesUsingPaths(h.db, []uuid.UUID{path.ID})
-	if err != nil {
+	classes, err := models.ClassesUsingPath(h.db, path.ID)
+	if err != nil || len(classes) == 0 {
 		return err
 	}
-	if classes := counts[path.ID]; classes > 0 {
-		return entityErrors.NewConflictError(fmt.Sprintf("%d class(es) run this learning path: take it off them before deleting it", classes))
+	return pathInUse(classes)
+}
+
+// pathInUse is the refusal to delete a path classes run: reason path_in_use,
+// their names and how many are archived, for the front to word.
+func pathInUse(classes []models.ClassUsingPath) error {
+	names, archived := make([]string, len(classes)), 0
+	for i, class := range classes {
+		names[i] = class.Name
+		if class.Archived {
+			archived++
+		}
 	}
-	return nil
+	message := fmt.Sprintf("%d class(es) run this learning path, %d of them archived: take it off them before deleting it", len(classes), archived)
+	return entityErrors.NewConflictError(message).
+		WithDetails("reason", "path_in_use").WithDetails("classes", names).WithDetails("archived_count", archived)
 }
 
 type learningPathSaveHook struct {

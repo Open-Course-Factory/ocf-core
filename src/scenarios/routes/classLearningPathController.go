@@ -2,7 +2,6 @@ package scenarioController
 
 import (
 	stderrors "errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -140,7 +139,7 @@ func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.C
 		return err
 	}
 	if taken != nil {
-		return entityErrors.NewConflictError(fmt.Sprintf("the lab %q is already in the path %q of this class", taken.LabTitle, taken.PathTitle))
+		return taken
 	}
 	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, class.ID, labs)
 	if err != nil {
@@ -222,6 +221,11 @@ func pathBelongsWithClass(path *models.LearningPath, class *groupModels.ClassGro
 func respondClassPathError(c *gin.Context, err error) {
 	if err == nil {
 		c.Status(http.StatusNoContent)
+		return
+	}
+	if taken, ok := stderrors.AsType[*services.LabInAnotherPath](err); ok {
+		c.JSON(http.StatusConflict, gin.H{"error": taken.Error(), "reason": "lab_in_other_path",
+			"scenario_title": taken.LabTitle, "learning_path_title": taken.PathTitle})
 		return
 	}
 	if entityErr, ok := stderrors.AsType[*entityErrors.EntityError](err); ok {

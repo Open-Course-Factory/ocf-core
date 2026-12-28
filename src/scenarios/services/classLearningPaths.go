@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -49,10 +50,15 @@ func PutClassAssignmentsOnPath(db *gorm.DB, groupID, pathID uuid.UUID, labIDs []
 	}).Error
 }
 
-// LabInAnotherPath names a lab that a class runs in another of its paths.
+// LabInAnotherPath names a lab that a class runs in another of its paths: the
+// refusal to assign a second path holding it.
 type LabInAnotherPath struct {
 	LabTitle  string
 	PathTitle string
+}
+
+func (e *LabInAnotherPath) Error() string {
+	return fmt.Sprintf("the lab %q is already in the path %q of this class", e.LabTitle, e.PathTitle)
 }
 
 // LabInAnotherPathOfClass finds one of labIDs that a live assignment of the
