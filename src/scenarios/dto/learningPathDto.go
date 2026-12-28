@@ -43,8 +43,10 @@ type LearningPathOutput struct {
 	SharedInOrg    bool        `json:"shared_in_org"`
 	LockedOrder    bool        `json:"locked_order"`
 	ScenarioIDs    []uuid.UUID `json:"scenario_ids"`
-	CreatedAt      time.Time   `json:"created_at"`
-	UpdatedAt      time.Time   `json:"updated_at"`
+	// ClassesCount is how many classes run the path: its edit reaches them all.
+	ClassesCount int       `json:"classes_count" ems:"computed"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type CreateLearningPathFollowInput struct {

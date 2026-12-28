@@ -25,7 +25,35 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 			Name: "learning_path_save", EntityName: "LearningPath", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
+		&learningPathDeleteHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "learning_path_delete", EntityName: "LearningPath", Enabled: true, Priority: 20,
+			HookTypes: []hooks.HookType{hooks.BeforeDelete},
+		}},
 	}
+}
+
+// learningPathDeleteHook refuses to delete a path a class runs, as
+// labTagDeleteHook refuses a tag a lab carries: the class would hold labs of a
+// path that is gone. Taking the path off its classes first is their
+// trainers' call.
+type learningPathDeleteHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *learningPathDeleteHook) Execute(ctx *hooks.HookContext) error {
+	path, ok := ctx.NewEntity.(*models.LearningPath)
+	if !ok {
+		return fmt.Errorf("learning path delete: unexpected %T", ctx.NewEntity)
+	}
+	counts, err := models.ClassesUsingPaths(h.db, []uuid.UUID{path.ID})
+	if err != nil {
+		return err
+	}
+	if classes := counts[path.ID]; classes > 0 {
+		return entityErrors.NewConflictError(fmt.Sprintf("%d class(es) run this learning path: take it off them before deleting it", classes))
+	}
+	return nil
 }
 
 type learningPathSaveHook struct {

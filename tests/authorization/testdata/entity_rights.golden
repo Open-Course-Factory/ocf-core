@@ -409,6 +409,7 @@ hook before_archive LearningPathRuleHook
 hook before_create LearningPathRuleHook
 hook before_create learning_path_save
 hook before_delete LearningPathRuleHook
+hook before_delete learning_path_delete
 hook before_unarchive LearningPathRuleHook
 hook before_update LearningPathRuleHook
 hook before_update learning_path_save

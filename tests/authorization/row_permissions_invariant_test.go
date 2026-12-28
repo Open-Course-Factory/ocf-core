@@ -77,7 +77,7 @@ var rowPermissionsTables = map[string][]any{
 	"LearningPath": {
 		&orgModels.Organization{}, &orgModels.OrganizationMember{}, &groupModels.ClassGroup{}, &groupModels.GroupMember{},
 		&paymentModels.SubscriptionPlan{}, &paymentModels.UserSubscription{}, &paymentModels.OrganizationSubscription{},
-		&scenarioModels.Scenario{},
+		&scenarioModels.Scenario{}, &scenarioModels.ScenarioAssignment{},
 	},
 }
 

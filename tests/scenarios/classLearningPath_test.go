@@ -5,6 +5,7 @@ package scenarios_test
 // once, and takes the path off the class.
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -225,4 +226,33 @@ func TestClassPath_ALabInAPathRefusesItsOwnDateEdit(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	w = callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+alone.ID.String(), map[string]any{"deadline": deadline})
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
+
+// A path says how many classes use it, so its edit form can warn that a shared
+// path changes other trainers' classes; and it is not deleted while one does.
+func TestClassPath_APathCountsItsClassesAndIsNotDeletedWhileInUse(t *testing.T) {
+	f := newClassPathFixture(t)
+	second := createTestGroupInOrg(t, f.db, f.school, "school-teacher")
+	for _, class := range []uuid.UUID{f.class, second} {
+		for _, lab := range []models.Scenario{f.first, f.last} {
+			a := createScenarioAssignment(t, f.db, lab.ID, &class, nil, "group")
+			require.NoError(t, f.db.Model(a).Update("learning_path_id", f.path.ID).Error)
+		}
+	}
+	r := learningPathRouter(t, f.db, "school-teacher", asMember)
+
+	w := callTemplates(t, r, http.MethodGet, "/learning-paths/"+f.path.ID.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var read struct {
+		ClassesCount int `json:"classes_count"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &read))
+	assert.Equal(t, 2, read.ClassesCount)
+
+	w = callTemplates(t, r, http.MethodDelete, "/learning-paths/"+f.path.ID.String(), nil)
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "2 class")
+
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ?", f.path.ID).Update("learning_path_id", nil).Error)
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, "/learning-paths/"+f.path.ID.String(), nil).Code)
 }

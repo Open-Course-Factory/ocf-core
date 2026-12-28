@@ -26,7 +26,7 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.LearningPath, dto.CreateLearningPathInput, dto.EditLearningPathInput, dto.LearningPathOutput]{
 				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[dto.EditLearningPathInput, models.LearningPath](),
 			},
-			Computed: labsStillOnPaths,
+			Computed: learningPathComputed,
 			Access: &access.EntityAccess{
 				Read:   scenarioHooks.LearningPathReaders,
 				Create: scenarioHooks.LearningPathAuthors,
@@ -44,6 +44,26 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
+}
+
+// learningPathComputed fills what a page of paths needs besides its rows.
+func learningPathComputed(c *gin.Context, items []*dto.LearningPathOutput) error {
+	if err := labsStillOnPaths(c, items); err != nil {
+		return err
+	}
+	return countClassesOnPaths(items)
+}
+
+func countClassesOnPaths(items []*dto.LearningPathOutput) error {
+	ids := make([]uuid.UUID, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	counts, err := models.ClassesUsingPaths(sqldb.DB, ids)
+	for _, item := range items {
+		item.ClassesCount = counts[item.ID]
+	}
+	return err
 }
 
 // labsStillOnPaths leaves on each path read only the labs that still resolve

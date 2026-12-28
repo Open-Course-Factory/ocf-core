@@ -111,6 +111,25 @@ func LabsFrom(db *gorm.DB, source LabSource) *gorm.DB {
 	return live.Where("scenarios.organization_id = ? OR scenarios.id IN (?)", source.OrganizationID, public)
 }
 
+// ClassesUsingPaths counts, for each of pathIDs, the classes that run it: a
+// live assignment of the class belongs to it. The path's output and its
+// delete check read it.
+func ClassesUsingPaths(db *gorm.DB, pathIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	var rows []struct {
+		LearningPathID uuid.UUID
+		Classes        int
+	}
+	err := db.Model(&ScenarioAssignment{}).
+		Select("learning_path_id, COUNT(DISTINCT group_id) AS classes").
+		Where("learning_path_id IN ? AND group_id IS NOT NULL AND is_active = ?", pathIDs, true).
+		Group("learning_path_id").Scan(&rows).Error
+	counts := map[uuid.UUID]int{}
+	for _, row := range rows {
+		counts[row.LearningPathID] = row.Classes
+	}
+	return counts, err
+}
+
 // KeepResolvingInOrder is ordered less the labs resolving does not hold.
 func KeepResolvingInOrder(ordered []uuid.UUID, resolving map[uuid.UUID]bool) []uuid.UUID {
 	labs := make([]uuid.UUID, 0, len(ordered))
