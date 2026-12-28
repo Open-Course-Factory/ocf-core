@@ -14,7 +14,6 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
 )
 
@@ -173,15 +172,12 @@ func (o *genericRepository) GetEntity(id uuid.UUID, data any, entityName string,
 	// callers can extend, never silently shrink, the preload set. This
 	// matches GetAllEntities's behavior — keep both paths consistent.
 	merged := o.mergeDefaultIncludes(entityName, includes)
-	if len(merged) > 0 {
-		query = applyIncludes(query, merged, o.includeScopes)
-	} else {
+	if len(merged) == 0 {
 		queryPreloadString := ""
 		getPreloadString(entityName, &queryPreloadString, true)
-		if queryPreloadString != "" {
-			query = query.Preload(queryPreloadString)
-		}
+		merged = []string{queryPreloadString}
 	}
+	query = applyIncludes(query, merged, o.includeScopes)
 
 	result := query.Find(model, id)
 
@@ -483,36 +479,6 @@ func isConstraintViolation(errMsg string) bool {
 		strings.Contains(errMsg, "foreign key constraint")
 }
 
-// applyIncludes applies selective preloading to a GORM query based on the includes parameter.
-//
-// This is a generic helper function that works for all entities.
-//
-// Parameters:
-//   - query: The GORM query to apply preloads to
-//   - includes: Slice of relation names to preload
-//
-// Supported formats:
-//   - nil or empty slice: No preloading
-//   - ["*"]: Load all associations (using clause.Associations)
-//   - ["Relation1", "Relation2"]: Load specific top-level relations
-//   - ["Relation1.Nested"]: Load nested relations (dot notation)
-//   - ["Relation1.Nested.Deep"]: Multi-level nesting supported
-//
-// Examples:
-//
-//	// No preloading
-//	query = applyIncludes(query, nil)
-//	query = applyIncludes(query, []string{})
-//
-//	// All associations (backward compatible)
-//	query = applyIncludes(query, []string{"*"})
-//
-//	// Specific relations
-//	query = applyIncludes(query, []string{"Chapters", "Authors"})
-//
-//	// Nested relations
-//	query = applyIncludes(query, []string{"Chapters.Sections", "Chapters.Sections.Pages"})
-//
 // mergeDefaultIncludes merges default includes with requested includes
 // Default includes are always added unless explicitly excluded or already requested
 func (o *genericRepository) mergeDefaultIncludes(entityName string, requestedIncludes []string) []string {
@@ -553,50 +519,19 @@ func (o *genericRepository) mergeDefaultIncludes(entityName string, requestedInc
 	return merged
 }
 
-// Technical notes:
-//   - Relation names must match the struct field names exactly (case-sensitive)
-//   - GORM will automatically handle the join logic
-//   - Nested relations use dot notation (e.g., "Chapters.Sections")
-//   - Invalid relation names are silently ignored by GORM
+// applyIncludes preloads the relations named by includes: "Relation",
+// "Relation.Nested" (any depth, struct field names) or "*" for every relation
+// of the model, plus the dotted paths named alongside it.
+//
+// Every level of every path is preloaded on its own, so each carries the read
+// scope of the entity it loads (GORM conditions only the last segment of a
+// dotted Preload); nil scopes load every level whole. A segment that names no
+// relation is refused, GORM's own wildcard constant clause.Associations
+// included, so no path loads an association around its scope.
 func applyIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
 	if len(includes) == 0 {
 		return query
 	}
-	if scopes != nil {
-		return applyNarrowedIncludes(query, includes, scopes)
-	}
-
-	// Wildcard: every direct association, plus the nested relations named
-	// alongside it (the registration's defaults among them), which
-	// clause.Associations does not reach.
-	if slices.Contains(includes, "*") {
-		query = query.Preload(clause.Associations)
-		for _, include := range includes {
-			if strings.Contains(include, ".") {
-				query = query.Preload(strings.TrimSpace(include))
-			}
-		}
-		return query
-	}
-
-	// Apply selective preloading for each specified relation
-	for _, include := range includes {
-		// Trim whitespace
-		include = strings.TrimSpace(include)
-		if include != "" {
-			// GORM's Preload handles both top-level and nested relations with dot notation
-			query = query.Preload(include)
-		}
-	}
-
-	return query
-}
-
-// applyNarrowedIncludes preloads every prefix of every path on its own, so
-// each level carries the read scope of the entity it loads: GORM conditions
-// only the last segment of a dotted Preload. "*" expands to the model's direct
-// relations so each gets its own scope too.
-func applyNarrowedIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
 	statement := &gorm.Statement{DB: query}
 	if err := statement.Parse(query.Statement.Model); err != nil {
 		_ = query.AddError(err)
@@ -631,18 +566,17 @@ func expandWildcard(root *schema.Schema, includes []string) []string {
 	return paths
 }
 
-// preloadEachLevel walks path through the schema. A segment that names no
-// relation is handed to GORM whole, which refuses it as before.
 func preloadEachLevel(query *gorm.DB, root *schema.Schema, path string, scopes IncludeScopes) *gorm.DB {
 	segments := strings.Split(strings.TrimSpace(path), ".")
 	current := root
 	for i, segment := range segments {
 		rel := current.Relationships.Relations[segment]
 		if rel == nil {
-			return query.Preload(strings.Join(segments, "."))
+			_ = query.AddError(fmt.Errorf("include %q: %s: %w", path, segment, gorm.ErrUnsupportedRelation))
+			return query
 		}
 		prefix := strings.Join(segments[:i+1], ".")
-		if scope := scopes(rel.FieldSchema.Name); scope != nil {
+		if scope := scopeOf(scopes, rel); scope != nil {
 			// GORM only runs a condition of this exact func type.
 			query = query.Preload(prefix, (func(*gorm.DB) *gorm.DB)(scope))
 		} else {
@@ -651,4 +585,11 @@ func preloadEachLevel(query *gorm.DB, root *schema.Schema, path string, scopes I
 		current = rel.FieldSchema
 	}
 	return query
+}
+
+func scopeOf(scopes IncludeScopes, rel *schema.Relationship) filters.ReadScope {
+	if scopes == nil {
+		return nil
+	}
+	return scopes(rel.FieldSchema.Name)
 }

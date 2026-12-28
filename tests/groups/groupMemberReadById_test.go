@@ -30,6 +30,7 @@ func readByIDAs(t *testing.T, db *gorm.DB, path, userID string, roles ...string)
 	})
 	router.GET("/api/v1/group-members/:id", generic.GetEntity)
 	router.GET("/api/v1/class-groups/:id", generic.GetEntity)
+	router.GET("/api/v1/class-groups", generic.GetEntities)
 	recorder := httptest.NewRecorder()
 	request, err := http.NewRequest(http.MethodGet, path, nil)
 	require.NoError(t, err)
@@ -37,7 +38,10 @@ func readByIDAs(t *testing.T, db *gorm.DB, path, userID string, roles ...string)
 	return recorder
 }
 
-func TestClassAndMember_ReadByID_FollowTheListRule(t *testing.T) {
+// registerClassEntities swaps in a registry holding the class and member
+// registrations only, restored on cleanup.
+func registerClassEntities(t *testing.T) {
+	t.Helper()
 	// The member converter looks the user up; unreachable just leaves the name out.
 	casdoorsdk.InitConfig("http://localhost:0", "dummy", "dummy", "dummy", "dummy", "dummy")
 	original := ems.GlobalEntityRegistrationService
@@ -45,6 +49,10 @@ func TestClassAndMember_ReadByID_FollowTheListRule(t *testing.T) {
 	t.Cleanup(func() { ems.GlobalEntityRegistrationService = original })
 	groupRegistration.RegisterGroup(ems.GlobalEntityRegistrationService)
 	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
+}
+
+func TestClassAndMember_ReadByID_FollowTheListRule(t *testing.T) {
+	registerClassEntities(t)
 
 	db := setupGroupMemberVisibilityDB(t)
 	orgOne, orgOther, groupID := seedFixture(t, db)
