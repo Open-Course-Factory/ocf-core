@@ -89,3 +89,15 @@ func SetPathDatesInClass(db *gorm.DB, groupID, pathID uuid.UUID, dates PathDates
 	}
 	return res.Error
 }
+
+// DetachPathFromClass takes the path off the class: its labs stay assigned,
+// each on its own. The course name goes too, so the startup migration of
+// course names (MigrateCourseNamesToPaths) never brings the path back.
+func DetachPathFromClass(db *gorm.DB, groupID, pathID uuid.UUID) error {
+	res := classPathAssignments(db, groupID, pathID).
+		Updates(map[string]any{"learning_path_id": nil, "course_name": ""})
+	if res.Error == nil && res.RowsAffected == 0 {
+		return ErrPathNotInClass
+	}
+	return res.Error
+}

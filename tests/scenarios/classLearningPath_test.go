@@ -68,6 +68,7 @@ func classPathRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
 	ctrl := scenarioController.NewTeacherController(db)
 	api.POST("/teacher/groups/:groupId/learning-paths", ctrl.AssignLearningPath)
 	api.PATCH("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.SetLearningPathDates)
+	api.DELETE("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.DetachLearningPath)
 	return r
 }
 
@@ -181,4 +182,25 @@ func TestClassPath_SettingThePathsDatesSetsThemOnEveryLab(t *testing.T) {
 
 	unknown := "/teacher/groups/" + f.class.String() + "/learning-paths/" + uuid.NewString()
 	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodPatch, unknown, map[string]any{"deadline": deadline}).Code)
+}
+
+// Taking a path off a class keeps its labs assigned, each on its own now: no
+// path, and no course name the startup migration could turn back into one.
+func TestClassPath_TakingThePathOffKeepsItsLabsOnTheirOwn(t *testing.T) {
+	f := newClassPathFixture(t)
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.class).Update("course_name", "Networking").Error)
+
+	w := callTemplates(t, r, http.MethodDelete, f.pathURL(), nil)
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assignments := f.classAssignments(t)
+	require.Len(t, assignments, 2)
+	for _, a := range assignments {
+		assert.True(t, a.IsActive)
+		assert.Nil(t, a.LearningPathID)
+		assert.Empty(t, a.CourseName)
+	}
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
 }

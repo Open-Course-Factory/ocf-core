@@ -92,6 +92,24 @@ func (tc *TeacherController) SetLearningPathDates(c *gin.Context) {
 	respondClassPathError(c, services.SetPathDatesInClass(tc.db, groupID, pathID, dates))
 }
 
+// DetachLearningPath godoc
+// @Summary Take a learning path off a class
+// @Description The path's labs stay assigned to the class, each on its own, with their dates and results.
+// @Tags scenario-teacher
+// @Param groupId path string true "Group ID (UUID)"
+// @Param pathId path string true "Learning path ID (UUID)"
+// @Success 204
+// @Failure 404 {object} map[string]string
+// @Router /teacher/groups/{groupId}/learning-paths/{pathId} [delete]
+// @Security BearerAuth
+func (tc *TeacherController) DetachLearningPath(c *gin.Context) {
+	groupID, pathID, ok := parseGroupPathParams(c)
+	if !ok {
+		return
+	}
+	respondClassPathError(c, services.DetachPathFromClass(tc.db, groupID, pathID))
+}
+
 func parseGroupPathParams(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
 	groupID, err := uuid.Parse(c.Param("groupId"))
 	if err != nil {
