@@ -33,15 +33,15 @@ route GET /billing-addresses/:id login
 route PATCH /billing-addresses/:id login
 route POST /billing-addresses login
 swagger DELETE /billing-addresses/{id} bearer
-swagger DELETE /billing-addresses/{id} tags=[billing-addresses] params=[path:id] responses=[204 401 403 404] summary="Supprimer une adresse de facturation" description="Supprime une adresse de facturation"
+swagger DELETE /billing-addresses/{id} tags=[billing-addresses] params=[path:id] responses=[204 401 403 404] summary="Delete a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may call: The row's owner."
 swagger GET /billing-addresses bearer
-swagger GET /billing-addresses tags=[billing-addresses] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="Récupérer les adresses de facturation" description="Retourne les adresses de facturation de l'utilisateur connecté, ou toutes les adresses pour un administrateur"
+swagger GET /billing-addresses tags=[billing-addresses] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List billing addresses" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may read a row: The row's owner."
 swagger GET /billing-addresses/{id} bearer
-swagger GET /billing-addresses/{id} tags=[billing-addresses] params=[path:id query:include] responses=[200 401 404] summary="Récupérer une adresse de facturation" description="Retourne les détails complets d'une adresse de facturation spécifique"
+swagger GET /billing-addresses/{id} tags=[billing-addresses] params=[path:id query:include] responses=[200 401 404] summary="Get a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may read a row: The row's owner."
 swagger PATCH /billing-addresses/{id} bearer
-swagger PATCH /billing-addresses/{id} tags=[billing-addresses] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour une adresse de facturation" description="Modifie une adresse de facturation existante"
+swagger PATCH /billing-addresses/{id} tags=[billing-addresses] params=[path:id] responses=[204 400 401 403 404] summary="Edit a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may call: The row's owner."
 swagger POST /billing-addresses bearer
-swagger POST /billing-addresses tags=[billing-addresses] params=[] responses=[201 400 401 403] summary="Créer une adresse de facturation" description="Crée une nouvelle adresse de facturation"
+swagger POST /billing-addresses tags=[billing-addresses] params=[] responses=[201 400 401 403] summary="Create a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may call: Any logged-in user, recorded as the row's owner."
 == Challenge
 action GET /api/v1/challenges/:id/weekly-mail-preview role=administrator access={"type":"admin_only"}
 action POST /api/v1/challenges/:id/weekly-mail-test role=administrator access={"type":"admin_only"}
@@ -304,15 +304,15 @@ route GET /features/:id identify
 route PATCH /features/:id login
 route POST /features login
 swagger DELETE /features/{id} bearer
-swagger DELETE /features/{id} tags=[features] params=[path:id] responses=[204 401 403 404] summary="Delete a feature flag" description="Deletes a feature flag (admin only)"
+swagger DELETE /features/{id} tags=[features] params=[path:id] responses=[204 401 403 404] summary="Delete a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may call: Platform administrators only."
 swagger GET /features open
-swagger GET /features tags=[features] params=[query:include query:page query:size query:cursor query:limit] responses=[200] summary="Get all feature flags" description="Returns all feature flags (course_conception, labs, terminals, etc.)"
+swagger GET /features tags=[features] params=[query:include query:page query:size query:cursor query:limit] responses=[200] summary="List features" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may read a row: Anyone, without logging in."
 swagger GET /features/{id} open
-swagger GET /features/{id} tags=[features] params=[path:id query:include] responses=[200 404] summary="Get a feature flag by ID" description="Returns a specific feature flag"
+swagger GET /features/{id} tags=[features] params=[path:id query:include] responses=[200 404] summary="Get a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may read a row: Anyone, without logging in."
 swagger PATCH /features/{id} bearer
-swagger PATCH /features/{id} tags=[features] params=[path:id] responses=[204 400 401 403 404] summary="Update a feature flag" description="Updates a feature flag (e.g., enable/disable course_conception)"
+swagger PATCH /features/{id} tags=[features] params=[path:id] responses=[204 400 401 403 404] summary="Edit a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may call: Platform administrators only."
 swagger POST /features bearer
-swagger POST /features tags=[features] params=[] responses=[201 400 401 403] summary="Create a new feature flag" description="Creates a new feature flag (admin only)"
+swagger POST /features tags=[features] params=[] responses=[201 400 401 403] summary="Create a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may call: Platform administrators only."
 == Generation
 hook before_create generation_course_required
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
@@ -439,15 +439,15 @@ route GET /lab-tags/:id login
 route PATCH /lab-tags/:id login
 route POST /lab-tags login
 swagger DELETE /lab-tags/{id} bearer
-swagger DELETE /lab-tags/{id} tags=[lab-tags] params=[path:id] responses=[204 401 403 404] summary="Delete a lab tag" description="Refused while a lab carries it"
+swagger DELETE /lab-tags/{id} tags=[lab-tags] params=[path:id] responses=[204 401 403 404] summary="Delete a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may call: Platform administrators only.\n\nRefused while a lab carries it."
 swagger GET /lab-tags bearer
-swagger GET /lab-tags tags=[lab-tags] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List lab tags" description="The tags a lab may carry, with their French and English names and their colour"
+swagger GET /lab-tags tags=[lab-tags] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List lab tags" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may read a row: Any logged-in user."
 swagger GET /lab-tags/{id} bearer
-swagger GET /lab-tags/{id} tags=[lab-tags] params=[path:id query:include] responses=[200 401 404] summary="Get a lab tag" description="Who may read a row: Any logged-in user."
+swagger GET /lab-tags/{id} tags=[lab-tags] params=[path:id query:include] responses=[200 401 404] summary="Get a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may read a row: Any logged-in user."
 swagger PATCH /lab-tags/{id} bearer
-swagger PATCH /lab-tags/{id} tags=[lab-tags] params=[path:id] responses=[204 400 401 403 404] summary="Edit a lab tag" description="Its key never changes"
+swagger PATCH /lab-tags/{id} tags=[lab-tags] params=[path:id] responses=[204 400 401 403 404] summary="Edit a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may call: Platform administrators only.\n\nIts key never changes."
 swagger POST /lab-tags bearer
-swagger POST /lab-tags tags=[lab-tags] params=[] responses=[201 400 401 403] summary="Create a lab tag" description="A slug key, French and English names, a colour of the palette (green, blue, violet, teal, yellow, rose, magenta, navy)"
+swagger POST /lab-tags tags=[lab-tags] params=[] responses=[201 400 401 403] summary="Create a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may call: Platform administrators only.\n\nA slug key, French and English names, a colour of the palette (green, blue, violet, teal, yellow, rose, magenta, navy)."
 == LocalMachineRelay
 casbin admin /api/v1/local-machine-relays (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/local-machine-relays/:id (GET|POST|PATCH|DELETE)
@@ -598,15 +598,15 @@ route GET /machine-templates/:id login
 route PATCH /machine-templates/:id login
 route POST /machine-templates login
 swagger DELETE /machine-templates/{id} bearer
-swagger DELETE /machine-templates/{id} tags=[machine-templates] params=[path:id] responses=[204 401 403 404] summary="Delete a machine template" description="Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. Refused while a lab runs on it"
+swagger DELETE /machine-templates/{id} tags=[machine-templates] params=[path:id] responses=[204 401 403 404] summary="Delete a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may call: ((not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on)), and for a lab's own template, one who may edit its labs), and (not (Rows whose LabOwned is set) or manager or above in the row's organization).\n\nRefused while a lab runs on it."
 swagger GET /machine-templates bearer
-swagger GET /machine-templates tags=[machine-templates] params=[query:include query:page query:size query:cursor query:limit query:for_lab query:unused] responses=[200 401] summary="List machine templates" description="The templates of the organizations where the caller authors labs, and public ones; a reader who authors no labs gets public ones without setup_script and builds."
+swagger GET /machine-templates tags=[machine-templates] params=[query:include query:page query:size query:cursor query:limit query:for_lab query:unused] responses=[200 401] summary="List machine templates" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may read a row: Any logged-in user, and (Rows whose IsPublic is set or teacher or above in the row's organization).\n\nA reader who authors no labs in the template's organization (any organization, for a public one) gets it without setup_script and builds."
 swagger GET /machine-templates/{id} bearer
-swagger GET /machine-templates/{id} tags=[machine-templates] params=[path:id query:include] responses=[200 401 404] summary="Get a machine template" description="One template the caller may read, without setup_script and builds for a reader who authors no labs in its organization (any organization, for a public one)"
+swagger GET /machine-templates/{id} tags=[machine-templates] params=[path:id query:include] responses=[200 401 404] summary="Get a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may read a row: Any logged-in user, and (Rows whose IsPublic is set or teacher or above in the row's organization).\n\nA reader who authors no labs in the template's organization (any organization, for a public one) gets it without setup_script and builds."
 swagger PATCH /machine-templates/{id} bearer
-swagger PATCH /machine-templates/{id} tags=[machine-templates] params=[path:id] responses=[204 400 401 403 404] summary="Edit a machine template" description="Teacher+ of the template's organization whose plan allows templates; a public template, administrators only. A template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator, except on a lab's own template (lab_owned), which runs under that lab only (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images."
+swagger PATCH /machine-templates/{id} tags=[machine-templates] params=[path:id] responses=[204 400 401 403 404] summary="Edit a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may call: (not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on)), and for a lab's own template, one who may edit its labs.\n\nA template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator, except on a lab's own template (lab_owned), which runs under that lab only (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images."
 swagger POST /machine-templates bearer
-swagger POST /machine-templates tags=[machine-templates] params=[] responses=[201 400 401 403] summary="Create a machine template" description="Teacher+ of organization_id whose plan allows templates, while they are switched on; a public template, or one of no organization, administrators only. POST /organizations/{id}/machine-templates does the same, with the organization from its path"
+swagger POST /machine-templates tags=[machine-templates] params=[] responses=[201 400 401 403] summary="Create a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may call: not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on).\n\nPOST /organizations/{id}/machine-templates does the same, with the organization from its path."
 == MachineTemplateBoot
 casbin admin /api/v1/machine-template-boots (GET)
 casbin admin /api/v1/machine-template-boots/:id (GET)
@@ -657,15 +657,15 @@ route GET /machine-template-categories/:id login
 route PATCH /machine-template-categories/:id login
 route POST /machine-template-categories login
 swagger DELETE /machine-template-categories/{id} bearer
-swagger DELETE /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id] responses=[204 401 403 404] summary="Delete a machine template category" description="Its templates keep no category"
+swagger DELETE /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id] responses=[204 401 403 404] summary="Delete a machine template category" description="The categories the template library is filed under.\n\nWho may call: Platform administrators only.\n\nIts templates keep no category."
 swagger GET /machine-template-categories bearer
-swagger GET /machine-template-categories tags=[machine-template-categories] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List machine template categories" description="The categories the template library is filed under"
+swagger GET /machine-template-categories tags=[machine-template-categories] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List machine template categories" description="The categories the template library is filed under.\n\nWho may read a row: Any logged-in user."
 swagger GET /machine-template-categories/{id} bearer
-swagger GET /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id query:include] responses=[200 401 404] summary="Get a machine template category" description="Who may read a row: Any logged-in user."
+swagger GET /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id query:include] responses=[200 401 404] summary="Get a machine template category" description="The categories the template library is filed under.\n\nWho may read a row: Any logged-in user."
 swagger PATCH /machine-template-categories/{id} bearer
-swagger PATCH /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id] responses=[204 400 401 403 404] summary="Edit a machine template category" description="Who may call: Platform administrators only."
+swagger PATCH /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id] responses=[204 400 401 403 404] summary="Edit a machine template category" description="The categories the template library is filed under.\n\nWho may call: Platform administrators only."
 swagger POST /machine-template-categories bearer
-swagger POST /machine-template-categories tags=[machine-template-categories] params=[] responses=[201 400 401 403] summary="Create a machine template category" description="Name required, at most 40 characters"
+swagger POST /machine-template-categories tags=[machine-template-categories] params=[] responses=[201 400 401 403] summary="Create a machine template category" description="The categories the template library is filed under.\n\nWho may call: Platform administrators only.\n\nName required, at most 40 characters."
 == Organization
 casbin admin /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
@@ -1510,15 +1510,15 @@ route GET /ssh-keys/:id login
 route PATCH /ssh-keys/:id login
 route POST /ssh-keys login
 swagger DELETE /ssh-keys/{id} bearer
-swagger DELETE /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 401 403 404] summary="Delete SSH Key" description="Deletes an SSH key from the database"
+swagger DELETE /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 401 403 404] summary="Delete an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may call: Platform administrators only."
 swagger GET /ssh-keys bearer
-swagger GET /ssh-keys tags=[ssh-keys] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="Get SSH Keys" description="Retrieves all available SSH keys"
+swagger GET /ssh-keys tags=[ssh-keys] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List SSH keys" description="A named SSH private key, stored encrypted.\n\nWho may read a row: The row's owner."
 swagger GET /ssh-keys/{id} bearer
-swagger GET /ssh-keys/{id} tags=[ssh-keys] params=[path:id query:include] responses=[200 401 404] summary="Get a ssh key" description="Who may read a row: The row's owner."
+swagger GET /ssh-keys/{id} tags=[ssh-keys] params=[path:id query:include] responses=[200 401 404] summary="Get an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may read a row: The row's owner."
 swagger PATCH /ssh-keys/{id} bearer
-swagger PATCH /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 400 401 403 404] summary="Update SSH Key" description="Updates an SSH key in the database"
+swagger PATCH /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 400 401 403 404] summary="Edit an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may call: Platform administrators only."
 swagger POST /ssh-keys bearer
-swagger POST /ssh-keys tags=[ssh-keys] params=[] responses=[201 400 401 403] summary="Create SSH Key" description="Adds a new SSH key to the database"
+swagger POST /ssh-keys tags=[ssh-keys] params=[] responses=[201 400 401 403] summary="Create an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may call: Platform administrators only."
 == SubscriptionPlan
 casbin admin /api/v1/subscription-plans (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/subscription-plans/:id (GET|POST|DELETE|PATCH)

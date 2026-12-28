@@ -18,35 +18,7 @@ func RegisterFeature(service *ems.EntityRegistrationService) {
 				Read:  rules.Public(),
 				Write: rules.AdminOnly(),
 			},
-			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
-				Tag:        "features",
-				EntityName: "Feature",
-				GetAll: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Get all feature flags",
-					Description: "Returns all feature flags (course_conception, labs, terminals, etc.)",
-					Tags:        []string{"features"},
-				},
-				GetOne: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Get a feature flag by ID",
-					Description: "Returns a specific feature flag",
-					Tags:        []string{"features"},
-				},
-				Create: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Create a new feature flag",
-					Description: "Creates a new feature flag (admin only)",
-					Tags:        []string{"features"},
-				},
-				Update: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Update a feature flag",
-					Description: "Updates a feature flag (e.g., enable/disable course_conception)",
-					Tags:        []string{"features"},
-				},
-				Delete: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Delete a feature flag",
-					Description: "Deletes a feature flag (admin only)",
-					Tags:        []string{"features"},
-				},
-			},
+			Doc: "A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.",
 		},
 	)
 }

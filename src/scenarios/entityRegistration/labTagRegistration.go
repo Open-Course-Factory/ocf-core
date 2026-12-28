@@ -23,14 +23,11 @@ func RegisterLabTag(service *ems.EntityRegistrationService) {
 				Read:  rules.AnyMember(),
 				Write: rules.AdminOnly(),
 			},
-			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
-				Tag:        "lab-tags",
-				EntityName: "LabTag",
-				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List lab tags", Description: "The tags a lab may carry, with their French and English names and their colour", Tags: []string{"lab-tags"}, Security: true},
-				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a lab tag", Tags: []string{"lab-tags"}, Security: true},
-				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a lab tag", Description: "A slug key, French and English names, a colour of the palette (green, blue, violet, teal, yellow, rose, magenta, navy)", Tags: []string{"lab-tags"}, Security: true},
-				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a lab tag", Description: "Its key never changes", Tags: []string{"lab-tags"}, Security: true},
-				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a lab tag", Description: "Refused while a lab carries it", Tags: []string{"lab-tags"}, Security: true},
+			Doc: "The tags a lab may carry, with their French and English names and their colour.",
+			Notes: entityManagementInterfaces.OperationNotes{
+				Create: "A slug key, French and English names, a colour of the palette (green, blue, violet, teal, yellow, rose, magenta, navy).",
+				Update: "Its key never changes.",
+				Delete: "Refused while a lab carries it.",
 			},
 		},
 	)
