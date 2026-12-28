@@ -22,6 +22,7 @@ import (
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
+	entityManagementController "soli/formations/src/entityManagement/routes"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
@@ -69,6 +70,7 @@ func classPathRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
 	api.POST("/teacher/groups/:groupId/learning-paths", ctrl.AssignLearningPath)
 	api.PATCH("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.SetLearningPathDates)
 	api.DELETE("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.DetachLearningPath)
+	api.PATCH("/scenario-assignments/:id", entityManagementController.NewGenericController(db, nil).EditEntity)
 	return r
 }
 
@@ -203,4 +205,24 @@ func TestClassPath_TakingThePathOffKeepsItsLabsOnTheirOwn(t *testing.T) {
 		assert.Empty(t, a.CourseName)
 	}
 	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
+}
+
+// A lab in a path takes the path's dates: its own date edit is refused, with
+// the way to set them. Its other fields, and a lab on its own, edit as before.
+func TestClassPath_ALabInAPathRefusesItsOwnDateEdit(t *testing.T) {
+	f := newClassPathFixture(t)
+	single := createTestScenarioForOrg(t, f.db, f.school, "single-lab")
+	alone := createScenarioAssignment(t, f.db, single.ID, &f.class, nil, "group")
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+	inPath := f.classAssignments(t)[f.first.ID]
+	deadline := time.Now().Add(72 * time.Hour)
+
+	w := callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+inPath.ID.String(), map[string]any{"deadline": deadline})
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "learning path")
+	w = callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+inPath.ID.String(), map[string]any{"is_active": false})
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	w = callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+alone.ID.String(), map[string]any{"deadline": deadline})
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }

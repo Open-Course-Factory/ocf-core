@@ -912,6 +912,7 @@ hook before_create scenario_assignment_authorization
 hook before_create scenario_assignment_backend
 hook before_create scenario_assignment_course
 hook before_delete scenario_assignment_authorization
+hook before_update path_assignment_dates
 hook before_update scenario_assignment_authorization
 hook before_update scenario_assignment_backend
 hook before_update scenario_assignment_course
