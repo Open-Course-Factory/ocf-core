@@ -287,6 +287,9 @@ func (s *userDeletionService) cascadeOCFData(tx *gorm.DB, userID string) error {
 	if err := s.deleteScenarioSessions(tx, userID); err != nil {
 		return err
 	}
+	if err := s.deleteLearningPathFollows(tx, userID); err != nil {
+		return err
+	}
 	if err := s.removeMemberships(tx, userID); err != nil {
 		return err
 	}
@@ -416,6 +419,15 @@ func (s *userDeletionService) deleteScenarioSessions(tx *gorm.DB, userID string)
 	}
 	if err := tx.Where("id IN ?", sessionIDs).Delete(&scenarioModels.ScenarioSession{}).Error; err != nil {
 		return fmt.Errorf("failed to delete scenario sessions: %w", err)
+	}
+	return nil
+}
+
+// deleteLearningPathFollows erases the paths the user follows, the
+// unfollowed ones included: which paths a person followed is theirs.
+func (s *userDeletionService) deleteLearningPathFollows(tx *gorm.DB, userID string) error {
+	if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&scenarioModels.LearningPathFollow{}).Error; err != nil {
+		return fmt.Errorf("failed to delete learning path follows: %w", err)
 	}
 	return nil
 }

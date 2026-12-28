@@ -207,6 +207,7 @@ func newOffboardingDB(t *testing.T) *gorm.DB {
 		&scenarioModels.ScenarioStepProgress{},
 		&scenarioModels.ScenarioFlag{},
 		&scenarioModels.ScenarioAssignment{},
+		&scenarioModels.LearningPathFollow{},
 		&scenarioModels.ParticipationArchive{},
 	))
 	return db

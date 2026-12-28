@@ -125,6 +125,7 @@ func setupDeleteMyAccountDB(t *testing.T) *gorm.DB {
 		&scenarioModels.ScenarioStepProgress{},
 		&scenarioModels.ScenarioFlag{},
 		&scenarioModels.ScenarioAssignment{},
+		&scenarioModels.LearningPathFollow{},
 		&organizationModels.Organization{},
 		&organizationModels.OrganizationMember{},
 		&groupModels.ClassGroup{},
