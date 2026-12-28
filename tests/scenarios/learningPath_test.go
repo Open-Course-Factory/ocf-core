@@ -266,3 +266,17 @@ func TestLearningPathEdit_CheckedAsThePathItLeaves(t *testing.T) {
 	assert.True(t, saved.LockedOrder)
 	assert.Equal(t, []uuid.UUID{public.ID}, saved.ScenarioIDs)
 }
+
+// A path holds at most MaxLabsOnPath labs: a longer one is a catalogue.
+func TestLearningPathWrite_TooManyLabsRefused(t *testing.T) {
+	db := freshTestDB(t)
+	admin := learningPathRouter(t, db, "platform-admin", asAdministrator)
+	labs := make([]uuid.UUID, models.MaxLabsOnPath+1)
+	for i := range labs {
+		labs[i] = uuid.New()
+	}
+
+	w := callTemplates(t, admin, http.MethodPost, "/learning-paths", map[string]any{"title": "Everything", "scenario_ids": labs})
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "at most")
+}

@@ -1,6 +1,7 @@
 package scenarioHooks
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -37,7 +38,7 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	if err := labTwiceOnPath(path); err != nil {
+	if err := cmp.Or(tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
 		return err
 	}
 	return h.labReadersWouldNotGet(path)
@@ -75,6 +76,13 @@ func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.Le
 		}
 	}
 	return &path, nil
+}
+
+func tooManyLabsOnPath(path *models.LearningPath) error {
+	if len(path.ScenarioIDs) > models.MaxLabsOnPath {
+		return entityErrors.NewValidationError("scenario_ids", fmt.Sprintf("scenario_ids: at most %d labs on a path", models.MaxLabsOnPath))
+	}
+	return nil
 }
 
 // labTwiceOnPath refuses a path that names a lab twice: its rank would not
