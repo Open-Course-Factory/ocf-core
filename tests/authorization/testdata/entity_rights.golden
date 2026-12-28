@@ -404,6 +404,7 @@ casbin trainer /api/v1/learning-paths (GET)
 casbin trainer /api/v1/learning-paths/:id (GET)
 casbin user /api/v1/learning-paths (GET)
 casbin user /api/v1/learning-paths/:id (GET)
+computed declared
 hook before_archive LearningPathRuleHook
 hook before_create LearningPathRuleHook
 hook before_create learning_path_save

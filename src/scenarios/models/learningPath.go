@@ -1,6 +1,8 @@
 package models
 
 import (
+	"slices"
+
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
 	"github.com/google/uuid"
@@ -41,4 +43,33 @@ func (p *LearningPath) BeforeSave(tx *gorm.DB) error {
 		tx.Statement.SetColumn("is_public", false, true)
 	}
 	return nil
+}
+
+// LabsOnPath is the one answer to "which labs of this path does a reader get":
+// its labs in order, less those that no longer resolve. A lab deleted or
+// archived drops out; on a public path, so does a lab no longer in the public
+// catalogue. The stored list keeps them, so a lab brought back returns.
+func LabsOnPath(db *gorm.DB, path *LearningPath) ([]uuid.UUID, error) {
+	if len(path.ScenarioIDs) == 0 {
+		return []uuid.UUID{}, nil
+	}
+	resolving := NotArchived(db.Model(&Scenario{}))
+	if path.IsPublic {
+		resolving = PublicCatalogue(db.Model(&Scenario{}))
+	}
+	var found []uuid.UUID
+	if err := resolving.Where("scenarios.id IN ?", path.ScenarioIDs).Pluck("scenarios.id", &found).Error; err != nil {
+		return nil, err
+	}
+	return keepInPathOrder(path.ScenarioIDs, found), nil
+}
+
+func keepInPathOrder(ordered, kept []uuid.UUID) []uuid.UUID {
+	labs := make([]uuid.UUID, 0, len(kept))
+	for _, id := range ordered {
+		if slices.Contains(kept, id) {
+			labs = append(labs, id)
+		}
+	}
+	return labs
 }

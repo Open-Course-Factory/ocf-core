@@ -3,11 +3,14 @@ package scenarioRegistration
 import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+
+	"github.com/gin-gonic/gin"
 )
 
 // RegisterLearningPath lets platform administrators publish learning paths
@@ -21,6 +24,7 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.LearningPath, dto.CreateLearningPathInput, dto.EditLearningPathInput, dto.LearningPathOutput]{
 				DtoToMap: entityManagementInterfaces.DefaultDtoToMap[dto.EditLearningPathInput, models.LearningPath](),
 			},
+			Computed: labsStillOnPaths,
 			Access: &access.EntityAccess{
 				Read:  scenarioHooks.LearningPathReaders,
 				Write: rules.AdminOnly(),
@@ -36,4 +40,17 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
+}
+
+// labsStillOnPaths leaves on each path read only the labs that still resolve.
+// ponytail: one query per path of the page; batch them if pages grow large.
+func labsStillOnPaths(_ *gin.Context, items []*dto.LearningPathOutput) error {
+	for _, item := range items {
+		labs, err := models.LabsOnPath(sqldb.DB, &models.LearningPath{IsPublic: item.IsPublic, ScenarioIDs: item.ScenarioIDs})
+		if err != nil {
+			return err
+		}
+		item.ScenarioIDs = labs
+	}
+	return nil
 }

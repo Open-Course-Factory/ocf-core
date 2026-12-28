@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -157,4 +158,27 @@ func TestLearningPathRead_OrganizationPathsStayInTheirOrganization(t *testing.T)
 	assert.Equal(t, []string{"School path"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "school-learner", asMember))))
 	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "other-learner", asMember)))
 	assert.ElementsMatch(t, []string{"School path", "School draft"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "school-owner", asMember))))
+}
+
+// A public path lists only the labs still in the public catalogue, in its
+// order: a lab made private, archived or deleted drops out of it.
+func TestLearningPathRead_DropsTheLabsThatLeftThePublicCatalogue(t *testing.T) {
+	db := freshTestDB(t)
+	first, private, archived, deleted, last := publicLab(t, db, "first"), publicLab(t, db, "private"), publicLab(t, db, "archived"), publicLab(t, db, "deleted"), publicLab(t, db, "last")
+	path := seedLearningPath(t, db, models.LearningPath{Title: "Linux basics", IsPublic: true,
+		ScenarioIDs: []uuid.UUID{last.ID, private.ID, archived.ID, deleted.ID, first.ID}})
+	require.NoError(t, db.Model(&private).Update("is_public", false).Error)
+	require.NoError(t, db.Model(&archived).Update("archived_at", time.Now()).Error)
+	require.NoError(t, db.Delete(&deleted).Error)
+	subscribeToPathsPlan(t, db, "solo-learner", true)
+	r := learningPathRouter(t, db, "solo-learner", asMember)
+
+	listed := listedPaths(t, r)
+	require.Len(t, listed, 1)
+	assert.Equal(t, []uuid.UUID{last.ID, first.ID}, listed[0].ScenarioIDs)
+	w := callTemplates(t, r, http.MethodGet, "/learning-paths/"+path.ID.String(), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var one listedPath
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &one))
+	assert.Equal(t, []uuid.UUID{last.ID, first.ID}, one.ScenarioIDs)
 }
