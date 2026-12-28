@@ -303,7 +303,7 @@ func (s *ChallengeSubscriptions) Confirm(token string) (*dto.ChallengeSubscriber
 // meanwhile keeps nothing.
 func keepRunResult(tx *gorm.DB, subscriberID, runID uuid.UUID) (number int, kept bool, err error) {
 	var run models.ScenarioSession
-	if err := tx.Where("id = ? AND status = ?", runID, "completed").First(&run).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := tx.Scopes(models.CompletedRuns).Where("id = ?", runID).First(&run).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, false, nil
 	} else if err != nil {
 		return 0, false, err
