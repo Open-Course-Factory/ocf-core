@@ -36,7 +36,7 @@ var OpenSessionStatuses = []string{"active", "in_progress", "provisioning", "set
 
 // CompletedRuns is the one definition of a lab completed by its learner: a
 // completed run that is not a preview. The trainer dashboards count the same
-// in raw SQL aggregates (teacherGroupsService, teacherDashboardService).
+// in a raw SQL aggregate (TeacherDashboardService.assignmentsProgressByGroup).
 func CompletedRuns(q *gorm.DB) *gorm.DB {
 	return q.Where("scenario_sessions.status = ? AND scenario_sessions.is_preview = ?", "completed", false)
 }

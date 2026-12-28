@@ -509,6 +509,8 @@ func (s *TeacherDashboardService) assignmentsProgressByGroup(groupIDs []uuid.UUI
 		return map[uuid.UUID][]scenarioProgressRow{}, nil
 	}
 	var rows []scenarioProgressRow
+	// Its completed counts restate models.CompletedRuns (completed, not a
+	// preview), which an aggregate cannot take as a scope.
 	// Raw SQL cannot take groupModels.LearnerRoleScope, so the role list itself
 	// is bound from groupModels.LearnerRoles — still one definition of who counts
 	// as an apprenant, only the `IN` spelled locally.
