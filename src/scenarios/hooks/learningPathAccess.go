@@ -33,10 +33,11 @@ var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 // path, or one of no organization, is the platform's: administrators only.
 var LearningPathAuthors = rules.AllOf(rules.Not(rules.Flag("IsPublic")), authorsInPathOrganization{})
 
-// LearningPathManagers edit and delete a path: its author while they teach in
-// its organization, or a manager of it.
+// LearningPathManagers edit and delete a path: its author while they may
+// write the organization's paths (CanWriteLearningPathsIn: an edit reaches its
+// classes), or a manager of it.
 var LearningPathManagers = rules.AnyOf(
-	authorTeachingInPathOrganization,
+	rules.AllOf(rules.Owner("CreatedByID"), authorsInPathOrganization{}),
 	rules.OrgRoleAtLeast("OrganizationID", access.RoleManager),
 )
 
@@ -134,7 +135,7 @@ func (teachesInPathOrganization) AllowsIn(db *gorm.DB, caller access.Caller, row
 }
 
 // authorsInPathOrganization admits, on a path of an organization, a caller
-// who teaches there with a plan that runs classrooms. It only guards creates,
+// who may write its paths (CanWriteLearningPathsIn). It only guards writes,
 // so it scopes no list.
 type authorsInPathOrganization struct{}
 

@@ -375,3 +375,17 @@ func TestLearningPathLabs_ThePickerAdmitsExactlyWhoMayCreate(t *testing.T) {
 		assert.Equal(t, writes, created.Code == http.StatusCreated, "%s on create: %s", user, created.Body.String())
 	}
 }
+
+// An edit reaches classes, so its author edits a path only while they may
+// write the organization's paths: one whose plan no longer runs classrooms
+// neither edits nor deletes it.
+func TestLearningPathAuthoring_AnAuthorWhosePlanLapsedNoLongerEdits(t *testing.T) {
+	f := newSchoolFixture(t)
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.school,
+		CreatedByID: "unplanned-teacher", ScenarioIDs: []uuid.UUID{f.lab.ID}})
+	r := learningPathRouter(t, f.db, "unplanned-teacher", asMember)
+	at := "/learning-paths/" + path.ID.String()
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, at, map[string]any{"title": "Mine"}).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, at, nil).Code)
+}
