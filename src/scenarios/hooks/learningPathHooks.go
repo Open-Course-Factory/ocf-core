@@ -1,6 +1,7 @@
 package scenarioHooks
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -18,7 +19,7 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 	return []hooks.Hook{
 		&learningPathSaveHook{db: db, BaseHook: hooks.BaseHook{
 			Name: "learning_path_save", EntityName: "LearningPath", Enabled: true, Priority: 20,
-			HookTypes: []hooks.HookType{hooks.BeforeCreate},
+			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
 	}
 }
@@ -29,15 +30,51 @@ type learningPathSaveHook struct {
 }
 
 func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
-	path, ok := ctx.NewEntity.(*models.LearningPath)
-	if !ok {
-		return fmt.Errorf("learning path: unexpected %T", ctx.NewEntity)
+	if created, ok := ctx.NewEntity.(*models.LearningPath); ok {
+		created.CreatedByID = ctx.UserID
 	}
-	path.CreatedByID = ctx.UserID
+	path, err := pathAsSaved(ctx)
+	if err != nil {
+		return err
+	}
 	if err := labTwiceOnPath(path); err != nil {
 		return err
 	}
 	return h.labReadersWouldNotGet(path)
+}
+
+// pathAsSaved is the path a write leaves: the new one, or the loaded one with
+// an edit's labs and publicity applied, so publishing a draft checks the labs
+// it already holds.
+func pathAsSaved(ctx *hooks.HookContext) (*models.LearningPath, error) {
+	switch entity := ctx.NewEntity.(type) {
+	case *models.LearningPath:
+		return entity, nil
+	case map[string]any:
+		old, ok := ctx.OldEntity.(*models.LearningPath)
+		if !ok {
+			return nil, fmt.Errorf("learning path edit: unexpected %T", ctx.OldEntity)
+		}
+		return pathAfterEdit(*old, entity)
+	}
+	return nil, fmt.Errorf("learning path: unexpected %T", ctx.NewEntity)
+}
+
+// pathAfterEdit applies the two columns the checks read. The generic edit
+// JSON-encodes scenario_ids before the hooks run (serializer:json).
+func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.LearningPath, error) {
+	if public, sent := updates["is_public"].(bool); sent {
+		path.IsPublic = public && path.OrganizationID == nil
+	}
+	switch labs := updates["scenario_ids"].(type) {
+	case []uuid.UUID:
+		path.ScenarioIDs = labs
+	case string:
+		if err := json.Unmarshal([]byte(labs), &path.ScenarioIDs); err != nil {
+			return nil, entityErrors.NewValidationError("scenario_ids", "scenario_ids: not a list of lab ids")
+		}
+	}
+	return &path, nil
 }
 
 // labTwiceOnPath refuses a path that names a lab twice: its rank would not

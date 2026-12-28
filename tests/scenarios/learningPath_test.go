@@ -239,3 +239,30 @@ func TestLearningPathWrite_PublicPathRefusesLabsOutsideThePublicCatalogue(t *tes
 	w := callTemplates(t, admin, http.MethodPost, "/learning-paths", map[string]any{"title": "Draft", "scenario_ids": []uuid.UUID{public.ID, private.ID}})
 	assert.Equal(t, http.StatusCreated, w.Code, "a path that is not public may hold a private lab: %s", w.Body.String())
 }
+
+// An edit is checked as the path it leaves: making a path public checks the
+// labs it already holds, and new labs on a public path are checked too.
+func TestLearningPathEdit_CheckedAsThePathItLeaves(t *testing.T) {
+	db := freshTestDB(t)
+	public := publicLab(t, db, "public")
+	private := publicLab(t, db, "private")
+	require.NoError(t, db.Model(&private).Update("is_public", false).Error)
+	draft := seedLearningPath(t, db, models.LearningPath{Title: "Draft", ScenarioIDs: []uuid.UUID{public.ID, private.ID}})
+	published := seedLearningPath(t, db, models.LearningPath{Title: "Published", IsPublic: true, ScenarioIDs: []uuid.UUID{public.ID}})
+	admin := learningPathRouter(t, db, "platform-admin", asAdministrator)
+
+	w := callTemplates(t, admin, http.MethodPatch, "/learning-paths/"+draft.ID.String(), map[string]any{"is_public": true})
+	assert.Equal(t, http.StatusBadRequest, w.Code, "a draft holding a private lab stays unpublished: %s", w.Body.String())
+	w = callTemplates(t, admin, http.MethodPatch, "/learning-paths/"+published.ID.String(), map[string]any{"scenario_ids": []uuid.UUID{public.ID, private.ID}})
+	assert.Equal(t, http.StatusBadRequest, w.Code, "a public path takes no private lab: %s", w.Body.String())
+	w = callTemplates(t, admin, http.MethodPatch, "/learning-paths/"+published.ID.String(), map[string]any{"scenario_ids": []uuid.UUID{public.ID, public.ID}})
+	assert.Equal(t, http.StatusBadRequest, w.Code, "nor a lab twice: %s", w.Body.String())
+
+	w = callTemplates(t, admin, http.MethodPatch, "/learning-paths/"+published.ID.String(), map[string]any{"title": "Renamed", "locked_order": true})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var saved models.LearningPath
+	require.NoError(t, db.First(&saved, "id = ?", published.ID).Error)
+	assert.Equal(t, "Renamed", saved.Title)
+	assert.True(t, saved.LockedOrder)
+	assert.Equal(t, []uuid.UUID{public.ID}, saved.ScenarioIDs)
+}

@@ -411,6 +411,7 @@ hook before_create learning_path_save
 hook before_delete LearningPathRuleHook
 hook before_unarchive LearningPathRuleHook
 hook before_update LearningPathRuleHook
+hook before_update learning_path_save
 page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"org_role","field":"OrganizationID","min_role":"member","description":"Any logged-in user, and ((Rows whose IsPublic is set, and with a plan that follows learning paths) or (Rows whose SharedInOrg is set, and member or above in the row's organization) or The row's owner)"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
 read-scope rule:{"type":"org_role","field":"OrganizationID","min_role":"member","description":"Any logged-in user, and ((Rows whose IsPublic is set, and with a plan that follows learning paths) or (Rows whose SharedInOrg is set, and member or above in the row's organization) or The row's owner)"}
 redactor none
