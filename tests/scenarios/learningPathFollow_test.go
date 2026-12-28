@@ -136,3 +136,20 @@ func TestLearningPathFollow_OnlyAReadablePath(t *testing.T) {
 	require.NoError(t, db.Model(&models.LearningPathFollow{}).Count(&count).Error)
 	assert.Zero(t, count)
 }
+
+// A follow is its member's: another member neither lists, reads nor deletes it.
+func TestLearningPathFollow_SomeoneElsesStaysTheirs(t *testing.T) {
+	db := freshTestDB(t)
+	path := seedLearningPath(t, db, models.LearningPath{Title: "Linux basics", IsPublic: true})
+	subscribeToPathsPlan(t, db, "solo-learner", true)
+	subscribeToPathsPlan(t, db, "other-learner", true)
+	code, followID := follow(t, followRouter(t, db, "solo-learner", asMember), path.ID)
+	require.Equal(t, http.StatusCreated, code)
+	other := followRouter(t, db, "other-learner", asMember)
+
+	assert.Empty(t, followedPathIDs(t, other))
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, other, http.MethodGet, "/learning-path-follows/"+followID.String(), nil).Code)
+	assert.NotEqual(t, http.StatusNoContent, callTemplates(t, other, http.MethodDelete, "/learning-path-follows/"+followID.String(), nil).Code)
+	var kept models.LearningPathFollow
+	require.NoError(t, db.First(&kept, "id = ?", followID).Error, "the follow is still there")
+}
