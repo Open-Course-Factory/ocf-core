@@ -41,7 +41,7 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	if err := pathTitleProblem(path.Title); err != nil {
+	if err := cmp.Or(pathTitleProblem(path.Title), pathDescriptionTooLong(path.Description)); err != nil {
 		return err
 	}
 	if !savesLabsOrPublicity(ctx.NewEntity, ctx.OldEntity) {
@@ -102,6 +102,9 @@ func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.Le
 	if title, sent := updates["title"].(string); sent {
 		path.Title = title
 	}
+	if description, sent := updates["description"].(string); sent {
+		path.Description = description
+	}
 	if public, sent := updates["is_public"].(bool); sent {
 		path.IsPublic = public
 	}
@@ -128,6 +131,14 @@ func pathTitleProblem(title string) error {
 	}
 	if utf8.RuneCountInString(title) > models.MaxLearningPathTitleLength {
 		return entityErrors.NewValidationError("title", fmt.Sprintf("title: at most %d characters", models.MaxLearningPathTitleLength))
+	}
+	return nil
+}
+
+func pathDescriptionTooLong(description string) error {
+	if utf8.RuneCountInString(description) > models.MaxLearningPathDescriptionLength {
+		return entityErrors.NewValidationError("description",
+			fmt.Sprintf("description: at most %d characters", models.MaxLearningPathDescriptionLength))
 	}
 	return nil
 }

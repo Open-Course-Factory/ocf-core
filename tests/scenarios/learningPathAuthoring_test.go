@@ -7,6 +7,7 @@ package scenarios_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -159,6 +160,24 @@ func TestLearningPathRead_PermissionsFollowTheDeclaredRules(t *testing.T) {
 	var created read
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
 	assert.Equal(t, access.RowPermissions{Update: true, Delete: true}, created.Permissions, "the created path")
+}
+
+// A description is capped at 2000 characters, on create and on edit.
+func TestLearningPathAuthoring_ADescriptionOver2000CharactersRefused(t *testing.T) {
+	f := newSchoolFixture(t)
+	teacher := learningPathRouter(t, f.db, "school-teacher", asMember)
+	tooLong := strings.Repeat("é", 2001)
+
+	body := f.path(f.lab.ID)
+	body["description"] = tooLong
+	assert.Equal(t, http.StatusBadRequest, callTemplates(t, teacher, http.MethodPost, "/learning-paths", body).Code)
+	body["description"] = strings.Repeat("é", 2000)
+	require.Equal(t, http.StatusCreated, callTemplates(t, teacher, http.MethodPost, "/learning-paths", body).Code)
+
+	var path models.LearningPath
+	require.NoError(t, f.db.First(&path, "organization_id = ?", f.school).Error)
+	w := callTemplates(t, teacher, http.MethodPatch, "/learning-paths/"+path.ID.String(), map[string]any{"description": tooLong})
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
 // The edit form always sends is_public: false. On a path holding a lab archived

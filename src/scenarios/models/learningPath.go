@@ -13,6 +13,10 @@ const MaxLabsOnPath = 50
 // MaxLearningPathTitleLength is the title column's size, in characters.
 const MaxLearningPathTitleLength = 200
 
+// MaxLearningPathDescriptionLength caps a description, in characters: a path
+// introduces its labs, it does not teach them.
+const MaxLearningPathDescriptionLength = 2000
+
 // LearningPath is an ordered list of labs a learner follows (#713). A path of
 // no organization is the platform's; IsPublic puts it in front of every
 // member whose plan follows paths. LockedOrder makes a follower complete each
