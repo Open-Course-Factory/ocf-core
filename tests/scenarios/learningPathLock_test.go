@@ -4,6 +4,8 @@ package scenarios_test
 // lab N waits for the follower to complete lab N-1.
 
 import (
+	"encoding/json"
+	"net/http"
 	"testing"
 	"time"
 
@@ -122,4 +124,31 @@ func TestPathLock_ALabGoneFromThePathHoldsNothingBack(t *testing.T) {
 
 	require.NoError(t, f.db.Model(&f.first).Update("archived_at", time.Now()).Error)
 	assert.Nil(t, f.lockOn(t, f.last), "with the first archived too, the last lab opens the path")
+}
+
+// The launch itself refuses a locked lab, wherever it is launched from, with
+// the code path_locked and the lab to complete first; once that lab is
+// completed, the launch goes through.
+func TestLaunch_LockedPathRefusesTheNextLabUntilThePreviousIsCompleted(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	first := publicLab(t, f.db, "first-steps")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Linux basics", IsPublic: true, LockedOrder: true,
+		ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("learning_paths_enabled", true).Error)
+	followPath(t, f.db, f.learner, path.ID)
+
+	w := f.launch(t)
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var refusal map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
+	assert.Equal(t, "path_locked", refusal["reason"])
+	assert.Equal(t, first.ID.String(), refusal["previous_scenario_id"])
+	assert.Equal(t, path.ID.String(), refusal["learning_path_id"])
+	assert.Contains(t, refusal["error_message"], "first-steps")
+	assert.Empty(t, f.tt.labBodies, "nothing was built")
+
+	seedRunOfLab(t, f.db, first.ID, f.learner, "completed", false)
+	w = f.launch(t)
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
