@@ -4,10 +4,12 @@ package scenarios_test
 // labs and writes none: a free account's own labs stay runnable, read-only.
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -195,4 +197,54 @@ func TestFreeAuthor_OrgDeleteRefusedForThePlan(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), `"reason":"`+paymentServices.LabAuthoringDeniedReason+`"`)
+}
+
+// The list's can_manage follows the plan of each lab's organization, row by
+// row, even though the plan is resolved once per organization of the page.
+func TestListScenarios_CanManage_FollowsThePlanOfEachOrganization(t *testing.T) {
+	db := freshTestDB(t)
+	const author = "two-org-author"
+	subscribeToLabPlan(t, db, author, false)
+	personal := createPersonalOrgOf(t, db, author)
+	team := createTestOrg(t, db, author)
+	addOrgMember(t, db, team, author, orgModels.OrgRoleOwner)
+	teamPlan := &paymentModels.SubscriptionPlan{Name: "Team plan", IsActive: true, LabAuthoringEnabled: true}
+	require.NoError(t, db.Create(teamPlan).Error)
+	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{OrganizationID: team,
+		SubscriptionPlanID: teamPlan.ID, Status: "active",
+		CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
+	for _, name := range []string{"personal-1", "personal-2"} {
+		makeScenario(t, db, name, author, &personal, false)
+	}
+	for _, name := range []string{"team-1", "team-2"} {
+		makeScenario(t, db, name, author, &team, false)
+	}
+	// Resolving a plan in an organization loads that organization first
+	// (resolveForOrg); nothing else on this page reads the table.
+	planReads := 0
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register("count_plan_reads", func(tx *gorm.DB) {
+		if tx.Statement.Table == "organizations" {
+			planReads++
+		}
+	}))
+	router := setupScenarioReadAuthzTest(t, db, author, []string{"member"}, "/scenarios")
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/scenarios", nil)
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []struct {
+			Name      string `json:"name"`
+			CanManage bool   `json:"can_manage"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	verdicts := map[string]bool{}
+	for _, s := range page.Data {
+		verdicts[s.Name] = s.CanManage
+	}
+	assert.Equal(t, map[string]bool{"personal-1": false, "personal-2": false, "team-1": true, "team-2": true}, verdicts)
+	assert.Equal(t, 2, planReads, "the plan is resolved once per organization, not once per row")
 }
