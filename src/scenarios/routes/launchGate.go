@@ -54,6 +54,9 @@ type launchRequest struct {
 	// LocalUnavailable: see dto.LaunchScenarioInput.LocalMachineUnavailable.
 	LocalUnavailable string
 	Horizon          launchHorizon
+	// ByTrainer: a trainer starts or checks the lab for the learner, so a
+	// learning path's order does not hold them (decision 5).
+	ByTrainer bool
 }
 
 // launchPlacement is where and how an accepted launch builds its run.
@@ -142,8 +145,10 @@ func (sc *scenarioLaunchController) learnerRefusal(req launchRequest) (*launchRe
 	if stderrors.Is(err, services.ErrExamAlreadySubmitted) {
 		return refuseWithBody(http.StatusConflict, services.ExamLockReason, examLockedBody()), nil
 	}
-	if err != nil || req.Horizon == launchMovingRun {
-		return nil, err // a run going on elsewhere was launched already
+	// A run going on elsewhere was launched already; a trainer's start
+	// ignores the order, which the launch check reports beside its verdict.
+	if err != nil || req.Horizon == launchMovingRun || req.ByTrainer {
+		return nil, err
 	}
 	return pathLockRefusal(sc.db, req)
 }

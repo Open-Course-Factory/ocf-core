@@ -58,6 +58,11 @@ func (sc *scenarioLaunchController) LaunchCheck(ctx *gin.Context) {
 		return
 	}
 	output, err := sc.checkLaunchFor(learnerID, lab, orgID)
+	if err == nil {
+		var lock *scenarioHooks.PathLock
+		lock, err = scenarioHooks.PathLockOf(sc.db, learnerID, nil, lab.ID)
+		output.PathLock = pathLockOutput(lock)
+	}
 	if stderrors.Is(err, errLaunchCheckUnavailable) {
 		errors.Respond(ctx, http.StatusServiceUnavailable, "Terminal service unavailable")
 		return
@@ -168,7 +173,7 @@ func (sc *scenarioLaunchController) checkLaunchFor(learnerID string, lab *models
 	if plan != nil {
 		output.Plan = &dto.LaunchCheckPlan{Name: plan.Plan.Name, MaxCPU: plan.Plan.MaxCPU, MaxMemoryMB: plan.Plan.MaxMemoryMB}
 	}
-	req := launchRequest{UserID: learnerID, Scenario: lab, OrgID: orgID, Plan: plan, Horizon: launchOnIdleAccount}
+	req := launchRequest{UserID: learnerID, Scenario: lab, OrgID: orgID, Plan: plan, Horizon: launchOnIdleAccount, ByTrainer: true}
 	refusal, needs, err := sc.launchVerdict(req)
 	if err != nil {
 		return output, err
@@ -246,4 +251,12 @@ func budgetMissMessage(reason string, needs dto.LaunchFootprint, maxCPU, maxMemo
 			needs.Machines, needs.CPU, needs.MemoryMB, maxCPU, maxMemoryMB)
 	}
 	return "The sessions the learner is running leave too little of their budget for this lab right now."
+}
+
+// pathLockOutput is the launch check's account of a path lock, nil for none.
+func pathLockOutput(lock *scenarioHooks.PathLock) *dto.LaunchCheckPathLock {
+	if lock == nil {
+		return nil
+	}
+	return &dto.LaunchCheckPathLock{LearningPathID: lock.PathID, PreviousScenarioID: lock.PreviousLab.ID, PreviousScenarioTitle: lock.PreviousLab.Title}
 }

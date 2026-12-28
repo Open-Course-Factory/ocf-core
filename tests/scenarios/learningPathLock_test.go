@@ -221,3 +221,34 @@ func TestPathLock_AClassesLockedPathHoldsItsLearners(t *testing.T) {
 	seedRunOfLab(t, f.db, f.first.ID, "school-learner", "completed", false)
 	assert.Nil(t, lockOn(f.last))
 }
+
+// The class's launch check says, learner by learner, who the class's locked
+// path still holds and behind which lab; a trainer's start ignores the order
+// (decision 5), so it neither refuses them nor masks another refusal.
+func TestClassLaunchCheck_SaysWhoTheClassPathStillHolds(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	ahead := f.addLearner(t)
+	first := createTestScenarioForOrg(t, f.db, f.orgID, "first-of-path")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
+		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	seedRunOfLab(t, f.db, first.ID, ahead, "completed", false)
+
+	code, body := f.call(t, http.MethodGet, "launch-check", f.trainer)
+
+	require.Equal(t, http.StatusOK, code, string(body))
+	var checks []map[string]any
+	require.NoError(t, json.Unmarshal(body, &checks))
+	byLearner := map[string]map[string]any{}
+	for _, check := range checks {
+		byLearner[check["user_id"].(string)] = check
+	}
+	held := byLearner[f.learner]
+	assert.Equal(t, true, held["fits_now"], "the trainer's start ignores the order")
+	require.NotNil(t, held["path_lock"], held)
+	lock := held["path_lock"].(map[string]any)
+	assert.Equal(t, path.ID.String(), lock["learning_path_id"])
+	assert.Equal(t, first.ID.String(), lock["previous_scenario_id"])
+	assert.Equal(t, first.Title, lock["previous_scenario_title"])
+	assert.Nil(t, byLearner[ahead]["path_lock"], "a learner who completed lab 1 is not held")
+}

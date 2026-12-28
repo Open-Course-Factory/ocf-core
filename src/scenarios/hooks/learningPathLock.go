@@ -97,29 +97,63 @@ func lockedPathsFollowed(db *gorm.DB, userID string, roles []string) ([]models.L
 
 // lockOnPath is the lock one path puts on the lab, nil when it puts none.
 func lockOnPath(db *gorm.DB, userID string, path *models.LearningPath, scenarioID uuid.UUID) (*PathLock, error) {
+	locks, err := locksOnPath(db, []string{userID}, path, scenarioID)
+	return locks[userID], err
+}
+
+// locksOnPath is lockOnPath for several learners in one query set: those
+// without a completed run of the lab before it are held.
+func locksOnPath(db *gorm.DB, learners []string, path *models.LearningPath, scenarioID uuid.UUID) (map[string]*PathLock, error) {
+	locks := map[string]*PathLock{}
 	labs, err := models.LabsOnPath(db, path)
-	if err != nil {
-		return nil, err
+	if err != nil || len(learners) == 0 {
+		return locks, err
 	}
 	rank := slices.Index(labs, scenarioID)
 	if rank <= 0 {
-		return nil, nil // not on the path, or its first lab
+		return locks, nil // not on the path, or its first lab
 	}
 	previous := labs[rank-1]
-	if done, err := completedLab(db, userID, previous); done || err != nil {
+	completed, err := learnersWhoCompleted(db, learners, previous)
+	if err != nil {
 		return nil, err
 	}
 	lock := &PathLock{PathID: path.ID, PathTitle: path.Title}
-	err = db.Select("id", "title").First(&lock.PreviousLab, "id = ?", previous).Error
-	return lock, err
+	if err := db.Select("id", "title").First(&lock.PreviousLab, "id = ?", previous).Error; err != nil {
+		return nil, err
+	}
+	for _, learner := range learners {
+		if !slices.Contains(completed, learner) {
+			locks[learner] = lock
+		}
+	}
+	return locks, nil
 }
 
-// completedLab says whether userID has completed the lab, before following
-// the path or after.
-func completedLab(db *gorm.DB, userID string, labID uuid.UUID) (bool, error) {
-	var completed int64
+// learnersWhoCompleted are those of learners with a completed run of the lab,
+// before following the path or after.
+func learnersWhoCompleted(db *gorm.DB, learners []string, labID uuid.UUID) ([]string, error) {
+	var completed []string
 	err := db.Model(&models.ScenarioSession{}).Scopes(models.CompletedRuns).
-		Where("scenario_sessions.user_id = ? AND scenario_sessions.scenario_id = ?", userID, labID).
-		Count(&completed).Error
-	return completed > 0, err
+		Where("scenario_sessions.user_id IN ? AND scenario_sessions.scenario_id = ?", learners, labID).
+		Distinct().Pluck("scenario_sessions.user_id", &completed).Error
+	return completed, err
+}
+
+// ClassPathLocks is PathLockOf for the learners of a class, on the class's
+// own path, in one query set for the whole class. The class's assignment of
+// the lab wins over its learners' follows, so its path is the one that
+// orders the lab for them. A learner is absent when nothing holds them.
+func ClassPathLocks(db *gorm.DB, classID, scenarioID uuid.UUID, learners []string) (map[string]*PathLock, error) {
+	var pathIDs []uuid.UUID
+	if err := db.Model(&models.ScenarioAssignment{}).
+		Where("group_id = ? AND scenario_id = ? AND learning_path_id IS NOT NULL", classID, scenarioID).
+		Pluck("learning_path_id", &pathIDs).Error; err != nil {
+		return nil, err
+	}
+	paths, err := lockedPaths(db, pathIDs)
+	if err != nil || len(paths) == 0 {
+		return map[string]*PathLock{}, err
+	}
+	return locksOnPath(db, learners, &paths[0], scenarioID)
 }

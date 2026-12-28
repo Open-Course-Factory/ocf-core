@@ -16,6 +16,7 @@ import (
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/dto"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 
@@ -47,6 +48,12 @@ func (sc *scenarioLaunchController) ClassLaunchCheck(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the class"})
 		return
 	}
+	locks, err := scenarioHooks.ClassPathLocks(sc.db, class.ID, lab.ID, learners)
+	if err != nil {
+		slog.Error("failed to read who a class's path holds", "group_id", class.ID, "err", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the class"})
+		return
+	}
 	orgID := services.ClassRunOrganization(class.OrganizationID, lab)
 	checks := make([]dto.LaunchCheckOutput, 0, len(learners))
 	for _, learner := range learners {
@@ -60,6 +67,7 @@ func (sc *scenarioLaunchController) ClassLaunchCheck(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check the launch"})
 			return
 		}
+		check.PathLock = pathLockOutput(locks[learner])
 		checks = append(checks, check)
 	}
 	ctx.JSON(http.StatusOK, checks)
@@ -246,7 +254,7 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 		return launchOutcome{status: models.LabPreparationFailed, reason: "scenario_gone"}
 	}
 	plan := sc.learnerPlan(p.UserID, p.OrganizationID)
-	req := launchRequest{UserID: p.UserID, Scenario: &lab, OrgID: p.OrganizationID, Plan: plan, Horizon: launchNow}
+	req := launchRequest{UserID: p.UserID, Scenario: &lab, OrgID: p.OrganizationID, Plan: plan, Horizon: launchNow, ByTrainer: true}
 	placement, refusal, err := sc.judgeLaunch(req)
 	if err == nil && refusal == nil {
 		if !placement.Provisioning.Capabilities().StartsAhead {
