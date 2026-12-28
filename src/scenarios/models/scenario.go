@@ -380,11 +380,12 @@ const (
 	LocalLabRunNeedsServer = "browser_vm_or_disks"
 )
 
-// LocalLabRunProblem refuses a Local lab whose network the browser cannot run
-// (LabNetwork.RefusedBy): such a lab runs in containers. It answers one of the
-// LocalLabRun* keys and the sentence, both "" when nothing is wrong.
+// LocalLabRunProblem refuses a lab that may run in the browser (Local, or By
+// account, which free plans run there only) whose network the browser cannot
+// run (LabNetwork.RefusedBy): such a lab runs in containers. It answers one of
+// the LocalLabRun* keys and the sentence, both "" when nothing is wrong.
 func LocalLabRunProblem(machine string, network LabNetwork) (reasonKey, problem string) {
-	if machine != ScenarioMachineLocal {
+	if !MachineMayRunLocally(machine) {
 		return "", ""
 	}
 	browser := terminalModels.BrowserCapabilities()
