@@ -2,8 +2,12 @@ package authorization_tests
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +23,7 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	hooksController "soli/formations/src/entityManagement/routes"
 	groupHooks "soli/formations/src/groups/hooks"
 	"soli/formations/src/initialization"
 	organizationHooks "soli/formations/src/organizations/hooks"
@@ -171,4 +176,22 @@ func TestTemplateBuildRoutes_RealRegistry_AdministratorsOnly(t *testing.T) {
 	}
 	require.NotEmpty(t, roles, "the registry grants the template-build routes")
 	assert.NotContains(t, roles, string(authModels.Member), "a Member gets 403 on every template-build route")
+}
+
+// Switching a hook off at runtime turned off whatever it guarded: a rule hook,
+// an ownership hook or a hand-written one such as group_member_role_change,
+// opening that write to every member past Casbin (#699). Nothing used the
+// toggle, so the routes are gone; only the listing stays.
+func TestHooksRoutes_EnableAndDisable_AreNotMounted(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	hooksController.HooksRoutes(router.Group("/api/v1"), db)
+
+	for _, action := range []string{"enable", "disable"} {
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/hooks/SshKeyRuleHook/"+action, nil))
+		assert.Equal(t, http.StatusNotFound, recorder.Code, action)
+	}
 }

@@ -51,16 +51,6 @@ func RegisterUserPermissions(enforcer interfaces.EnforcerInterface) {
 			Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly},
 			Description: "List entity hooks (admin only)",
 		},
-		access.RoutePermission{
-			Path: "/api/v1/hooks/:hook_name/enable", Method: "POST",
-			Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly},
-			Description: "Enable an entity hook (admin only)",
-		},
-		access.RoutePermission{
-			Path: "/api/v1/hooks/:hook_name/disable", Method: "POST",
-			Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly},
-			Description: "Disable an entity hook (admin only)",
-		},
 	)
 
 	log.Println("=== User management and access control permissions setup completed ===")

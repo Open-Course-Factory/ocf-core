@@ -3,9 +3,6 @@ package controller
 import (
 	"net/http"
 
-	"soli/formations/src/auth/errors"
-	"soli/formations/src/entityManagement/hooks"
-
 	"github.com/gin-gonic/gin"
 )
 
@@ -50,58 +47,4 @@ func (hc *GenericHooksController) ListHooks(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, hooksInfo)
-}
-
-// Enable Hook godoc
-//
-//	@Summary		Activer un hook
-//	@Description	Active un hook spécifique (admin seulement)
-//	@Tags			hooks
-//	@Accept			json
-//	@Produce		json
-//	@Param			hook_name	path	string	true	"Hook name"
-//	@Security		Bearer
-//	@Success		200	{object}	string
-//	@Failure		403	{object}	errors.APIError	"Access denied"
-//	@Router			/hooks/{hook_name}/enable [post]
-func (hc *GenericHooksController) EnableHook(ctx *gin.Context) {
-	hookName := ctx.Param("hook_name")
-	err := hooks.GlobalHookRegistry.EnableHook(hookName, true)
-	if err != nil {
-		errors.Respond(ctx, http.StatusNotFound, err.Error())
-		return
-	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Hook enabled successfully",
-		"hook":    hookName,
-		"status":  "enabled",
-	})
-}
-
-// Disable Hook godoc
-//
-//	@Summary		Désactiver un hook
-//	@Description	Désactive un hook spécifique (admin seulement)
-//	@Tags			hooks
-//	@Accept			json
-//	@Produce		json
-//	@Param			hook_name	path	string	true	"Hook name"
-//	@Security		Bearer
-//	@Success		200	{object}	string
-//	@Failure		403	{object}	errors.APIError	"Access denied"
-//	@Router			/hooks/{hook_name}/disable [post]
-func (hc *GenericHooksController) DisableHook(ctx *gin.Context) {
-	hookName := ctx.Param("hook_name")
-	err := hooks.GlobalHookRegistry.EnableHook(hookName, false)
-	if err != nil {
-		errors.Respond(ctx, http.StatusNotFound, err.Error())
-		return
-	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"message": "Hook disabled successfully",
-		"hook":    hookName,
-		"status":  "disabled",
-	})
 }
