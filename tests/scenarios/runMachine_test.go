@@ -121,19 +121,23 @@ func TestScenarioMachine_BrowserOnlyWithSwitchOffRefusesEverything(t *testing.T)
 }
 
 // A By account scenario the browser cannot take never falls back to a
-// container on a browser-only plan. Where another browser or a paid plan
-// would run it, the refusal offers both; where only a paid plan would (what
-// the learner could fake in a browser), it offers that; the organization's
-// rule keeps its own error.
+// container on a browser-only plan. Where the requesting browser alone cannot
+// run it, the refusal offers another device or a paid plan; where the lab
+// itself is beyond any browser (its shape, a virtual machine, no browser
+// image) or the learner could fake it there, it offers only a paid plan; the
+// organization's rule keeps its own error.
 func TestScenarioMachine_BrowserOnlyNeverFallsBackToAContainer(t *testing.T) {
 	cases := map[string]struct {
 		ctx  services.MachineContext
 		want error
 	}{
-		"over the browser's limits": {services.MachineContext{BrowserRefusal: models.LocalLabRunOverLimits}, services.ErrNeedsPaidPlanOrDevice},
-		"machine needs a server":    {services.MachineContext{BrowserRefusal: models.LocalLabRunNeedsServer}, services.ErrNeedsPaidPlanOrDevice},
-		"no browser image":          {services.MachineContext{BrowserRefusal: models.LocalLabRunNoImage}, services.ErrNeedsPaidPlanOrDevice},
+		"over the browser's limits": {services.MachineContext{BrowserRefusal: models.LocalLabRunOverLimits}, services.ErrNeedsPaidPlan},
+		"machine needs a server":    {services.MachineContext{BrowserRefusal: models.LocalLabRunNeedsServer}, services.ErrNeedsPaidPlan},
+		"no browser image":          {services.MachineContext{BrowserRefusal: models.LocalLabRunNoImage}, services.ErrNeedsPaidPlan},
 		"browser cannot run it":     {services.MachineContext{LocalMachineUnavailable: "browser"}, services.ErrNeedsPaidPlanOrDevice},
+		"too little memory":         {services.MachineContext{LocalMachineUnavailable: "memory"}, services.ErrNeedsPaidPlanOrDevice},
+		"device cannot run it":      {services.MachineContext{LocalMachineUnavailable: "device"}, services.ErrNeedsPaidPlanOrDevice},
+		"lab shape and browser":     {services.MachineContext{BrowserRefusal: models.LocalLabRunOverLimits, LocalMachineUnavailable: "memory"}, services.ErrNeedsPaidPlan},
 		"exam":                      {services.MachineContext{Exam: true}, services.ErrNeedsPaidPlan},
 		"crash traps":               {services.MachineContext{CrashTraps: true}, services.ErrNeedsPaidPlan},
 		"servers required":          {services.MachineContext{ServersRequired: true}, services.ErrServerRunsRequired},
