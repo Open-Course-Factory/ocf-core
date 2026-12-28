@@ -321,3 +321,36 @@ func TestLearningPathLabs_ThePlatformPickerListsWhatAPublicPathAccepts(t *testin
 		assert.Equal(t, http.StatusBadRequest, callTemplates(t, admin, http.MethodPost, "/learning-paths", body).Code)
 	}
 }
+
+// A refused lab is named in the error's details, so the front can say which
+// one: its id always, its title only when the editor may assign it elsewhere,
+// so the error tells no other organization's lab title.
+func TestLearningPathAuthoring_TheRefusedLabIsNamedToWhoMaySeeIt(t *testing.T) {
+	f := newSchoolFixture(t)
+	require.NoError(t, f.db.Model(&f.lab).Update("archived_at", time.Now()).Error)
+	elsewhere := createTestOrg(t, f.db, "elsewhere-owner")
+	theirs := models.Scenario{Name: "their-lab", Title: "Their secret lab", CreatedByID: "elsewhere-owner", OrganizationID: &elsewhere,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"})}
+	require.NoError(t, f.db.Create(&theirs).Error)
+	teacher := learningPathRouter(t, f.db, "school-teacher", asMember)
+
+	for refused, want := range map[uuid.UUID]map[string]any{
+		f.lab.ID:  {"scenario_id": f.lab.ID.String(), "scenario_title": "School lab"},
+		theirs.ID: {"scenario_id": theirs.ID.String()},
+	} {
+		w := callTemplates(t, teacher, http.MethodPost, "/learning-paths", f.path(refused))
+		require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+		var answer struct {
+			Error struct {
+				Code    string         `json:"code"`
+				Details map[string]any `json:"details"`
+			} `json:"error"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answer))
+		assert.Equal(t, "ENT004", answer.Error.Code)
+		assert.Equal(t, "scenario_ids", answer.Error.Details["field"])
+		delete(answer.Error.Details, "field")
+		delete(answer.Error.Details, "reason")
+		assert.Equal(t, want, answer.Error.Details, refused)
+	}
+}

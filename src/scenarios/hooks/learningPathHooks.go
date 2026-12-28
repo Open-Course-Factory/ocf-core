@@ -224,11 +224,39 @@ func (h *learningPathSaveHook) labTheEditorMayNotPutOnPath(path *models.Learning
 	}
 	for _, id := range path.ScenarioIDs {
 		if !allowed[id] {
-			return entityErrors.NewValidationError("scenario_ids",
-				fmt.Sprintf("scenario_ids: the lab %s is not one you may put on this path", id))
+			return h.labRefused(id, editor)
 		}
 	}
 	return nil
+}
+
+// labRefused names the refused lab in the error's details: its id, and its
+// title when the editor may assign it (CanAssignScenario), so the error never
+// tells the title of a lab they may not see, another organization's.
+func (h *learningPathSaveHook) labRefused(id uuid.UUID, editor access.Caller) error {
+	refusal := entityErrors.NewValidationError("scenario_ids",
+		fmt.Sprintf("scenario_ids: the lab %s is not one you may put on this path", id)).WithDetails("scenario_id", id)
+	var lab models.Scenario
+	if err := h.db.Select("id", "title", "is_public", "organization_id", "created_by_id", "archived_at", "kind").
+		Where("id = ?", id).Limit(1).Find(&lab).Error; err != nil || lab.ID == uuid.Nil {
+		return cmp.Or(err, error(refusal))
+	}
+	visible, err := editorMaySeeLab(h.db, editor, &lab)
+	if err != nil {
+		return err
+	}
+	if visible {
+		refusal = refusal.WithDetails("scenario_title", lab.Title)
+	}
+	return refusal
+}
+
+func editorMaySeeLab(db *gorm.DB, editor access.Caller, lab *models.Scenario) (bool, error) {
+	if access.IsAdmin(editor.Roles) {
+		return true, nil
+	}
+	// The group service is unused on this path: CanRunScenario reads roles only.
+	return CanAssignScenario(db, nil, lab, editor.UserID)
 }
 
 // AssignablePathLabs is the one answer to "which labs may this editor put on
