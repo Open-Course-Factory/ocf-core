@@ -182,3 +182,27 @@ func TestLearningPathRead_DropsTheLabsThatLeftThePublicCatalogue(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &one))
 	assert.Equal(t, []uuid.UUID{last.ID, first.ID}, one.ScenarioIDs)
 }
+
+// Only platform administrators write paths in this slice: a member, even a
+// paying one, is refused every write.
+func TestLearningPathWrite_MembersRefused_AdministratorsWrite(t *testing.T) {
+	db := freshTestDB(t)
+	lab := publicLab(t, db, "first-steps")
+	path := seedLearningPath(t, db, models.LearningPath{Title: "Linux basics", IsPublic: true, ScenarioIDs: []uuid.UUID{lab.ID}})
+	subscribeToPathsPlan(t, db, "solo-learner", true)
+	member := learningPathRouter(t, db, "solo-learner", asMember)
+	body := map[string]any{"title": "Mine", "is_public": true, "scenario_ids": []uuid.UUID{lab.ID}}
+
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, member, http.MethodPost, "/learning-paths", body).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, member, http.MethodPatch, "/learning-paths/"+path.ID.String(), map[string]any{"title": "Mine"}).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, member, http.MethodDelete, "/learning-paths/"+path.ID.String(), nil).Code)
+
+	admin := learningPathRouter(t, db, "platform-admin", asAdministrator)
+	w := callTemplates(t, admin, http.MethodPost, "/learning-paths", body)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created models.LearningPath
+	require.NoError(t, db.First(&created, "title = ?", "Mine").Error)
+	assert.Equal(t, "platform-admin", created.CreatedByID)
+	assert.Equal(t, []uuid.UUID{lab.ID}, created.ScenarioIDs)
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, admin, http.MethodDelete, "/learning-paths/"+path.ID.String(), nil).Code)
+}
