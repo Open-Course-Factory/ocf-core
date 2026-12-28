@@ -93,3 +93,27 @@ func TestLearningPathAuthoring_ATeacherWithClassroomsWritesTheSchoolsPaths(t *te
 		assert.Equal(t, http.StatusForbidden, w.Code, "%s: %s", name, w.Body.String())
 	}
 }
+
+// Its author or a manager of its organization edits and deletes a path;
+// another teacher of the school, even one it is shared with, does not.
+func TestLearningPathAuthoring_TheAuthorOrAManagerEditsAndDeletes(t *testing.T) {
+	f := newSchoolFixture(t)
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.school,
+		CreatedByID: "school-teacher", SharedInOrg: true, ScenarioIDs: []uuid.UUID{f.lab.ID}})
+	at := "/learning-paths/" + path.ID.String()
+
+	other := learningPathRouter(t, f.db, "other-teacher", asMember)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, other, http.MethodPatch, at, map[string]any{"title": "Theirs"}).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, other, http.MethodDelete, at, nil).Code)
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch, at, map[string]any{"title": "Renamed"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	w = callTemplates(t, learningPathRouter(t, f.db, "school-manager", asMember), http.MethodPatch, at, map[string]any{"locked_order": true})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var saved models.LearningPath
+	require.NoError(t, f.db.First(&saved, "id = ?", path.ID).Error)
+	assert.Equal(t, "Renamed", saved.Title)
+	assert.True(t, saved.LockedOrder)
+
+	assert.Equal(t, http.StatusNoContent, callTemplates(t, learningPathRouter(t, f.db, "school-manager", asMember), http.MethodDelete, at, nil).Code)
+}

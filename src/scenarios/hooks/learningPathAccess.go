@@ -31,6 +31,13 @@ var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 // path, or one of no organization, is the platform's: administrators only.
 var LearningPathAuthors = rules.AllOf(rules.Not(rules.Flag("IsPublic")), authorsInPathOrganization{})
 
+// LearningPathManagers edit and delete a path: its author, or a manager of
+// its organization.
+var LearningPathManagers = rules.AnyOf(
+	rules.Owner("CreatedByID"),
+	rules.OrgRoleAtLeast("OrganizationID", access.RoleManager),
+)
+
 // ReadableLearningPaths are the paths userID may read, as the generic list
 // scopes them.
 func ReadableLearningPaths(db *gorm.DB, userID string, roles []string) *gorm.DB {
