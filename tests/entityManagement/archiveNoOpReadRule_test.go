@@ -21,6 +21,7 @@ import (
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/entityManagement/services"
 	"soli/formations/src/entityManagement/swagger"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -80,7 +81,7 @@ func setupOwnedArchivableEnv(t *testing.T) (*gorm.DB, *gin.Engine, func(userID s
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&OwnedArchivableThing{}))
 
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig(ownedArchivableEntityName, "owned-archivable-things")
+	swaggerCfg := testTools.CRUDSwaggerConfig("owned-archivable-things")
 	ems.RegisterTypedEntity(ems.GlobalEntityRegistrationService, ownedArchivableEntityName,
 		entityManagementInterfaces.TypedEntityRegistration[OwnedArchivableThing, OwnedArchivableThingOutput, OwnedArchivableThingOutput, OwnedArchivableThingOutput]{
 			Converters: entityManagementInterfaces.TypedEntityConverters[OwnedArchivableThing, OwnedArchivableThingOutput, OwnedArchivableThingOutput, OwnedArchivableThingOutput]{

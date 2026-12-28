@@ -23,6 +23,7 @@ import (
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/entityManagement/swagger"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -73,7 +74,7 @@ const (
 )
 
 func archivableThingRegistration(memberMethods string) entityManagementInterfaces.TypedEntityRegistration[ArchivableThing, ArchivableThingInput, ArchivableThingInput, ArchivableThingOutput] {
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig(archivableEntityName, "archivable-things")
+	swaggerCfg := testTools.CRUDSwaggerConfig("archivable-things")
 	return entityManagementInterfaces.TypedEntityRegistration[ArchivableThing, ArchivableThingInput, ArchivableThingInput, ArchivableThingOutput]{
 		Converters: entityManagementInterfaces.TypedEntityConverters[ArchivableThing, ArchivableThingInput, ArchivableThingInput, ArchivableThingOutput]{
 			ModelToDto: func(e *ArchivableThing) (ArchivableThingOutput, error) {
@@ -95,7 +96,7 @@ func archivableThingRegistration(memberMethods string) entityManagementInterface
 }
 
 func plainThingRegistration() entityManagementInterfaces.TypedEntityRegistration[PlainThing, ArchivableThingInput, ArchivableThingInput, PlainThingOutput] {
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig(plainEntityName, "plain-things")
+	swaggerCfg := testTools.CRUDSwaggerConfig("plain-things")
 	return entityManagementInterfaces.TypedEntityRegistration[PlainThing, ArchivableThingInput, ArchivableThingInput, PlainThingOutput]{
 		Converters: entityManagementInterfaces.TypedEntityConverters[PlainThing, ArchivableThingInput, ArchivableThingInput, PlainThingOutput]{
 			ModelToDto: func(e *PlainThing) (PlainThingOutput, error) {

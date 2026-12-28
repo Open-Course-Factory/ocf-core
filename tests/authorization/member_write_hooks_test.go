@@ -26,6 +26,7 @@ import (
 	"soli/formations/src/payment"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	terminalHooks "soli/formations/src/terminalTrainer/hooks"
+	testTools "soli/formations/tests/testTools"
 )
 
 // bootProductionEntitiesAndHooks registers every entity and hook in the order
@@ -102,7 +103,7 @@ func bootCreatorGrantThing(t *testing.T, memberMethods string, mountCreate bool,
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	hooks.GlobalHookRegistry.ClearAllHooks()
 
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig("CreatorGrantThing", "creator-grant-things")
+	swaggerCfg := testTools.CRUDSwaggerConfig("creator-grant-things")
 	if !mountCreate {
 		swaggerCfg.Create = nil
 	}
