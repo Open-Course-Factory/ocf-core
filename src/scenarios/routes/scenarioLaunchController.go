@@ -428,9 +428,17 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 // machineBlockReason is the block reason of a run services.RunMachine
 // refuses, "" for an error that is no refusal.
 func machineBlockReason(err error) string {
-	if stderrors.Is(err, services.ErrScenarioNeedsContainer) || stderrors.Is(err, services.ErrLabRunNeedsContainers) ||
-		stderrors.Is(err, services.ErrMachineNeedsServer) {
+	if stderrors.Is(err, services.ErrScenarioNeedsContainer) {
 		return blockReasonNeedsContainer
+	}
+	if stderrors.Is(err, services.ErrLabRunNeedsContainers) {
+		return blockReasonLabTooBigForBrowser
+	}
+	if stderrors.Is(err, services.ErrMachineNeedsServer) {
+		return blockReasonMachineNeedsServer
+	}
+	if stderrors.Is(err, services.ErrExamNeedsServer) {
+		return blockReasonExamNeedsServer
 	}
 	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
 		return blockReasonDesktopUnavailable
@@ -467,8 +475,16 @@ const (
 	blockReasonLocalMachineUnavailable = "local_machine_unavailable"
 	// A second run in the browser while the learner has one live.
 	blockReasonLocalMachineBusy = "local_machine_busy"
-	// A Local exam or crash-trap scenario: its checks need a container.
+	// A Local crash-trap scenario: its checks need a container.
 	blockReasonNeedsContainer = "needs_container"
+	// A Local lab with an exam (services.ErrExamNeedsServer).
+	blockReasonExamNeedsServer = "exam_needs_server"
+	// A Local lab with a virtual machine or a machine with extra disks
+	// (services.ErrMachineNeedsServer).
+	blockReasonMachineNeedsServer = "machine_needs_server"
+	// A Local lab of more machines, switches or cables than the browser runs
+	// (services.ErrLabRunNeedsContainers).
+	blockReasonLabTooBigForBrowser = "lab_too_big_for_browser"
 	// A Local lab for a learner whose organization requires server runs
 	// (services.ErrServerRunsRequired).
 	blockReasonServersRequired = "servers_required"
@@ -722,7 +738,7 @@ func respondRunStartFailure(ctx *gin.Context, userID, scenarioName string, err e
 		return
 	}
 	if reason := machineBlockReason(err); reason != "" {
-		refuse(http.StatusUnprocessableEntity, reason, err.Error()).respond(ctx)
+		machineRefusalWithReason(reason, err).respond(ctx)
 		return
 	}
 	if refused, ok := stderrors.AsType[*terminalServices.LabRunRefused](err); ok {

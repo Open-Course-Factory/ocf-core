@@ -313,26 +313,12 @@ func (sc *scenarioLaunchController) machineFor(scenario *models.Scenario, req se
 	if stderrors.Is(err, services.ErrLocalMachineUnavailable) {
 		return decision, machineRefusalWithReason(blockReasonLocalMachineUnavailable, err), nil
 	}
-	if stderrors.Is(err, services.ErrScenarioNeedsDesktop) {
-		return decision, machineRefusalWithReason(blockReasonDesktopUnavailable, err), nil
-	}
-	if stderrors.Is(err, services.ErrServerRunsRequired) {
-		return decision, machineRefusalWithReason(blockReasonServersRequired, err), nil
-	}
-	if stderrors.Is(err, services.ErrNeedsPaidPlan) {
-		return decision, machineRefusalWithReason(blockReasonNeedsPaidPlan, err), nil
-	}
-	if stderrors.Is(err, services.ErrNeedsPaidPlanOrDevice) {
-		return decision, machineRefusalWithReason(blockReasonNeedsPaidPlanOrDevice, err), nil
-	}
 	// No image for the lab is answered as the servers answer it.
 	if stderrors.Is(err, services.ErrNoBrowserImage) {
 		return decision, provisioningRefusal(scenario.Name, err), nil
 	}
-	// Without the reason in the answer: the page has no launch message for
-	// needs_container, and would tell the learner to try again.
 	if reason := machineBlockReason(err); reason != "" {
-		return decision, refuse(http.StatusUnprocessableEntity, reason, err.Error()), nil
+		return decision, machineRefusalWithReason(reason, err), nil
 	}
 	if err != nil {
 		return decision, nil, fmt.Errorf("decide where the run goes: %w", err)
