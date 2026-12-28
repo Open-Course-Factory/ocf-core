@@ -60,6 +60,52 @@ func (tc *TeacherController) AssignLearningPath(c *gin.Context) {
 	respondClassPathError(c, tc.assignPathLabs(c, class, path.ID, labs, dates, input.Backend))
 }
 
+// LearningPathDatesInput is the body of PATCH /teacher/groups/:groupId/learning-paths/:pathId.
+type LearningPathDatesInput struct {
+	StartDate *time.Time `json:"start_date"`
+	Deadline  *time.Time `json:"deadline"`
+}
+
+// SetLearningPathDates godoc
+// @Summary Set a class's dates for one of its learning paths
+// @Description Writes start_date and deadline, null for none, on every lab the class runs in the path.
+// @Tags scenario-teacher
+// @Accept json
+// @Param groupId path string true "Group ID (UUID)"
+// @Param pathId path string true "Learning path ID (UUID)"
+// @Param body body LearningPathDatesInput true "The dates"
+// @Success 204
+// @Failure 404 {object} map[string]string
+// @Router /teacher/groups/{groupId}/learning-paths/{pathId} [patch]
+// @Security BearerAuth
+func (tc *TeacherController) SetLearningPathDates(c *gin.Context) {
+	groupID, pathID, ok := parseGroupPathParams(c)
+	if !ok {
+		return
+	}
+	var input LearningPathDatesInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body: " + err.Error()})
+		return
+	}
+	dates := services.PathDates{StartDate: input.StartDate, Deadline: input.Deadline}
+	respondClassPathError(c, services.SetPathDatesInClass(tc.db, groupID, pathID, dates))
+}
+
+func parseGroupPathParams(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
+	groupID, err := uuid.Parse(c.Param("groupId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid group ID"})
+		return uuid.Nil, uuid.Nil, false
+	}
+	pathID, err := uuid.Parse(c.Param("pathId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid learning path ID"})
+		return uuid.Nil, uuid.Nil, false
+	}
+	return groupID, pathID, true
+}
+
 // assignPathLabs puts the class's assignments of the path's labs on it and
 // creates the missing ones through the assignment entity, so each passes the
 // assignment hooks.
@@ -130,7 +176,7 @@ func respondClassPathError(c *gin.Context, err error) {
 		c.JSON(entityErr.HTTPStatus, gin.H{"error": entityErr.Message, "details": entityErr.Details})
 		return
 	}
-	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+	if stderrors.Is(err, gorm.ErrRecordNotFound) || stderrors.Is(err, services.ErrPathNotInClass) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 		return
 	}

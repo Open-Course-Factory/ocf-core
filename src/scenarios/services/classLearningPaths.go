@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"time"
 
 	"soli/formations/src/scenarios/models"
@@ -67,4 +68,24 @@ func LabInAnotherPathOfClass(db *gorm.DB, groupID, pathID uuid.UUID, labIDs []uu
 		return nil, err
 	}
 	return &found[0], nil
+}
+
+// ErrPathNotInClass: the class has no assignment of that path.
+var ErrPathNotInClass = errors.New("the class has no such learning path")
+
+// classPathAssignments is the query of the class's assignments of the path.
+func classPathAssignments(db *gorm.DB, groupID, pathID uuid.UUID) *gorm.DB {
+	return db.Model(&models.ScenarioAssignment{}).
+		Where("scenario_assignments.group_id = ? AND scenario_assignments.learning_path_id = ?", groupID, pathID)
+}
+
+// SetPathDatesInClass writes the dates on every assignment of the path in the
+// class (decision 7: a path's dates are set once, for all its labs).
+func SetPathDatesInClass(db *gorm.DB, groupID, pathID uuid.UUID, dates PathDates) error {
+	res := classPathAssignments(db, groupID, pathID).
+		Updates(map[string]any{"start_date": dates.StartDate, "deadline": dates.Deadline})
+	if res.Error == nil && res.RowsAffected == 0 {
+		return ErrPathNotInClass
+	}
+	return res.Error
 }

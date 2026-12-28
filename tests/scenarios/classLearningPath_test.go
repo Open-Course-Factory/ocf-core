@@ -67,6 +67,7 @@ func classPathRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
 	api.Use(access.Layer2Enforcement())
 	ctrl := scenarioController.NewTeacherController(db)
 	api.POST("/teacher/groups/:groupId/learning-paths", ctrl.AssignLearningPath)
+	api.PATCH("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.SetLearningPathDates)
 	return r
 }
 
@@ -150,4 +151,34 @@ func TestClassPath_ALabAlreadyInAnotherPathOfTheClassRefused(t *testing.T) {
 	assert.Contains(t, w.Body.String(), f.last.Title)
 	assert.Contains(t, w.Body.String(), "Networking")
 	assert.Equal(t, f.path.ID, *f.classAssignments(t)[f.last.ID].LearningPathID)
+}
+
+func (f classPathFixture) pathURL() string {
+	return "/teacher/groups/" + f.class.String() + "/learning-paths/" + f.path.ID.String()
+}
+
+// The path's dates are set once for the class, on every lab of the path; a
+// lab of the class outside the path keeps its own. A path the class does not
+// have is not found.
+func TestClassPath_SettingThePathsDatesSetsThemOnEveryLab(t *testing.T) {
+	f := newClassPathFixture(t)
+	single := createTestScenarioForOrg(t, f.db, f.school, "single-lab")
+	createScenarioAssignment(t, f.db, single.ID, &f.class, nil, "group")
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+	deadline := time.Now().Add(72 * time.Hour).Truncate(time.Second)
+
+	w := callTemplates(t, r, http.MethodPatch, f.pathURL(), map[string]any{"start_date": nil, "deadline": deadline})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assignments := f.classAssignments(t)
+	for _, lab := range []models.Scenario{f.first, f.last} {
+		assert.Nil(t, assignments[lab.ID].StartDate)
+		require.NotNil(t, assignments[lab.ID].Deadline, lab.Title)
+		assert.True(t, deadline.Equal(*assignments[lab.ID].Deadline))
+	}
+	assert.Nil(t, assignments[single.ID].Deadline, "a lab outside the path keeps its dates")
+
+	unknown := "/teacher/groups/" + f.class.String() + "/learning-paths/" + uuid.NewString()
+	assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodPatch, unknown, map[string]any{"deadline": deadline}).Code)
 }
