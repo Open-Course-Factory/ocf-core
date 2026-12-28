@@ -40,6 +40,22 @@ func TestCanFollowLearningPaths_FollowsThePlanThatAppliesInTheOrganization(t *te
 	}
 }
 
+// The public paths belong to no organization, so they ask with none: a seat a
+// school assigned, or the plan of an organization the learner belongs to, is
+// still the plan that applies.
+func TestCanFollowLearningPaths_WithNoOrganization_ReadsSeatsAndOrganizationPlans(t *testing.T) {
+	db := freshTestDB(t)
+	seat := seedPlan(t, db, models.SubscriptionPlan{Name: "Siège", PriceAmount: 1000, Priority: 15, BulkPurchasable: true, LearningPathsEnabled: true})
+	free := seedPlan(t, db, models.SubscriptionPlan{Name: "Découverte", IsDefaultFree: true})
+	seedAssignedLicence(t, db, "seated-learner", seat.ID, nil)
+	createOrgWithSubscription(t, db, "school", "school-member", seat)
+	createUserSubscription(t, db, "free-learner", free)
+
+	assert.True(t, services.CanFollowLearningPaths(db, "seated-learner", []string{"member"}, nil))
+	assert.True(t, services.CanFollowLearningPaths(db, "school-member", []string{"member"}, nil))
+	assert.False(t, services.CanFollowLearningPaths(db, "free-learner", []string{"member"}, nil))
+}
+
 func TestCanFollowLearningPaths_AdministratorsPass(t *testing.T) {
 	db := freshTestDB(t)
 
