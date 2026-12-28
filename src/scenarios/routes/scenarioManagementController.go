@@ -805,8 +805,27 @@ func (sc *scenarioManagementController) OrgLearningPathLabs(ctx *gin.Context) {
 	if !sc.mayTeachInOrg(ctx, orgID) {
 		return
 	}
+	sc.respondPathLabs(ctx, models.LabSource{OrganizationID: orgID})
+}
+
+// PlatformLearningPathLabs godoc
+// @Summary List the labs an administrator may put on a public learning path
+// @Description The public catalogue's live labs (scenarioHooks.AssignablePathLabs), which saving a public path checks. Administrators only.
+// @Tags learning-paths
+// @Produce json
+// @Success 200 {array} dto.LearningPathLabOutput
+// @Failure 403 {object} errors.APIError
+// @Router /learning-path-labs [get]
+// @Security BearerAuth
+func (sc *scenarioManagementController) PlatformLearningPathLabs(ctx *gin.Context) {
+	sc.respondPathLabs(ctx, models.LabSource{Public: true})
+}
+
+// respondPathLabs answers the labs the caller may put on a path drawing from
+// source, as both pickers list them.
+func (sc *scenarioManagementController) respondPathLabs(ctx *gin.Context, source models.LabSource) {
 	editor := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
-	labs, err := scenarioHooks.AssignablePathLabs(sc.db, editor, models.LabSource{OrganizationID: orgID})
+	labs, err := scenarioHooks.AssignablePathLabs(sc.db, editor, source)
 	if err != nil {
 		slog.Error("failed to list the labs a path may hold", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list labs")

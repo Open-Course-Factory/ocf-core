@@ -128,6 +128,7 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 
 	// Organization-level scenario management routes (org managers)
 	router.GET("/organizations/:id/learning-path-labs", middleware.AuthManagement(), managementController.OrgLearningPathLabs)
+	router.GET("/learning-path-labs", middleware.AuthManagement(), managementController.PlatformLearningPathLabs)
 	orgScenarioRoutes := router.Group("/organizations/:id/scenarios")
 	orgScenarioRoutes.GET("", middleware.AuthManagement(), managementController.OrgListScenarios)
 	orgScenarioRoutes.POST("", middleware.AuthManagement(), managementController.OrgCreateScenario)

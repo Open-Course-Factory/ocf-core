@@ -312,6 +312,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		// scenario stay with its author and the org's managers — the handlers
 		// check CanManageScenario (CanRunScenario for export).
 		access.RoutePermission{
+			Path: "/api/v1/learning-path-labs", Method: "GET",
+			Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly},
+			Description: "List the labs an administrator may put on a public learning path: the public catalogue (admin only)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/learning-path-labs", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: access.RoleMinimumForClassrooms},
 			Description: "List the labs the caller may put on a learning path of an organization (who teaches there)",

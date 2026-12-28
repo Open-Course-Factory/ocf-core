@@ -21,6 +21,7 @@ import (
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	orgModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
 )
@@ -292,4 +293,31 @@ func TestLearningPathLabs_ThePickerListsWhatTheSaveAccepts(t *testing.T) {
 
 	w = callTemplates(t, pathLabsRouter(f.db, "school-learner"), http.MethodGet, "/organizations/"+f.school.String()+"/learning-path-labs", nil)
 	assert.Equal(t, http.StatusForbidden, w.Code)
+}
+
+// The administrators' picker lists what a public path's save accepts: the
+// public catalogue, never a private platform lab nor an organization's.
+func TestLearningPathLabs_ThePlatformPickerListsWhatAPublicPathAccepts(t *testing.T) {
+	f := newSchoolFixture(t)
+	public := publicLab(t, f.db, "public-lab")
+	private := publicLab(t, f.db, "private-lab")
+	require.NoError(t, f.db.Model(&private).Update("is_public", false).Error)
+	r := gin.New()
+	r.Use(func(c *gin.Context) { c.Set("userId", "platform-admin"); c.Set("userRoles", asAdministrator); c.Next() })
+	r.GET("/api/v1/learning-path-labs", scenarioController.NewScenarioManagementController(f.db).PlatformLearningPathLabs)
+
+	w := callTemplates(t, r, http.MethodGet, "/learning-path-labs", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var listed []dto.LearningPathLabOutput
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listed))
+	assert.Equal(t, []dto.LearningPathLabOutput{{ID: public.ID, Title: "public-lab", IsPublic: true}}, listed)
+
+	admin := learningPathRouter(t, f.db, "platform-admin", asAdministrator)
+	body := map[string]any{"title": "Linux basics", "is_public": true, "scenario_ids": []uuid.UUID{public.ID}}
+	w = callTemplates(t, admin, http.MethodPost, "/learning-paths", body)
+	assert.Equal(t, http.StatusCreated, w.Code, "every listed lab saves on a public path: %s", w.Body.String())
+	for _, left := range []uuid.UUID{private.ID, f.lab.ID} {
+		body["scenario_ids"] = []uuid.UUID{public.ID, left}
+		assert.Equal(t, http.StatusBadRequest, callTemplates(t, admin, http.MethodPost, "/learning-paths", body).Code)
+	}
 }
