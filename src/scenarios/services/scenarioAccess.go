@@ -42,11 +42,10 @@ func CheckScenarioAccess(db *gorm.DB, userID string, scenarioID uuid.UUID) (bool
 		return false, err
 	}
 
-	now := time.Now()
 	var count int64
 	if err := db.Model(&models.ScenarioAssignment{}).
-		Where("scenario_id = ? AND is_active = true AND (deadline IS NULL OR deadline > ?) AND (start_date IS NULL OR start_date <= ?)", scenarioID, now, now).
-		Scopes(reaching).
+		Where("scenario_assignments.scenario_id = ?", scenarioID).
+		Scopes(models.OpenAssignments(time.Now()), reaching).
 		Count(&count).Error; err != nil {
 		return false, err
 	}

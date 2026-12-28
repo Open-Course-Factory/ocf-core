@@ -176,6 +176,7 @@ func DeleteOrgBlock(db *gorm.DB, userID string, orgID uuid.UUID) error {
 // started counts too (a resume: the run under way exists through it).
 //
 // It reads the scenarios tables by name: this package cannot import theirs.
+// openOnly restates scenarios/models.OpenAssignments, the owner of "open".
 func ScenarioBlockRefusal(db *gorm.DB, userID string, scenarioID uuid.UUID, openOnly bool) (*SessionStartBlockedError, error) {
 	assignments := `JOIN scenario_assignments sa ON sa.scenario_id = ? AND sa.deleted_at IS NULL AND sa.is_active = true`
 	args := []any{scenarioID}

@@ -53,6 +53,17 @@ func (ScenarioAssignment) TableName() string {
 	return "scenario_assignments"
 }
 
+// OpenAssignments is the one definition of an assignment open at now: active,
+// started, and not past its deadline. terminalTrainer/models.ScenarioBlockRefusal
+// restates it in raw SQL, as that package cannot import this one.
+func OpenAssignments(now time.Time) func(*gorm.DB) *gorm.DB {
+	return func(q *gorm.DB) *gorm.DB {
+		return q.Where(`scenario_assignments.is_active = ?
+			AND (scenario_assignments.deadline IS NULL OR scenario_assignments.deadline > ?)
+			AND (scenario_assignments.start_date IS NULL OR scenario_assignments.start_date <= ?)`, true, now, now)
+	}
+}
+
 // DropAssignmentsOfDeletedScenarios deletes the assignments whose scenario is
 // deleted. Deleting a scenario deletes its assignments since 2026-11-16
 // (services.CleanUpDeletedScenario); the ones left by earlier deletions showed
