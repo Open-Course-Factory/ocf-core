@@ -72,22 +72,22 @@ OWNED = ("price_amount", "tax_behavior", "currency", "billing_interval", "descri
          "is_active", "is_catalog", "priority", "required_role", "max_cpu", "max_memory_mb",
          "max_session_duration_minutes", "network_access_enabled", "data_persistence_enabled",
          "data_persistence_gb", "command_history_retention_days", "group_management_enabled",
-         "session_supervision_enabled", "lab_authoring_enabled", "trial_distributions", "bulk_purchasable", "seat_unit",
-         "use_tiered_pricing")
+         "session_supervision_enabled", "lab_authoring_enabled", "trial_distributions", "port_exposure_enabled",
+         "port_exposure_ttl_minutes", "bulk_purchasable", "seat_unit", "use_tiered_pricing")
 
 
 def write_plan(plan_id, payload, name, args, what):
     """Update a plan with its COMPLETE definition, then read it back.
 
-    Never a partial update. `PATCH` with a single field blanks name, is_active,
-    priority, the machine limits and every capability flag (#..., found 2026-07-30
-    and repaired by hand in SQL) — the loss is in the generic entity update path,
-    not the DTO. ocf-front survives it only because its modal posts the whole
-    object, which is what this does.
+    A `PATCH` writes only the keys it sends (`RetainRequestedFields` in
+    `BuildUpdateMap`, #443, pinned by tests/entityManagement/partialPatchScope_test.go).
+    Before #443 a single-field PATCH blanked name, is_active, priority, the machine
+    limits and every capability flag (found 2026-07-30, repaired by hand in SQL);
+    sending the complete definition keeps this script correct either way.
 
     The read-back checks more than the field that prompted the write: a row that
-    reports the right is_catalog while having lost its name is exactly the failure
-    this step exists to catch.
+    reports the right is_catalog while having lost its name is the failure that
+    bug produced, and the one this step still guards against.
     """
     body = dict(payload)
     status, resp = api("PATCH", f"/api/v1/subscription-plans/{plan_id}",
