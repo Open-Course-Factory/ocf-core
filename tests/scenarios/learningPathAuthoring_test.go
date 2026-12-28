@@ -122,6 +122,26 @@ func TestLearningPathAuthoring_TheAuthorOrAManagerEditsAndDeletes(t *testing.T) 
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, learningPathRouter(t, f.db, "school-manager", asMember), http.MethodDelete, at, nil).Code)
 }
 
+// The edit form always sends is_public: false. On a path holding a lab archived
+// since, that body renames it and leaves its labs as stored: the publicity it
+// sends is no change, so the labs are not checked again.
+func TestLearningPathAuthoring_TheEditFormsBodyRenamesAPathHoldingAnArchivedLab(t *testing.T) {
+	f := newSchoolFixture(t)
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.school,
+		CreatedByID: "school-teacher", ScenarioIDs: []uuid.UUID{f.lab.ID}})
+	require.NoError(t, f.db.Model(&f.lab).Update("archived_at", time.Now()).Error)
+
+	body := map[string]any{"title": "Renamed", "description": "Routing first", "shared_in_org": true,
+		"locked_order": false, "is_public": false}
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch,
+		"/learning-paths/"+path.ID.String(), body)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var saved models.LearningPath
+	require.NoError(t, f.db.First(&saved, "id = ?", path.ID).Error)
+	assert.Equal(t, "Renamed", saved.Title)
+	assert.Equal(t, []uuid.UUID{f.lab.ID}, saved.ScenarioIDs)
+}
+
 // A school's path holds the school's own labs and public catalogue labs, never
 // another organization's lab, not even one its author teaches with elsewhere.
 func TestLearningPathAuthoring_AnotherOrganizationsLabRefused(t *testing.T) {

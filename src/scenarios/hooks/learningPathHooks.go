@@ -44,7 +44,7 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err := pathTitleProblem(path.Title); err != nil {
 		return err
 	}
-	if !savesLabsOrPublicity(ctx.NewEntity) {
+	if !savesLabsOrPublicity(ctx.NewEntity, ctx.OldEntity) {
 		return nil
 	}
 	if err := cmp.Or(tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
@@ -54,16 +54,19 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 }
 
 // savesLabsOrPublicity says whether a write sets what the lab checks read: a
-// create does, an edit when it sends scenario_ids or is_public. A rename
-// leaves alone a lab that left the catalogue since, which reads drop.
-func savesLabsOrPublicity(entity any) bool {
+// create does, an edit when it sends scenario_ids or changes is_public. The
+// edit form sends is_public every time, so sending the stored value is no
+// change: a rename leaves alone a lab that left the catalogue since, which
+// reads drop. Read after keepOrganizationPathPrivate has had its say.
+func savesLabsOrPublicity(entity, old any) bool {
 	updates, isEdit := entity.(map[string]any)
 	if !isEdit {
 		return true
 	}
 	_, labs := updates["scenario_ids"]
-	_, publicity := updates["is_public"]
-	return labs || publicity
+	public, sent := updates["is_public"].(bool)
+	stored, _ := old.(*models.LearningPath)
+	return labs || (sent && stored != nil && public != stored.IsPublic)
 }
 
 // pathAsSaved is the path a write leaves: the new one, or the loaded one with
