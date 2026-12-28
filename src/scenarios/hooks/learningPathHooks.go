@@ -197,12 +197,13 @@ func (h *learningPathFollowHook) alreadyFollowed(follow *models.LearningPathFoll
 }
 
 // labTheEditorMayNotPutOnPath refuses a lab outside AssignablePathLabs, the
-// list the trainer's lab picker shows.
+// list the trainer's lab picker shows, asking only about the path's own labs.
 func (h *learningPathSaveHook) labTheEditorMayNotPutOnPath(path *models.LearningPath, editor access.Caller) error {
 	if len(path.ScenarioIDs) == 0 {
 		return nil
 	}
-	labs, err := AssignablePathLabs(h.db, editor, models.LabSourceOf(path))
+	candidates := models.LabsFrom(h.db, models.LabSourceOf(path)).Where("scenarios.id IN ?", path.ScenarioIDs)
+	labs, err := assignableLabsAmong(h.db, editor, candidates)
 	if err != nil {
 		return err
 	}
@@ -224,11 +225,19 @@ func (h *learningPathSaveHook) labTheEditorMayNotPutOnPath(path *models.Learning
 // (models.LabsFrom) that the editor may put in front of a class
 // (CanAssignScenarios); an administrator, all of them. The trainer's lab
 // picker lists them and the save hook checks each path against them.
-// ponytail: a save loads the whole list to check one path; filter by the
-// path's ids if an organization's labs grow to thousands.
 func AssignablePathLabs(db *gorm.DB, editor access.Caller, source models.LabSource) ([]models.Scenario, error) {
+	return assignableLabsAmong(db, editor, models.LabsFrom(db, source))
+}
+
+// assignableLabsAmong is AssignablePathLabs over candidates, a LabsFrom
+// query, which the save narrows to the path's labs.
+func assignableLabsAmong(db *gorm.DB, editor access.Caller, candidates *gorm.DB) ([]models.Scenario, error) {
 	var labs []models.Scenario
-	if err := models.LabsFrom(db, source).Order("scenarios.title").Find(&labs).Error; err != nil {
+	// The picker's fields, and those CanAssignScenarios reads: a column left
+	// out here silently flips a verdict.
+	if err := candidates.Select("scenarios.id", "scenarios.title", "scenarios.is_public", "scenarios.organization_id",
+		"scenarios.created_by_id", "scenarios.archived_at", "scenarios.kind").
+		Order("scenarios.title").Find(&labs).Error; err != nil {
 		return nil, err
 	}
 	if access.IsAdmin(editor.Roles) {

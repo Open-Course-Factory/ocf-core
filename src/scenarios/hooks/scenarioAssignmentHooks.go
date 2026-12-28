@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 
 	access "soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
@@ -343,28 +342,44 @@ func CanUserManageOrg(db *gorm.DB, orgID uuid.UUID, userID string) (bool, error)
 // CanTeachInOrg reports whether the user runs classes in the organization:
 // they hold at least the classroom rank there (access.RoleMinimumForClassrooms),
 // or they manage one of its classes. The one owner of that predicate for
-// scenario authoring and running; TeachingOrganizations answers it for every
-// organization at once.
+// scenario authoring and running, built on teachingOrganizationQueries as
+// TeachingOrganizations is.
 func CanTeachInOrg(db *gorm.DB, orgID uuid.UUID, userID string) (bool, error) {
-	teaching, err := TeachingOrganizations(db, userID)
-	return slices.Contains(teaching, orgID), err
+	ranked, managed := teachingOrganizationQueries(db, userID)
+	var count int64
+	if err := ranked.Where("om.organization_id = ?", orgID).Count(&count).Error; err != nil || count > 0 {
+		return count > 0, err
+	}
+	if err := managed.Where("class_groups.organization_id = ?", orgID).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("count managed classes in org: %w", err)
+	}
+	return count > 0, nil
 }
 
 // TeachingOrganizations are the organizations where CanTeachInOrg holds for
 // the user.
 func TeachingOrganizations(db *gorm.DB, userID string) ([]uuid.UUID, error) {
-	var ranked, managed []uuid.UUID
-	if err := access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms).
-		Pluck("om.organization_id", &ranked).Error; err != nil {
+	ranked, managed := teachingOrganizationQueries(db, userID)
+	var rankedIDs, managedIDs []uuid.UUID
+	if err := ranked.Pluck("om.organization_id", &rankedIDs).Error; err != nil {
 		return nil, fmt.Errorf("list ranked orgs: %w", err)
 	}
-	if err := db.Model(&groupModels.ClassGroup{}).
-		Scopes(groupModels.ManagedByScope(userID)).
-		Where("class_groups.organization_id IS NOT NULL").
-		Distinct().Pluck("class_groups.organization_id", &managed).Error; err != nil {
+	if err := managed.Distinct().Pluck("class_groups.organization_id", &managedIDs).Error; err != nil {
 		return nil, fmt.Errorf("list orgs of managed classes: %w", err)
 	}
-	return append(ranked, managed...), nil
+	return append(rankedIDs, managedIDs...), nil
+}
+
+// teachingOrganizationQueries are the two halves of CanTeachInOrg, as queries
+// selecting organization ids: where the user holds the classroom rank, and the
+// organizations of the classes they manage. db must carry no conditions.
+func teachingOrganizationQueries(db *gorm.DB, userID string) (ranked, managed *gorm.DB) {
+	ranked = access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms)
+	managed = db.Model(&groupModels.ClassGroup{}).
+		Scopes(groupModels.ManagedByScope(userID)).
+		Where("class_groups.organization_id IS NOT NULL").
+		Select("class_groups.organization_id")
+	return ranked, managed
 }
 
 // refuseCrossOrgAssignment: an org scenario is assignable only to that org's

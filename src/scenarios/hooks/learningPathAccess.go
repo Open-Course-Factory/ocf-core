@@ -97,7 +97,8 @@ func followsPaths(db *gorm.DB, caller access.Caller) bool {
 }
 
 // teachesInPathOrganization admits the rows of the organizations where the
-// caller teaches (TeachingOrganizations, the set form of CanTeachInOrg).
+// caller teaches (CanTeachInOrg): its scope reads them as subqueries, a page
+// at once through TeachingOrganizations.
 type teachesInPathOrganization struct{}
 
 func (teachesInPathOrganization) AdmitsMembers() bool { return true }
@@ -110,11 +111,9 @@ func (teachesInPathOrganization) Describe() access.AccessRule {
 }
 
 func (teachesInPathOrganization) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
-	teaching, err := TeachingOrganizations(q.Session(&gorm.Session{NewDB: true}), caller.UserID)
-	if err != nil || len(teaching) == 0 {
-		return q.Where("1 = 0")
-	}
-	return q.Where(clause.IN{Column: clause.Column{Table: clause.CurrentTable, Name: "organization_id"}, Values: uuidValues(teaching)})
+	ranked, managed := teachingOrganizationQueries(q.Session(&gorm.Session{NewDB: true}), caller.UserID)
+	column := clause.Column{Table: clause.CurrentTable, Name: "organization_id"}
+	return q.Where(clause.Expr{SQL: "(? IN (?) OR ? IN (?))", Vars: []any{column, ranked, column, managed}})
 }
 
 func (r teachesInPathOrganization) Allows(caller access.Caller, rows []any) ([]bool, error) {
@@ -132,14 +131,6 @@ func (teachesInPathOrganization) AllowsIn(db *gorm.DB, caller access.Caller, row
 		allowed[i] = ok && path.OrganizationID != nil && slices.Contains(teaching, *path.OrganizationID)
 	}
 	return allowed, nil
-}
-
-func uuidValues(ids []uuid.UUID) []any {
-	values := make([]any, len(ids))
-	for i, id := range ids {
-		values[i] = id
-	}
-	return values
 }
 
 // authorsInPathOrganization admits, on a path of an organization, a caller
