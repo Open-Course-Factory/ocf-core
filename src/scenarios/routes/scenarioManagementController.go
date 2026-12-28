@@ -831,7 +831,7 @@ func (sc *scenarioManagementController) mayTeachInOrg(ctx *gin.Context, orgID uu
 	teaches, err := scenarioHooks.CanTeachInOrg(sc.db, orgID, ctx.GetString("userId"))
 	if err != nil {
 		slog.Error("failed to check whether the caller teaches in the organization", "err", err)
-		errors.Respond(ctx, http.StatusInternalServerError, "Failed to duplicate scenario")
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check whether you teach in this organization")
 		return false
 	}
 	if !teaches {
