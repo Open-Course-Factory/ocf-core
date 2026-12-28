@@ -15,8 +15,9 @@ import (
 )
 
 // RegisterLearningPath lets platform administrators publish learning paths
-// (#713) and the members whose plan follows them read them, as MachineTemplate
-// reads public and organization rows.
+// (#713), the trainers of an organization write its own, and the members whose
+// plan follows them read the public ones, as MachineTemplate reads public and
+// organization rows.
 func RegisterLearningPath(service *ems.EntityRegistrationService) {
 	ems.RegisterTypedEntity[models.LearningPath, dto.CreateLearningPathInput, dto.EditLearningPathInput, dto.LearningPathOutput](
 		service,
@@ -35,11 +36,11 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "learning-paths",
 				EntityName: "LearningPath",
-				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List learning paths", Description: "The public paths, for a member whose plan follows paths; an organization's shared paths, for its members; the caller's own. scenario_ids holds only the labs that still resolve", Tags: []string{"learning-paths"}, Security: true},
+				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List learning paths", Description: "The public paths, for a member whose plan follows paths; an organization's shared paths, for those who teach there, and all its paths, for its managers; the caller's own, while they teach in its organization. scenario_ids holds only the labs that still resolve; permissions tells whether the caller may edit and delete each path", Tags: []string{"learning-paths"}, Security: true},
 				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a learning path", Tags: []string{"learning-paths"}, Security: true},
-				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a learning path", Description: "Administrators only. scenario_ids is the ordered list of labs, each once; a public path holds public catalogue labs only", Tags: []string{"learning-paths"}, Security: true},
-				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a learning path", Description: "Administrators only. scenario_ids, when sent, replaces the labs", Tags: []string{"learning-paths"}, Security: true},
-				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a learning path", Description: "Administrators only", Tags: []string{"learning-paths"}, Security: true},
+				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a learning path", Description: "A path of an organization where the caller teaches, with a plan that runs classrooms; a public or platform path, administrators only. The caller is its author. scenario_ids is the ordered list of labs, each once, that the caller may assign: the organization's own and the public catalogue's (GET /organizations/{id}/learning-path-labs); a public path holds public catalogue labs only. Title up to 200 characters, description up to 2000", Tags: []string{"learning-paths"}, Security: true},
+				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a learning path", Description: "Its author while they teach in its organization, or a manager of it; administrators. scenario_ids, when sent, replaces the labs and is checked as on create", Tags: []string{"learning-paths"}, Security: true},
+				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a learning path", Description: "Its author while they teach in its organization, or a manager of it; administrators", Tags: []string{"learning-paths"}, Security: true},
 			},
 		},
 	)
