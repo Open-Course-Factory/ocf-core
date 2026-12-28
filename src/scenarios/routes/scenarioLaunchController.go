@@ -680,6 +680,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 		UserID: userID, Admin: access.IsAdmin(ctx.GetStringSlice("userRoles")), Scenario: &scenario,
 		OrgID: orgID, Plan: planResult, Backend: input.Backend,
 		LocalUnavailable: input.LocalMachineUnavailable, Horizon: launchNow,
+		ByTrainer: ctx.GetBool(launchedByTrainerKey),
 	})
 	if err != nil {
 		slog.Error("failed to judge a scenario launch", "userID", userID, "scenarioID", scenarioID, "err", err)

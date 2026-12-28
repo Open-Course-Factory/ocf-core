@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	auditModels "soli/formations/src/audit/models"
 	paymentModels "soli/formations/src/payment/models"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
@@ -272,4 +273,30 @@ func TestLaunch_AClassPathsRefusalSaysItIsTheClasss(t *testing.T) {
 	assert.Equal(t, "class", refusal["source"])
 	assert.Contains(t, refusal["error_message"], first.Title)
 	assert.NotContains(t, refusal["error_message"], "stop following")
+}
+
+// A trainer preparing a lab for the class ignores the class path's order
+// (decision 5): the learner it still holds gets their run all the same, and
+// the start past the lock leaves an audit row naming them, the lab and the
+// path.
+func TestPrepareClassLab_StartsPastTheClassPathsLockAndAuditsIt(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	first := createTestScenarioForOrg(t, f.db, f.orgID, "first-of-path")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
+		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	f.waitForTheQueue(t)
+	assert.Equal(t, models.LabPreparationReady, f.preparations(t)[f.learner].Status, "the trainer's start ignores the order")
+	rows := pathAuditRows(t, f.db, path.ID)
+	require.Len(t, rows, 1)
+	assert.Equal(t, auditModels.AuditEventLearningPathLockBypassed, rows[0].EventType)
+	details := pathAudit(t, rows[0])
+	assert.Equal(t, []string{f.learner}, details.LearnerIDs)
+	require.NotNil(t, details.ScenarioID)
+	assert.Equal(t, f.lab.ID, *details.ScenarioID)
+	assert.Equal(t, []uuid.UUID{f.groupID}, details.ClassIDs)
 }

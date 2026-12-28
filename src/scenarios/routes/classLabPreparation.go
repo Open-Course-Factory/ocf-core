@@ -105,6 +105,7 @@ func (sc *scenarioLaunchController) PrepareClassLab(ctx *gin.Context) {
 		return
 	}
 	sc.preparations.kick()
+	auditStartPastPathLock(sc.db, trainerID, class.ID, lab.ID, nil)
 	sc.respondPreparations(ctx, http.StatusAccepted, class.ID, lab.ID)
 }
 
@@ -309,6 +310,10 @@ func preparationRefused(refusal *launchRefusal) launchOutcome {
 	return launchOutcome{status: models.LabPreparationRefused, reason: refusal.Reason, message: refusal.Message}
 }
 
+// launchedByTrainerKey marks, on the context launchAsLearner builds, a launch a
+// trainer made for the learner: a client's request can never set it.
+const launchedByTrainerKey = "launched_by_trainer"
+
 // launchAsLearner runs the learner's own launch (LaunchScenario) for a
 // preparation, as the plan chain would hand it the learner's request, and
 // reads its answer. Going through the handler, rather than a copy of what it
@@ -325,6 +330,7 @@ func launchAsLearner(launch gin.HandlerFunc, p models.LabPreparation, plan *paym
 		ctx.Set("org_context_id", p.OrganizationID.String())
 	}
 	ctx.Set("effective_plan_result", plan)
+	ctx.Set(launchedByTrainerKey, true)
 	launch(ctx)
 	return launchAnswerOutcome(answer)
 }
@@ -350,4 +356,20 @@ func launchAnswerOutcome(answer *httptest.ResponseRecorder) launchOutcome {
 	_ = json.Unmarshal(answer.Body.Bytes(), &refused)
 	return launchOutcome{status: models.LabPreparationFailed, reason: cmp.Or(refused.Reason, "start_failed"),
 		message: cmp.Or(refused.ErrorMessage, refused.Error)}
+}
+
+// auditStartPastPathLock audits a trainer's start of the lab in the class for
+// learners, or for the class's learners when nil, that its path still holds. A
+// failure is logged: the runs are started already.
+func auditStartPastPathLock(db *gorm.DB, trainerID string, classID, scenarioID uuid.UUID, learners []string) {
+	if learners == nil {
+		var err error
+		if learners, err = services.ClassLearnerIDs(db, classID); err != nil {
+			slog.Error("failed to read a class's learners for the path audit", "group_id", classID, "err", err)
+			return
+		}
+	}
+	if err := scenarioHooks.AuditTrainerStartPastPathLock(db, trainerID, classID, scenarioID, learners); err != nil {
+		slog.Error("failed to audit a start past a learning path's order", "group_id", classID, "err", err)
+	}
 }

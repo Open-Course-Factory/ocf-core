@@ -19,8 +19,13 @@ type pathAuditDetails struct {
 	LabIDsAfter       []uuid.UUID `json:"lab_ids_after,omitempty"`
 	LockedOrderBefore *bool       `json:"locked_order_before,omitempty"`
 	LockedOrderAfter  *bool       `json:"locked_order_after,omitempty"`
-	// ClassIDs are the classes an edit reached.
+	// ClassIDs are the classes an edit reached, or the class a trainer
+	// started a lab in.
 	ClassIDs []uuid.UUID `json:"class_ids,omitempty"`
+	// LearnerIDs and ScenarioID: the learners a trainer started the lab for
+	// while the class's path still held them.
+	LearnerIDs []string   `json:"learner_ids,omitempty"`
+	ScenarioID *uuid.UUID `json:"scenario_id,omitempty"`
 }
 
 // pathStateBefore and pathStateAfter are a path's labs and order, as an audit
@@ -62,4 +67,28 @@ func auditPathChange(db *gorm.DB, event auditModels.AuditEventType, userID strin
 		entry.ActorID = &actor
 	}
 	return auditServices.LogAll(db, []auditModels.AuditLogCreate{entry})
+}
+
+// AuditTrainerStartPastPathLock records that trainerID started the lab in the
+// class for learners its locked path still holds (ClassPathLocks): a trainer's
+// start ignores the order (decision 5), and the training organisation keeps
+// the evidence. Nothing is written when no learner is held.
+func AuditTrainerStartPastPathLock(db *gorm.DB, trainerID string, classID, scenarioID uuid.UUID, learners []string) error {
+	locks, err := ClassPathLocks(db, classID, scenarioID, learners)
+	if err != nil || len(locks) == 0 {
+		return err
+	}
+	details := pathAuditDetails{ClassIDs: []uuid.UUID{classID}, ScenarioID: &scenarioID}
+	var pathID uuid.UUID
+	for _, learner := range learners {
+		if lock, held := locks[learner]; held {
+			details.LearnerIDs = append(details.LearnerIDs, learner)
+			pathID = lock.PathID
+		}
+	}
+	var path models.LearningPath
+	if err := db.First(&path, "id = ?", pathID).Error; err != nil {
+		return err
+	}
+	return auditPathChange(db, auditModels.AuditEventLearningPathLockBypassed, trainerID, &path, details)
 }
