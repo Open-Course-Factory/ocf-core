@@ -65,6 +65,7 @@ type GenericService interface {
 	GetEntityFromResult(entityName string, item any) (any, bool)
 	AddDefaultAccessesForEntity(resourceName string, entity any, userId string) error
 	DecodeInputDtoForEntityCreation(entityName string, ctx *gin.Context) (any, error)
+	NarrowingIncludes(scopes repositories.IncludeScopes) GenericService
 }
 
 type genericService struct {
@@ -79,6 +80,13 @@ func NewGenericService(db *gorm.DB, enforcer authInterfaces.EnforcerInterface) G
 		genericRepository: repositories.NewGenericRepository(db),
 		enforcer:          enforcer,
 	}
+}
+
+// NarrowingIncludes returns a service whose reads preload ?include= relations
+// only as far as scopes admits; see GenericRepository.NarrowingIncludes.
+func (g genericService) NarrowingIncludes(scopes repositories.IncludeScopes) GenericService {
+	g.genericRepository = g.genericRepository.NarrowingIncludes(scopes)
+	return &g
 }
 
 func (g *genericService) CreateEntity(inputDto any, entityName string) (any, error) {

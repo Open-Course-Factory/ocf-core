@@ -294,7 +294,7 @@ func (genericController genericController) getEntities(ctx *gin.Context, page in
 
 func (genericController genericController) getEntitiesFromName(entityName string, caller access.Caller, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, bool) {
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
-	allEntitiesPages, total, err := genericController.genericService.GetEntities(entityModelInterface, page, pageSize, filters, includes)
+	allEntitiesPages, total, err := genericController.genericService.NarrowingIncludes(IncludeReadScopes(caller)).GetEntities(entityModelInterface, page, pageSize, filters, includes)
 
 	if err != nil {
 		utils.Error("%s", err.Error())
@@ -330,7 +330,7 @@ func (genericController genericController) getEntitiesCursor(ctx *gin.Context, c
 // getEntitiesCursorFromName retrieves entities by name using cursor-based pagination
 func (genericController genericController) getEntitiesCursorFromName(entityName string, caller access.Caller, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, bool) {
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
-	allEntitiesPages, nextCursor, hasMore, total, err := genericController.genericService.GetEntitiesCursor(entityModelInterface, cursor, limit, filters, includes)
+	allEntitiesPages, nextCursor, hasMore, total, err := genericController.genericService.NarrowingIncludes(IncludeReadScopes(caller)).GetEntitiesCursor(entityModelInterface, cursor, limit, filters, includes)
 
 	if err != nil {
 		utils.Error("%s", err.Error())

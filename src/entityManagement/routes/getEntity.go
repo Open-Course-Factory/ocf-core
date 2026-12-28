@@ -43,7 +43,7 @@ func (genericController genericController) GetEntity(ctx *gin.Context) {
 
 	entityName := GetEntityNameFromPath(ctx.FullPath())
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
-	entity, entityError := genericController.genericService.GetEntity(id, entityModelInterface, entityName, includes)
+	entity, entityError := genericController.genericService.NarrowingIncludes(IncludeReadScopes(callerOf(ctx))).GetEntity(id, entityModelInterface, entityName, includes)
 	if errors.HandleError(http.StatusNotFound, entityError, ctx) {
 		return
 	}

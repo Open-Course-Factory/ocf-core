@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/schema"
 )
 
 type GenericRepository interface {
@@ -26,10 +27,23 @@ type GenericRepository interface {
 	EditEntity(id uuid.UUID, entityName string, entity any, data any) error
 	SetArchivedAt(id uuid.UUID, entityName string, model any, at *time.Time) error
 	DeleteEntity(id uuid.UUID, entity any, scoped bool) error
+	NarrowingIncludes(scopes IncludeScopes) GenericRepository
 }
 
+// IncludeScopes returns the read scope a preloaded association of entityName
+// is held to, or nil to preload it unnarrowed.
+type IncludeScopes func(entityName string) filters.ReadScope
+
 type genericRepository struct {
-	db *gorm.DB
+	db            *gorm.DB
+	includeScopes IncludeScopes
+}
+
+// NarrowingIncludes returns a repository whose ?include= preloads keep only
+// the related rows scopes admits, at every level of a nested path.
+func (o genericRepository) NarrowingIncludes(scopes IncludeScopes) GenericRepository {
+	o.includeScopes = scopes
+	return &o
 }
 
 func NewGenericRepository(db *gorm.DB) GenericRepository {
@@ -160,7 +174,7 @@ func (o *genericRepository) GetEntity(id uuid.UUID, data any, entityName string,
 	// matches GetAllEntities's behavior — keep both paths consistent.
 	merged := o.mergeDefaultIncludes(entityName, includes)
 	if len(merged) > 0 {
-		query = applyIncludes(query, merged)
+		query = applyIncludes(query, merged, o.includeScopes)
 	} else {
 		queryPreloadString := ""
 		getPreloadString(entityName, &queryPreloadString, true)
@@ -276,7 +290,7 @@ func (o *genericRepository) GetAllEntities(data any, page int, pageSize int, fil
 	includes = o.mergeDefaultIncludes(entityName, includes)
 
 	// Apply selective preloading
-	query = applyIncludes(query, includes)
+	query = applyIncludes(query, includes, o.includeScopes)
 
 	result := query.Find(&pageSlice)
 
@@ -378,7 +392,7 @@ func (o *genericRepository) GetAllEntitiesCursor(data any, cursor string, limit 
 	includes = o.mergeDefaultIncludes(entityName, includes)
 
 	// Apply selective preloading
-	query = applyIncludes(query, includes)
+	query = applyIncludes(query, includes, o.includeScopes)
 
 	result := query.Find(&pageSlice)
 	if result.Error != nil {
@@ -544,10 +558,12 @@ func (o *genericRepository) mergeDefaultIncludes(entityName string, requestedInc
 //   - GORM will automatically handle the join logic
 //   - Nested relations use dot notation (e.g., "Chapters.Sections")
 //   - Invalid relation names are silently ignored by GORM
-func applyIncludes(query *gorm.DB, includes []string) *gorm.DB {
-	// No includes specified - return query without preloading
-	if includes == nil || len(includes) == 0 {
+func applyIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
+	if len(includes) == 0 {
 		return query
+	}
+	if scopes != nil {
+		return applyNarrowedIncludes(query, includes, scopes)
 	}
 
 	// Wildcard: every direct association, plus the nested relations named
@@ -573,5 +589,66 @@ func applyIncludes(query *gorm.DB, includes []string) *gorm.DB {
 		}
 	}
 
+	return query
+}
+
+// applyNarrowedIncludes preloads every prefix of every path on its own, so
+// each level carries the read scope of the entity it loads: GORM conditions
+// only the last segment of a dotted Preload. "*" expands to the model's direct
+// relations so each gets its own scope too.
+func applyNarrowedIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
+	statement := &gorm.Statement{DB: query}
+	if err := statement.Parse(query.Statement.Model); err != nil {
+		_ = query.AddError(err)
+		return query
+	}
+	for _, path := range expandWildcard(statement.Schema, includes) {
+		if strings.TrimSpace(path) == "" {
+			continue
+		}
+		query = preloadEachLevel(query, statement.Schema, path, scopes)
+	}
+	return query
+}
+
+func expandWildcard(root *schema.Schema, includes []string) []string {
+	if !slices.Contains(includes, "*") {
+		return includes
+	}
+	var paths []string
+	for name, relation := range root.Relationships.Relations {
+		// GORM also files here the relations other models hold toward this
+		// one; clause.Associations skips them, so does this.
+		if relation.Schema == root {
+			paths = append(paths, name)
+		}
+	}
+	for _, include := range includes {
+		if strings.Contains(include, ".") {
+			paths = append(paths, include)
+		}
+	}
+	return paths
+}
+
+// preloadEachLevel walks path through the schema. A segment that names no
+// relation is handed to GORM whole, which refuses it as before.
+func preloadEachLevel(query *gorm.DB, root *schema.Schema, path string, scopes IncludeScopes) *gorm.DB {
+	segments := strings.Split(strings.TrimSpace(path), ".")
+	current := root
+	for i, segment := range segments {
+		rel := current.Relationships.Relations[segment]
+		if rel == nil {
+			return query.Preload(strings.Join(segments, "."))
+		}
+		prefix := strings.Join(segments[:i+1], ".")
+		if scope := scopes(rel.FieldSchema.Name); scope != nil {
+			// GORM only runs a condition of this exact func type.
+			query = query.Preload(prefix, (func(*gorm.DB) *gorm.DB)(scope))
+		} else {
+			query = query.Preload(prefix)
+		}
+		current = rel.FieldSchema
+	}
 	return query
 }
