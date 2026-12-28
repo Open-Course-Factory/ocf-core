@@ -252,7 +252,8 @@ func networkEditError(problem models.NetworkProblem, editedID uuid.UUID) error {
 // RequireLabNetworksSoundAfter refuses a change the labs' networks would not
 // survive: a machine moved to a template, or a template edited, without the
 // ports their cables plug into (models.NetworkProblems, 409), or into one a
-// browser run of the lab (Local or By account) cannot hold (RequireBrowserRunsLabsAfter). The rule
+// browser run of the lab (Local or By account) cannot hold
+// (RequireBrowserRunsLabsAfter). The rule
 // of a machine's own template change, for the lab PATCH and the template edit.
 // Each lab is judged under its Machine policy as given: a lab PATCH passes the
 // one it sets.

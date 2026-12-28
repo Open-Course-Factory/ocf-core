@@ -322,7 +322,7 @@ func (h *machineTemplateSaveHook) Execute(ctx *hooks.HookContext) error {
 // requireLabsStillRun refuses an edit the labs that run on the template would
 // not survive: a port one of their cables plugs into dropped
 // (RequireLabNetworksSoundAfter, only when the ports change), or a machine a
-// Local lab's browser cannot run any more (RequireBrowserRunsLabsAfter).
+// browser run of a lab cannot run any more (RequireBrowserRunsLabsAfter).
 func (h *machineTemplateSaveHook) requireLabsStillRun(old *models.MachineTemplate, updates map[string]any, newImages *[]models.ScenarioInstanceType) error {
 	edited, err := old.WithEdit(updates)
 	if err != nil {
