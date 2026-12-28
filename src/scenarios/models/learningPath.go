@@ -85,7 +85,7 @@ func ResolvingLabs(db *gorm.DB, ids []uuid.UUID, source LabSource) (map[uuid.UUI
 		return resolving, nil
 	}
 	var found []uuid.UUID
-	if err := labsOf(db, source).Where("scenarios.id IN ?", ids).Pluck("scenarios.id", &found).Error; err != nil {
+	if err := LabsFrom(db, source).Where("scenarios.id IN ?", ids).Pluck("scenarios.id", &found).Error; err != nil {
 		return nil, err
 	}
 	for _, id := range found {
@@ -94,7 +94,8 @@ func ResolvingLabs(db *gorm.DB, ids []uuid.UUID, source LabSource) (map[uuid.UUI
 	return resolving, nil
 }
 
-func labsOf(db *gorm.DB, source LabSource) *gorm.DB {
+// LabsFrom is the query of the live labs a path of source may hold.
+func LabsFrom(db *gorm.DB, source LabSource) *gorm.DB {
 	if source.Public {
 		return PublicCatalogue(db.Model(&Scenario{}))
 	}

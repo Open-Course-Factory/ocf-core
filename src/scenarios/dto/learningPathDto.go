@@ -52,3 +52,10 @@ type LearningPathFollowOutput struct {
 	LearningPathID uuid.UUID `json:"learning_path_id"`
 	CreatedAt      time.Time `json:"created_at"`
 }
+
+// LearningPathLabOutput is a lab the trainer's picker offers for a path.
+type LearningPathLabOutput struct {
+	ID       uuid.UUID `json:"id"`
+	Title    string    `json:"title"`
+	IsPublic bool      `json:"is_public"`
+}

@@ -50,33 +50,7 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err := cmp.Or(tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
 		return err
 	}
-	if err := h.labReadersWouldNotGet(path); err != nil {
-		return err
-	}
-	if access.IsAdmin(ctx.UserRoles) {
-		return nil
-	}
-	return h.labEditorMayNotAssign(path, ctx.UserID)
-}
-
-// labEditorMayNotAssign refuses a lab the editor may not put in front of a
-// class (CanAssignScenarios).
-func (h *learningPathSaveHook) labEditorMayNotAssign(path *models.LearningPath, userID string) error {
-	var labs []models.Scenario
-	if err := h.db.Where("id IN ?", path.ScenarioIDs).Find(&labs).Error; err != nil {
-		return err
-	}
-	// The group service is unused on this path: CanRunScenario reads roles only.
-	assignable, err := CanAssignScenarios(h.db, nil, labs, userID)
-	if err != nil {
-		return err
-	}
-	for i := range labs {
-		if !assignable[labs[i].ID] {
-			return entityErrors.NewForbiddenError(fmt.Sprintf("you may not assign the lab %q to a class", labs[i].Title))
-		}
-	}
-	return nil
+	return h.labTheEditorMayNotPutOnPath(path, access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles})
 }
 
 // savesLabsOrPublicity says whether a write sets what the lab checks read: a
@@ -175,22 +149,6 @@ func labTwiceOnPath(path *models.LearningPath) error {
 	return nil
 }
 
-// labReadersWouldNotGet refuses a lab the path's readers would not get
-// (models.LabsOnPath).
-func (h *learningPathSaveHook) labReadersWouldNotGet(path *models.LearningPath) error {
-	resolving, err := models.LabsOnPath(h.db, path)
-	if err != nil {
-		return err
-	}
-	for _, id := range path.ScenarioIDs {
-		if !slices.Contains(resolving, id) {
-			return entityErrors.NewValidationError("scenario_ids",
-				fmt.Sprintf("scenario_ids: the lab %s does not exist, is archived, or is neither in the public catalogue nor, on an organization's path, one of its labs", id))
-		}
-	}
-	return nil
-}
-
 // NewLearningPathFollowHooks guard following a path. Whose follow it is, is
 // the registration's access.
 func NewLearningPathFollowHooks(db *gorm.DB) []hooks.Hook {
@@ -233,4 +191,50 @@ func (h *learningPathFollowHook) alreadyFollowed(follow *models.LearningPathFoll
 		return entityErrors.NewConflictError("you already follow this learning path")
 	}
 	return nil
+}
+
+// labTheEditorMayNotPutOnPath refuses a lab outside AssignablePathLabs, the
+// list the trainer's lab picker shows.
+func (h *learningPathSaveHook) labTheEditorMayNotPutOnPath(path *models.LearningPath, editor access.Caller) error {
+	if len(path.ScenarioIDs) == 0 {
+		return nil
+	}
+	labs, err := AssignablePathLabs(h.db, editor, models.LabSourceOf(path))
+	if err != nil {
+		return err
+	}
+	allowed := map[uuid.UUID]bool{}
+	for i := range labs {
+		allowed[labs[i].ID] = true
+	}
+	for _, id := range path.ScenarioIDs {
+		if !allowed[id] {
+			return entityErrors.NewValidationError("scenario_ids",
+				fmt.Sprintf("scenario_ids: the lab %s is not one you may put on this path", id))
+		}
+	}
+	return nil
+}
+
+// AssignablePathLabs is the one answer to "which labs may this editor put on
+// a path drawing from source": the live labs the source holds
+// (models.LabsFrom) that the editor may put in front of a class
+// (CanAssignScenarios); an administrator, all of them. The trainer's lab
+// picker lists them and the save hook checks each path against them.
+// ponytail: a save loads the whole list to check one path; filter by the
+// path's ids if an organization's labs grow to thousands.
+func AssignablePathLabs(db *gorm.DB, editor access.Caller, source models.LabSource) ([]models.Scenario, error) {
+	var labs []models.Scenario
+	if err := models.LabsFrom(db, source).Order("scenarios.title").Find(&labs).Error; err != nil {
+		return nil, err
+	}
+	if access.IsAdmin(editor.Roles) {
+		return labs, nil
+	}
+	// The group service is unused on this path: CanRunScenario reads roles only.
+	assignable, err := CanAssignScenarios(db, nil, labs, editor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(labs, func(lab models.Scenario) bool { return !assignable[lab.ID] }), nil
 }

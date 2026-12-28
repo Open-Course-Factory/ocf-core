@@ -5,9 +5,12 @@ package scenarios_test
 // manager edits and deletes one.
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,6 +20,7 @@ import (
 	orgModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
 	"soli/formations/src/scenarios/models"
+	scenarioController "soli/formations/src/scenarios/routes"
 )
 
 // subscribeToClassroomPlan gives userID an active personal plan that runs
@@ -145,7 +149,58 @@ func TestLearningPathAuthoring_ALabTheEditorMayNotAssignRefused(t *testing.T) {
 	at := "/learning-paths/" + path.ID.String()
 
 	w := callTemplates(t, former, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{public.ID, f.lab.ID}})
-	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	w = callTemplates(t, former, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{public.ID}, "title": "Renamed"})
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
+
+// pathLabsRouter serves the labs a trainer may put on a path of an
+// organization, as userID asks for them.
+func pathLabsRouter(db *gorm.DB, userID string) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) { c.Set("userId", userID); c.Set("userRoles", asMember); c.Next() })
+	r.GET("/api/v1/organizations/:id/learning-path-labs", scenarioController.NewScenarioManagementController(db).OrgLearningPathLabs)
+	return r
+}
+
+// The picker lists exactly what the save accepts: the school's own live labs
+// and the public catalogue, never another organization's lab nor an archived
+// one. A learner of the school gets no list.
+func TestLearningPathLabs_ThePickerListsWhatTheSaveAccepts(t *testing.T) {
+	f := newSchoolFixture(t)
+	public := publicLab(t, f.db, "public-lab")
+	archived := models.Scenario{Name: "archived-lab", Title: "Archived lab", CreatedByID: "school-teacher", OrganizationID: &f.school,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"})}
+	require.NoError(t, f.db.Create(&archived).Error)
+	require.NoError(t, f.db.Model(&archived).Update("archived_at", time.Now()).Error)
+	elsewhere := createTestOrg(t, f.db, "elsewhere-owner")
+	theirs := models.Scenario{Name: "their-lab", Title: "Their lab", CreatedByID: "elsewhere-owner", OrganizationID: &elsewhere,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"})}
+	require.NoError(t, f.db.Create(&theirs).Error)
+
+	w := callTemplates(t, pathLabsRouter(f.db, "school-teacher"), http.MethodGet, "/organizations/"+f.school.String()+"/learning-path-labs", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var listed []struct {
+		ID       uuid.UUID `json:"id"`
+		Title    string    `json:"title"`
+		IsPublic bool      `json:"is_public"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listed))
+	ids := []uuid.UUID{}
+	for _, lab := range listed {
+		ids = append(ids, lab.ID)
+	}
+	assert.ElementsMatch(t, []uuid.UUID{f.lab.ID, public.ID}, ids)
+
+	teacher := learningPathRouter(t, f.db, "school-teacher", asMember)
+	w = callTemplates(t, teacher, http.MethodPost, "/learning-paths", f.path(ids...))
+	assert.Equal(t, http.StatusCreated, w.Code, "every listed lab saves: %s", w.Body.String())
+	for name, left := range map[string]uuid.UUID{"archived": archived.ID, "another organization's": theirs.ID} {
+		w = callTemplates(t, teacher, http.MethodPost, "/learning-paths", f.path(f.lab.ID, left))
+		assert.Equal(t, http.StatusBadRequest, w.Code, "the %s lab the list leaves out is refused: %s", name, w.Body.String())
+	}
+
+	w = callTemplates(t, pathLabsRouter(f.db, "school-learner"), http.MethodGet, "/organizations/"+f.school.String()+"/learning-path-labs", nil)
+	assert.Equal(t, http.StatusForbidden, w.Code)
 }

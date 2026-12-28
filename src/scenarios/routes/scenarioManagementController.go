@@ -785,6 +785,40 @@ func (sc *scenarioManagementController) orgScenarioIf(ctx *gin.Context, orgID, s
 	return scenario, true
 }
 
+// OrgLearningPathLabs godoc
+// @Summary List the labs a trainer may put on a learning path
+// @Description The labs the caller may put on a path of the organization (scenarioHooks.AssignablePathLabs): its own live labs and the public catalogue, those the caller may assign. Saving a path checks the same list. For one who teaches in the organization.
+// @Tags learning-paths
+// @Produce json
+// @Param id path string true "Organization ID"
+// @Success 200 {array} dto.LearningPathLabOutput
+// @Failure 400 {object} errors.APIError
+// @Failure 403 {object} errors.APIError
+// @Router /organizations/{id}/learning-path-labs [get]
+// @Security BearerAuth
+func (sc *scenarioManagementController) OrgLearningPathLabs(ctx *gin.Context) {
+	orgID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		errors.Respond(ctx, http.StatusBadRequest, "Invalid organization ID")
+		return
+	}
+	if !sc.mayTeachInOrg(ctx, orgID) {
+		return
+	}
+	editor := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
+	labs, err := scenarioHooks.AssignablePathLabs(sc.db, editor, models.LabSource{OrganizationID: orgID})
+	if err != nil {
+		slog.Error("failed to list the labs a path may hold", "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list labs")
+		return
+	}
+	out := make([]dto.LearningPathLabOutput, len(labs))
+	for i, lab := range labs {
+		out[i] = dto.LearningPathLabOutput{ID: lab.ID, Title: lab.Title, IsPublic: lab.IsPublic}
+	}
+	ctx.JSON(http.StatusOK, out)
+}
+
 // mayTeachInOrg applies CanTeachInOrg to the caller, platform admins excepted.
 // It gates the copy route rather than an OrgRole rank, which would miss a
 // plain member who manages one of the organisation's classes; CanSeeScenario
