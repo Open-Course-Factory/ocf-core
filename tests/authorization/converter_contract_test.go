@@ -163,6 +163,8 @@ func patchValues(t reflect.Type) []any {
 		return []any{contractUUID}
 	case t == reflect.TypeFor[time.Time]():
 		return []any{contractTime.Format(time.RFC3339)}
+	case t == reflect.TypeFor[[]uuid.UUID]():
+		return []any{[]any{contractUUID}, []any{}}
 	}
 	switch t.Kind() {
 	case reflect.String:

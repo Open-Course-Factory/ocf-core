@@ -1,0 +1,138 @@
+package scenarios_test
+
+// Learning paths (#713): an ordered list of labs that platform administrators
+// publish, and members whose plan follows paths read.
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	authMocks "soli/formations/src/auth/mocks"
+	"soli/formations/src/auth/casdoor"
+	sqldb "soli/formations/src/db"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
+	entityManagementController "soli/formations/src/entityManagement/routes"
+	entityManagementModels "soli/formations/src/entityManagement/models"
+	paymentModels "soli/formations/src/payment/models"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+	"soli/formations/src/scenarios/models"
+)
+
+// learningPathRouter serves the generic path routes as userID calls them,
+// with the production registration and hooks and Casbin out of the way: the
+// rule hook and the read scope answer alone.
+func learningPathRouter(t *testing.T, db *gorm.DB, userID string, roles []string) *gin.Engine {
+	t.Helper()
+	originalSvc := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	scenarioRegistration.RegisterLearningPath(ems.GlobalEntityRegistrationService)
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService = originalSvc })
+	originalDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = originalDB })
+	pathHooks := []hooks.Hook{hooks.NewRuleHook("LearningPath", *ems.GlobalEntityRegistrationService.GetDeclaredAccess("LearningPath"))}
+	for _, hook := range append(pathHooks, scenarioHooks.NewLearningPathHooks(db)...) {
+		_ = hooks.GlobalHookRegistry.UnregisterHook(hook.GetName())
+		require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hook))
+		name := hook.GetName()
+		t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook(name) })
+	}
+	mockEnforcer := authMocks.NewMockEnforcer()
+	mockEnforcer.EnforceFunc = func(params ...any) (bool, error) { return true, nil }
+	originalEnforcer := casdoor.Enforcer
+	casdoor.Enforcer = mockEnforcer
+	t.Cleanup(func() { casdoor.Enforcer = originalEnforcer })
+
+	gen := entityManagementController.NewGenericController(db, nil)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	api := r.Group("/api/v1")
+	api.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Set("userRoles", roles)
+		c.Next()
+	})
+	api.GET("/learning-paths", gen.GetEntities)
+	api.GET("/learning-paths/:id", gen.GetEntity)
+	api.POST("/learning-paths", gen.AddEntity)
+	api.PATCH("/learning-paths/:id", gen.EditEntity)
+	api.DELETE("/learning-paths/:id", func(c *gin.Context) { gen.DeleteEntity(c, true) })
+	return r
+}
+
+var asAdministrator = []string{"administrator"}
+var asMember = []string{"member"}
+
+// subscribeToPathsPlan gives userID an active personal plan that follows
+// paths or not.
+func subscribeToPathsPlan(t *testing.T, db *gorm.DB, userID string, followsPaths bool) {
+	t.Helper()
+	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
+		Name: "Plan of " + userID, IsActive: true, Currency: "eur", BillingInterval: "month",
+		LearningPathsEnabled: followsPaths}
+	require.NoError(t, db.Create(plan).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID,
+		Status: "active", SubscriptionType: "personal"}).Error)
+}
+
+// publicLab creates a lab of the public catalogue.
+func publicLab(t *testing.T, db *gorm.DB, name string) models.Scenario {
+	t.Helper()
+	lab := models.Scenario{Name: name, Title: name, Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"}), CreatedByID: "author", IsPublic: true}
+	require.NoError(t, db.Create(&lab).Error)
+	return lab
+}
+
+func seedLearningPath(t *testing.T, db *gorm.DB, path models.LearningPath) models.LearningPath {
+	t.Helper()
+	if path.CreatedByID == "" {
+		path.CreatedByID = "platform-admin"
+	}
+	require.NoError(t, db.Create(&path).Error)
+	return path
+}
+
+type listedPath struct {
+	ID          uuid.UUID   `json:"id"`
+	Title       string      `json:"title"`
+	ScenarioIDs []uuid.UUID `json:"scenario_ids"`
+}
+
+func listedPaths(t *testing.T, r *gin.Engine) []listedPath {
+	t.Helper()
+	w := callTemplates(t, r, http.MethodGet, "/learning-paths", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []listedPath `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	return page.Data
+}
+
+func pathTitles(paths []listedPath) []string {
+	titles := []string{}
+	for _, path := range paths {
+		titles = append(titles, path.Title)
+	}
+	return titles
+}
+
+func TestLearningPathRead_PublicPathsFollowThePlan(t *testing.T) {
+	db := freshTestDB(t)
+	lab := publicLab(t, db, "first-steps")
+	seedLearningPath(t, db, models.LearningPath{Title: "Linux basics", IsPublic: true, ScenarioIDs: []uuid.UUID{lab.ID}})
+	subscribeToPathsPlan(t, db, "solo-learner", true)
+	subscribeToPathsPlan(t, db, "free-learner", false)
+
+	assert.Equal(t, []string{"Linux basics"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "solo-learner", asMember))))
+	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "free-learner", asMember)), "the free plan follows no path")
+}

@@ -67,6 +67,7 @@ func RegisterEntities() {
 	scenarioRegistration.RegisterChallengeMailing(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterMachineTemplateCategory(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterLabTag(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterLearningPath(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterMachineTemplate(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioMachine(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioSwitch(ems.GlobalEntityRegistrationService)

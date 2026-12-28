@@ -1,0 +1,43 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type CreateLearningPathInput struct {
+	Title          string      `json:"title" mapstructure:"title"`
+	Description    string      `json:"description" mapstructure:"description"`
+	OrganizationID *uuid.UUID  `json:"organization_id,omitempty" mapstructure:"organization_id"`
+	IsPublic       bool        `json:"is_public" mapstructure:"is_public"`
+	SharedInOrg    bool        `json:"shared_in_org" mapstructure:"shared_in_org"`
+	LockedOrder    bool        `json:"locked_order" mapstructure:"locked_order"`
+	ScenarioIDs    []uuid.UUID `json:"scenario_ids" mapstructure:"scenario_ids"`
+}
+
+// EditLearningPathInput changes a path; its organization never changes.
+type EditLearningPathInput struct {
+	Title       *string      `json:"title" mapstructure:"title"`
+	Description *string      `json:"description" mapstructure:"description"`
+	IsPublic    *bool        `json:"is_public" mapstructure:"is_public"`
+	SharedInOrg *bool        `json:"shared_in_org" mapstructure:"shared_in_org"`
+	LockedOrder *bool        `json:"locked_order" mapstructure:"locked_order"`
+	ScenarioIDs *[]uuid.UUID `json:"scenario_ids" mapstructure:"scenario_ids"`
+}
+
+// LearningPathOutput is a path as its reader may follow it: ScenarioIDs holds
+// only the labs that still resolve for it (models.LabsOnPath).
+type LearningPathOutput struct {
+	ID             uuid.UUID   `json:"id"`
+	Title          string      `json:"title"`
+	Description    string      `json:"description"`
+	OrganizationID *uuid.UUID  `json:"organization_id,omitempty"`
+	CreatedByID    string      `json:"created_by_id"`
+	IsPublic       bool        `json:"is_public"`
+	SharedInOrg    bool        `json:"shared_in_org"`
+	LockedOrder    bool        `json:"locked_order"`
+	ScenarioIDs    []uuid.UUID `json:"scenario_ids"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}

@@ -385,6 +385,44 @@ swagger GET /lab-tags bearer
 swagger GET /lab-tags/{id} bearer
 swagger PATCH /lab-tags/{id} bearer
 swagger POST /lab-tags bearer
+== LearningPath
+casbin admin /api/v1/learning-paths (GET|POST|PATCH|DELETE)
+casbin admin /api/v1/learning-paths/:id (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/learning-paths (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/learning-paths/:id (GET|POST|PATCH|DELETE)
+casbin member /api/v1/learning-paths (GET)
+casbin member /api/v1/learning-paths/:id (GET)
+casbin premium_student /api/v1/learning-paths (GET)
+casbin premium_student /api/v1/learning-paths/:id (GET)
+casbin student /api/v1/learning-paths (GET)
+casbin student /api/v1/learning-paths/:id (GET)
+casbin supervisor /api/v1/learning-paths (GET)
+casbin supervisor /api/v1/learning-paths/:id (GET)
+casbin teacher /api/v1/learning-paths (GET)
+casbin teacher /api/v1/learning-paths/:id (GET)
+casbin trainer /api/v1/learning-paths (GET)
+casbin trainer /api/v1/learning-paths/:id (GET)
+casbin user /api/v1/learning-paths (GET)
+casbin user /api/v1/learning-paths/:id (GET)
+hook before_archive LearningPathRuleHook
+hook before_create LearningPathRuleHook
+hook before_create learning_path_save
+hook before_delete LearningPathRuleHook
+hook before_unarchive LearningPathRuleHook
+hook before_update LearningPathRuleHook
+page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"org_role","field":"OrganizationID","min_role":"member","description":"Any logged-in user, and ((Rows whose IsPublic is set, and with a plan that follows learning paths) or (Rows whose SharedInOrg is set, and member or above in the row's organization) or The row's owner)"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
+read-scope rule:{"type":"org_role","field":"OrganizationID","min_role":"member","description":"Any logged-in user, and ((Rows whose IsPublic is set, and with a plan that follows learning paths) or (Rows whose SharedInOrg is set, and member or above in the row's organization) or The row's owner)"}
+redactor none
+route DELETE /learning-paths/:id login
+route GET /learning-paths login
+route GET /learning-paths/:id login
+route PATCH /learning-paths/:id login
+route POST /learning-paths login
+swagger DELETE /learning-paths/{id} bearer
+swagger GET /learning-paths bearer
+swagger GET /learning-paths/{id} bearer
+swagger PATCH /learning-paths/{id} bearer
+swagger POST /learning-paths bearer
 == LocalMachineRelay
 casbin admin /api/v1/local-machine-relays (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/local-machine-relays/:id (GET|POST|PATCH|DELETE)

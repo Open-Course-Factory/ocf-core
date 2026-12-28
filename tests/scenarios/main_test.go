@@ -49,6 +49,7 @@ func TestMain(m *testing.M) {
 		&models.MachineTemplateBoot{},
 		&models.MachineTemplateCategory{},
 		&models.LabTag{},
+		&models.LearningPath{},
 		&models.ScenarioTranslation{},
 		&models.ScenarioStepTranslation{},
 		&models.ScenarioLexiconEntry{},
