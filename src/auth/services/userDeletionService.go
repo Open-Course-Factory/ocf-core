@@ -454,8 +454,8 @@ func (s *userDeletionService) deletePersonalOrganization(tx *gorm.DB, userID str
 }
 
 // anonymizeScenarioAuthorship empties created_by_id on scenarios, their machine
-// templates and scenario assignments so the content survives but no longer
-// points at the deleted user.
+// templates, scenario assignments and learning paths so the content survives
+// but no longer points at the deleted user.
 func (s *userDeletionService) anonymizeScenarioAuthorship(tx *gorm.DB, userID string) error {
 	if err := tx.Model(&scenarioModels.Scenario{}).
 		Where("created_by_id = ?", userID).
@@ -473,6 +473,12 @@ func (s *userDeletionService) anonymizeScenarioAuthorship(tx *gorm.DB, userID st
 		Where("created_by_id = ?", userID).
 		Update("created_by_id", "").Error; err != nil {
 		return fmt.Errorf("failed to anonymize scenario assignments: %w", err)
+	}
+	// Unscoped: a deleted path still names its author until erased.
+	if err := tx.Unscoped().Model(&scenarioModels.LearningPath{}).
+		Where("created_by_id = ?", userID).
+		Update("created_by_id", "").Error; err != nil {
+		return fmt.Errorf("failed to anonymize learning paths: %w", err)
 	}
 	return nil
 }
