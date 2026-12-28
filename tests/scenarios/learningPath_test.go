@@ -21,6 +21,7 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	orgModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
@@ -135,4 +136,25 @@ func TestLearningPathRead_PublicPathsFollowThePlan(t *testing.T) {
 
 	assert.Equal(t, []string{"Linux basics"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "solo-learner", asMember))))
 	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "free-learner", asMember)), "the free plan follows no path")
+}
+
+// An organization's shared path is its members'; another organization's, and
+// an unshared one (its author's draft), stay out of sight. A path set public
+// in an organization is not public.
+func TestLearningPathRead_OrganizationPathsStayInTheirOrganization(t *testing.T) {
+	db := freshTestDB(t)
+	school := createTestOrg(t, db, "school-owner")
+	addOrgMember(t, db, school, "school-owner", orgModels.OrgRoleOwner)
+	addOrgMember(t, db, school, "school-learner", orgModels.OrgRoleMember)
+	other := createTestOrg(t, db, "other-owner")
+	addOrgMember(t, db, other, "other-learner", orgModels.OrgRoleMember)
+	seedLearningPath(t, db, models.LearningPath{Title: "School path", OrganizationID: &school, SharedInOrg: true})
+	seedLearningPath(t, db, models.LearningPath{Title: "School draft", OrganizationID: &school, CreatedByID: "school-owner"})
+	seedLearningPath(t, db, models.LearningPath{Title: "Not public", OrganizationID: &school, IsPublic: true})
+	subscribeToPathsPlan(t, db, "school-learner", true)
+	subscribeToPathsPlan(t, db, "other-learner", true)
+
+	assert.Equal(t, []string{"School path"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "school-learner", asMember))))
+	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "other-learner", asMember)))
+	assert.ElementsMatch(t, []string{"School path", "School draft"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "school-owner", asMember))))
 }
