@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
@@ -38,7 +40,7 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err != nil {
 		return err
 	}
-	if err := cmp.Or(tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
+	if err := cmp.Or(pathTitleProblem(path.Title), tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
 		return err
 	}
 	return h.labReadersWouldNotGet(path)
@@ -71,9 +73,12 @@ func keepOrganizationPathPrivate(old *models.LearningPath, updates map[string]an
 	}
 }
 
-// pathAfterEdit applies the two columns the checks read. The generic edit
+// pathAfterEdit applies the columns the checks read. The generic edit
 // JSON-encodes scenario_ids before the hooks run (serializer:json).
 func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.LearningPath, error) {
+	if title, sent := updates["title"].(string); sent {
+		path.Title = title
+	}
 	if public, sent := updates["is_public"].(bool); sent {
 		path.IsPublic = public
 	}
@@ -86,6 +91,17 @@ func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.Le
 		}
 	}
 	return &path, nil
+}
+
+// pathTitleProblem refuses an empty title, and one longer than its column.
+func pathTitleProblem(title string) error {
+	if strings.TrimSpace(title) == "" {
+		return entityErrors.NewValidationError("title", "title: a path needs a title")
+	}
+	if utf8.RuneCountInString(title) > models.MaxLearningPathTitleLength {
+		return entityErrors.NewValidationError("title", fmt.Sprintf("title: at most %d characters", models.MaxLearningPathTitleLength))
+	}
+	return nil
 }
 
 func tooManyLabsOnPath(path *models.LearningPath) error {

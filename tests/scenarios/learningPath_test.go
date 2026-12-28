@@ -6,6 +6,7 @@ package scenarios_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -293,4 +294,21 @@ func TestLearningPathEdit_OrganizationPathStaysPrivate(t *testing.T) {
 	var saved models.LearningPath
 	require.NoError(t, db.First(&saved, "id = ?", path.ID).Error)
 	assert.False(t, saved.IsPublic)
+}
+
+// A path needs a title of at most 200 characters, on create and on edit.
+func TestLearningPathWrite_TitleRequiredAndCapped(t *testing.T) {
+	db := freshTestDB(t)
+	path := seedLearningPath(t, db, models.LearningPath{Title: "Linux basics"})
+	admin := learningPathRouter(t, db, "platform-admin", asAdministrator)
+	tooLong := strings.Repeat("é", 201)
+
+	for name, title := range map[string]string{"no title": " ", "a title too long": tooLong} {
+		w := callTemplates(t, admin, http.MethodPost, "/learning-paths", map[string]any{"title": title})
+		assert.Equal(t, http.StatusBadRequest, w.Code, "create, %s: %s", name, w.Body.String())
+		w = callTemplates(t, admin, http.MethodPatch, "/learning-paths/"+path.ID.String(), map[string]any{"title": title})
+		assert.Equal(t, http.StatusBadRequest, w.Code, "edit, %s: %s", name, w.Body.String())
+	}
+	w := callTemplates(t, admin, http.MethodPost, "/learning-paths", map[string]any{"title": strings.Repeat("é", 200)})
+	assert.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 }

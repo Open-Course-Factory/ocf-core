@@ -12,6 +12,9 @@ import (
 // MaxLabsOnPath caps a learning path: a longer one is a catalogue, not a path.
 const MaxLabsOnPath = 50
 
+// MaxLearningPathTitleLength is the title column's size, in characters.
+const MaxLearningPathTitleLength = 200
+
 // LearningPath is an ordered list of labs a learner follows (#713). A path of
 // no organization is the platform's; IsPublic puts it in front of every
 // member whose plan follows paths. LockedOrder makes a follower complete each
