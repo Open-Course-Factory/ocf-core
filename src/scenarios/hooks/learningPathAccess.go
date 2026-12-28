@@ -5,7 +5,9 @@ import (
 	"soli/formations/src/auth/access/rules"
 	sqldb "soli/formations/src/db"
 	paymentServices "soli/formations/src/payment/services"
+	"soli/formations/src/scenarios/models"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -16,6 +18,20 @@ var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 	rules.AllOf(rules.Flag("SharedInOrg"), rules.OrgRoleAtLeast("OrganizationID", access.RoleMember)),
 	rules.Owner("CreatedByID"),
 ))
+
+// ReadableLearningPaths are the paths userID may read, as the generic list
+// scopes them.
+func ReadableLearningPaths(db *gorm.DB, userID string, roles []string) *gorm.DB {
+	return access.ScopeFor(LearningPathReaders, db.Model(&models.LearningPath{}), access.Caller{UserID: userID, Roles: roles})
+}
+
+// CanReadLearningPath says whether userID may read the path, as
+// CanReadMachineTemplate does for templates.
+func CanReadLearningPath(db *gorm.DB, userID string, roles []string, pathID uuid.UUID) (bool, error) {
+	var count int64
+	err := ReadableLearningPaths(db, userID, roles).Where("learning_paths.id = ?", pathID).Count(&count).Error
+	return count > 0, err
+}
 
 // pathFollowerPlan admits every row to a caller whose plan follows paths
 // (paymentServices.CanFollowLearningPaths), none to anyone else. It adds no

@@ -114,3 +114,25 @@ func TestLearningPathFollow_FollowUnfollowFollowAgain(t *testing.T) {
 	code, _ = follow(t, r, path.ID)
 	assert.Equal(t, http.StatusCreated, code, "a path unfollowed may be followed again")
 }
+
+// A member follows only a path they may read: not a public path on the free
+// plan, not another organization's, not one that does not exist.
+func TestLearningPathFollow_OnlyAReadablePath(t *testing.T) {
+	db := freshTestDB(t)
+	public := seedLearningPath(t, db, models.LearningPath{Title: "Linux basics", IsPublic: true})
+	other := createTestOrg(t, db, "other-owner")
+	theirs := seedLearningPath(t, db, models.LearningPath{Title: "Their path", OrganizationID: &other, SharedInOrg: true})
+	subscribeToPathsPlan(t, db, "free-learner", false)
+	subscribeToPathsPlan(t, db, "solo-learner", true)
+	free, solo := followRouter(t, db, "free-learner", asMember), followRouter(t, db, "solo-learner", asMember)
+
+	code, _ := follow(t, free, public.ID)
+	assert.Equal(t, http.StatusForbidden, code, "the free plan follows no path")
+	code, _ = follow(t, solo, theirs.ID)
+	assert.Equal(t, http.StatusForbidden, code, "another organization's path")
+	code, _ = follow(t, solo, uuid.New())
+	assert.Equal(t, http.StatusForbidden, code, "a path that does not exist")
+	var count int64
+	require.NoError(t, db.Model(&models.LearningPathFollow{}).Count(&count).Error)
+	assert.Zero(t, count)
+}

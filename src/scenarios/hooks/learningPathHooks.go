@@ -134,6 +134,13 @@ func (h *learningPathFollowHook) Execute(ctx *hooks.HookContext) error {
 	if !ok {
 		return fmt.Errorf("learning path follow: unexpected %T", ctx.NewEntity)
 	}
+	readable, err := CanReadLearningPath(h.db, follow.UserID, ctx.UserRoles, follow.LearningPathID)
+	if err != nil {
+		return err
+	}
+	if !readable {
+		return entityErrors.NewForbiddenError("you may not follow this learning path")
+	}
 	return h.alreadyFollowed(follow)
 }
 
