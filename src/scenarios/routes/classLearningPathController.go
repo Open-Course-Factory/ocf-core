@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	genericServices "soli/formations/src/entityManagement/services"
 	groupModels "soli/formations/src/groups/models"
@@ -83,6 +84,9 @@ func (tc *TeacherController) SetLearningPathDates(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if _, ok := tc.classWhosePathsCallerSetsUp(c, groupID); !ok {
+		return
+	}
 	var input LearningPathDatesInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body: " + err.Error()})
@@ -105,6 +109,9 @@ func (tc *TeacherController) SetLearningPathDates(c *gin.Context) {
 func (tc *TeacherController) DetachLearningPath(c *gin.Context) {
 	groupID, pathID, ok := parseGroupPathParams(c)
 	if !ok {
+		return
+	}
+	if _, ok := tc.classWhosePathsCallerSetsUp(c, groupID); !ok {
 		return
 	}
 	respondClassPathError(c, services.DetachPathFromClass(tc.db, groupID, pathID))
@@ -162,19 +169,46 @@ func (tc *TeacherController) classAndPath(c *gin.Context, pathID uuid.UUID) (*gr
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid group ID"})
 		return nil, nil, false
 	}
-	var class groupModels.ClassGroup
-	if err := tc.db.First(&class, "id = ?", groupID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "class not found"})
+	class, ok := tc.classWhosePathsCallerSetsUp(c, groupID)
+	if !ok {
 		return nil, nil, false
 	}
 	var path models.LearningPath
 	err = scenarioHooks.ReadableLearningPaths(tc.db, c.GetString("userId"), c.GetStringSlice("userRoles")).
 		First(&path, "learning_paths.id = ?", pathID).Error
-	if err != nil || !pathBelongsWithClass(&path, &class) {
+	if err != nil || !pathBelongsWithClass(&path, class) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "learning path not found"})
 		return nil, nil, false
 	}
-	return &class, &path, true
+	return class, &path, true
+}
+
+// classWhosePathsCallerSetsUp loads the class when the caller may set up its
+// paths: they may write paths in its organization (CanWriteLearningPathsIn,
+// decision 2); a class of no organization takes administrators only. On
+// failure it has answered the request.
+func (tc *TeacherController) classWhosePathsCallerSetsUp(c *gin.Context, groupID uuid.UUID) (*groupModels.ClassGroup, bool) {
+	var class groupModels.ClassGroup
+	if err := tc.db.First(&class, "id = ?", groupID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "class not found"})
+		return nil, false
+	}
+	if access.IsAdmin(c.GetStringSlice("userRoles")) {
+		return &class, true
+	}
+	writes := false
+	if class.OrganizationID != nil {
+		var err error
+		if writes, err = scenarioHooks.CanWriteLearningPathsIn(tc.db, c.GetString("userId"), *class.OrganizationID); err != nil {
+			respondClassPathError(c, err)
+			return nil, false
+		}
+	}
+	if !writes {
+		c.JSON(http.StatusForbidden, gin.H{"error": "you may not set up learning paths in this class's organization"})
+		return nil, false
+	}
+	return &class, true
 }
 
 // pathBelongsWithClass: an organization's path goes to its own classes only;

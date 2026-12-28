@@ -403,3 +403,18 @@ func TestClassPath_APathListsOnlyTheReadersOrganizationsClasses(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.ElementsMatch(t, []uuid.UUID{f.class, theirClass}, classIDsOf(t, w.Body.Bytes()))
 }
+
+// A class's paths are set up by who may write paths in its organization
+// (CanWriteLearningPathsIn): a manager of the class whose plan does not run
+// classrooms neither assigns, dates nor takes off a path.
+func TestClassPath_TheClassRoutesNeedTheRightToWritePaths(t *testing.T) {
+	f := newClassPathFixture(t)
+	addGroupMember(t, f.db, f.class, "unplanned-teacher", "manager")
+	putPathOnClass(t, f.db, f.class, f.path)
+	r := classPathRouter(t, f.db, "unplanned-teacher")
+
+	assert.Equal(t, http.StatusForbidden, f.assignPath(t, r, f.path.ID).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, f.pathURL(), map[string]any{"deadline": nil}).Code)
+	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
+	assert.Equal(t, f.path.ID, *f.classAssignments(t)[f.first.ID].LearningPathID, "the class is left as it was")
+}
