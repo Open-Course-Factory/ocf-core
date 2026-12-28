@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -22,11 +23,19 @@ type PathLock struct {
 // the lab, and they have no completed run (models.CompletedRuns) of the lab
 // before it. "Before" is the nearest earlier lab that still resolves
 // (models.LabsOnPath), so an archived or deleted lab holds nothing back.
-// Progress is read from the runs, never stored. nil when nothing keeps it.
+// Progress is read from the runs, never stored. A class assignment open for
+// the learner wins over the follow. nil when nothing keeps it.
 func PathLockOf(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID) (*PathLock, error) {
 	paths, err := lockedPathsFollowed(db, userID, roles)
+	if err != nil || len(paths) == 0 {
+		return nil, err
+	}
+	assigned, err := scenarioServices.OpenAssignmentReachesUser(db, userID, scenarioID)
 	if err != nil {
 		return nil, err
+	}
+	if assigned {
+		return nil, nil // the class's assignment wins over the follow
 	}
 	for i := range paths {
 		lock, err := lockOnPath(db, userID, &paths[i], scenarioID)

@@ -170,3 +170,19 @@ func TestContinueOnServers_ALockedPathDoesNotHoldARunAlreadyLaunched(t *testing.
 
 	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
+
+// A class assignment wins over a follow: a lab the learner's class has open
+// for them now launches whatever their locked path says; once the assignment
+// closes, the path holds the lab again.
+func TestPathLock_AnOpenClassAssignmentWinsOverTheFollow(t *testing.T) {
+	f := newLockedPathFixture(t)
+	school := createTestOrg(t, f.db, "school-owner")
+	class := createTestGroupInOrg(t, f.db, school, "school-trainer")
+	addGroupMember(t, f.db, class, "solo-learner", "member")
+	assignment := createScenarioAssignment(t, f.db, f.second.ID, &class, nil, "group")
+
+	assert.Nil(t, f.lockOn(t, f.second), "the class has the lab open for them")
+
+	require.NoError(t, f.db.Model(assignment).Update("deadline", time.Now().Add(-time.Hour)).Error)
+	assert.NotNil(t, f.lockOn(t, f.second), "a closed assignment opens nothing")
+}
