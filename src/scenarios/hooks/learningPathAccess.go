@@ -160,7 +160,7 @@ func (authorsInPathOrganization) AllowsIn(db *gorm.DB, caller access.Caller, row
 		if !ok || path.OrganizationID == nil {
 			continue
 		}
-		writes, err := writesPathsIn(db, caller.UserID, *path.OrganizationID)
+		writes, err := CanWriteLearningPathsIn(db, caller.UserID, *path.OrganizationID)
 		if err != nil {
 			return nil, err
 		}
@@ -169,7 +169,11 @@ func (authorsInPathOrganization) AllowsIn(db *gorm.DB, caller access.Caller, row
 	return allowed, nil
 }
 
-func writesPathsIn(db *gorm.DB, userID string, orgID uuid.UUID) (bool, error) {
+// CanWriteLearningPathsIn is the one answer to "may this user write the
+// organization's paths": they teach there (CanTeachInOrg) and their plan runs
+// classrooms there (CanRunClassrooms, which takes the classroom rank). Creating
+// a path and the trainer's lab picker both ask it.
+func CanWriteLearningPathsIn(db *gorm.DB, userID string, orgID uuid.UUID) (bool, error) {
 	teaches, err := CanTeachInOrg(db, orgID, userID)
 	if err != nil || !teaches {
 		return false, err

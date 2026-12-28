@@ -354,3 +354,24 @@ func TestLearningPathAuthoring_TheRefusedLabIsNamedToWhoMaySeeIt(t *testing.T) {
 		assert.Equal(t, want, answer.Error.Details, refused)
 	}
 }
+
+// Who may write an organization's paths is one rule (CanWriteLearningPathsIn):
+// each user gets the same answer from the picker as from creating a path. A
+// teacher whose plan runs classrooms writes them; a teacher whose plan runs
+// none, a learner, and a plain member who manages one of its classes do not,
+// since running classrooms there takes the classroom rank.
+func TestLearningPathLabs_ThePickerAdmitsExactlyWhoMayCreate(t *testing.T) {
+	f := newSchoolFixture(t)
+	addOrgMember(t, f.db, f.school, "class-manager", orgModels.OrgRoleMember)
+	subscribeToClassroomPlan(t, f.db, "class-manager", true)
+	createTestGroupInOrg(t, f.db, f.school, "class-manager")
+
+	for user, writes := range map[string]bool{
+		"school-teacher": true, "class-manager": false, "unplanned-teacher": false, "school-learner": false,
+	} {
+		picker := callTemplates(t, pathLabsRouter(f.db, user), http.MethodGet, "/organizations/"+f.school.String()+"/learning-path-labs", nil)
+		created := callTemplates(t, learningPathRouter(t, f.db, user, asMember), http.MethodPost, "/learning-paths", f.path(f.lab.ID))
+		assert.Equal(t, writes, picker.Code == http.StatusOK, "%s on the picker: %s", user, picker.Body.String())
+		assert.Equal(t, writes, created.Code == http.StatusCreated, "%s on create: %s", user, created.Body.String())
+	}
+}

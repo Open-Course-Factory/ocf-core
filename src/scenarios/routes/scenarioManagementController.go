@@ -787,7 +787,7 @@ func (sc *scenarioManagementController) orgScenarioIf(ctx *gin.Context, orgID, s
 
 // OrgLearningPathLabs godoc
 // @Summary List the labs a trainer may put on a learning path
-// @Description The labs the caller may put on a path of the organization (scenarioHooks.AssignablePathLabs): its own live labs and the public catalogue, those the caller may assign. Saving a path checks the same list. For one who teaches in the organization.
+// @Description The labs the caller may put on a path of the organization (scenarioHooks.AssignablePathLabs): its own live labs and the public catalogue, those the caller may assign. Saving a path checks the same list. For those who may create the organization's paths: who teach there with a plan that runs classrooms.
 // @Tags learning-paths
 // @Produce json
 // @Param id path string true "Organization ID"
@@ -802,10 +802,30 @@ func (sc *scenarioManagementController) OrgLearningPathLabs(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusBadRequest, "Invalid organization ID")
 		return
 	}
-	if !sc.mayTeachInOrg(ctx, orgID) {
+	if !sc.mayWritePathsIn(ctx, orgID) {
 		return
 	}
 	sc.respondPathLabs(ctx, models.LabSource{OrganizationID: orgID})
+}
+
+// mayWritePathsIn applies CanWriteLearningPathsIn, the rule creating a path
+// checks, to the caller, platform admins excepted. It answers the request
+// itself when it returns false.
+func (sc *scenarioManagementController) mayWritePathsIn(ctx *gin.Context, orgID uuid.UUID) bool {
+	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
+		return true
+	}
+	writes, err := scenarioHooks.CanWriteLearningPathsIn(sc.db, ctx.GetString("userId"), orgID)
+	if err != nil {
+		slog.Error("failed to check whether the caller writes the organization's learning paths", "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check whether you may write this organization's learning paths")
+		return false
+	}
+	if !writes {
+		errors.Respond(ctx, http.StatusForbidden, "You may not write this organization's learning paths")
+		return false
+	}
+	return true
 }
 
 // PlatformLearningPathLabs godoc
