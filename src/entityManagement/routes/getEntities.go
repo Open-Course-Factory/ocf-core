@@ -81,56 +81,19 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		}
 	}
 
-	// NEW: Generic membership-based filtering
-	// Apply automatic user-based filtering for any entity with membership configuration
 	entityName := GetEntityNameFromPath(ctx.FullPath())
 	ClaimRegisteredFilters(ctx, entityName, filters)
-	if ems.GlobalEntityRegistrationService.HasMembershipConfig(entityName) {
-		userID := ctx.GetString("userId")
-		if userID != "" {
-			// Check if user is a system admin
-			isAdmin := access.IsAdmin(ctx.GetStringSlice("userRoles"))
-
-			// Non-admin users only see entities they have access to via membership
-			if !isAdmin {
-				filters["user_member_id"] = userID
-			}
-		}
-	} else if config := ownerReadScope(ctx, entityName); config != nil {
-		// Owner read-scope: a non-admin caller sees only rows they own. The
-		// filter resolves OwnerField to its column through the model schema,
-		// and hides every row if it cannot.
-		userID := ctx.GetString("userId")
-		if userID == "" {
-			// Fail-closed: an unknown actor (no authenticated userId) on a
-			// read-scoped entity must see nothing, never the global unscoped
-			// set. Mirrors the get-by-id path, which already denies. Returning
-			// an empty page here is safer than skipping the owner filter.
-			respondEmptyPage(ctx)
-			return
-		}
-		if config.ArrayOwner {
-			// Array-owner scope: OwnerField names an array column (owner_ids). A
-			// sentinel filter key routes to ownerArrayFilter, which emits the
-			// CONTAINS predicate. The double-underscore prefix can never collide
-			// with a real entity field name, so it is safe to inject here.
-			filters["__owner_ids_contains"] = userID
-		} else {
-			filters[filterStrategies.OwnerFieldScopeKey] = filterStrategies.FieldScope{Field: config.OwnerField, Value: userID}
-		}
+	if scope := readScopeFor(callerOf(ctx), entityName); scope != nil {
+		filters[filterStrategies.ReadScopeKey] = scope
 	}
 
 	// Visibility scope: a non-admin caller sees only rows whose boolean flag is
 	// true. Independent of owner scope and of the caller's identity — an
 	// unauthenticated caller still gets the visible rows (e.g. the public
 	// pricing catalog), so this deliberately does NOT fail closed on a missing
-	// userId the way owner scope does above.
+	// userId the way the read rule does above.
 	if vis := visibilityScope(ctx, entityName); vis != nil {
 		filters[filterStrategies.VisibilityFieldScopeKey] = filterStrategies.FieldScope{Field: vis.Field, Value: true}
-	}
-
-	if scope := declaredReadScope(ctx, entityName); scope != nil {
-		filters[filterStrategies.ReadScopeKey] = scope
 	}
 
 	// Archive scope: list only. An archivable entity hides its archived rows
