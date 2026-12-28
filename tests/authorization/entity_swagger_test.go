@@ -7,6 +7,7 @@ import (
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
+	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/entityManagement/swagger"
 )
 
@@ -39,4 +40,16 @@ func TestGenerateOpenAPISpec_AccessWithoutSwaggerConfig_WritesSummariesAndTagFro
 		"patch /access-things/{id}":  "Edit an access thing",
 		"delete /access-things/{id}": "Delete an access thing",
 	}, summaries)
+}
+
+func TestGenerateOpenAPISpec_AccessWithoutSwaggerConfig_DescribesTheEntityWhoMayCallAndTheNotes(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember(), Write: rules.AdminOnly()},
+		Doc:    "Things the tests register.",
+		Notes:  entityManagementInterfaces.OperationNotes{Update: "Refused while archived."},
+	})
+
+	operations := documentedOperations()
+	assert.Equal(t, "Things the tests register.\n\nWho may read a row: Any logged-in user.", operations["get /access-things"]["description"])
+	assert.Equal(t, "Things the tests register.\n\nWho may call: Platform administrators only.\n\nRefused while archived.", operations["patch /access-things/{id}"]["description"])
 }

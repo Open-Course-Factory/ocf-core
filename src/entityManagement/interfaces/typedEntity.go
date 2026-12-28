@@ -74,4 +74,16 @@ type TypedEntityRegistration[M any, C any, E any, O any] struct {
 	// security panel shows and the permissions page are derived from it. An
 	// entity sets Access or Roles, never both (refused at boot).
 	Access *access.EntityAccess `json:"-"`
+	// Doc says what the entity is. It opens the Swagger description of each
+	// operation of an Access entity, before who may call it and its note.
+	Doc string `json:"-"`
+	// Notes add to an Access entity's Swagger what its rules cannot say: a
+	// refusal, a side effect, a field's format.
+	Notes OperationNotes `json:"-"`
+}
+
+// OperationNotes holds one note per CRUD operation; Read covers the list and
+// GET /:id.
+type OperationNotes struct {
+	Read, Create, Update, Delete string
 }

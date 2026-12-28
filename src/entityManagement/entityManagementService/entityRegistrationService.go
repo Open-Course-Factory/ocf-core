@@ -625,7 +625,7 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	checkRulesAgainstModel(name, reg.Access, *new(M))
 	if reg.Access != nil {
 		service.declaredAccess[name] = reg.Access
-		reg.SwaggerConfig = documentDeclaredAccess(name, reg.SwaggerConfig, *reg.Access)
+		reg.SwaggerConfig = documentDeclaredAccess(name, reg.SwaggerConfig, *reg.Access, reg.Doc, reg.Notes)
 	}
 
 	// Swagger config
