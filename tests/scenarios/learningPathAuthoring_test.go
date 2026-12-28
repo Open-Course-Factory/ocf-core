@@ -1,0 +1,95 @@
+package scenarios_test
+
+// Trainers write learning paths (#713, slice 2): a teacher of an organization
+// whose plan runs classrooms writes that organization's paths; its author or a
+// manager edits and deletes one.
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	entityManagementModels "soli/formations/src/entityManagement/models"
+	orgModels "soli/formations/src/organizations/models"
+	paymentModels "soli/formations/src/payment/models"
+	"soli/formations/src/scenarios/models"
+)
+
+// subscribeToClassroomPlan gives userID an active personal plan that runs
+// classrooms or not.
+func subscribeToClassroomPlan(t *testing.T, db *gorm.DB, userID string, runsClassrooms bool) {
+	t.Helper()
+	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
+		Name: "Classroom plan of " + userID, IsActive: true, Currency: "eur", BillingInterval: "month",
+		GroupManagementEnabled: runsClassrooms}
+	require.NoError(t, db.Create(plan).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID,
+		Status: "active", SubscriptionType: "personal"}).Error)
+}
+
+type schoolFixture struct {
+	db     *gorm.DB
+	school uuid.UUID
+	lab    models.Scenario // a lab of the school
+}
+
+// newSchoolFixture is a school whose owner, manager and teacher run
+// classrooms, with a learner and a teacher on a plan without classrooms.
+func newSchoolFixture(t *testing.T) schoolFixture {
+	t.Helper()
+	db := freshTestDB(t)
+	f := schoolFixture{db: db, school: createTestOrg(t, db, "school-owner")}
+	for user, role := range map[string]orgModels.OrganizationMemberRole{
+		"school-manager": orgModels.OrgRoleManager, "school-teacher": "teacher", "other-teacher": "teacher",
+		"unplanned-teacher": "teacher", "school-learner": orgModels.OrgRoleMember,
+	} {
+		addOrgMember(t, db, f.school, user, role)
+		subscribeToClassroomPlan(t, db, user, user != "unplanned-teacher")
+	}
+	f.lab = models.Scenario{Name: "school-lab", Title: "School lab", CreatedByID: "school-teacher", OrganizationID: &f.school,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"})}
+	require.NoError(t, db.Create(&f.lab).Error)
+	return f
+}
+
+func (f schoolFixture) path(labs ...uuid.UUID) map[string]any {
+	return map[string]any{"title": "Networking", "organization_id": f.school, "scenario_ids": labs}
+}
+
+// A teacher of the school whose plan runs classrooms writes its paths, as
+// their author whatever the body says; a learner, a teacher without that
+// plan, and a path of no organization or a public one are refused.
+func TestLearningPathAuthoring_ATeacherWithClassroomsWritesTheSchoolsPaths(t *testing.T) {
+	f := newSchoolFixture(t)
+	public := publicLab(t, f.db, "public-lab")
+	teacher := learningPathRouter(t, f.db, "school-teacher", asMember)
+
+	body := f.path(f.lab.ID, public.ID)
+	body["created_by_id"] = "someone-else"
+	w := callTemplates(t, teacher, http.MethodPost, "/learning-paths", body)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created models.LearningPath
+	require.NoError(t, f.db.First(&created, "organization_id = ?", f.school).Error)
+	assert.Equal(t, "school-teacher", created.CreatedByID)
+	assert.Equal(t, []uuid.UUID{f.lab.ID, public.ID}, created.ScenarioIDs)
+
+	noOrganization := map[string]any{"title": "Mine", "scenario_ids": []uuid.UUID{public.ID}}
+	madePublic := f.path(public.ID)
+	madePublic["is_public"] = true
+	for name, c := range map[string]struct {
+		user string
+		body map[string]any
+	}{
+		"a learner of the school":      {"school-learner", f.path(public.ID)},
+		"a teacher without classrooms": {"unplanned-teacher", f.path(public.ID)},
+		"a path of no organization":    {"school-teacher", noOrganization},
+		"a public path":                {"school-teacher", madePublic},
+	} {
+		w := callTemplates(t, learningPathRouter(t, f.db, c.user, asMember), http.MethodPost, "/learning-paths", c.body)
+		assert.Equal(t, http.StatusForbidden, w.Code, "%s: %s", name, w.Body.String())
+	}
+}

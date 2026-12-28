@@ -26,6 +26,11 @@ var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 	rules.Owner("CreatedByID"),
 ))
 
+// LearningPathAuthors create a path of an organization where they teach
+// (CanTeachInOrg) and whose plan runs classrooms (CanRunClassrooms). A public
+// path, or one of no organization, is the platform's: administrators only.
+var LearningPathAuthors = rules.AllOf(rules.Not(rules.Flag("IsPublic")), authorsInPathOrganization{})
+
 // ReadableLearningPaths are the paths userID may read, as the generic list
 // scopes them.
 func ReadableLearningPaths(db *gorm.DB, userID string, roles []string) *gorm.DB {
@@ -124,4 +129,48 @@ func uuidValues(ids []uuid.UUID) []any {
 		values[i] = id
 	}
 	return values
+}
+
+// authorsInPathOrganization admits, on a path of an organization, a caller
+// who teaches there with a plan that runs classrooms. It only guards creates,
+// so it scopes no list.
+type authorsInPathOrganization struct{}
+
+func (authorsInPathOrganization) AdmitsMembers() bool { return true }
+
+func (authorsInPathOrganization) AdmitsAnonymous() bool { return false }
+
+func (authorsInPathOrganization) Describe() access.AccessRule {
+	return access.AccessRule{Type: access.OrgRole, Field: "OrganizationID", MinRole: access.RoleMinimumForClassrooms,
+		Description: "who teaches in the row's organization, with a plan that runs classrooms"}
+}
+
+func (authorsInPathOrganization) Scope(q *gorm.DB, _ access.Caller) *gorm.DB { return q.Where("1 = 0") }
+
+func (r authorsInPathOrganization) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return r.AllowsIn(sqldb.DB, caller, rows)
+}
+
+func (authorsInPathOrganization) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
+	allowed := make([]bool, len(rows))
+	for i, row := range rows {
+		path, ok := row.(*models.LearningPath)
+		if !ok || path.OrganizationID == nil {
+			continue
+		}
+		writes, err := writesPathsIn(db, caller.UserID, *path.OrganizationID)
+		if err != nil {
+			return nil, err
+		}
+		allowed[i] = writes
+	}
+	return allowed, nil
+}
+
+func writesPathsIn(db *gorm.DB, userID string, orgID uuid.UUID) (bool, error) {
+	teaches, err := CanTeachInOrg(db, orgID, userID)
+	if err != nil || !teaches {
+		return false, err
+	}
+	return paymentServices.NewEffectivePlanService(db).CanRunClassrooms(userID, &orgID).Allowed, nil
 }

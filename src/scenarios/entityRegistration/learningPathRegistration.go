@@ -27,8 +27,10 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 			},
 			Computed: labsStillOnPaths,
 			Access: &access.EntityAccess{
-				Read:  scenarioHooks.LearningPathReaders,
-				Write: rules.AdminOnly(),
+				Read:   scenarioHooks.LearningPathReaders,
+				Create: scenarioHooks.LearningPathAuthors,
+				Update: rules.AdminOnly(),
+				Delete: rules.AdminOnly(),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "learning-paths",
