@@ -206,3 +206,17 @@ func TestLearningPathWrite_MembersRefused_AdministratorsWrite(t *testing.T) {
 	assert.Equal(t, []uuid.UUID{lab.ID}, created.ScenarioIDs)
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, admin, http.MethodDelete, "/learning-paths/"+path.ID.String(), nil).Code)
 }
+
+// A lab is on a path once: its rank would not say where the learner stands.
+func TestLearningPathWrite_ALabTwiceRefused(t *testing.T) {
+	db := freshTestDB(t)
+	first, second := publicLab(t, db, "first"), publicLab(t, db, "second")
+	admin := learningPathRouter(t, db, "platform-admin", asAdministrator)
+
+	w := callTemplates(t, admin, http.MethodPost, "/learning-paths", map[string]any{"title": "Twice", "is_public": true,
+		"scenario_ids": []uuid.UUID{first.ID, second.ID, first.ID}})
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	var count int64
+	require.NoError(t, db.Model(&models.LearningPath{}).Count(&count).Error)
+	assert.Zero(t, count)
+}
