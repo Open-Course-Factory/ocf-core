@@ -117,3 +117,18 @@ func TestLearningPathAuthoring_TheAuthorOrAManagerEditsAndDeletes(t *testing.T) 
 
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, learningPathRouter(t, f.db, "school-manager", asMember), http.MethodDelete, at, nil).Code)
 }
+
+// A school's path holds the school's own labs and public catalogue labs, never
+// another organization's lab, not even one its author teaches with elsewhere.
+func TestLearningPathAuthoring_AnotherOrganizationsLabRefused(t *testing.T) {
+	f := newSchoolFixture(t)
+	elsewhere := createTestOrg(t, f.db, "elsewhere-owner")
+	addOrgMember(t, f.db, elsewhere, "school-teacher", "teacher")
+	theirs := models.Scenario{Name: "their-lab", Title: "Their lab", CreatedByID: "school-teacher", OrganizationID: &elsewhere,
+		Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "xs"})}
+	require.NoError(t, f.db.Create(&theirs).Error)
+	teacher := learningPathRouter(t, f.db, "school-teacher", asMember)
+
+	w := callTemplates(t, teacher, http.MethodPost, "/learning-paths", f.path(f.lab.ID, theirs.ID))
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+}

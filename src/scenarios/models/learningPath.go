@@ -53,33 +53,57 @@ func (p *LearningPath) BeforeSave(tx *gorm.DB) error {
 // its labs in order, less those that no longer resolve (ResolvingLabs). The
 // stored list keeps them, so a lab brought back returns.
 func LabsOnPath(db *gorm.DB, path *LearningPath) ([]uuid.UUID, error) {
-	resolving, err := ResolvingLabs(db, path.ScenarioIDs, path.IsPublic)
+	resolving, err := ResolvingLabs(db, path.ScenarioIDs, LabSourceOf(path))
 	if err != nil {
 		return nil, err
 	}
 	return KeepResolvingInOrder(path.ScenarioIDs, resolving), nil
 }
 
-// ResolvingLabs are those of ids a path still resolves, in one query for any
-// number of paths of the same publicity: a lab deleted or archived drops out,
-// and on a public path so does a lab no longer in the public catalogue.
-func ResolvingLabs(db *gorm.DB, ids []uuid.UUID, public bool) (map[uuid.UUID]bool, error) {
+// LabSource is what a path draws its labs from: the public catalogue for a
+// public path, an organization's own labs and the public catalogue for an
+// organization's path, any live lab for the platform's drafts.
+type LabSource struct {
+	Public         bool
+	OrganizationID uuid.UUID // uuid.Nil: no organization
+}
+
+func LabSourceOf(path *LearningPath) LabSource {
+	source := LabSource{Public: path.IsPublic}
+	if path.OrganizationID != nil {
+		source.OrganizationID = *path.OrganizationID
+	}
+	return source
+}
+
+// ResolvingLabs are those of ids that still resolve from source, in one
+// query for any number of paths of that source: a lab deleted or archived
+// drops out, and so does a lab outside the source.
+func ResolvingLabs(db *gorm.DB, ids []uuid.UUID, source LabSource) (map[uuid.UUID]bool, error) {
 	resolving := map[uuid.UUID]bool{}
 	if len(ids) == 0 {
 		return resolving, nil
 	}
-	labs := NotArchived(db.Model(&Scenario{}))
-	if public {
-		labs = PublicCatalogue(db.Model(&Scenario{}))
-	}
 	var found []uuid.UUID
-	if err := labs.Where("scenarios.id IN ?", ids).Pluck("scenarios.id", &found).Error; err != nil {
+	if err := labsOf(db, source).Where("scenarios.id IN ?", ids).Pluck("scenarios.id", &found).Error; err != nil {
 		return nil, err
 	}
 	for _, id := range found {
 		resolving[id] = true
 	}
 	return resolving, nil
+}
+
+func labsOf(db *gorm.DB, source LabSource) *gorm.DB {
+	if source.Public {
+		return PublicCatalogue(db.Model(&Scenario{}))
+	}
+	live := NotArchived(db.Model(&Scenario{}))
+	if source.OrganizationID == uuid.Nil {
+		return live
+	}
+	public := PublicCatalogue(db.Model(&Scenario{})).Select("scenarios.id")
+	return live.Where("scenarios.organization_id = ? OR scenarios.id IN (?)", source.OrganizationID, public)
 }
 
 // KeepResolvingInOrder is ordered less the labs resolving does not hold.

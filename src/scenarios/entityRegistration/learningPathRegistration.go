@@ -46,23 +46,27 @@ func RegisterLearningPath(service *ems.EntityRegistrationService) {
 }
 
 // labsStillOnPaths leaves on each path read only the labs that still resolve
-// (models.ResolvingLabs), with one query for the page's public paths and one
-// for the others.
+// (models.ResolvingLabs), with one query per lab source on the page: the
+// public paths, the platform's drafts, and each organization's paths.
 func labsStillOnPaths(_ *gin.Context, items []*dto.LearningPathOutput) error {
-	idsByPublicity := map[bool][]uuid.UUID{}
-	for _, item := range items {
-		idsByPublicity[item.IsPublic] = append(idsByPublicity[item.IsPublic], item.ScenarioIDs...)
+	sourceOf := func(item *dto.LearningPathOutput) models.LabSource {
+		return models.LabSourceOf(&models.LearningPath{IsPublic: item.IsPublic, OrganizationID: item.OrganizationID})
 	}
-	resolvingByPublicity := map[bool]map[uuid.UUID]bool{}
-	for public, ids := range idsByPublicity {
-		resolving, err := models.ResolvingLabs(sqldb.DB, ids, public)
+	idsBySource := map[models.LabSource][]uuid.UUID{}
+	for _, item := range items {
+		source := sourceOf(item)
+		idsBySource[source] = append(idsBySource[source], item.ScenarioIDs...)
+	}
+	resolvingBySource := map[models.LabSource]map[uuid.UUID]bool{}
+	for source, ids := range idsBySource {
+		resolving, err := models.ResolvingLabs(sqldb.DB, ids, source)
 		if err != nil {
 			return err
 		}
-		resolvingByPublicity[public] = resolving
+		resolvingBySource[source] = resolving
 	}
 	for _, item := range items {
-		item.ScenarioIDs = models.KeepResolvingInOrder(item.ScenarioIDs, resolvingByPublicity[item.IsPublic])
+		item.ScenarioIDs = models.KeepResolvingInOrder(item.ScenarioIDs, resolvingBySource[sourceOf(item)])
 	}
 	return nil
 }

@@ -158,7 +158,7 @@ func (h *learningPathSaveHook) labReadersWouldNotGet(path *models.LearningPath) 
 	for _, id := range path.ScenarioIDs {
 		if !slices.Contains(resolving, id) {
 			return entityErrors.NewValidationError("scenario_ids",
-				fmt.Sprintf("scenario_ids: the lab %s does not exist, is archived, or is outside the public catalogue on a public path", id))
+				fmt.Sprintf("scenario_ids: the lab %s does not exist, is archived, or is neither in the public catalogue nor, on an organization's path, one of its labs", id))
 		}
 	}
 	return nil
