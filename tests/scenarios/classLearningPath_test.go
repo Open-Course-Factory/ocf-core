@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -511,4 +512,31 @@ func entityErrorDetails(t *testing.T, body []byte) map[string]any {
 	}
 	require.NoError(t, json.Unmarshal(body, &answer))
 	return answer.Error.Details
+}
+
+// The path's dates take RFC 3339 times, and null clears them.
+func TestClassPath_ThePathsDatesTakeRFC3339AndNullClears(t *testing.T) {
+	f := newClassPathFixture(t)
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+	patch := func(body string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1"+f.pathURL(), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	}
+
+	patch(`{"start_date": "2027-01-15T09:00:00+01:00", "deadline": "2027-01-29T18:00:00Z"}`)
+	set := f.classAssignments(t)[f.first.ID]
+	require.NotNil(t, set.StartDate)
+	assert.True(t, time.Date(2027, 1, 15, 8, 0, 0, 0, time.UTC).Equal(*set.StartDate))
+	require.NotNil(t, set.Deadline)
+	assert.True(t, time.Date(2027, 1, 29, 18, 0, 0, 0, time.UTC).Equal(*set.Deadline))
+
+	patch(`{"start_date": null, "deadline": null}`)
+	cleared := f.classAssignments(t)[f.last.ID]
+	assert.Nil(t, cleared.StartDate)
+	assert.Nil(t, cleared.Deadline)
 }
