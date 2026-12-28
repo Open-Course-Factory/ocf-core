@@ -109,3 +109,22 @@ func TestGenerateOpenAPISpec_AccessList_DocumentsIncludePaginationAndFilters(t *
 		"query unused: Things nothing uses",
 	}, params)
 }
+
+func TestGenerateOpenAPISpec_AccessWithSwaggerConfig_WrittenTextsAndTagWinButNotSecurity(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember()},
+		Doc:    "Generated, then overridden.",
+		SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
+			Tag:    "things",
+			GetAll: &entityManagementInterfaces.SwaggerOperation{Summary: "Browse things", Description: "Written by hand.", Security: false},
+		},
+	})
+
+	operations := documentedOperations()
+	list := operations["get /access-things"]
+	assert.Equal(t, "Browse things", list["summary"])
+	assert.Equal(t, "Written by hand.", list["description"])
+	assert.Equal(t, []string{"things"}, list["tags"])
+	assert.Contains(t, list, "security", "the rule asks for a login, whatever SwaggerConfig says")
+	assert.Equal(t, "Get an access thing", operations["get /access-things/{id}"]["summary"])
+}
