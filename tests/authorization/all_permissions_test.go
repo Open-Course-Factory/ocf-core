@@ -596,8 +596,6 @@ func TestSetupUserManagementPermissions_AdminRoutes(t *testing.T) {
 		// CRITICAL: accesses routes must be admin-only (manipulate RBAC policies)
 		{"/api/v1/accesses", "POST"},
 		{"/api/v1/accesses", "DELETE"},
-		// Hook management
-		{"/api/v1/hooks", "GET"},
 		// NOTE: email-test (/api/v1/email-templates/:id/test POST) is no longer
 		// owned by usersRoutes — it migrated to a declarative ActionConfig on the
 		// EmailTemplate registration (see email_test_action_test.go). Asserting it

@@ -3,11 +3,8 @@ package authorization_tests
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/gin-gonic/gin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,7 +20,6 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
-	hooksController "soli/formations/src/entityManagement/routes"
 	groupHooks "soli/formations/src/groups/hooks"
 	"soli/formations/src/initialization"
 	organizationHooks "soli/formations/src/organizations/hooks"
@@ -181,17 +177,21 @@ func TestTemplateBuildRoutes_RealRegistry_AdministratorsOnly(t *testing.T) {
 // Switching a hook off at runtime turned off whatever it guarded: a rule hook,
 // an ownership hook or a hand-written one such as group_member_role_change,
 // opening that write to every member past Casbin (#699). Nothing used the
-// toggle, so the routes are gone; only the listing stays.
-func TestHooksRoutes_EnableAndDisable_AreNotMounted(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	gin.SetMode(gin.TestMode)
-	router := gin.New()
-	hooksController.HooksRoutes(router.Group("/api/v1"), db)
+// toggle, nor the listing, which was hardcoded, so the generic hooks routes are
+// gone; only the payment module's Stripe sync toggle remains.
+func TestProductionPermissions_GenericHooksRoutes_AreNotDeclared(t *testing.T) {
+	access.RouteRegistry.Reset()
+	t.Cleanup(access.RouteRegistry.Reset)
+	registerAllProductionPermissions()
 
-	for _, action := range []string{"enable", "disable"} {
-		recorder := httptest.NewRecorder()
-		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/hooks/SshKeyRuleHook/"+action, nil))
-		assert.Equal(t, http.StatusNotFound, recorder.Code, action)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/hooks"},
+		{http.MethodPost, "/api/v1/hooks/:hook_name/enable"},
+		{http.MethodPost, "/api/v1/hooks/:hook_name/disable"},
+	} {
+		_, declared := access.RouteRegistry.Lookup(route.method, route.path)
+		assert.False(t, declared, route.method+" "+route.path)
 	}
+	_, declared := access.RouteRegistry.Lookup(http.MethodPost, "/api/v1/hooks/stripe/toggle")
+	assert.True(t, declared, "the Stripe sync toggle stays")
 }

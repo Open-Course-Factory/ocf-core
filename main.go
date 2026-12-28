@@ -43,7 +43,6 @@ userController "soli/formations/src/auth/routes/usersRoutes"
 	generationController "soli/formations/src/courses/routes/generationRoutes"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
-	genericController "soli/formations/src/entityManagement/routes"
 	swaggerGenerator "soli/formations/src/entityManagement/swagger"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentController "soli/formations/src/payment/routes"
@@ -270,7 +269,6 @@ func main() {
 	authController.AuthRoutes(apiGroup, sqldb.DB)
 	passwordResetController.PasswordResetRoutes(apiGroup.Group("/auth"), sqldb.DB) // Public password reset routes
 	emailVerificationController.EmailVerificationRoutes(apiGroup.Group("/auth"), sqldb.DB) // Public email verification routes
-	genericController.HooksRoutes(apiGroup, sqldb.DB)
 
 userController.UsersRoutes(apiGroup, sqldb.DB)
 	// NOTE: Commented out legacy Casdoor group routes - replaced by new class-groups system
