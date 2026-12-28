@@ -442,3 +442,11 @@ var LocalMachineApps = []string{
 	"postgres", "sqlite", "valkey",
 	"htop", "mc", "thunar", "l3afpad", "galculator",
 }
+
+// LabMayGoToOrganization says whether the lab may be assigned in the
+// organization (nil: none): a platform lab goes anywhere, an organization's
+// lab only to that organization. The assignment hook and the learning path
+// sync ask it.
+func LabMayGoToOrganization(lab *Scenario, orgID *uuid.UUID) bool {
+	return lab.OrganizationID == nil || (orgID != nil && *orgID == *lab.OrganizationID)
+}

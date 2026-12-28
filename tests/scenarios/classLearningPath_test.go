@@ -540,3 +540,49 @@ func TestClassPath_ThePathsDatesTakeRFC3339AndNullClears(t *testing.T) {
 	assert.Nil(t, cleared.StartDate)
 	assert.Nil(t, cleared.Deadline)
 }
+
+// An edit brings a class back in line with the path's labs as its trainer
+// left them: a lab deleted since is not assigned again, an assignment the
+// trainer deleted stays deleted, and a lab the trainer switched off joins
+// the path switched off.
+func TestClassPath_AnEditRespectsWhatTheTrainerDid(t *testing.T) {
+	f := newClassPathFixture(t)
+	switchedOff := createTestScenarioForOrg(t, f.db, f.school, "switched-off")
+	off := createScenarioAssignment(t, f.db, switchedOff.ID, &f.class, nil, "group")
+	require.NoError(t, f.db.Model(off).Update("is_active", false).Error)
+	putPathOnClass(t, f.db, f.class, f.path)
+	require.NoError(t, f.db.Where("group_id = ? AND scenario_id = ?", f.class, f.first.ID).Delete(&models.ScenarioAssignment{}).Error)
+	deletedLab := createTestScenarioForOrg(t, f.db, f.school, "deleted-lab")
+	require.NoError(t, f.db.Model(&f.path).Update("scenario_ids", `["`+f.first.ID.String()+`","`+f.last.ID.String()+`","`+deletedLab.ID.String()+`"]`).Error)
+	require.NoError(t, f.db.Delete(&deletedLab).Error)
+	editor := learningPathRouter(t, f.db, "school-teacher", asMember)
+
+	w := callTemplates(t, editor, http.MethodPatch, "/learning-paths/"+f.path.ID.String(), map[string]any{"title": "Renamed"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assignments := f.classAssignments(t)
+	assert.NotContains(t, assignments, f.first.ID, "the assignment the trainer deleted stays deleted")
+	assert.NotContains(t, assignments, deletedLab.ID, "a deleted lab is not assigned again")
+
+	w = callTemplates(t, editor, http.MethodPatch, "/learning-paths/"+f.path.ID.String(),
+		map[string]any{"scenario_ids": []uuid.UUID{f.first.ID, f.last.ID, switchedOff.ID}})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	joined := f.classAssignments(t)[switchedOff.ID]
+	require.NotNil(t, joined.LearningPathID)
+	assert.Equal(t, f.path.ID, *joined.LearningPathID)
+	assert.False(t, joined.IsActive, "a lab its trainer switched off joins the path switched off")
+}
+
+// A switched-off lab of another of the class's paths is still that path's:
+// assigning a second path holding it is refused.
+func TestClassPath_ASwitchedOffLabOfAnotherPathIsNotTakenOver(t *testing.T) {
+	f := newClassPathFixture(t)
+	other := seedLearningPath(t, f.db, models.LearningPath{Title: "Security", OrganizationID: &f.school,
+		CreatedByID: "school-teacher", ScenarioIDs: []uuid.UUID{f.last.ID}})
+	putPathOnClass(t, f.db, f.class, other)
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.class).Update("is_active", false).Error)
+
+	w := f.assignPath(t, classPathRouter(t, f.db, "school-teacher"), f.path.ID)
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Equal(t, other.ID, *f.classAssignments(t)[f.last.ID].LearningPathID)
+}

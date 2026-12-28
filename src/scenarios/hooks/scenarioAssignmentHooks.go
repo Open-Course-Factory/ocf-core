@@ -397,7 +397,7 @@ func refuseCrossOrgAssignment(db *gorm.DB, scenario *models.Scenario, assignment
 		}
 		targetOrg = group.OrganizationID
 	}
-	if targetOrg == nil || *targetOrg != *scenario.OrganizationID {
+	if !models.LabMayGoToOrganization(scenario, targetOrg) {
 		return utils.PermissionDeniedError("assign outside its organisation", "scenario")
 	}
 	return nil

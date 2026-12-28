@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -61,16 +62,17 @@ func (e *LabInAnotherPath) Error() string {
 	return fmt.Sprintf("the lab %q is already in the path %q of this class", e.LabTitle, e.PathTitle)
 }
 
-// LabInAnotherPathOfClass finds one of labIDs that a live assignment of the
-// class holds in a path other than pathID; nil when none does. A lab sits in
-// one path of a class, so its rank there means one thing.
+// LabInAnotherPathOfClass finds one of labIDs that an assignment of the class
+// holds in a path other than pathID, switched off by its trainer or not; nil
+// when none does. A lab sits in one path of a class, so its rank there means
+// one thing; one its path removed is free.
 func LabInAnotherPathOfClass(db *gorm.DB, groupID, pathID uuid.UUID, labIDs []uuid.UUID) (*LabInAnotherPath, error) {
 	var found []LabInAnotherPath
 	err := classAssignmentsOf(db, groupID, labIDs).
 		Select("scenarios.title AS lab_title, learning_paths.title AS path_title").
 		Joins("JOIN scenarios ON scenarios.id = scenario_assignments.scenario_id").
 		Joins("JOIN learning_paths ON learning_paths.id = scenario_assignments.learning_path_id AND learning_paths.deleted_at IS NULL").
-		Where("scenario_assignments.is_active = ? AND scenario_assignments.learning_path_id <> ?", true, pathID).
+		Where("scenario_assignments.removed_from_path = ? AND scenario_assignments.learning_path_id <> ?", false, pathID).
 		Limit(1).Scan(&found).Error
 	if err != nil || len(found) == 0 {
 		return nil, err
@@ -112,26 +114,40 @@ func DetachPathFromClass(db *gorm.DB, groupID, pathID uuid.UUID) error {
 
 // SyncClassesWithPath is the one place a path's edit reaches the open classes
 // that run it (decision 6), from their next launch on. It brings each class
-// back in line with the path's labs, whatever the edit was:
+// back in line with the path's labs as readers get them (models.LabsOnPath),
+// whatever the edit was:
 //   - a class's assignment of a lab no longer on the path is switched off and
 //     marked removed from it (RemovedFromPath), never deleted: the class's
 //     results still show it under its former path;
-//   - a lab of the path the class has no assignment of in the path is
-//     assigned there, with the path's dates in that class (pathDatesInClass).
+//   - an assignment the path removed comes back when the lab does;
+//   - a lab assigned to the class on its own joins the path as its trainer
+//     left it, switched on or off;
+//   - a lab the class has no assignment of is assigned there, with the path's
+//     dates in that class (pathDatesInClass), when it may go to the class's
+//     organization (models.LabMayGoToOrganization).
 //
-// A lab of the path a trainer switched off stays off. Order and lock are read
-// live from the path, so they need nothing here. createdBy names the new
-// assignments' author. It answers the classes it reached.
+// The trainer's own choices stand: an assignment they deleted stays deleted,
+// one another path holds stays that path's. Order and lock are read live from
+// the path, so they need nothing here. createdBy names the new assignments'
+// author. It answers the classes it reached.
 func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy string) ([]uuid.UUID, error) {
-	classIDs, err := openClassesRunningPath(db, path.ID)
-	if err != nil || len(classIDs) == 0 {
+	classes, err := openClassesRunningPath(db, path.ID)
+	if err != nil || len(classes) == 0 {
 		return nil, err
 	}
-	if err := switchOffLabsThatLeftThePath(db, path, classIDs); err != nil {
+	labs, err := models.LabsOnPath(db, path)
+	if err != nil {
 		return nil, err
 	}
-	for _, classID := range classIDs {
-		if err := assignPathLabsMissingInClass(db, classID, path, createdBy); err != nil {
+	classIDs := make([]uuid.UUID, len(classes))
+	for i, class := range classes {
+		classIDs[i] = class.ID
+	}
+	if err := switchOffLabsThatLeftThePath(db, path.ID, labs, classIDs); err != nil {
+		return nil, err
+	}
+	for _, class := range classes {
+		if err := bringClassInLineWithPath(db, class, path.ID, labs, createdBy); err != nil {
 			return nil, err
 		}
 	}
@@ -141,57 +157,91 @@ func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy strin
 // openClassesRunningPath are the open classes that run the path
 // (models.OpenClassesRunningPaths): an archived class's assignments, results
 // and grades are history, and an edit leaves them alone.
-func openClassesRunningPath(db *gorm.DB, pathID uuid.UUID) ([]uuid.UUID, error) {
-	var classIDs []uuid.UUID
+func openClassesRunningPath(db *gorm.DB, pathID uuid.UUID) ([]groupModels.ClassGroup, error) {
+	var classes []groupModels.ClassGroup
 	err := models.OpenClassesRunningPaths(db, []uuid.UUID{pathID}).
-		Distinct().Pluck("scenario_assignments.group_id", &classIDs).Error
-	return classIDs, err
+		Distinct("class_groups.id", "class_groups.organization_id").Scan(&classes).Error
+	return classes, err
 }
 
-func switchOffLabsThatLeftThePath(db *gorm.DB, path *models.LearningPath, classIDs []uuid.UUID) error {
-	left := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ? AND group_id IN ?", path.ID, classIDs)
-	if len(path.ScenarioIDs) > 0 {
-		left = left.Where("scenario_id NOT IN ?", path.ScenarioIDs)
+func switchOffLabsThatLeftThePath(db *gorm.DB, pathID uuid.UUID, labs, classIDs []uuid.UUID) error {
+	left := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ? AND group_id IN ?", pathID, classIDs)
+	if len(labs) > 0 {
+		left = left.Where("scenario_id NOT IN ?", labs)
 	}
 	return left.Updates(map[string]any{"is_active": false, "removed_from_path": true}).Error
 }
 
-// assignPathLabsMissingInClass gives the class the path's labs it has no live
-// assignment of in the path: an assignment of its own joins the path, one the
-// path had removed comes back, the others are created. A lab the class runs in
-// another path keeps that path.
-func assignPathLabsMissingInClass(db *gorm.DB, classID uuid.UUID, path *models.LearningPath, createdBy string) error {
-	var owned []models.ScenarioAssignment
-	if err := classAssignmentsOf(db, classID, path.ScenarioIDs).Find(&owned).Error; err != nil {
-		return err
-	}
+// classLabsToSync sorts a class's assignments of the path's labs, deleted ones
+// included, by what the sync does with them.
+type classLabsToSync struct {
+	joining   []uuid.UUID // on their own: join the path as they are
+	returning []uuid.UUID // removed by the path: come back
+	missing   []uuid.UUID // no assignment at all: created
+}
+
+func sortClassLabs(owned []models.ScenarioAssignment, pathID uuid.UUID, labs []uuid.UUID) classLabsToSync {
+	var sorted classLabsToSync
 	assigned := map[uuid.UUID]bool{}
-	var joining []uuid.UUID
 	for _, a := range owned {
 		assigned[a.ScenarioID] = true
-		if a.LearningPathID == nil || (*a.LearningPathID == path.ID && a.RemovedFromPath) {
-			joining = append(joining, a.ScenarioID)
+		switch {
+		case a.DeletedAt.Valid: // the trainer deleted it: their choice
+		case a.LearningPathID == nil:
+			sorted.joining = append(sorted.joining, a.ScenarioID)
+		case *a.LearningPathID == pathID && a.RemovedFromPath:
+			sorted.returning = append(sorted.returning, a.ScenarioID)
 		}
 	}
-	var missing []uuid.UUID
-	for _, lab := range path.ScenarioIDs {
+	for _, lab := range labs {
 		if !assigned[lab] {
-			missing = append(missing, lab)
+			sorted.missing = append(sorted.missing, lab)
 		}
 	}
-	if len(joining) == 0 && len(missing) == 0 {
+	return sorted
+}
+
+// bringClassInLineWithPath gives the class the path's labs it lacks in the
+// path, as SyncClassesWithPath says.
+func bringClassInLineWithPath(db *gorm.DB, class groupModels.ClassGroup, pathID uuid.UUID, labs []uuid.UUID, createdBy string) error {
+	var owned []models.ScenarioAssignment
+	if err := classAssignmentsOf(db.Unscoped(), class.ID, labs).Find(&owned).Error; err != nil {
+		return err
+	}
+	sorted := sortClassLabs(owned, pathID, labs)
+	if len(sorted.joining)+len(sorted.returning)+len(sorted.missing) == 0 {
 		return nil
 	}
-	dates, err := pathDatesInClass(db, classID, path.ID)
+	dates, err := pathDatesInClass(db, class.ID, pathID)
 	if err != nil {
 		return err
 	}
-	if err := PutClassAssignmentsOnPath(db, classID, path.ID, joining, dates); err != nil {
+	if err := classAssignmentsOf(db, class.ID, sorted.joining).Updates(map[string]any{
+		"learning_path_id": pathID, "start_date": dates.StartDate, "deadline": dates.Deadline}).Error; err != nil {
 		return err
 	}
-	for _, lab := range missing {
-		row := models.ScenarioAssignment{ScenarioID: lab, GroupID: &classID, Scope: "group", CreatedByID: createdBy,
-			IsActive: true, StartDate: dates.StartDate, Deadline: dates.Deadline, LearningPathID: &path.ID}
+	if err := PutClassAssignmentsOnPath(db, class.ID, pathID, sorted.returning, dates); err != nil {
+		return err
+	}
+	return createPathAssignments(db, class, pathID, sorted.missing, dates, createdBy)
+}
+
+// createPathAssignments assigns the class the labs it has no assignment of,
+// those that may go to its organization.
+func createPathAssignments(db *gorm.DB, class groupModels.ClassGroup, pathID uuid.UUID, labIDs []uuid.UUID, dates PathDates, createdBy string) error {
+	if len(labIDs) == 0 {
+		return nil
+	}
+	var labs []models.Scenario
+	if err := db.Select("id", "organization_id").Where("id IN ?", labIDs).Find(&labs).Error; err != nil {
+		return err
+	}
+	for _, lab := range labs {
+		if !models.LabMayGoToOrganization(&lab, class.OrganizationID) {
+			continue
+		}
+		row := models.ScenarioAssignment{ScenarioID: lab.ID, GroupID: &class.ID, Scope: "group", CreatedByID: createdBy,
+			IsActive: true, StartDate: dates.StartDate, Deadline: dates.Deadline, LearningPathID: &pathID}
 		if err := db.Create(&row).Error; err != nil {
 			return err
 		}
