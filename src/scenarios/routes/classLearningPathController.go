@@ -2,6 +2,7 @@ package scenarioController
 
 import (
 	stderrors "errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -63,6 +64,13 @@ func (tc *TeacherController) AssignLearningPath(c *gin.Context) {
 // creates the missing ones through the assignment entity, so each passes the
 // assignment hooks.
 func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.ClassGroup, pathID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) error {
+	taken, err := services.LabInAnotherPathOfClass(tc.db, class.ID, pathID, labs)
+	if err != nil {
+		return err
+	}
+	if taken != nil {
+		return entityErrors.NewConflictError(fmt.Sprintf("the lab %q is already in the path %q of this class", taken.LabTitle, taken.PathTitle))
+	}
 	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, class.ID, labs)
 	if err != nil {
 		return err

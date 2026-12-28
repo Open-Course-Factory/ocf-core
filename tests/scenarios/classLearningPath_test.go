@@ -6,6 +6,7 @@ package scenarios_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -127,4 +128,26 @@ func TestClassPath_AssigningAPathAssignsEachLab(t *testing.T) {
 		require.NotNil(t, a.Deadline)
 		assert.True(t, deadline.Equal(*a.Deadline), lab.Title)
 	}
+}
+
+func (f classPathFixture) assignPath(t *testing.T, r *gin.Engine, pathID uuid.UUID) *httptest.ResponseRecorder {
+	t.Helper()
+	return callTemplates(t, r, http.MethodPost, "/teacher/groups/"+f.class.String()+"/learning-paths", map[string]any{"learning_path_id": pathID})
+}
+
+// A lab sits in one path of a class: a second path holding it is refused,
+// naming the lab and the path that has it, and the class is left as it was.
+func TestClassPath_ALabAlreadyInAnotherPathOfTheClassRefused(t *testing.T) {
+	f := newClassPathFixture(t)
+	other := seedLearningPath(t, f.db, models.LearningPath{Title: "Security", OrganizationID: &f.school,
+		CreatedByID: "school-teacher", ScenarioIDs: []uuid.UUID{f.last.ID}})
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+
+	w := f.assignPath(t, r, other.ID)
+
+	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), f.last.Title)
+	assert.Contains(t, w.Body.String(), "Networking")
+	assert.Equal(t, f.path.ID, *f.classAssignments(t)[f.last.ID].LearningPathID)
 }

@@ -45,3 +45,26 @@ func PutClassAssignmentsOnPath(db *gorm.DB, groupID, pathID uuid.UUID, labIDs []
 		"learning_path_id": pathID, "is_active": true, "start_date": dates.StartDate, "deadline": dates.Deadline,
 	}).Error
 }
+
+// LabInAnotherPath names a lab that a class runs in another of its paths.
+type LabInAnotherPath struct {
+	LabTitle  string
+	PathTitle string
+}
+
+// LabInAnotherPathOfClass finds one of labIDs that a live assignment of the
+// class holds in a path other than pathID; nil when none does. A lab sits in
+// one path of a class, so its rank there means one thing.
+func LabInAnotherPathOfClass(db *gorm.DB, groupID, pathID uuid.UUID, labIDs []uuid.UUID) (*LabInAnotherPath, error) {
+	var found []LabInAnotherPath
+	err := classAssignmentsOf(db, groupID, labIDs).
+		Select("scenarios.title AS lab_title, learning_paths.title AS path_title").
+		Joins("JOIN scenarios ON scenarios.id = scenario_assignments.scenario_id").
+		Joins("JOIN learning_paths ON learning_paths.id = scenario_assignments.learning_path_id AND learning_paths.deleted_at IS NULL").
+		Where("scenario_assignments.is_active = ? AND scenario_assignments.learning_path_id <> ?", true, pathID).
+		Limit(1).Scan(&found).Error
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return &found[0], nil
+}
