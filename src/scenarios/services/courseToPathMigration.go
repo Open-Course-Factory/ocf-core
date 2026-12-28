@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"log"
 
 	groupModels "soli/formations/src/groups/models"
@@ -32,7 +33,7 @@ func MigrateCourseNamesToPaths(db *gorm.DB) error {
 	for _, course := range courses {
 		done, err := migrateClassCourse(db, course)
 		if err != nil {
-			return err
+			log.Printf("[LEARNING-PATH-MIGRATION] class %s, course %q: %v", course.GroupID, course.CourseName, err)
 		}
 		if done {
 			migrated++
@@ -44,7 +45,7 @@ func MigrateCourseNamesToPaths(db *gorm.DB) error {
 	return nil
 }
 
-// classCoursesWithoutPath are the named courses of classes none of whose
+// classCoursesWithoutPath are the named courses of live classes none of whose
 // assignments has a path yet.
 func classCoursesWithoutPath(db *gorm.DB) ([]classCourse, error) {
 	onAPath := db.Table("scenario_assignments p").Select("1").
@@ -53,11 +54,16 @@ func classCoursesWithoutPath(db *gorm.DB) ([]classCourse, error) {
 	var courses []classCourse
 	err := db.Model(&models.ScenarioAssignment{}).
 		Select("DISTINCT scenario_assignments.group_id, scenario_assignments.course_name").
-		Where("scenario_assignments.group_id IS NOT NULL AND scenario_assignments.course_name <> ''").
+		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
+		Where("scenario_assignments.course_name <> ''").
 		Where("NOT EXISTS (?)", onAPath).
 		Scan(&courses).Error
 	return courses, err
 }
+
+// errCourseMigratedElsewhere: another instance put the course's assignments on
+// a path between the read and the write.
+var errCourseMigratedElsewhere = errors.New("the course was migrated by another instance")
 
 // migrateClassCourse makes the course's path and puts its assignments on it;
 // false when the class's organization cannot be told.
@@ -77,13 +83,22 @@ func migrateClassCourse(db *gorm.DB, course classCourse) (bool, error) {
 	}
 	path := models.LearningPath{Title: course.CourseName, OrganizationID: orgID, CreatedByID: assignments[0].CreatedByID,
 		ScenarioIDs: distinctLabs(assignments)}
-	return true, db.Transaction(func(tx *gorm.DB) error {
+	err = db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&path).Error; err != nil {
 			return err
 		}
-		return tx.Model(&models.ScenarioAssignment{}).Where("group_id = ? AND course_name = ?", course.GroupID, course.CourseName).
-			Update("learning_path_id", path.ID).Error
+		res := tx.Model(&models.ScenarioAssignment{}).
+			Where("group_id = ? AND course_name = ? AND learning_path_id IS NULL", course.GroupID, course.CourseName).
+			Update("learning_path_id", path.ID)
+		if res.Error == nil && res.RowsAffected == 0 {
+			return errCourseMigratedElsewhere
+		}
+		return res.Error
 	})
+	if errors.Is(err, errCourseMigratedElsewhere) {
+		return false, nil // another instance migrated it meanwhile: its path stands, ours is rolled back
+	}
+	return err == nil, err
 }
 
 // classPathOrganization is the organization a class's path belongs to: the

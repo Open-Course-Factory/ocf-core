@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 )
@@ -108,4 +109,23 @@ func TestMigrateCourseNamesToPaths_ADetachSurvivesARestart(t *testing.T) {
 	var pathless int64
 	require.NoError(t, db.Model(&models.ScenarioAssignment{}).Where("group_id = ? AND learning_path_id IS NULL", class).Count(&pathless).Error)
 	assert.EqualValues(t, 1, pathless, "the lab stays on its own")
+}
+
+// A course of a deleted class is left, and every other course still
+// migrates: one bad course never stops the step.
+func TestMigrateCourseNamesToPaths_ADeletedClassDoesNotStopTheRest(t *testing.T) {
+	db := freshTestDB(t)
+	school := createTestOrg(t, db, "school-owner")
+	gone := createTestGroupInOrg(t, db, school, "school-teacher")
+	kept := createTestGroupInOrg(t, db, school, "school-teacher")
+	lab := *createTestScenarioForOrg(t, db, school, "lab")
+	fileUnderCourse(t, db, gone, lab, "Réseaux", "teacher-a", time.Now())
+	fileUnderCourse(t, db, kept, lab, "Linux", "teacher-a", time.Now())
+	require.NoError(t, db.Delete(&groupModels.ClassGroup{}, "id = ?", gone).Error)
+
+	require.NoError(t, services.MigrateCourseNamesToPaths(db))
+
+	paths := pathsOf(t, db)
+	require.Len(t, paths, 1)
+	assert.Equal(t, "Linux", paths[0].Title)
 }
