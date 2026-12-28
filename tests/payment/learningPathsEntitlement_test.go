@@ -91,3 +91,9 @@ func TestCatalogue_EveryPaidPlanFollowsLearningPathsAndTheFreeOneDoesNot(t *test
 	require.NoError(t, err)
 	assert.False(t, free.LearningPathsEnabled)
 }
+
+// The front hides the paths for a plan without them.
+func TestDerivePlanEntitlements_NamesLearningPaths(t *testing.T) {
+	assert.Contains(t, services.DerivePlanEntitlements(&models.SubscriptionPlan{LearningPathsEnabled: true}), "learning_paths")
+	assert.NotContains(t, services.DerivePlanEntitlements(&models.SubscriptionPlan{}), "learning_paths")
+}
