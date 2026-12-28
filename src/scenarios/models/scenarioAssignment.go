@@ -36,6 +36,10 @@ type ScenarioAssignment struct {
 	// nil leaves the scenario open (services.stepGateOf). Set only by the
 	// teacher step-gate route, for the same reason as ResultsPublishedAt.
 	StepGate *int `json:"step_gate,omitempty"`
+	// LearningPathID is the path that brought this lab to the class; nil for a
+	// lab assigned on its own. Set only by the class path routes and the path's
+	// edits (services.SyncClassesWithPath), never by the entity DTOs.
+	LearningPathID *uuid.UUID `gorm:"type:uuid;index" json:"learning_path_id,omitempty"`
 
 	// Relations
 	Scenario Scenario `gorm:"foreignKey:ScenarioID" json:"scenario,omitempty"`

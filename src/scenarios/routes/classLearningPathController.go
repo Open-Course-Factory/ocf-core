@@ -1,0 +1,131 @@
+package scenarioController
+
+import (
+	stderrors "errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	entityErrors "soli/formations/src/entityManagement/errors"
+	genericServices "soli/formations/src/entityManagement/services"
+	groupModels "soli/formations/src/groups/models"
+	"soli/formations/src/scenarios/dto"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// AssignLearningPathInput is the body of POST /teacher/groups/:groupId/learning-paths.
+type AssignLearningPathInput struct {
+	LearningPathID uuid.UUID  `json:"learning_path_id"`
+	StartDate      *time.Time `json:"start_date"`
+	Deadline       *time.Time `json:"deadline"`
+	// Backend is the server the path's new assignments name, "" for any.
+	Backend string `json:"backend"`
+}
+
+// AssignLearningPath godoc
+// @Summary Assign a learning path to a class
+// @Description Assigns every lab of the path to the class, with the path's dates; a lab the class already has keeps its assignment, which joins the path and takes its dates. Each new assignment goes through the assignment rules, as POST /scenario-assignments does.
+// @Tags scenario-teacher
+// @Accept json
+// @Param groupId path string true "Group ID (UUID)"
+// @Param body body AssignLearningPathInput true "The path and its dates"
+// @Success 204
+// @Failure 400 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Router /teacher/groups/{groupId}/learning-paths [post]
+// @Security BearerAuth
+func (tc *TeacherController) AssignLearningPath(c *gin.Context) {
+	var input AssignLearningPathInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body: " + err.Error()})
+		return
+	}
+	class, path, ok := tc.classAndPath(c, input.LearningPathID)
+	if !ok {
+		return
+	}
+	labs, err := models.LabsOnPath(tc.db, path)
+	if err != nil {
+		respondClassPathError(c, err)
+		return
+	}
+	dates := services.PathDates{StartDate: input.StartDate, Deadline: input.Deadline}
+	respondClassPathError(c, tc.assignPathLabs(c, class, path.ID, labs, dates, input.Backend))
+}
+
+// assignPathLabs puts the class's assignments of the path's labs on it and
+// creates the missing ones through the assignment entity, so each passes the
+// assignment hooks.
+func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.ClassGroup, pathID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) error {
+	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, class.ID, labs)
+	if err != nil {
+		return err
+	}
+	assignments := genericServices.NewGenericService(tc.db, nil)
+	for _, lab := range labs {
+		if assigned[lab] {
+			continue
+		}
+		input := dto.CreateScenarioAssignmentInput{ScenarioID: lab, GroupID: &class.ID, Scope: "group",
+			StartDate: dates.StartDate, Deadline: dates.Deadline, IsActive: true, Backend: backend}
+		if _, err := assignments.CreateEntityWithUser(input, "ScenarioAssignment", c.GetString("userId"), c.GetStringSlice("userRoles")...); err != nil {
+			return err
+		}
+	}
+	return services.PutClassAssignmentsOnPath(tc.db, class.ID, pathID, labs, dates)
+}
+
+// classAndPath loads the class of the request and the path, which the caller
+// must be able to read and which must be the class's organization's or the
+// platform's. On failure it has answered the request.
+func (tc *TeacherController) classAndPath(c *gin.Context, pathID uuid.UUID) (*groupModels.ClassGroup, *models.LearningPath, bool) {
+	groupID, err := uuid.Parse(c.Param("groupId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid group ID"})
+		return nil, nil, false
+	}
+	var class groupModels.ClassGroup
+	if err := tc.db.First(&class, "id = ?", groupID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "class not found"})
+		return nil, nil, false
+	}
+	var path models.LearningPath
+	err = scenarioHooks.ReadableLearningPaths(tc.db, c.GetString("userId"), c.GetStringSlice("userRoles")).
+		First(&path, "learning_paths.id = ?", pathID).Error
+	if err != nil || !pathBelongsWithClass(&path, &class) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "learning path not found"})
+		return nil, nil, false
+	}
+	return &class, &path, true
+}
+
+// pathBelongsWithClass: an organization's path goes to its own classes only;
+// a platform path goes anywhere.
+func pathBelongsWithClass(path *models.LearningPath, class *groupModels.ClassGroup) bool {
+	return path.OrganizationID == nil || (class.OrganizationID != nil && *class.OrganizationID == *path.OrganizationID)
+}
+
+// respondClassPathError answers a class path route: no content on success,
+// an assignment hook's refusal with its own status.
+func respondClassPathError(c *gin.Context, err error) {
+	if err == nil {
+		c.Status(http.StatusNoContent)
+		return
+	}
+	if entityErr, ok := stderrors.AsType[*entityErrors.EntityError](err); ok {
+		c.JSON(entityErr.HTTPStatus, gin.H{"error": entityErr.Message, "details": entityErr.Details})
+		return
+	}
+	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		return
+	}
+	slog.Error("class learning path route failed", "err", err)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update the class's learning path"})
+}

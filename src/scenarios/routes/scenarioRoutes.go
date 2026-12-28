@@ -192,5 +192,6 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	teacherRoutes.POST("/groups/:groupId/scenarios/:scenarioId/results/publish", middleware.AuthManagement(), teacherCtrl.PublishScenarioResults)
 	teacherRoutes.DELETE("/groups/:groupId/scenarios/:scenarioId/results/publish", middleware.AuthManagement(), teacherCtrl.UnpublishScenarioResults)
 	teacherRoutes.PUT("/groups/:groupId/scenarios/:scenarioId/step-gate", middleware.AuthManagement(), teacherCtrl.SetStepGate)
+	teacherRoutes.POST("/groups/:groupId/learning-paths", middleware.AuthManagement(), teacherCtrl.AssignLearningPath)
 	teacherRoutes.POST("/groups/:groupId/sessions/:sessionId/allow-retake", middleware.AuthManagement(), teacherCtrl.AllowRetake)
 }

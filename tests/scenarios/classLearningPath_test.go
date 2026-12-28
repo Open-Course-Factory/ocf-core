@@ -1,0 +1,130 @@
+package scenarios_test
+
+// Learning paths in classes (#713, slice 3): a class's trainer assigns a path,
+// which assigns each of its labs, sets the path's dates on all of them at
+// once, and takes the path off the class.
+
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	access "soli/formations/src/auth/access"
+	"soli/formations/src/auth/casdoor"
+	"soli/formations/src/auth/mocks"
+	sqldb "soli/formations/src/db"
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	"soli/formations/src/entityManagement/hooks"
+	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+	"soli/formations/src/scenarios/models"
+	scenarioController "soli/formations/src/scenarios/routes"
+)
+
+// classPathRouter mounts the class path routes as production does, behind
+// Layer 2, with the live scenario hooks and the assignment entity.
+func classPathRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
+	t.Helper()
+	access.RouteRegistry.Reset()
+	access.ResetEnforcers()
+	mockEnforcer := mocks.NewMockEnforcer()
+	mockEnforcer.EnforceFunc = func(params ...any) (bool, error) { return true, nil }
+	mockEnforcer.AddPolicyFunc = func(params ...any) (bool, error) { return true, nil }
+	mockEnforcer.LoadPolicyFunc = func() error { return nil }
+	originalEnforcer := casdoor.Enforcer
+	casdoor.Enforcer = mockEnforcer
+	originalSvc := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	originalDB := sqldb.DB
+	sqldb.DB = db
+	scenarioController.RegisterScenarioPermissions(mockEnforcer)
+	scenarioRegistration.RegisterScenarioAssignment(ems.GlobalEntityRegistrationService)
+	scenarioRegistration.RegisterLearningPath(ems.GlobalEntityRegistrationService)
+	access.RegisterBuiltinEnforcers(nil, access.NewGormMembershipChecker(db))
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	hooks.GlobalHookRegistry.DisableAllHooks(false)
+	scenarioHooks.InitScenarioHooks(db)
+	t.Cleanup(func() {
+		hooks.GlobalHookRegistry.ClearAllHooks()
+		ems.GlobalEntityRegistrationService = originalSvc
+		casdoor.Enforcer = originalEnforcer
+		sqldb.DB = originalDB
+		access.RouteRegistry.Reset()
+		access.ResetEnforcers()
+	})
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	api := r.Group("/api/v1")
+	api.Use(func(c *gin.Context) { c.Set("userId", userID); c.Set("userRoles", asMember); c.Next() })
+	api.Use(access.Layer2Enforcement())
+	ctrl := scenarioController.NewTeacherController(db)
+	api.POST("/teacher/groups/:groupId/learning-paths", ctrl.AssignLearningPath)
+	return r
+}
+
+type classPathFixture struct {
+	schoolFixture
+	class       uuid.UUID
+	first, last models.Scenario
+	path        models.LearningPath
+}
+
+// newClassPathFixture is the school of newSchoolFixture with a class its
+// teacher manages, a learner in it, and a path of two school labs.
+func newClassPathFixture(t *testing.T) classPathFixture {
+	t.Helper()
+	f := classPathFixture{schoolFixture: newSchoolFixture(t)}
+	f.class = createTestGroupInOrg(t, f.db, f.school, "school-teacher")
+	addGroupMember(t, f.db, f.class, "school-teacher", "manager")
+	addGroupMember(t, f.db, f.class, "school-learner", "member")
+	f.first = f.lab
+	f.last = *createTestScenarioForOrg(t, f.db, f.school, "school-lab-two")
+	f.path = seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.school,
+		CreatedByID: "school-teacher", ScenarioIDs: []uuid.UUID{f.first.ID, f.last.ID}})
+	return f
+}
+
+func (f classPathFixture) classAssignments(t *testing.T) map[uuid.UUID]models.ScenarioAssignment {
+	t.Helper()
+	var assignments []models.ScenarioAssignment
+	require.NoError(t, f.db.Where("group_id = ?", f.class).Find(&assignments).Error)
+	byLab := map[uuid.UUID]models.ScenarioAssignment{}
+	for _, a := range assignments {
+		byLab[a.ScenarioID] = a
+	}
+	return byLab
+}
+
+// Assigning a path assigns each of its labs with the path's dates; a lab the
+// class already had keeps its one assignment, which now belongs to the path.
+func TestClassPath_AssigningAPathAssignsEachLab(t *testing.T) {
+	f := newClassPathFixture(t)
+	already := createScenarioAssignment(t, f.db, f.first.ID, &f.class, nil, "group")
+	start, deadline := time.Now().Add(time.Hour).Truncate(time.Second), time.Now().Add(48*time.Hour).Truncate(time.Second)
+	r := classPathRouter(t, f.db, "school-teacher")
+
+	w := callTemplates(t, r, http.MethodPost, "/teacher/groups/"+f.class.String()+"/learning-paths",
+		map[string]any{"learning_path_id": f.path.ID, "start_date": start, "deadline": deadline})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assignments := f.classAssignments(t)
+	require.Len(t, assignments, 2, "one assignment per lab")
+	assert.Equal(t, already.ID, assignments[f.first.ID].ID, "the lab already assigned keeps its assignment")
+	for _, lab := range []models.Scenario{f.first, f.last} {
+		a := assignments[lab.ID]
+		require.NotNil(t, a.LearningPathID, lab.Title)
+		assert.Equal(t, f.path.ID, *a.LearningPathID)
+		assert.True(t, a.IsActive)
+		require.NotNil(t, a.StartDate)
+		assert.True(t, start.Equal(*a.StartDate), lab.Title)
+		require.NotNil(t, a.Deadline)
+		assert.True(t, deadline.Equal(*a.Deadline), lab.Title)
+	}
+}

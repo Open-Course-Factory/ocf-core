@@ -264,6 +264,11 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Withhold a class's exam grades on a scenario from its learners again",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/learning-paths", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Assign a learning path to a class: each of its labs, with the path's dates (manager+)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/step-gate", Method: "PUT",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
 			Description: "Lock a class's runs of a scenario at a step, or release them (null)",
