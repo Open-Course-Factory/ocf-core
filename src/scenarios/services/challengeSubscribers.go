@@ -173,7 +173,7 @@ func (s *ChallengeSubscriptions) completedGuestRun(runToken string) (*models.Sce
 		return nil, ErrInvalidRunToken
 	}
 	var run models.ScenarioSession
-	if err := s.db.Where("id = ? AND user_id = ? AND status = ? AND is_preview = ?", runID, guestID, "completed", false).First(&run).Error; err != nil {
+	if err := s.db.Scopes(models.CompletedRuns).Where("id = ? AND user_id = ?", runID, guestID).First(&run).Error; err != nil {
 		return nil, ErrInvalidRunToken
 	}
 	if challenge, _, err := ChallengeOfScenario(s.db, run.ScenarioID); err != nil || challenge == nil {
@@ -303,7 +303,7 @@ func (s *ChallengeSubscriptions) Confirm(token string) (*dto.ChallengeSubscriber
 // meanwhile keeps nothing.
 func keepRunResult(tx *gorm.DB, subscriberID, runID uuid.UUID) (number int, kept bool, err error) {
 	var run models.ScenarioSession
-	if err := tx.Where("id = ? AND status = ?", runID, "completed").First(&run).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+	if err := tx.Scopes(models.CompletedRuns).Where("id = ?", runID).First(&run).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return 0, false, nil
 	} else if err != nil {
 		return 0, false, err

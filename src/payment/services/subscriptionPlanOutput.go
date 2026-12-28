@@ -62,6 +62,7 @@ func SubscriptionPlanToOutput(plan *models.SubscriptionPlan) dto.SubscriptionPla
 		// Capability flags
 		GroupManagementEnabled:    plan.GroupManagementEnabled,
 		LabAuthoringEnabled:       plan.LabAuthoringEnabled,
+		LearningPathsEnabled:      plan.LearningPathsEnabled,
 		BulkPurchasable:           plan.BulkPurchasable,
 		IsDefaultFree:             plan.IsDefaultFree,
 		SeatUnit:                  plan.SeatUnit,

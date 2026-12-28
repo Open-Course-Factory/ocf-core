@@ -198,7 +198,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			}
 			combined := strings.Join(conditions, " OR ")
 			sc.db.Model(&models.ScenarioAssignment{}).
-				Where("is_active = ? AND (deadline IS NULL OR deadline > ?) AND (start_date IS NULL OR start_date <= ?)", true, now, now).
+				Scopes(models.OpenAssignments(now)).
 				Where(combined, scopeArgs...).
 				Pluck("scenario_id", &assignedIDs)
 		}
@@ -1091,9 +1091,8 @@ func (b *scenarioControllerBase) contextAssignments(userID string, orgID *uuid.U
 		return nil, nil
 	}
 
-	now := time.Now()
 	return b.db.Model(&models.ScenarioAssignment{}).
-		Where("is_active = true AND (deadline IS NULL OR deadline > ?) AND (start_date IS NULL OR start_date <= ?)", now, now).
+		Scopes(models.OpenAssignments(time.Now())).
 		Where(strings.Join(conditions, " OR "), args...), nil
 }
 

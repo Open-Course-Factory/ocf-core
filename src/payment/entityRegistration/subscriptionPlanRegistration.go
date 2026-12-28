@@ -51,6 +51,7 @@ func RegisterSubscriptionPlan(service *ems.EntityRegistrationService) {
 						SessionSupervisionEnabled:   input.SessionSupervisionEnabled,
 						GroupManagementEnabled:      input.GroupManagementEnabled,
 						LabAuthoringEnabled:         input.LabAuthoringEnabled,
+						LearningPathsEnabled:        input.LearningPathsEnabled,
 						BulkPurchasable:             input.BulkPurchasable,
 						SeatUnit:                    input.SeatUnit,
 						DataPersistenceGB:           input.DataPersistenceGB,

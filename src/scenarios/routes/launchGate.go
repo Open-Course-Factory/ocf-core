@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"net/http"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	"soli/formations/src/terminalTrainer/httperrors"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // launchHorizon says what a launch is judged against.
@@ -117,7 +120,8 @@ func (sc *scenarioLaunchController) judgeLaunch(req launchRequest) (launchPlacem
 }
 
 // learnerRefusal is what refuses this learner this lab whatever their plan:
-// an archived lab, no access, a run already under way, a used exam attempt.
+// an archived lab, no access, a run already under way, a used exam attempt,
+// a locked learning path they follow.
 func (sc *scenarioLaunchController) learnerRefusal(req launchRequest) (*launchRefusal, error) {
 	if req.Scenario.IsArchived() {
 		return refuse(http.StatusConflict, refusalScenarioArchived, models.ErrScenarioArchived.Error()), nil
@@ -138,7 +142,41 @@ func (sc *scenarioLaunchController) learnerRefusal(req launchRequest) (*launchRe
 	if stderrors.Is(err, services.ErrExamAlreadySubmitted) {
 		return refuseWithBody(http.StatusConflict, services.ExamLockReason, examLockedBody()), nil
 	}
-	return nil, err
+	if err != nil || req.Horizon == launchMovingRun {
+		return nil, err // a run going on elsewhere was launched already
+	}
+	return pathLockRefusal(sc.db, req)
+}
+
+// refusalPathLocked: a locked learning path the learner follows keeps the lab
+// closed until they complete the one before it (scenarioHooks.PathLockOf).
+const refusalPathLocked = "path_locked"
+
+// pathLockedMessage tells the learner the way out as well as the way on. Like
+// every launch refusal it is English: the front words it from the reason.
+func pathLockedMessage(previousLab string) string {
+	return `This lab opens once you have finished the lab "` + previousLab + `", the one before it in your learning path. ` +
+		`To do the labs in the order you choose, stop following this learning path.`
+}
+
+// pathLockRefusal names the lab to complete first, so the page can link it.
+func pathLockRefusal(db *gorm.DB, req launchRequest) (*launchRefusal, error) {
+	var roles []string
+	if req.Admin {
+		roles = []string{access.RoleAdministrator}
+	}
+	lock, err := scenarioHooks.PathLockOf(db, req.UserID, roles, req.Scenario.ID)
+	if lock == nil || err != nil {
+		return nil, err
+	}
+	return refuseWithBody(http.StatusForbidden, refusalPathLocked, gin.H{
+		"error_code":              http.StatusForbidden,
+		"error_message":           pathLockedMessage(lock.PreviousLab.Title),
+		"reason":                  refusalPathLocked,
+		"learning_path_id":        lock.PathID,
+		"previous_scenario_id":    lock.PreviousLab.ID,
+		"previous_scenario_title": lock.PreviousLab.Title,
+	}), nil
 }
 
 // accessRefusal refuses a learner the lab was not assigned to; when a block

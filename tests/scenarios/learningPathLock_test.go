@@ -1,0 +1,190 @@
+package scenarios_test
+
+// A locked learning path (#713) opens its labs in order to its followers:
+// lab N waits for the follower to complete lab N-1.
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
+	paymentModels "soli/formations/src/payment/models"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
+	"soli/formations/src/scenarios/models"
+)
+
+// seedRunOfLab gives userID a run of the lab in status, a preview or not.
+func seedRunOfLab(t *testing.T, db *gorm.DB, labID uuid.UUID, userID, status string, preview bool) {
+	t.Helper()
+	require.NoError(t, db.Create(&models.ScenarioSession{ScenarioID: labID, UserID: userID, Status: status,
+		IsPreview: preview, StartedAt: time.Now()}).Error)
+}
+
+// followPath records that userID follows the path.
+func followPath(t *testing.T, db *gorm.DB, userID string, pathID uuid.UUID) models.LearningPathFollow {
+	t.Helper()
+	follow := models.LearningPathFollow{UserID: userID, LearningPathID: pathID}
+	require.NoError(t, db.Create(&follow).Error)
+	return follow
+}
+
+type lockedPathFixture struct {
+	db                  *gorm.DB
+	first, second, last models.Scenario
+	path                models.LearningPath
+}
+
+// newLockedPathFixture is a public locked path of three labs that
+// solo-learner, whose plan follows paths, follows.
+func newLockedPathFixture(t *testing.T) lockedPathFixture {
+	t.Helper()
+	db := freshTestDB(t)
+	f := lockedPathFixture{db: db, first: publicLab(t, db, "first"), second: publicLab(t, db, "second"), last: publicLab(t, db, "last")}
+	f.path = seedLearningPath(t, db, models.LearningPath{Title: "Linux basics", IsPublic: true, LockedOrder: true,
+		ScenarioIDs: []uuid.UUID{f.first.ID, f.second.ID, f.last.ID}})
+	subscribeToPathsPlan(t, db, "solo-learner", true)
+	followPath(t, db, "solo-learner", f.path.ID)
+	return f
+}
+
+func (f lockedPathFixture) lockOn(t *testing.T, lab models.Scenario) *scenarioHooks.PathLock {
+	t.Helper()
+	lock, err := scenarioHooks.PathLockOf(f.db, "solo-learner", asMember, lab.ID)
+	require.NoError(t, err)
+	return lock
+}
+
+// Lab 2 waits for lab 1; a preview or an unfinished run of lab 1 does not
+// count, a completed one opens lab 2, and lab 3 then waits for lab 2.
+func TestPathLock_LabWaitsForThePreviousOneCompleted(t *testing.T) {
+	f := newLockedPathFixture(t)
+	assert.Nil(t, f.lockOn(t, f.first), "the first lab is open")
+	seedRunOfLab(t, f.db, f.first.ID, "solo-learner", "completed", true)
+	seedRunOfLab(t, f.db, f.first.ID, "solo-learner", "active", false)
+
+	lock := f.lockOn(t, f.second)
+	require.NotNil(t, lock)
+	assert.Equal(t, f.path.ID, lock.PathID)
+	assert.Equal(t, f.first.ID, lock.PreviousLab.ID)
+	assert.Equal(t, "first", lock.PreviousLab.Title)
+
+	seedRunOfLab(t, f.db, f.first.ID, "solo-learner", "completed", false)
+	assert.Nil(t, f.lockOn(t, f.second))
+	require.NotNil(t, f.lockOn(t, f.last))
+	assert.Equal(t, f.second.ID, f.lockOn(t, f.last).PreviousLab.ID)
+}
+
+// A lab completed before following the path counts.
+func TestPathLock_ALabCompletedBeforeFollowingCounts(t *testing.T) {
+	f := newLockedPathFixture(t)
+	require.NoError(t, f.db.Where("user_id = ?", "solo-learner").Delete(&models.LearningPathFollow{}).Error)
+	seedRunOfLab(t, f.db, f.first.ID, "solo-learner", "completed", false)
+	followPath(t, f.db, "solo-learner", f.path.ID)
+
+	assert.Nil(t, f.lockOn(t, f.second))
+}
+
+// Only a follower of a locked path is held: someone who does not follow it,
+// who unfollowed it, or who lost the plan that reads it launches as before,
+// and a path in suggested order never holds anyone.
+func TestPathLock_HoldsOnlyTheFollowersOfALockedPath(t *testing.T) {
+	f := newLockedPathFixture(t)
+	subscribeToPathsPlan(t, f.db, "other-learner", true)
+	lock, err := scenarioHooks.PathLockOf(f.db, "other-learner", asMember, f.second.ID)
+	require.NoError(t, err)
+	assert.Nil(t, lock, "not a follower")
+
+	require.NoError(t, f.db.Model(&f.path).Update("locked_order", false).Error)
+	assert.Nil(t, f.lockOn(t, f.second), "suggested order")
+	require.NoError(t, f.db.Model(&f.path).Update("locked_order", true).Error)
+	require.NotNil(t, f.lockOn(t, f.second))
+
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Plan of solo-learner").Update("learning_paths_enabled", false).Error)
+	assert.Nil(t, f.lockOn(t, f.second), "the plan no longer reads the path")
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Plan of solo-learner").Update("learning_paths_enabled", true).Error)
+
+	require.NoError(t, f.db.Where("user_id = ?", "solo-learner").Delete(&models.LearningPathFollow{}).Error)
+	assert.Nil(t, f.lockOn(t, f.second), "unfollowed")
+}
+
+// A lab gone from the path, deleted or archived, holds nothing back: the lab
+// after it waits for the one before it instead, or for none.
+func TestPathLock_ALabGoneFromThePathHoldsNothingBack(t *testing.T) {
+	f := newLockedPathFixture(t)
+	require.NoError(t, f.db.Delete(&f.second).Error)
+	lock := f.lockOn(t, f.last)
+	require.NotNil(t, lock)
+	assert.Equal(t, f.first.ID, lock.PreviousLab.ID, "the deleted second lab is skipped")
+
+	require.NoError(t, f.db.Model(&f.first).Update("archived_at", time.Now()).Error)
+	assert.Nil(t, f.lockOn(t, f.last), "with the first archived too, the last lab opens the path")
+}
+
+// The launch itself refuses a locked lab, wherever it is launched from, with
+// the code path_locked and the lab to complete first; once that lab is
+// completed, the launch goes through.
+func TestLaunch_LockedPathRefusesTheNextLabUntilThePreviousIsCompleted(t *testing.T) {
+	f := newLabRunFixture(t, true)
+	first := publicLab(t, f.db, "first-steps")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Linux basics", IsPublic: true, LockedOrder: true,
+		ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("learning_paths_enabled", true).Error)
+	followPath(t, f.db, f.learner, path.ID)
+
+	w := f.launch(t)
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var refusal map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
+	assert.Equal(t, "path_locked", refusal["reason"])
+	assert.Equal(t, first.ID.String(), refusal["previous_scenario_id"])
+	assert.Equal(t, path.ID.String(), refusal["learning_path_id"])
+	assert.Equal(t, `This lab opens once you have finished the lab "first-steps", the one before it in your learning path. `+
+		`To do the labs in the order you choose, stop following this learning path.`, refusal["error_message"],
+		"the message names the way out; the front words it in French from the reason")
+	assert.Empty(t, f.tt.labBodies, "nothing was built")
+
+	seedRunOfLab(t, f.db, first.ID, f.learner, "completed", false)
+	w = f.launch(t)
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+}
+
+// A run already launched goes on: following a locked path after starting a
+// lab does not stop that run from moving to the servers.
+func TestContinueOnServers_ALockedPathDoesNotHoldARunAlreadyLaunched(t *testing.T) {
+	f := newBothRuntimesLab(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	run := f.learnersRun(t)
+	first := publicLab(t, f.db, "first-steps")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Linux basics", IsPublic: true, LockedOrder: true,
+		ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("learning_paths_enabled", true).Error)
+	followPath(t, f.db, f.learner, path.ID)
+
+	w := f.continueOnServers(t, f.learner, run)
+
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+}
+
+// A class assignment wins over a follow: a lab the learner's class has open
+// for them now launches whatever their locked path says; once the assignment
+// closes, the path holds the lab again.
+func TestPathLock_AnOpenClassAssignmentWinsOverTheFollow(t *testing.T) {
+	f := newLockedPathFixture(t)
+	school := createTestOrg(t, f.db, "school-owner")
+	class := createTestGroupInOrg(t, f.db, school, "school-trainer")
+	addGroupMember(t, f.db, class, "solo-learner", "member")
+	assignment := createScenarioAssignment(t, f.db, f.second.ID, &class, nil, "group")
+
+	assert.Nil(t, f.lockOn(t, f.second), "the class has the lab open for them")
+
+	require.NoError(t, f.db.Model(assignment).Update("deadline", time.Now().Add(-time.Hour)).Error)
+	assert.NotNil(t, f.lockOn(t, f.second), "a closed assignment opens nothing")
+}

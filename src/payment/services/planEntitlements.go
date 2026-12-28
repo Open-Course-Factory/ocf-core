@@ -17,6 +17,7 @@ import (
 //   - "session_supervision"                   ← SessionSupervisionEnabled
 //   - "machine_templates"                     ← MachineTemplatesEnabled
 //   - "lab_authoring"                         ← LabAuthoringEnabled
+//   - "learning_paths"                        ← LearningPathsEnabled
 //
 // Deliberately NOT emitted: api_access, advanced_terminals. A nil plan or a
 // zero-valued plan yields an empty slice.
@@ -48,6 +49,10 @@ func DerivePlanEntitlements(plan *models.SubscriptionPlan) []string {
 	// The same kind of hint; the right to write labs is CanAuthorLabs.
 	if plan.LabAuthoringEnabled {
 		entitlements = append(entitlements, "lab_authoring")
+	}
+	// The same kind of hint; the right to follow paths is CanFollowLearningPaths.
+	if plan.LearningPathsEnabled {
+		entitlements = append(entitlements, "learning_paths")
 	}
 	return entitlements
 }

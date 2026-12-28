@@ -192,6 +192,8 @@ func AutoMigrateAll(db *gorm.DB) {
 	}
 	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
 	migrate(db, &scenarioModels.LabTag{})
+	migrate(db, &scenarioModels.LearningPath{})
+	migrate(db, &scenarioModels.LearningPathFollow{})
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.TemplateBuild{})
 	migrate(db, &scenarioModels.MachineTemplateBoot{})
@@ -371,6 +373,9 @@ func AutoMigrateAll(db *gorm.DB) {
 
 	// #710: every plan but the free one keeps writing labs.
 	BackfillLabAuthoring(db)
+
+	// #713: every plan but the free one follows the public learning paths.
+	BackfillLearningPaths(db)
 
 	// Enforce "one active subscription per organization" on existing data.
 	// Runs BEFORE ensureOrganizationsHaveTrialPlan so the latter sees a
@@ -881,6 +886,34 @@ func BackfillLabAuthoring(db *gorm.DB) {
 	}
 	if res.RowsAffected > 0 {
 		log.Printf("[MIGRATION] gave lab authoring to %d plan(s)", res.RowsAffected)
+	}
+}
+
+// BackfillLearningPaths gives LearningPathsEnabled to every plan but the
+// default free one (#713), learner seats included: the flag arrives off.
+// Seeds ONCE, like BackfillLabAuthoring: any plan already marked proves the
+// seeding happened, so a plan an administrator switched off stays off after a
+// restart. Runs after MarkDefaultFreePlan, which names the plan to leave out.
+func BackfillLearningPaths(db *gorm.DB) {
+	var alreadyMarked int64
+	if err := db.Model(&paymentModels.SubscriptionPlan{}).
+		Where("learning_paths_enabled = ?", true).Count(&alreadyMarked).Error; err != nil {
+		log.Printf("[MIGRATION] BackfillLearningPaths probe failed: %v", err)
+		return
+	}
+	if alreadyMarked > 0 {
+		return
+	}
+
+	res := db.Model(&paymentModels.SubscriptionPlan{}).
+		Where("is_default_free = ?", false).
+		Update("learning_paths_enabled", true)
+	if res.Error != nil {
+		log.Printf("[MIGRATION] BackfillLearningPaths failed: %v", res.Error)
+		return
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("[MIGRATION] gave learning paths to %d plan(s)", res.RowsAffected)
 	}
 }
 

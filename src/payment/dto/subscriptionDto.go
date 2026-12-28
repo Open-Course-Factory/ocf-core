@@ -37,6 +37,7 @@ type CreateSubscriptionPlanInput struct {
 	IsCatalog                   *bool    `json:"is_catalog" mapstructure:"is_catalog"`
 	GroupManagementEnabled      bool     `json:"group_management_enabled" mapstructure:"group_management_enabled"`
 	LabAuthoringEnabled         bool     `json:"lab_authoring_enabled" mapstructure:"lab_authoring_enabled"`
+	LearningPathsEnabled        bool     `json:"learning_paths_enabled" mapstructure:"learning_paths_enabled"`
 	BulkPurchasable             bool     `json:"bulk_purchasable" mapstructure:"bulk_purchasable"`
 	SeatUnit                    string   `json:"seat_unit" mapstructure:"seat_unit"`
 	// Budget-based quota fields.
@@ -66,6 +67,7 @@ type UpdateSubscriptionPlanInput struct {
 	AllowedBackends             []string `json:"allowed_backends,omitempty" mapstructure:"allowed_backends"`
 	GroupManagementEnabled      *bool    `json:"group_management_enabled,omitempty" mapstructure:"group_management_enabled"`
 	LabAuthoringEnabled         *bool    `json:"lab_authoring_enabled,omitempty" mapstructure:"lab_authoring_enabled"`
+	LearningPathsEnabled        *bool    `json:"learning_paths_enabled,omitempty" mapstructure:"learning_paths_enabled"`
 	BulkPurchasable             *bool    `json:"bulk_purchasable,omitempty" mapstructure:"bulk_purchasable"`
 	SeatUnit                    string   `json:"seat_unit,omitempty" mapstructure:"seat_unit"`
 	Priority                    *int     `json:"priority,omitempty" mapstructure:"priority"`
@@ -113,6 +115,7 @@ type SubscriptionPlanOutput struct {
 	IsDefaultFree          bool      `json:"is_default_free"`
 	GroupManagementEnabled bool      `json:"group_management_enabled"`
 	LabAuthoringEnabled    bool      `json:"lab_authoring_enabled"`
+	LearningPathsEnabled   bool      `json:"learning_paths_enabled"`
 	BulkPurchasable        bool      `json:"bulk_purchasable"`
 	SeatUnit               string    `json:"seat_unit"`
 	RequiredRole           string    `json:"required_role"`

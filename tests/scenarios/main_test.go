@@ -49,6 +49,8 @@ func TestMain(m *testing.M) {
 		&models.MachineTemplateBoot{},
 		&models.MachineTemplateCategory{},
 		&models.LabTag{},
+		&models.LearningPath{},
+		&models.LearningPathFollow{},
 		&models.ScenarioTranslation{},
 		&models.ScenarioStepTranslation{},
 		&models.ScenarioLexiconEntry{},
@@ -115,6 +117,8 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM machine_template_boots")
 	sharedTestDB.Exec("DELETE FROM machine_template_categories")
 	sharedTestDB.Exec("DELETE FROM lab_tags")
+	sharedTestDB.Exec("DELETE FROM learning_path_follows")
+	sharedTestDB.Exec("DELETE FROM learning_paths")
 	sharedTestDB.Exec("DELETE FROM project_files")
 	sharedTestDB.Exec("DELETE FROM group_members")
 	sharedTestDB.Exec("DELETE FROM class_groups")
