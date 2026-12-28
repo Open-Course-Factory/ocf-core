@@ -72,6 +72,29 @@ func TestGetAvailableScenarios_BrowserOnlyPlan_ByAccountLabWithAnExamNeedsPaidPl
 	require.Len(t, got, 1)
 	assert.Equal(t, false, got[0]["launchable"])
 	assert.Equal(t, "needs_paid_plan", got[0]["block_reason"])
+	assert.Equal(t, "none", got[0]["browser_fallback"], "a card blocked for another reason still says it")
+}
+
+// The card says where a run goes when the learner's browser cannot run its
+// machine, so the page never decides it alone (services.BrowserFallback).
+func TestGetAvailableScenarios_ByAccountLabOnAPlanWithServers_FallsBackToAServer(t *testing.T) {
+	db, userID, _, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesByAccountDefault, models.ScenarioMachineByAccount)
+
+	got := cards(t, db, userID)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, "local", got[0]["machine"])
+	assert.Equal(t, "server", got[0]["browser_fallback"])
+}
+
+func TestGetAvailableScenarios_ByAccountLabOnABrowserOnlyPlan_FallsBackToNothing(t *testing.T) {
+	db, userID, _, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineByAccount)
+
+	got := cards(t, db, userID)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, "local", got[0]["machine"])
+	assert.Equal(t, "none", got[0]["browser_fallback"])
 }
 
 // The showcase lab's setting reaches the decision: a browser-only plan runs
