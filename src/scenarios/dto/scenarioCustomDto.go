@@ -693,9 +693,14 @@ type AvailableScenarioOutput struct {
 	Machine       string `json:"machine,omitempty"`
 	MachineReason string `json:"machine_reason,omitempty"`
 	// MachineSetting is the scenario's own Machine value ("incus", "local"
-	// or "by_account"): whether a browser that cannot run a machine blocks
-	// the card (local) or launches it in a container (by_account).
+	// or "by_account"). What a browser that cannot run a machine does with
+	// the card is BrowserFallback's business.
 	MachineSetting string `json:"machine_setting"`
+	// BrowserFallback is where a launch goes when the learner's browser cannot
+	// run the lab's machine: "server" (a container) or "none" (refused). The
+	// page reads it instead of deciding from MachineSetting
+	// (services.BrowserFallback).
+	BrowserFallback string `json:"browser_fallback" enums:"server,none"`
 	// MachineCount is how many machines the lab has, its main one included.
 	MachineCount int `json:"machine_count"`
 	// Preparation is what a launch would prepare, for the page to show while

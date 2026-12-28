@@ -188,6 +188,23 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 	return decision, nil
 }
 
+// Where a run goes when the learner's browser cannot run its machine
+// (BrowserFallback): a container, or nowhere, the run is refused.
+const (
+	BrowserFallbackServer = "server"
+	BrowserFallbackNone   = "none"
+)
+
+// BrowserFallback is where a run goes when the learner's browser cannot run
+// its machine: the one rule for the decision (byAccountFallback) and the
+// card, which tells the learner before they launch.
+func BrowserFallback(ctx MachineContext) string {
+	if ctx.ScenarioMachine == models.ScenarioMachineByAccount && ctx.PlanSetting != paymentModels.LocalMachinesBrowserOnly {
+		return BrowserFallbackServer
+	}
+	return BrowserFallbackNone
+}
+
 // byAccountFallback is where a By account run goes when it cannot run in the
 // browser (refusal). It accepts either machine, so it gets the container,
 // unless the plan gives none (LocalMachinesBrowserOnly): then it is refused,
@@ -197,7 +214,7 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 // any browser, what the learner could fake in a browser: an exam, crash
 // traps), so a new refusal of that kind is covered without being named here.
 func byAccountFallback(ctx MachineContext, refusal error) (MachineDecision, error) {
-	if ctx.PlanSetting != paymentModels.LocalMachinesBrowserOnly {
+	if BrowserFallback(ctx) == BrowserFallbackServer {
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
 	}
 	if errors.Is(refusal, ErrLocalMachineUnavailable) {
@@ -298,20 +315,7 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 	if _, err := scenario.Template(); err != nil {
 		return MachineDecision{}, err
 	}
-	network := models.LabNetwork{Machines: scenario.Machines, Switches: scenario.Switches, Cables: scenario.Cables}
-	ctx := MachineContext{
-		SwitchOn:        sw.Local,
-		ScenarioMachine: scenario.Machine,
-		Assigned:        req.Assigned,
-		CrashTraps:      scenario.CrashTraps,
-		ServerTrial:     scenario.ServerTrial,
-		BrowserRefusal:  network.RefusedBy(terminalModels.BrowserCapabilities()),
-
-		LocalMachineUnavailable: req.LocalUnavailable,
-	}
-	if req.Plan != nil {
-		ctx.PlanSetting = req.Plan.LocalMachines
-	}
+	ctx := sw.runContext(scenario, req)
 	if budgetDecides(ctx) && req.ContainerFits != nil {
 		fits, err := req.ContainerFits()
 		if err != nil {
@@ -336,6 +340,33 @@ func (sw MachineSwitches) RunMachine(db *gorm.DB, scenario *models.Scenario, req
 		return MachineDecision{}, ErrScenarioNeedsDesktop
 	}
 	return decision, err
+}
+
+// RunBrowserFallback is BrowserFallback for a new run of scenario, judged
+// from the context RunMachine decides with: what the card shows.
+func (sw MachineSwitches) RunBrowserFallback(scenario *models.Scenario, req RunRequest) string {
+	return BrowserFallback(sw.runContext(scenario, req))
+}
+
+// runContext is the MachineContext of a new run of scenario, as far as the
+// scenario and the request tell it; RunMachine reads the database for the rest
+// only when the run would go to the browser.
+func (sw MachineSwitches) runContext(scenario *models.Scenario, req RunRequest) MachineContext {
+	network := models.LabNetwork{Machines: scenario.Machines, Switches: scenario.Switches, Cables: scenario.Cables}
+	ctx := MachineContext{
+		SwitchOn:        sw.Local,
+		ScenarioMachine: scenario.Machine,
+		Assigned:        req.Assigned,
+		CrashTraps:      scenario.CrashTraps,
+		ServerTrial:     scenario.ServerTrial,
+		BrowserRefusal:  network.RefusedBy(terminalModels.BrowserCapabilities()),
+
+		LocalMachineUnavailable: req.LocalUnavailable,
+	}
+	if req.Plan != nil {
+		ctx.PlanSetting = req.Plan.LocalMachines
+	}
+	return ctx
 }
 
 // MachineOfTerminal is where a run on terminalSessionID runs: the host that

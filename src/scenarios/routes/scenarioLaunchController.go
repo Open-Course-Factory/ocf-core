@@ -118,7 +118,7 @@ func (sc *scenarioLaunchController) GetMySessions(ctx *gin.Context) {
 // @Description Get scenarios assigned to the current user's groups or organizations. Admins see all scenarios.
 // @Tags scenarios
 // @Produce json
-// @Success 200 {array} map[string]any
+// @Success 200 {array} dto.AvailableScenarioOutput
 // @Failure 500 {object} errors.APIError
 // @Router /scenario-sessions/available [get]
 // @Security BearerAuth
@@ -334,6 +334,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		item.Launchable = blockReason == "" && provisioning.CreatesTerminal()
 		item.BlockReason = blockReason
 		item.Machine, item.MachineReason = decision.Machine, decision.Reason
+		item.BrowserFallback = judge.browserFallback(s)
 		item.Preparation = preparationOf(s, item.Machine)
 		item.ResolvedDistribution = provisioning.Distribution
 		item.ResolvedSize = provisioning.Size
@@ -403,7 +404,7 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 		}
 	}
 	backend, assigned := j.assignedServers[s.ID]
-	req := services.RunRequest{Plan: j.plan, Assigned: assigned, UserID: j.userID, OrgID: j.orgID}
+	req := j.runRequest(s, assigned)
 	if j.quota != nil {
 		req.ContainerFits = j.sc.containerFits(remainingBudgetFits(j.quota, j.userID, j.plan), s, j.orgID, j.plan, backend)
 	}
@@ -423,6 +424,20 @@ func (j cardJudge) provisioning(s models.Scenario) (services.ScenarioProvisionin
 		return provisioning, decision, blockReasonFor(err)
 	}
 	return provisioning, decision, ""
+}
+
+// browserFallback is where a launch of s goes when the learner's browser
+// cannot run its machine (services.BrowserFallback). Judged apart from
+// provisioning, so a card blocked for another reason still says it.
+func (j cardJudge) browserFallback(s models.Scenario) string {
+	_, assigned := j.assignedServers[s.ID]
+	return j.switches.RunBrowserFallback(&s, j.runRequest(s, assigned))
+}
+
+// runRequest is what a launch of s from this catalogue brings to the machine
+// decision.
+func (j cardJudge) runRequest(s models.Scenario, assigned bool) services.RunRequest {
+	return services.RunRequest{Plan: j.plan, Assigned: assigned, UserID: j.userID, OrgID: j.orgID}
 }
 
 // machineBlockReason is the block reason of a run services.RunMachine
