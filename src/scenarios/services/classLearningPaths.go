@@ -115,22 +115,22 @@ func DetachPathFromClass(db *gorm.DB, groupID, pathID uuid.UUID) error {
 //
 // A lab of the path a trainer switched off stays off. Order and lock are read
 // live from the path, so they need nothing here. createdBy names the new
-// assignments' author.
-func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy string) error {
+// assignments' author. It answers the classes it reached.
+func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy string) ([]uuid.UUID, error) {
 	var classIDs []uuid.UUID
 	if err := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ? AND group_id IS NOT NULL", path.ID).
 		Distinct().Pluck("group_id", &classIDs).Error; err != nil {
-		return err
+		return nil, err
 	}
 	if err := switchOffLabsThatLeftThePath(db, path); err != nil {
-		return err
+		return nil, err
 	}
 	for _, classID := range classIDs {
 		if err := assignPathLabsMissingInClass(db, classID, path, createdBy); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return classIDs, nil
 }
 
 func switchOffLabsThatLeftThePath(db *gorm.DB, path *models.LearningPath) error {

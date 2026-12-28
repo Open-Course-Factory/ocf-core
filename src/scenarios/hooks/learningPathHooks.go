@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	auditModels "soli/formations/src/audit/models"
 	"soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
@@ -30,6 +31,10 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 			Name: "learning_path_classes_sync", EntityName: "LearningPath", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.AfterUpdate},
 		}},
+		&learningPathAuditHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "learning_path_audit", EntityName: "LearningPath", Enabled: true, Priority: 20,
+			HookTypes: []hooks.HookType{hooks.AfterCreate, hooks.AfterDelete},
+		}},
 		&learningPathDeleteHook{db: db, BaseHook: hooks.BaseHook{
 			Name: "learning_path_delete", EntityName: "LearningPath", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeDelete},
@@ -38,20 +43,56 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 }
 
 // learningPathClassesSyncHook passes a path's edit on to the classes that run
-// it (scenarioServices.SyncClassesWithPath), once the edit is saved.
+// it (scenarioServices.SyncClassesWithPath), once the edit is saved, and
+// audits the edit and its reach.
 type learningPathClassesSyncHook struct {
 	db *gorm.DB
 	hooks.BaseHook
 }
 
-// It syncs to the saved path, not to a before and after: the update writes
-// into OldEntity too, so the two read alike here.
 func (h *learningPathClassesSyncHook) Execute(ctx *hooks.HookContext) error {
+	before, beforeOK := ctx.OldEntity.(*models.LearningPath)
+	after, afterOK := ctx.NewEntity.(*models.LearningPath)
+	if !beforeOK || !afterOK {
+		return fmt.Errorf("learning path sync: unexpected %T, %T", ctx.OldEntity, ctx.NewEntity)
+	}
+	var edit pathAuditDetails
+	pathStateBefore(&edit, before)
+	pathStateAfter(&edit, after)
+	if err := auditPathChange(h.db, auditModels.AuditEventLearningPathUpdated, ctx.UserID, after, edit); err != nil {
+		return err
+	}
+	reached, err := scenarioServices.SyncClassesWithPath(h.db, after, ctx.UserID)
+	if err != nil {
+		return err
+	}
+	labsChanged := !slices.Equal(before.ScenarioIDs, after.ScenarioIDs)
+	if !labsChanged || len(reached) == 0 {
+		return nil // the classes read order and lock live: only new labs reach them
+	}
+	edit.ClassIDs = reached
+	return auditPathChange(h.db, auditModels.AuditEventLearningPathAppliedToClasses, ctx.UserID, after, edit)
+}
+
+// learningPathAuditHook records a path's creation and deletion; an edit is
+// recorded by learningPathClassesSyncHook, with its reach.
+type learningPathAuditHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+func (h *learningPathAuditHook) Execute(ctx *hooks.HookContext) error {
 	path, ok := ctx.NewEntity.(*models.LearningPath)
 	if !ok {
-		return fmt.Errorf("learning path sync: unexpected %T", ctx.NewEntity)
+		return fmt.Errorf("learning path audit: unexpected %T", ctx.NewEntity)
 	}
-	return scenarioServices.SyncClassesWithPath(h.db, path, ctx.UserID)
+	var details pathAuditDetails
+	if ctx.HookType == hooks.AfterDelete {
+		pathStateBefore(&details, path)
+		return auditPathChange(h.db, auditModels.AuditEventLearningPathDeleted, ctx.UserID, path, details)
+	}
+	pathStateAfter(&details, path)
+	return auditPathChange(h.db, auditModels.AuditEventLearningPathCreated, ctx.UserID, path, details)
 }
 
 // learningPathDeleteHook refuses to delete a path a class runs, as
@@ -161,9 +202,12 @@ func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.Le
 	switch labs := updates["scenario_ids"].(type) {
 	case nil: // not sent
 	case string:
-		if err := json.Unmarshal([]byte(labs), &path.ScenarioIDs); err != nil {
+		// Into a fresh list: the loaded path's is the edit's before.
+		var edited []uuid.UUID
+		if err := json.Unmarshal([]byte(labs), &edited); err != nil {
 			return nil, notALabList()
 		}
+		path.ScenarioIDs = edited
 	default:
 		return nil, notALabList()
 	}
