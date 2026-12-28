@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	paymentModels "soli/formations/src/payment/models"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 )
@@ -75,4 +76,50 @@ func TestPathLock_LabWaitsForThePreviousOneCompleted(t *testing.T) {
 	assert.Nil(t, f.lockOn(t, f.second))
 	require.NotNil(t, f.lockOn(t, f.last))
 	assert.Equal(t, f.second.ID, f.lockOn(t, f.last).PreviousLab.ID)
+}
+
+// A lab completed before following the path counts.
+func TestPathLock_ALabCompletedBeforeFollowingCounts(t *testing.T) {
+	f := newLockedPathFixture(t)
+	require.NoError(t, f.db.Where("user_id = ?", "solo-learner").Delete(&models.LearningPathFollow{}).Error)
+	seedRunOfLab(t, f.db, f.first.ID, "solo-learner", "completed", false)
+	followPath(t, f.db, "solo-learner", f.path.ID)
+
+	assert.Nil(t, f.lockOn(t, f.second))
+}
+
+// Only a follower of a locked path is held: someone who does not follow it,
+// who unfollowed it, or who lost the plan that reads it launches as before,
+// and a path in suggested order never holds anyone.
+func TestPathLock_HoldsOnlyTheFollowersOfALockedPath(t *testing.T) {
+	f := newLockedPathFixture(t)
+	subscribeToPathsPlan(t, f.db, "other-learner", true)
+	lock, err := scenarioHooks.PathLockOf(f.db, "other-learner", asMember, f.second.ID)
+	require.NoError(t, err)
+	assert.Nil(t, lock, "not a follower")
+
+	require.NoError(t, f.db.Model(&f.path).Update("locked_order", false).Error)
+	assert.Nil(t, f.lockOn(t, f.second), "suggested order")
+	require.NoError(t, f.db.Model(&f.path).Update("locked_order", true).Error)
+	require.NotNil(t, f.lockOn(t, f.second))
+
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Plan of solo-learner").Update("learning_paths_enabled", false).Error)
+	assert.Nil(t, f.lockOn(t, f.second), "the plan no longer reads the path")
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Plan of solo-learner").Update("learning_paths_enabled", true).Error)
+
+	require.NoError(t, f.db.Where("user_id = ?", "solo-learner").Delete(&models.LearningPathFollow{}).Error)
+	assert.Nil(t, f.lockOn(t, f.second), "unfollowed")
+}
+
+// A lab gone from the path, deleted or archived, holds nothing back: the lab
+// after it waits for the one before it instead, or for none.
+func TestPathLock_ALabGoneFromThePathHoldsNothingBack(t *testing.T) {
+	f := newLockedPathFixture(t)
+	require.NoError(t, f.db.Delete(&f.second).Error)
+	lock := f.lockOn(t, f.last)
+	require.NotNil(t, lock)
+	assert.Equal(t, f.first.ID, lock.PreviousLab.ID, "the deleted second lab is skipped")
+
+	require.NoError(t, f.db.Model(&f.first).Update("archived_at", time.Now()).Error)
+	assert.Nil(t, f.lockOn(t, f.last), "with the first archived too, the last lab opens the path")
 }
