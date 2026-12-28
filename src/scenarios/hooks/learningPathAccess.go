@@ -1,6 +1,8 @@
 package scenarioHooks
 
 import (
+	"slices"
+
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
 	sqldb "soli/formations/src/db"
@@ -9,15 +11,18 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// LearningPathReaders read a public path when their plan follows paths, an
-// organization's shared path when they belong to it, and their own.
+// LearningPathReaders read a public path when their plan follows paths; an
+// organization's shared path when they teach there (CanTeachInOrg), and any of
+// its paths when they manage it; and their own. A learner of the organization
+// reads none of its paths: a class's paths reach its learners through the
+// class's assignments.
 var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 	rules.AllOf(rules.Flag("IsPublic"), pathFollowerPlan{}),
-	rules.AllOf(rules.Flag("SharedInOrg"), rules.OrgRoleAtLeast("OrganizationID", access.RoleMember)),
-	// The author's own: today only administrators write paths, who pass
-	// anyway; this is for the trainer-authored paths of slice 2.
+	rules.AllOf(rules.Flag("SharedInOrg"), teachesInPathOrganization{}),
+	rules.OrgRoleAtLeast("OrganizationID", access.RoleManager),
 	rules.Owner("CreatedByID"),
 ))
 
@@ -73,4 +78,50 @@ func (pathFollowerPlan) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) 
 // followsPaths asks with no organization: the public paths belong to none.
 func followsPaths(db *gorm.DB, caller access.Caller) bool {
 	return caller.UserID != "" && paymentServices.CanFollowLearningPaths(db, caller.UserID, caller.Roles, nil)
+}
+
+// teachesInPathOrganization admits the rows of the organizations where the
+// caller teaches (TeachingOrganizations, the set form of CanTeachInOrg).
+type teachesInPathOrganization struct{}
+
+func (teachesInPathOrganization) AdmitsMembers() bool { return true }
+
+func (teachesInPathOrganization) AdmitsAnonymous() bool { return false }
+
+func (teachesInPathOrganization) Describe() access.AccessRule {
+	return access.AccessRule{Type: access.OrgRole, Field: "OrganizationID", MinRole: access.RoleMinimumForClassrooms,
+		Description: "who teaches in the row's organization"}
+}
+
+func (teachesInPathOrganization) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
+	teaching, err := TeachingOrganizations(q.Session(&gorm.Session{NewDB: true}), caller.UserID)
+	if err != nil || len(teaching) == 0 {
+		return q.Where("1 = 0")
+	}
+	return q.Where(clause.IN{Column: clause.Column{Table: clause.CurrentTable, Name: "organization_id"}, Values: uuidValues(teaching)})
+}
+
+func (r teachesInPathOrganization) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return r.AllowsIn(sqldb.DB, caller, rows)
+}
+
+func (teachesInPathOrganization) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
+	allowed := make([]bool, len(rows))
+	teaching, err := TeachingOrganizations(db, caller.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for i, row := range rows {
+		path, ok := row.(*models.LearningPath)
+		allowed[i] = ok && path.OrganizationID != nil && slices.Contains(teaching, *path.OrganizationID)
+	}
+	return allowed, nil
+}
+
+func uuidValues(ids []uuid.UUID) []any {
+	values := make([]any, len(ids))
+	for i, id := range ids {
+		values[i] = id
+	}
+	return values
 }

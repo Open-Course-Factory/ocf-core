@@ -140,25 +140,34 @@ func TestLearningPathRead_PublicPathsFollowThePlan(t *testing.T) {
 	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "free-learner", asMember)), "the free plan follows no path")
 }
 
-// An organization's shared path is its members'; another organization's, and
-// an unshared one (its author's draft), stay out of sight. A path set public
-// in an organization is not public.
-func TestLearningPathRead_OrganizationPathsStayInTheirOrganization(t *testing.T) {
+// An organization's paths are its trainers': a teacher reads the shared ones
+// and their own drafts, a manager every one. A learner of the organization,
+// in one of its classes or not, reads none: a class's paths reach its learners
+// through its assignments. Another organization sees nothing, and a path set
+// public in an organization is not public.
+func TestLearningPathRead_OrganizationPathsAreItsTrainers(t *testing.T) {
 	db := freshTestDB(t)
 	school := createTestOrg(t, db, "school-owner")
 	addOrgMember(t, db, school, "school-owner", orgModels.OrgRoleOwner)
+	addOrgMember(t, db, school, "school-teacher", "teacher")
 	addOrgMember(t, db, school, "school-learner", orgModels.OrgRoleMember)
+	class := createTestGroupInOrg(t, db, school, "school-teacher")
+	addGroupMember(t, db, class, "school-learner", "member")
 	other := createTestOrg(t, db, "other-owner")
-	addOrgMember(t, db, other, "other-learner", orgModels.OrgRoleMember)
+	addOrgMember(t, db, other, "other-teacher", "teacher")
 	seedLearningPath(t, db, models.LearningPath{Title: "School path", OrganizationID: &school, SharedInOrg: true})
-	seedLearningPath(t, db, models.LearningPath{Title: "School draft", OrganizationID: &school, CreatedByID: "school-owner"})
-	seedLearningPath(t, db, models.LearningPath{Title: "Not public", OrganizationID: &school, IsPublic: true})
-	subscribeToPathsPlan(t, db, "school-learner", true)
-	subscribeToPathsPlan(t, db, "other-learner", true)
+	seedLearningPath(t, db, models.LearningPath{Title: "Teacher draft", OrganizationID: &school, CreatedByID: "school-teacher"})
+	seedLearningPath(t, db, models.LearningPath{Title: "Colleague draft", OrganizationID: &school, CreatedByID: "colleague"})
+	seedLearningPath(t, db, models.LearningPath{Title: "Not public", OrganizationID: &school, IsPublic: true, CreatedByID: "colleague"})
+	for _, user := range []string{"school-learner", "other-teacher"} {
+		subscribeToPathsPlan(t, db, user, true)
+	}
 
-	assert.Equal(t, []string{"School path"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "school-learner", asMember))))
-	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "other-learner", asMember)))
-	assert.ElementsMatch(t, []string{"School path", "School draft"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "school-owner", asMember))))
+	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "school-learner", asMember)), "a class learner reads no organization path")
+	assert.Empty(t, listedPaths(t, learningPathRouter(t, db, "other-teacher", asMember)))
+	assert.ElementsMatch(t, []string{"School path", "Teacher draft"}, pathTitles(listedPaths(t, learningPathRouter(t, db, "school-teacher", asMember))))
+	assert.ElementsMatch(t, []string{"School path", "Teacher draft", "Colleague draft", "Not public"},
+		pathTitles(listedPaths(t, learningPathRouter(t, db, "school-owner", asMember))))
 }
 
 // A public path lists only the labs still in the public catalogue, in its
