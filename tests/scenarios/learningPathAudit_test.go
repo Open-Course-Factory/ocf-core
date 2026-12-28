@@ -94,3 +94,22 @@ func pathWithID(id uuid.UUID, labs ...uuid.UUID) models.LearningPath {
 	path.ID = id
 	return path
 }
+
+// A path's edit, its reach into the classes and their audit go together: when
+// one fails, the edit fails and nothing of it stays.
+func TestLearningPathAudit_AnEditWhoseAuditFailsLeavesNothing(t *testing.T) {
+	f := newClassPathFixture(t)
+	putPathOnClass(t, f.db, f.class, f.path)
+	require.NoError(t, f.db.Migrator().DropTable(&auditModels.AuditLog{}))
+	t.Cleanup(func() { require.NoError(t, f.db.AutoMigrate(&auditModels.AuditLog{})) })
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch,
+		"/learning-paths/"+f.path.ID.String(), map[string]any{"title": "Renamed", "scenario_ids": []uuid.UUID{f.first.ID}})
+
+	assert.GreaterOrEqual(t, w.Code, 400, w.Body.String())
+	var kept models.LearningPath
+	require.NoError(t, f.db.First(&kept, "id = ?", f.path.ID).Error)
+	assert.Equal(t, "Networking", kept.Title)
+	assert.Equal(t, []uuid.UUID{f.first.ID, f.last.ID}, kept.ScenarioIDs)
+	assert.True(t, f.classAssignments(t)[f.last.ID].IsActive, "the class is left as it was")
+}

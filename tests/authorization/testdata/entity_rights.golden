@@ -407,7 +407,6 @@ casbin user /api/v1/learning-paths/:id (GET|POST|PATCH|DELETE)
 computed declared
 hook after_create learning_path_audit
 hook after_delete learning_path_audit
-hook after_update learning_path_classes_sync
 hook before_archive LearningPathRuleHook
 hook before_create LearningPathRuleHook
 hook before_create learning_path_save
@@ -415,6 +414,7 @@ hook before_delete LearningPathRuleHook
 hook before_delete learning_path_delete
 hook before_unarchive LearningPathRuleHook
 hook before_update LearningPathRuleHook
+hook before_update learning_path_classes_sync
 hook before_update learning_path_save
 page create={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"not (Rows whose IsPublic is set), and who teaches in the row's organization, with a plan that runs classrooms"} read={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"Any logged-in user, and ((Rows whose IsPublic is set, and with a plan that follows learning paths) or (Rows whose SharedInOrg is set, and who teaches in the row's organization) or manager or above in the row's organization or (The row's owner, and who teaches in the row's organization))"} update={"type":"entity_owner","entity":"LearningPath","field":"CreatedByID","description":"(The row's owner, and who teaches in the row's organization) or manager or above in the row's organization"} delete={"type":"entity_owner","entity":"LearningPath","field":"CreatedByID","description":"(The row's owner, and who teaches in the row's organization) or manager or above in the row's organization"}
 read-scope rule:{"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"Any logged-in user, and ((Rows whose IsPublic is set, and with a plan that follows learning paths) or (Rows whose SharedInOrg is set, and who teaches in the row's organization) or manager or above in the row's organization or (The row's owner, and who teaches in the row's organization))"}

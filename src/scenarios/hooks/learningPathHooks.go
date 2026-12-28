@@ -28,8 +28,9 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
 		&learningPathClassesSyncHook{db: db, BaseHook: hooks.BaseHook{
-			Name: "learning_path_classes_sync", EntityName: "LearningPath", Enabled: true, Priority: 20,
-			HookTypes: []hooks.HookType{hooks.AfterUpdate},
+			// After learning_path_save (20), which checks the edit.
+			Name: "learning_path_classes_sync", EntityName: "LearningPath", Enabled: true, Priority: 30,
+			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
 		&learningPathAuditHook{db: db, BaseHook: hooks.BaseHook{
 			Name: "learning_path_audit", EntityName: "LearningPath", Enabled: true, Priority: 20,
@@ -42,9 +43,12 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 	}
 }
 
-// learningPathClassesSyncHook passes a path's edit on to the classes that run
-// it (scenarioServices.SyncClassesWithPath), once the edit is saved, and
-// audits the edit and its reach.
+// learningPathClassesSyncHook saves a path's edit, passes it on to the
+// classes that run it (scenarioServices.SyncClassesWithPath) and audits both,
+// in one transaction: when any of it fails, the edit is refused and nothing of
+// it stays. It runs as a Before hook because an After hook's failure never
+// reaches the client: the framework's own write that follows writes the same
+// columns again.
 type learningPathClassesSyncHook struct {
 	db *gorm.DB
 	hooks.BaseHook
@@ -52,18 +56,39 @@ type learningPathClassesSyncHook struct {
 
 func (h *learningPathClassesSyncHook) Execute(ctx *hooks.HookContext) error {
 	before, beforeOK := ctx.OldEntity.(*models.LearningPath)
-	after, afterOK := ctx.NewEntity.(*models.LearningPath)
-	if !beforeOK || !afterOK {
+	updates, updatesOK := ctx.NewEntity.(map[string]any)
+	if !beforeOK || !updatesOK {
 		return fmt.Errorf("learning path sync: unexpected %T, %T", ctx.OldEntity, ctx.NewEntity)
+	}
+	return h.db.Transaction(func(tx *gorm.DB) error {
+		after, err := saveEdit(tx, before.ID, updates)
+		if err != nil {
+			return err
+		}
+		return syncAndAuditEdit(tx, ctx.UserID, before, after)
+	})
+}
+
+// saveEdit writes the edit and reads the path back as it now stands.
+func saveEdit(tx *gorm.DB, pathID uuid.UUID, updates map[string]any) (*models.LearningPath, error) {
+	if err := tx.Model(&models.LearningPath{}).Where("id = ?", pathID).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	var after models.LearningPath
+	return &after, tx.First(&after, "id = ?", pathID).Error
+}
+
+// syncAndAuditEdit passes the edit on to the classes, then audits it and,
+// when new labs reached classes, its reach.
+func syncAndAuditEdit(tx *gorm.DB, userID string, before, after *models.LearningPath) error {
+	reached, err := scenarioServices.SyncClassesWithPath(tx, after, userID)
+	if err != nil {
+		return err
 	}
 	var edit pathAuditDetails
 	pathStateBefore(&edit, before)
 	pathStateAfter(&edit, after)
-	if err := auditPathChange(h.db, auditModels.AuditEventLearningPathUpdated, ctx.UserID, after, edit); err != nil {
-		return err
-	}
-	reached, err := scenarioServices.SyncClassesWithPath(h.db, after, ctx.UserID)
-	if err != nil {
+	if err := auditPathChange(tx, auditModels.AuditEventLearningPathUpdated, userID, after, edit); err != nil {
 		return err
 	}
 	labsChanged := !slices.Equal(before.ScenarioIDs, after.ScenarioIDs)
@@ -71,7 +96,7 @@ func (h *learningPathClassesSyncHook) Execute(ctx *hooks.HookContext) error {
 		return nil // the classes read order and lock live: only new labs reach them
 	}
 	edit.ClassIDs = reached
-	return auditPathChange(h.db, auditModels.AuditEventLearningPathAppliedToClasses, ctx.UserID, after, edit)
+	return auditPathChange(tx, auditModels.AuditEventLearningPathAppliedToClasses, userID, after, edit)
 }
 
 // learningPathAuditHook records a path's creation and deletion; an edit is
