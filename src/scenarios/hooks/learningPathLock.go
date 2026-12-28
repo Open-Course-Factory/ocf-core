@@ -37,13 +37,25 @@ func PathLockOf(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID
 	return nil, nil
 }
 
-// lockedPathsFollowed are the locked paths userID follows and still may read:
-// a path they lost, to a plan or a deletion, holds nothing back.
+// lockedPathsFollowed are the locked paths userID follows and still may read,
+// oldest first: a path they lost, to a plan or a deletion, holds nothing
+// back. The follows are read first, so a learner who follows no locked path
+// costs no plan resolution, which the reader scope needs.
 func lockedPathsFollowed(db *gorm.DB, userID string, roles []string) ([]models.LearningPath, error) {
-	followed := db.Model(&models.LearningPathFollow{}).Select("learning_path_id").Where("user_id = ?", userID)
+	var followedIDs []uuid.UUID
+	if err := db.Model(&models.LearningPath{}).
+		Joins("JOIN learning_path_follows lpf ON lpf.learning_path_id = learning_paths.id AND lpf.deleted_at IS NULL").
+		Where("lpf.user_id = ? AND learning_paths.locked_order = ?", userID, true).
+		Pluck("learning_paths.id", &followedIDs).Error; err != nil {
+		return nil, err
+	}
+	if len(followedIDs) == 0 {
+		return nil, nil
+	}
 	var paths []models.LearningPath
 	err := ReadableLearningPaths(db, userID, roles).
-		Where("learning_paths.locked_order = ? AND learning_paths.id IN (?)", true, followed).
+		Where("learning_paths.id IN ?", followedIDs).
+		Order("learning_paths.created_at, learning_paths.id").
 		Find(&paths).Error
 	return paths, err
 }
