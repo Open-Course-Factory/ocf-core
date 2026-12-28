@@ -143,6 +143,7 @@ func TestLaunch_LockedPathRefusesTheNextLabUntilThePreviousIsCompleted(t *testin
 	var refusal map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
 	assert.Equal(t, "path_locked", refusal["reason"])
+	assert.Equal(t, "follow", refusal["source"])
 	assert.Equal(t, first.ID.String(), refusal["previous_scenario_id"])
 	assert.Equal(t, path.ID.String(), refusal["learning_path_id"])
 	assert.Equal(t, `This lab opens once you have finished the lab "first-steps", the one before it in your learning path. `+
@@ -251,4 +252,24 @@ func TestClassLaunchCheck_SaysWhoTheClassPathStillHolds(t *testing.T) {
 	assert.Equal(t, first.ID.String(), lock["previous_scenario_id"])
 	assert.Equal(t, first.Title, lock["previous_scenario_title"])
 	assert.Nil(t, byLearner[ahead]["path_lock"], "a learner who completed lab 1 is not held")
+}
+
+// A learner held by their class's path is told which lab comes first, not to
+// stop following: they cannot unfollow a class's path.
+func TestLaunch_AClassPathsRefusalSaysItIsTheClasss(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	first := createTestScenarioForOrg(t, f.db, f.orgID, "first-of-path")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
+		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var refusal map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
+	assert.Equal(t, "path_locked", refusal["reason"])
+	assert.Equal(t, "class", refusal["source"])
+	assert.Contains(t, refusal["error_message"], first.Title)
+	assert.NotContains(t, refusal["error_message"], "stop following")
 }

@@ -16,7 +16,15 @@ type PathLock struct {
 	PathID      uuid.UUID
 	PathTitle   string
 	PreviousLab models.Scenario
+	// Source says how the path reaches the learner: PathLockFromClass, which
+	// they cannot leave, or PathLockFromFollow, which they can unfollow.
+	Source string
 }
+
+const (
+	PathLockFromClass  = "class"
+	PathLockFromFollow = "follow"
+)
 
 // PathLockOf is the one answer to "does a learning path keep this lab closed
 // to this learner" (#713): a locked path whose order applies to the launch
@@ -27,14 +35,18 @@ type PathLock struct {
 // strictest path wins: any one holding the lab closes it. nil when nothing
 // keeps it.
 func PathLockOf(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID) (*PathLock, error) {
-	paths, err := pathsOrderingTheLab(db, userID, roles, scenarioID)
+	paths, source, err := pathsOrderingTheLab(db, userID, roles, scenarioID)
 	if err != nil {
 		return nil, err
 	}
 	for i := range paths {
 		lock, err := lockOnPath(db, userID, &paths[i], scenarioID)
-		if lock != nil || err != nil {
-			return lock, err
+		if err != nil {
+			return nil, err
+		}
+		if lock != nil {
+			lock.Source = source
+			return lock, nil
 		}
 	}
 	return nil, nil
@@ -44,13 +56,14 @@ func PathLockOf(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID
 // learner's launch of the lab: the paths of its open assignments that reach
 // them; when none reaches them, the locked paths they follow. A class
 // assignment wins over a follow, never over the class's own path.
-func pathsOrderingTheLab(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID) ([]models.LearningPath, error) {
+func pathsOrderingTheLab(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID) ([]models.LearningPath, string, error) {
 	assignments, err := scenarioServices.OpenAssignmentsReachingUser(db, userID, scenarioID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(assignments) == 0 {
-		return lockedPathsFollowed(db, userID, roles)
+		followed, err := lockedPathsFollowed(db, userID, roles)
+		return followed, PathLockFromFollow, err
 	}
 	var classPathIDs []uuid.UUID
 	for _, a := range assignments {
@@ -58,7 +71,8 @@ func pathsOrderingTheLab(db *gorm.DB, userID string, roles []string, scenarioID 
 			classPathIDs = append(classPathIDs, *a.LearningPathID)
 		}
 	}
-	return lockedPaths(db, classPathIDs)
+	classPaths, err := lockedPaths(db, classPathIDs)
+	return classPaths, PathLockFromClass, err
 }
 
 // lockedPaths are those of ids in locked order, oldest first. A class's path
@@ -155,5 +169,9 @@ func ClassPathLocks(db *gorm.DB, classID, scenarioID uuid.UUID, learners []strin
 	if err != nil || len(paths) == 0 {
 		return map[string]*PathLock{}, err
 	}
-	return locksOnPath(db, learners, &paths[0], scenarioID)
+	locks, err := locksOnPath(db, learners, &paths[0], scenarioID)
+	for _, lock := range locks {
+		lock.Source = PathLockFromClass
+	}
+	return locks, err
 }
