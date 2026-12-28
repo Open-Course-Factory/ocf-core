@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -104,7 +105,7 @@ func DetachPathFromClass(db *gorm.DB, groupID, pathID uuid.UUID) error {
 	return res.Error
 }
 
-// SyncClassesWithPath is the one place a path's edit reaches the classes
+// SyncClassesWithPath is the one place a path's edit reaches the open classes
 // that run it (decision 6), from their next launch on. It brings each class
 // back in line with the path's labs, whatever the edit was:
 //   - a class's assignment of a lab no longer on the path is switched off,
@@ -117,12 +118,11 @@ func DetachPathFromClass(db *gorm.DB, groupID, pathID uuid.UUID) error {
 // live from the path, so they need nothing here. createdBy names the new
 // assignments' author. It answers the classes it reached.
 func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy string) ([]uuid.UUID, error) {
-	var classIDs []uuid.UUID
-	if err := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ? AND group_id IS NOT NULL", path.ID).
-		Distinct().Pluck("group_id", &classIDs).Error; err != nil {
+	classIDs, err := openClassesRunningPath(db, path.ID)
+	if err != nil || len(classIDs) == 0 {
 		return nil, err
 	}
-	if err := switchOffLabsThatLeftThePath(db, path); err != nil {
+	if err := switchOffLabsThatLeftThePath(db, path, classIDs); err != nil {
 		return nil, err
 	}
 	for _, classID := range classIDs {
@@ -133,8 +133,22 @@ func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy strin
 	return classIDs, nil
 }
 
-func switchOffLabsThatLeftThePath(db *gorm.DB, path *models.LearningPath) error {
-	left := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ?", path.ID)
+// openClassesRunningPath are the classes not archived (the owner of an open
+// class, entityManagementModels.NotArchived) that run the path: an archived
+// class's assignments, results and grades are history, and an edit leaves
+// them alone.
+func openClassesRunningPath(db *gorm.DB, pathID uuid.UUID) ([]uuid.UUID, error) {
+	var classIDs []uuid.UUID
+	err := db.Model(&models.ScenarioAssignment{}).
+		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
+		Scopes(entityManagementModels.NotArchived("class_groups")).
+		Where("scenario_assignments.learning_path_id = ?", pathID).
+		Distinct().Pluck("scenario_assignments.group_id", &classIDs).Error
+	return classIDs, err
+}
+
+func switchOffLabsThatLeftThePath(db *gorm.DB, path *models.LearningPath, classIDs []uuid.UUID) error {
+	left := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ? AND group_id IN ?", path.ID, classIDs)
 	if len(path.ScenarioIDs) > 0 {
 		left = left.Where("scenario_id NOT IN ?", path.ScenarioIDs)
 	}

@@ -23,6 +23,7 @@ import (
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
+	groupModels "soli/formations/src/groups/models"
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	"soli/formations/src/scenarios/dto"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
@@ -346,4 +347,23 @@ func TestCatalogue_PlacesAClassLabInItsPath(t *testing.T) {
 	assert.EqualValues(t, 2, place["path_position"])
 	assert.EqualValues(t, 2, place["path_lab_count"])
 	assert.NotContains(t, cards[single.ID.String()]["assignments"].([]any)[0].(map[string]any), "learning_path_id")
+}
+
+// A path's edit reaches only open classes: an archived class's assignments,
+// results and grades are history, and stay as they were.
+func TestClassPath_AnEditLeavesAnArchivedClassAlone(t *testing.T) {
+	f := newClassPathFixture(t)
+	archived := createTestGroupInOrg(t, f.db, f.school, "school-teacher")
+	putPathOnClass(t, f.db, archived, f.path)
+	require.NoError(t, f.db.Model(&groupModels.ClassGroup{}).Where("id = ?", archived).Update("archived_at", time.Now()).Error)
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch,
+		"/learning-paths/"+f.path.ID.String(), map[string]any{"scenario_ids": []uuid.UUID{f.first.ID}})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var kept models.ScenarioAssignment
+	require.NoError(t, f.db.First(&kept, "group_id = ? AND scenario_id = ?", archived, f.last.ID).Error)
+	assert.True(t, kept.IsActive, "the archived class's assignment stays active")
+	require.NotNil(t, kept.LearningPathID)
+	assert.Equal(t, f.path.ID, *kept.LearningPathID)
 }
