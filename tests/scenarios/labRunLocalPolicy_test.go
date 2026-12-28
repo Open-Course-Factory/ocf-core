@@ -226,6 +226,22 @@ func TestLabRunLocalPolicy_TemplateEditToAVirtualMachine_Refused(t *testing.T) {
 
 // A file is held to the rule too: a Local lab with more machines than the
 // browser holds is refused, and nothing of it is written.
+func TestLabRunLocalPolicy_ByAccountTemplateEditToAVirtualMachine_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineByAccount).Error)
+	templateID := labTemplateID(t, f.db, f.lab.ID)
+	r := machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+templateID.String(),
+		map[string]any{"instance_kind": models.InstanceKindVM, "mode": "all"})
+
+	var answer map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assertRefusedByTheBrowser(t, answer, models.LocalLabRunNeedsServer, nil)
+	assert.NotEqual(t, models.InstanceKindVM, reloadTemplate(t, f.db, templateID).InstanceKind)
+}
+
 func TestLabRunLocalPolicy_ImportBeyondTheBrowser_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	enableNetworkLabs(t, db)

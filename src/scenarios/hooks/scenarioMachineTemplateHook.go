@@ -92,7 +92,7 @@ func (h *ScenarioMachineTemplateHook) Execute(ctx *hooks.HookContext) error {
 
 // writeLabsOwnMachine writes the machine edit to the template of the lab's
 // main machine, which only this lab runs on (refuseSharedTemplate), unless a
-// Local lab's browser could not run the edited machine, and records it when
+// browser run of the lab could not run the edited machine, and records it when
 // it changes the machine.
 func (h *ScenarioMachineTemplateHook) writeLabsOwnMachine(ctx *hooks.HookContext, lab *models.Scenario, machine map[string]any) error {
 	templateID, err := models.MainMachineTemplateID(h.db, lab.ID)
