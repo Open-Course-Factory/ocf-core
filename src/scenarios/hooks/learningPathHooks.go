@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/models"
@@ -49,7 +50,33 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 	if err := cmp.Or(tooManyLabsOnPath(path), labTwiceOnPath(path)); err != nil {
 		return err
 	}
-	return h.labReadersWouldNotGet(path)
+	if err := h.labReadersWouldNotGet(path); err != nil {
+		return err
+	}
+	if access.IsAdmin(ctx.UserRoles) {
+		return nil
+	}
+	return h.labEditorMayNotAssign(path, ctx.UserID)
+}
+
+// labEditorMayNotAssign refuses a lab the editor may not put in front of a
+// class (CanAssignScenarios).
+func (h *learningPathSaveHook) labEditorMayNotAssign(path *models.LearningPath, userID string) error {
+	var labs []models.Scenario
+	if err := h.db.Where("id IN ?", path.ScenarioIDs).Find(&labs).Error; err != nil {
+		return err
+	}
+	// The group service is unused on this path: CanRunScenario reads roles only.
+	assignable, err := CanAssignScenarios(h.db, nil, labs, userID)
+	if err != nil {
+		return err
+	}
+	for i := range labs {
+		if !assignable[labs[i].ID] {
+			return entityErrors.NewForbiddenError(fmt.Sprintf("you may not assign the lab %q to a class", labs[i].Title))
+		}
+	}
+	return nil
 }
 
 // savesLabsOrPublicity says whether a write sets what the lab checks read: a

@@ -162,6 +162,21 @@ func CanAssignScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenari
 	return CanRunScenario(db, groupSvc, scenario, userID)
 }
 
+// CanAssignScenarios is CanAssignScenario for a page of scenarios, keyed by
+// scenario ID.
+func CanAssignScenarios(db *gorm.DB, groupSvc groupServices.GroupService, scenarios []models.Scenario, userID string) (map[uuid.UUID]bool, error) {
+	assignable, err := CanRunScenarios(db, groupSvc, scenarios, userID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range scenarios {
+		if scenarios[i].InPublicCatalogue() {
+			assignable[scenarios[i].ID] = true
+		}
+	}
+	return assignable, nil
+}
+
 // CanCopyScenarioInto is what duplicating a scenario into an organisation
 // requires: the user can see the source (CanSeeScenario), and the copy stays
 // in the source's organisation. A scenario never leaves its organisation, not

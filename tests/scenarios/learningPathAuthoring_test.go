@@ -132,3 +132,20 @@ func TestLearningPathAuthoring_AnotherOrganizationsLabRefused(t *testing.T) {
 	w := callTemplates(t, teacher, http.MethodPost, "/learning-paths", f.path(f.lab.ID, theirs.ID))
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
+
+// Each lab is one the editor may put in front of a class (CanAssignScenario):
+// an author who left the school keeps editing their path, but adds none of
+// its private labs.
+func TestLearningPathAuthoring_ALabTheEditorMayNotAssignRefused(t *testing.T) {
+	f := newSchoolFixture(t)
+	public := publicLab(t, f.db, "public-lab")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.school,
+		CreatedByID: "former-teacher", ScenarioIDs: []uuid.UUID{public.ID}})
+	former := learningPathRouter(t, f.db, "former-teacher", asMember)
+	at := "/learning-paths/" + path.ID.String()
+
+	w := callTemplates(t, former, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{public.ID, f.lab.ID}})
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	w = callTemplates(t, former, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{public.ID}, "title": "Renamed"})
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
