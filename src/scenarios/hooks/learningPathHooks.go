@@ -56,16 +56,26 @@ func pathAsSaved(ctx *hooks.HookContext) (*models.LearningPath, error) {
 		if !ok {
 			return nil, fmt.Errorf("learning path edit: unexpected %T", ctx.OldEntity)
 		}
+		keepOrganizationPathPrivate(old, entity)
 		return pathAfterEdit(*old, entity)
 	}
 	return nil, fmt.Errorf("learning path: unexpected %T", ctx.NewEntity)
+}
+
+// keepOrganizationPathPrivate writes an organization's path as never public:
+// the edit's map reaches the database without models.LearningPath.BeforeSave
+// knowing the row's organization.
+func keepOrganizationPathPrivate(old *models.LearningPath, updates map[string]any) {
+	if _, sent := updates["is_public"]; sent && old.OrganizationID != nil {
+		updates["is_public"] = false
+	}
 }
 
 // pathAfterEdit applies the two columns the checks read. The generic edit
 // JSON-encodes scenario_ids before the hooks run (serializer:json).
 func pathAfterEdit(path models.LearningPath, updates map[string]any) (*models.LearningPath, error) {
 	if public, sent := updates["is_public"].(bool); sent {
-		path.IsPublic = public && path.OrganizationID == nil
+		path.IsPublic = public
 	}
 	switch labs := updates["scenario_ids"].(type) {
 	case []uuid.UUID:

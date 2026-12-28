@@ -280,3 +280,17 @@ func TestLearningPathWrite_TooManyLabsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "at most")
 }
+
+// An organization's path never becomes public, even by an edit.
+func TestLearningPathEdit_OrganizationPathStaysPrivate(t *testing.T) {
+	db := freshTestDB(t)
+	school := createTestOrg(t, db, "school-owner")
+	path := seedLearningPath(t, db, models.LearningPath{Title: "School path", OrganizationID: &school})
+	admin := learningPathRouter(t, db, "platform-admin", asAdministrator)
+
+	w := callTemplates(t, admin, http.MethodPatch, "/learning-paths/"+path.ID.String(), map[string]any{"is_public": true})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var saved models.LearningPath
+	require.NoError(t, db.First(&saved, "id = ?", path.ID).Error)
+	assert.False(t, saved.IsPublic)
+}
