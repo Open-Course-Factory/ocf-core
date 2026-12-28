@@ -188,3 +188,36 @@ func TestPathLock_AnOpenClassAssignmentWinsOverTheFollow(t *testing.T) {
 	require.NoError(t, f.db.Model(assignment).Update("deadline", time.Now().Add(-time.Hour)).Error)
 	assert.NotNil(t, f.lockOn(t, f.second), "a closed assignment opens nothing")
 }
+
+// putPathOnClass assigns each lab of the path to the class, in the path.
+func putPathOnClass(t *testing.T, db *gorm.DB, class uuid.UUID, path models.LearningPath) {
+	t.Helper()
+	for _, lab := range path.ScenarioIDs {
+		a := createScenarioAssignment(t, db, lab, &class, nil, "group")
+		require.NoError(t, db.Model(a).Update("learning_path_id", path.ID).Error)
+	}
+}
+
+// A class's locked path holds its learners, who follow nothing and cannot
+// read the path: lab 2 waits for their completed run of lab 1. The class's
+// assignment exempts from follow locks only, never from its own path's.
+func TestPathLock_AClassesLockedPathHoldsItsLearners(t *testing.T) {
+	f := newClassPathFixture(t)
+	require.NoError(t, f.db.Model(&f.path).Update("locked_order", true).Error)
+	f.path.LockedOrder = true
+	putPathOnClass(t, f.db, f.class, f.path)
+	lockOn := func(lab models.Scenario) *scenarioHooks.PathLock {
+		lock, err := scenarioHooks.PathLockOf(f.db, "school-learner", asMember, lab.ID)
+		require.NoError(t, err)
+		return lock
+	}
+
+	assert.Nil(t, lockOn(f.first))
+	lock := lockOn(f.last)
+	require.NotNil(t, lock)
+	assert.Equal(t, f.path.ID, lock.PathID)
+	assert.Equal(t, f.first.ID, lock.PreviousLab.ID)
+
+	seedRunOfLab(t, f.db, f.first.ID, "school-learner", "completed", false)
+	assert.Nil(t, lockOn(f.last))
+}
