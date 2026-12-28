@@ -780,6 +780,7 @@ hook after_delete terminal_key_budget_sync_OrganizationRolePlan
 hook after_update terminal_key_budget_sync_OrganizationRolePlan
 hook before_create organization_role_plan_validation
 hook before_update organization_role_plan_validation
+include-read-whole SubscriptionPlan
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
 redactor none
@@ -910,6 +911,9 @@ hook before_update scenario_authorization
 hook before_update scenario_machine
 hook before_update scenario_machine_template
 hook before_update scenario_tags
+include-read-whole Cables
+include-read-whole Machines
+include-read-whole Switches
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope
 redactor soli/formations/src/scenarios/entityRegistration.scenarioRedactor
@@ -1110,6 +1114,7 @@ hook after_update lab_machine_audit
 hook before_create lab_machine_write
 hook before_delete lab_machine_write
 hook before_update lab_machine_write
+include-read-whole MachineTemplate
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope+item-scope
 redactor soli/formations/src/scenarios/entityRegistration.labMachineRedactor
@@ -1712,6 +1717,7 @@ hook after_update terminal_key_budget_sync_UserSubscription
 hook before_create UserSubscriptionOwnershipHook
 hook before_delete UserSubscriptionOwnershipHook
 hook before_update UserSubscriptionOwnershipHook
+include-read-whole SubscriptionPlan
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
 redactor none

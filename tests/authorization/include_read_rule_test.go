@@ -34,16 +34,6 @@ type includedRelation struct {
 
 func (r includedRelation) String() string { return r.owner.Name + "." + r.name }
 
-// includesNotNarrowed are associations toward an entity whose direct GET
-// refuses some rows, that ?include= still loads whole, each with its reason.
-var includesNotNarrowed = map[string]string{
-	"OrganizationRolePlan.SubscriptionPlan": "a hidden plan stays shown on the role plan that grants it",
-	"UserSubscription.SubscriptionPlan":     "a hidden plan stays shown on the subscription that uses it",
-	"Scenario.Cables":                       "a lab's topology is read through the lab",
-	"Scenario.Machines":                     "a lab's topology is read through the lab",
-	"Scenario.Switches":                     "a lab's topology is read through the lab",
-}
-
 // directReadIsGated reports whether GET /:id of entityName refuses some rows
 // to some member: the gates getEntity.go applies.
 func directReadIsGated(entityName string) bool {
@@ -177,12 +167,12 @@ func TestIncludes_EveryRuledAssociation_ShowOnlyRowsTheDirectReadAdmits(t *testi
 	notNarrowed := map[string]string{}
 	for _, r := range gatedRelations(t, db) {
 		if stranger(r.rel) == nil {
-			notNarrowed[r.String()] = includesNotNarrowed[r.String()]
+			notNarrowed[r.String()] = controller.IncludesReadWhole[r.String()]
 			continue
 		}
 		narrowed = append(narrowed, r)
 	}
-	assert.Equal(t, includesNotNarrowed, notNarrowed, "an include toward a gated entity is narrowed, or listed with its reason")
+	assert.Equal(t, controller.IncludesReadWhole, notNarrowed, "an include toward a gated entity is narrowed, or listed with its reason")
 	names := make([]string, len(narrowed))
 	for i, r := range narrowed {
 		names[i] = r.String()

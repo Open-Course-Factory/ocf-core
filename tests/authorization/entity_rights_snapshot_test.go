@@ -26,6 +26,7 @@ import (
 	emailHooks "soli/formations/src/email/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
+	controller "soli/formations/src/entityManagement/routes"
 	"soli/formations/src/entityManagement/swagger"
 )
 
@@ -105,6 +106,10 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 		}
 	}
 
+	for relation := range controller.IncludesReadWhole {
+		model, field, _ := strings.Cut(relation, ".")
+		add(model, "include-read-whole "+field)
+	}
 	for entity := range ems.GlobalEntityRegistrationService.GetAllEntityRoles() {
 		add(entity, "read-scope "+readScopeMechanism(entity))
 		add(entity, "redactor "+dtoRedactorName(entity))
