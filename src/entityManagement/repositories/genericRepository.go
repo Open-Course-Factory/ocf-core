@@ -29,9 +29,9 @@ type GenericRepository interface {
 	NarrowingIncludes(scopes IncludeScopes) GenericRepository
 }
 
-// IncludeScopes returns the read scope a preloaded association of entityName
-// is held to, or nil to preload it unnarrowed.
-type IncludeScopes func(entityName string) filters.ReadScope
+// IncludeScopes returns the read scope a preloaded relation is held to, or
+// nil to preload it unnarrowed.
+type IncludeScopes func(relation *schema.Relationship) filters.ReadScope
 
 type genericRepository struct {
 	db            *gorm.DB
@@ -576,7 +576,11 @@ func preloadEachLevel(query *gorm.DB, root *schema.Schema, path string, scopes I
 			return query
 		}
 		prefix := strings.Join(segments[:i+1], ".")
-		if scope := scopeOf(scopes, rel); scope != nil {
+		var scope filters.ReadScope
+		if scopes != nil {
+			scope = scopes(rel)
+		}
+		if scope != nil {
 			// GORM only runs a condition of this exact func type.
 			query = query.Preload(prefix, (func(*gorm.DB) *gorm.DB)(scope))
 		} else {
@@ -585,11 +589,4 @@ func preloadEachLevel(query *gorm.DB, root *schema.Schema, path string, scopes I
 		current = rel.FieldSchema
 	}
 	return query
-}
-
-func scopeOf(scopes IncludeScopes, rel *schema.Relationship) filters.ReadScope {
-	if scopes == nil {
-		return nil
-	}
-	return scopes(rel.FieldSchema.Name)
 }

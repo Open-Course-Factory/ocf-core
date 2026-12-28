@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
@@ -158,6 +159,20 @@ func (s *EntityRegistrationService) GetAllSwaggerConfigs() map[string]*entityMan
 func (s *EntityRegistrationService) GetEntityInterface(name string) (any, bool) {
 	entityType, exists := s.registry[name]
 	return entityType, exists
+}
+
+// EntityNameOfModel returns the name modelType is registered under, which
+// need not be its Go type name (UserSettings is "UserSetting").
+//
+// ponytail: a scan of the registry per call, fine for the few dozen entities;
+// keep a type index beside the registry if a profile ever shows it.
+func (s *EntityRegistrationService) EntityNameOfModel(modelType reflect.Type) (string, bool) {
+	for name, model := range s.registry {
+		if reflect.Indirect(reflect.ValueOf(model)).Type() == modelType {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // EntityModels returns the model of every registered entity.
@@ -609,7 +624,11 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	ops := entityManagementInterfaces.NewTypedEntityOps[M, C, E, O](reg.Converters)
 	service.typedOps[name] = ops
 
-	// Populate registry with a zero-value model instance
+	// Populate registry with a zero-value model instance. One model type names
+	// one entity: includes find their entity through it (EntityNameOfModel).
+	if other, taken := service.EntityNameOfModel(reflect.TypeFor[M]()); taken && other != name {
+		panic(fmt.Sprintf("entity %q: model %s is already registered as %q", name, reflect.TypeFor[M](), other))
+	}
 	service.registry[name] = *new(M)
 
 	// Register optional configs

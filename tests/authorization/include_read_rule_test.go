@@ -150,11 +150,12 @@ func includedIDs(loaded any, field string) []any {
 	return []any{rowID(value)}
 }
 
-func directReadAdmits(t *testing.T, db *gorm.DB, scopes repositories.IncludeScopes, target *schema.Schema, id any) bool {
+func directReadAdmits(t *testing.T, db *gorm.DB, scopes repositories.IncludeScopes, rel *schema.Relationship, id any) bool {
+	target := rel.FieldSchema
 	t.Helper()
 	var matches int64
 	query := db.Model(reflect.New(target.ModelType).Interface()).Where(target.Table+".id = ?", id)
-	require.NoError(t, scopes(target.Name)(query).Count(&matches).Error)
+	require.NoError(t, scopes(rel)(query).Count(&matches).Error)
 	return matches > 0
 }
 
@@ -175,7 +176,7 @@ func TestIncludes_EveryRuledAssociation_ShowOnlyRowsTheDirectReadAdmits(t *testi
 	var narrowed []includedRelation
 	notNarrowed := map[string]string{}
 	for _, r := range gatedRelations(t, db) {
-		if stranger(r.target.Name) == nil {
+		if stranger(r.rel) == nil {
 			notNarrowed[r.String()] = includesNotNarrowed[r.String()]
 			continue
 		}
@@ -198,7 +199,7 @@ func TestIncludes_EveryRuledAssociation_ShowOnlyRowsTheDirectReadAdmits(t *testi
 			require.NoError(t, err)
 			require.Contains(t, includedIDs(unnarrowed, r.name), targetID, "the seeded row is reachable through the include")
 
-			admitted := directReadAdmits(t, db, stranger, r.target, targetID)
+			admitted := directReadAdmits(t, db, stranger, r.rel, targetID)
 			for _, include := range []string{r.name, "*"} {
 				narrowed, err := repository.NarrowingIncludes(stranger).GetEntity(rowID(owner).(uuid.UUID), nil, r.owner.Name, []string{include})
 				require.NoError(t, err)

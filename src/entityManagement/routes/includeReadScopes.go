@@ -8,6 +8,7 @@ import (
 	"soli/formations/src/entityManagement/repositories/filters"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 // IncludeReadScopes holds each ?include= association to the rows the caller's
@@ -17,7 +18,11 @@ import (
 // stays shown on the subscription that uses it, and a lab's machines, switches
 // and cables are read through the lab (tests/authorization/include_read_rule_test.go).
 func IncludeReadScopes(caller access.Caller) repositories.IncludeScopes {
-	return func(entityName string) filters.ReadScope {
+	return func(relation *schema.Relationship) filters.ReadScope {
+		entityName, registered := ems.GlobalEntityRegistrationService.EntityNameOfModel(relation.FieldSchema.ModelType)
+		if !registered {
+			return nil
+		}
 		var scopes []filters.ReadScope
 		if scope := declaredReadScopeFor(caller, entityName); scope != nil {
 			scopes = append(scopes, scope)
