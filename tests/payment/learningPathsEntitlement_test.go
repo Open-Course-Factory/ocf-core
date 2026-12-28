@@ -4,12 +4,17 @@ package payment_tests
 // plan still runs the public labs, one by one.
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"soli/formations/src/payment/dto"
 	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/services"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCanFollowLearningPaths_FollowsThePlanThatAppliesInTheOrganization(t *testing.T) {
@@ -39,4 +44,50 @@ func TestCanFollowLearningPaths_AdministratorsPass(t *testing.T) {
 	db := freshTestDB(t)
 
 	assert.True(t, services.CanFollowLearningPaths(db, "platform-admin", []string{"administrator"}, nil))
+}
+
+// The plan form switches the flag on and off; a PATCH that does not name it
+// leaves it as it was.
+func TestSubscriptionPlan_LearningPathsCreatedAndPatchedEndToEnd(t *testing.T) {
+	out, err := getSubscriptionPlanOps(t).ConvertDtoToModel(dto.CreateSubscriptionPlanInput{
+		Name: "Path followers", PriceAmount: 1000, Currency: "eur", BillingInterval: "month", LearningPathsEnabled: true,
+	})
+	require.NoError(t, err)
+	created, ok := out.(*models.SubscriptionPlan)
+	require.True(t, ok, "converter must return *SubscriptionPlan, got %T", out)
+	assert.True(t, created.LearningPathsEnabled)
+
+	db := freshTestDB(t)
+	registerSubscriptionPlanForScoping(t)
+	withPaymentHooksRegistered(t)
+	planID := seedEditablePlan(t, db)
+	patch := func(body string) bool {
+		r := subscriptionPlanEditRouter(db, "admin-1", []string{"administrator"})
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/subscription-plans/"+planID.String(), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusNoContent, w.Code, "body=%s", w.Body.String())
+		var reloaded models.SubscriptionPlan
+		require.NoError(t, db.First(&reloaded, "id = ?", planID).Error)
+		return reloaded.LearningPathsEnabled
+	}
+
+	assert.True(t, patch(`{"learning_paths_enabled":true}`))
+	assert.True(t, patch(`{"description":"Renamed offer"}`), "a PATCH without the flag keeps it")
+	assert.False(t, patch(`{"learning_paths_enabled":false}`))
+}
+
+// A fresh environment seeds what the startup backfill leaves in production:
+// every paid plan, learner seats included, follows paths; the free one does not.
+func TestCatalogue_EveryPaidPlanFollowsLearningPathsAndTheFreeOneDoesNot(t *testing.T) {
+	paid, err := services.PaidCatalogue()
+	require.NoError(t, err)
+	require.NotEmpty(t, paid)
+	for _, plan := range paid {
+		assert.True(t, plan.LearningPathsEnabled, plan.Name)
+	}
+	free, err := services.FreePlanTemplate()
+	require.NoError(t, err)
+	assert.False(t, free.LearningPathsEnabled)
 }
