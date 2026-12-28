@@ -145,7 +145,9 @@ func TestLaunch_LockedPathRefusesTheNextLabUntilThePreviousIsCompleted(t *testin
 	assert.Equal(t, "path_locked", refusal["reason"])
 	assert.Equal(t, first.ID.String(), refusal["previous_scenario_id"])
 	assert.Equal(t, path.ID.String(), refusal["learning_path_id"])
-	assert.Contains(t, refusal["error_message"], "first-steps")
+	assert.Equal(t, `This lab opens once you have finished the lab "first-steps", the one before it in your learning path. `+
+		`To do the labs in the order you choose, stop following this learning path.`, refusal["error_message"],
+		"the message names the way out; the front words it in French from the reason")
 	assert.Empty(t, f.tt.labBodies, "nothing was built")
 
 	seedRunOfLab(t, f.db, first.ID, f.learner, "completed", false)
