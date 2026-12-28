@@ -139,7 +139,7 @@ func (s *EntityRegistrationService) RegisterSubEntites(name string, subEntities 
 	s.subEntities[name] = subEntities
 }
 
-func (s *EntityRegistrationService) RegisterSwaggerConfig(name string, config *entityManagementInterfaces.EntitySwaggerConfig) {
+func (s *EntityRegistrationService) registerSwaggerConfig(name string, config *entityManagementInterfaces.EntitySwaggerConfig) {
 	s.swaggerConfigs[name] = config
 	appUtils.Debug("Swagger config registered for entity: %s (tag: %s)", name, config.Tag)
 }
@@ -621,21 +621,21 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	service.RegisterDefaultIncludes(name, reg.DefaultIncludes)
 	registerPageExtensions(service, name, reg)
 
+	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
+	checkRulesAgainstModel(name, reg.Access, *new(M))
+	if reg.Access != nil {
+		service.declaredAccess[name] = reg.Access
+		reg.SwaggerConfig = documentDeclaredAccess(name, reg.SwaggerConfig, *reg.Access)
+	}
+
 	// Swagger config
 	if reg.SwaggerConfig != nil {
 		if reg.SwaggerConfig.EntityName == "" {
 			reg.SwaggerConfig.EntityName = name
 		}
-		service.RegisterSwaggerConfig(name, reg.SwaggerConfig)
+		service.registerSwaggerConfig(name, reg.SwaggerConfig)
 	} else {
 		appUtils.Debug("Entity %s registered without Swagger documentation", name)
-	}
-
-	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
-	checkRulesAgainstModel(name, reg.Access, *new(M))
-	if reg.Access != nil {
-		service.declaredAccess[name] = reg.Access
-		documentDeclaredAccess(reg.SwaggerConfig, *reg.Access)
 	}
 
 	// Store entity roles for security admin panel

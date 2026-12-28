@@ -1510,13 +1510,15 @@ route GET /ssh-keys/:id login
 route PATCH /ssh-keys/:id login
 route POST /ssh-keys login
 swagger DELETE /ssh-keys/{id} bearer
-swagger DELETE /ssh-keys/{id} tags=[] params=[path:id] responses=[204 401 403 404] summary="Delete SSH Key" description="Deletes an SSH key from the database"
+swagger DELETE /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 401 403 404] summary="Delete SSH Key" description="Deletes an SSH key from the database"
 swagger GET /ssh-keys bearer
-swagger GET /ssh-keys tags=[] params=[] responses=[200 401 403] summary="Get SSH Keys" description="Retrieves all available SSH keys"
+swagger GET /ssh-keys tags=[ssh-keys] params=[] responses=[200 401 403] summary="Get SSH Keys" description="Retrieves all available SSH keys"
+swagger GET /ssh-keys/{id} bearer
+swagger GET /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[200 401 403 404] summary="Get a ssh key" description=""
 swagger PATCH /ssh-keys/{id} bearer
-swagger PATCH /ssh-keys/{id} tags=[] params=[path:id] responses=[204 400 401 403 404] summary="Update SSH Key" description="Updates an SSH key in the database"
+swagger PATCH /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 400 401 403 404] summary="Update SSH Key" description="Updates an SSH key in the database"
 swagger POST /ssh-keys bearer
-swagger POST /ssh-keys tags=[] params=[] responses=[201 400 401 403] summary="Create SSH Key" description="Adds a new SSH key to the database"
+swagger POST /ssh-keys tags=[ssh-keys] params=[] responses=[201 400 401 403] summary="Create SSH Key" description="Adds a new SSH key to the database"
 == SubscriptionPlan
 casbin admin /api/v1/subscription-plans (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/subscription-plans/:id (GET|POST|DELETE|PATCH)

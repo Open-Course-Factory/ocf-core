@@ -14,7 +14,6 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
-	"soli/formations/src/entityManagement/swagger"
 )
 
 type AccessThing struct {
@@ -158,13 +157,9 @@ func TestGenerateOpenAPISpec_Access_DocumentsMountedOperationsAndTheirLogin(t *t
 		SwaggerConfig: openSwaggerConfig(),
 	})
 
-	paths := swagger.NewDocumentationGenerator().GenerateOpenAPISpec()["paths"].(map[string]any)
 	documented := map[string]bool{}
-	for path, item := range paths {
-		for method, op := range item.(map[string]any) {
-			_, bearer := op.(map[string]any)["security"]
-			documented[method+" "+path] = bearer
-		}
+	for key, op := range documentedOperations() {
+		_, documented[key] = op["security"]
 	}
 	assert.Equal(t, map[string]bool{
 		"get /access-things":      false,

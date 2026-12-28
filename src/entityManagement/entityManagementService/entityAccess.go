@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	"soli/formations/src/entityManagement/utils"
 )
 
 // rolesOrAccess returns the roles an entity's Casbin policies are built from:
@@ -129,33 +131,54 @@ func writeIsGuarded(entityName string, hookType hooks.HookType, rule access.Rule
 	})
 }
 
-// documentDeclaredAccess makes an Access entity's Swagger tell what its rules
-// enforce: an operation without a rule is not mounted, so it is not documented,
-// and an operation needs a token unless its rule admits anonymous callers.
-func documentDeclaredAccess(config *entityManagementInterfaces.EntitySwaggerConfig, declared access.EntityAccess) {
-	if config == nil {
-		return
+// documentDeclaredAccess writes an Access entity's Swagger from its
+// declaration, so it tells what the rules enforce: an operation without a rule
+// is not mounted, so it is not documented, and an operation needs a token
+// unless its rule admits anonymous callers. A text or tag the entity's
+// SwaggerConfig writes wins over the generated one.
+func documentDeclaredAccess(entityName string, written *entityManagementInterfaces.EntitySwaggerConfig, declared access.EntityAccess) *entityManagementInterfaces.EntitySwaggerConfig {
+	if written == nil {
+		written = &entityManagementInterfaces.EntitySwaggerConfig{}
 	}
-	for _, op := range []struct {
-		method    string
-		operation **entityManagementInterfaces.SwaggerOperation
-	}{
-		{"GET", &config.GetAll},
-		{"GET", &config.GetOne},
-		{"POST", &config.Create},
-		{"PATCH", &config.Update},
-		{"DELETE", &config.Delete},
-	} {
-		if *op.operation == nil {
-			continue
-		}
-		rule := declared.RuleFor(op.method)
+	config := &entityManagementInterfaces.EntitySwaggerConfig{
+		Tag:        cmp.Or(written.Tag, strings.TrimPrefix(ResourceBasePath(entityName), "/")),
+		EntityName: entityName,
+	}
+	one := withArticle(inWords(entityName))
+	document := func(method, summary string, written *entityManagementInterfaces.SwaggerOperation) *entityManagementInterfaces.SwaggerOperation {
+		rule := declared.RuleFor(method)
 		if rule == nil {
-			*op.operation = nil
-			continue
+			return nil
 		}
-		(*op.operation).Security = !rule.AdmitsAnonymous()
+		if written == nil {
+			written = &entityManagementInterfaces.SwaggerOperation{}
+		}
+		return &entityManagementInterfaces.SwaggerOperation{
+			Summary:     cmp.Or(written.Summary, summary),
+			Description: written.Description,
+			Tags:        []string{config.Tag},
+			Security:    !rule.AdmitsAnonymous(),
+		}
 	}
+	config.GetAll = document("GET", "List "+inWords(Pluralize(entityName)), written.GetAll)
+	config.GetOne = document("GET", "Get "+one, written.GetOne)
+	config.Create = document("POST", "Create "+one, written.Create)
+	config.Update = document("PATCH", "Edit "+one, written.Update)
+	config.Delete = document("DELETE", "Delete "+one, written.Delete)
+	return config
+}
+
+// inWords turns an entity name into lower-case words: "MachineTemplate" →
+// "machine template".
+func inWords(name string) string {
+	return strings.ReplaceAll(utils.PascalToKebab(name), "-", " ")
+}
+
+func withArticle(noun string) string {
+	if strings.ContainsAny(noun[:1], "aeiou") {
+		return "an " + noun
+	}
+	return "a " + noun
 }
 
 // checkRulesAgainstModel lets each declared rule that reads the model's fields
