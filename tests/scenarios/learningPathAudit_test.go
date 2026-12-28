@@ -24,7 +24,7 @@ type pathAuditDetails struct {
 	LockedOrderBefore *bool       `json:"locked_order_before"`
 	LockedOrderAfter  *bool       `json:"locked_order_after"`
 	ClassIDs          []uuid.UUID `json:"class_ids"`
-	LearnerIDs        []string    `json:"learner_ids"`
+	LearningPathID    *uuid.UUID  `json:"learning_path_id"`
 	ScenarioID        *uuid.UUID  `json:"scenario_id"`
 }
 

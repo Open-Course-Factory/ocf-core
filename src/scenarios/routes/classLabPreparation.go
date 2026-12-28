@@ -105,7 +105,6 @@ func (sc *scenarioLaunchController) PrepareClassLab(ctx *gin.Context) {
 		return
 	}
 	sc.preparations.kick()
-	auditStartPastPathLock(sc.db, trainerID, class.ID, lab.ID, nil)
 	sc.respondPreparations(ctx, http.StatusAccepted, class.ID, lab.ID)
 }
 
@@ -278,6 +277,7 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 	if outcome.sessionID != nil {
 		sc.db.Model(&models.ScenarioSession{}).Where("id = ?", *outcome.sessionID).
 			Updates(map[string]any{"trainer_id": p.RequestedBy, "clock_starts_on_open": true})
+		auditStartPastPathLock(sc.db, p.RequestedBy, p.GroupID, p.ScenarioID, []string{p.UserID})
 	}
 	return outcome
 }
@@ -359,17 +359,10 @@ func launchAnswerOutcome(answer *httptest.ResponseRecorder) launchOutcome {
 }
 
 // auditStartPastPathLock audits a trainer's start of the lab in the class for
-// learners, or for the class's learners when nil, that its path still holds. A
-// failure is logged: the runs are started already.
-func auditStartPastPathLock(db *gorm.DB, trainerID string, classID, scenarioID uuid.UUID, learners []string) {
-	if learners == nil {
-		var err error
-		if learners, err = services.ClassLearnerIDs(db, classID); err != nil {
-			slog.Error("failed to read a class's learners for the path audit", "group_id", classID, "err", err)
-			return
-		}
-	}
-	if err := scenarioHooks.AuditTrainerStartPastPathLock(db, trainerID, classID, scenarioID, learners); err != nil {
+// the learners it reached that its path still holds. A failure is logged: the
+// runs are started already.
+func auditStartPastPathLock(db *gorm.DB, trainerID string, classID, scenarioID uuid.UUID, reached []string) {
+	if err := scenarioHooks.AuditTrainerStartPastPathLock(db, trainerID, classID, scenarioID, reached); err != nil {
 		slog.Error("failed to audit a start past a learning path's order", "group_id", classID, "err", err)
 	}
 }

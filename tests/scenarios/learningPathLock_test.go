@@ -277,10 +277,14 @@ func TestLaunch_AClassPathsRefusalSaysItIsTheClasss(t *testing.T) {
 
 // A trainer preparing a lab for the class ignores the class path's order
 // (decision 5): the learner it still holds gets their run all the same, and
-// the start past the lock leaves an audit row naming them, the lab and the
-// path.
+// the start past the lock leaves one audit row about them, the learner as its
+// target so erasing them clears it. A learner the start did not reach has
+// none.
 func TestPrepareClassLab_StartsPastTheClassPathsLockAndAuditsIt(t *testing.T) {
 	f := newClassPrepareFixture(t)
+	held := f.addLearnerWithID(t, uuid.NewString())
+	unplanned := f.addLearnerWithID(t, uuid.NewString())
+	require.NoError(t, f.db.Where("user_id = ?", unplanned).Delete(&paymentModels.UserSubscription{}).Error)
 	first := createTestScenarioForOrg(t, f.db, f.orgID, "first-of-path")
 	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
 		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
@@ -290,12 +294,23 @@ func TestPrepareClassLab_StartsPastTheClassPathsLockAndAuditsIt(t *testing.T) {
 
 	require.Equal(t, http.StatusAccepted, code, string(body))
 	f.waitForTheQueue(t)
-	assert.Equal(t, models.LabPreparationReady, f.preparations(t)[f.learner].Status, "the trainer's start ignores the order")
-	rows := pathAuditRows(t, f.db, path.ID)
-	require.Len(t, rows, 1)
-	assert.Equal(t, auditModels.AuditEventLearningPathLockBypassed, rows[0].EventType)
-	details := pathAudit(t, rows[0])
-	assert.Equal(t, []string{f.learner}, details.LearnerIDs)
+	assert.Equal(t, models.LabPreparationReady, f.preparations(t)[held].Status, "the trainer's start ignores the order")
+	var rows []auditModels.AuditLog
+	require.NoError(t, f.db.Where("event_type = ?", auditModels.AuditEventLearningPathLockBypassed).Find(&rows).Error)
+	targets := map[string]auditModels.AuditLog{}
+	for _, row := range rows {
+		if row.TargetID != nil {
+			targets[row.TargetID.String()] = row
+		}
+	}
+	require.Contains(t, targets, held)
+	assert.NotContains(t, targets, unplanned, "a learner the start did not reach")
+	row := targets[held]
+	assert.Equal(t, "user", row.TargetType)
+	assert.NotContains(t, row.Metadata, held, "the learner is the target, never in the metadata")
+	details := pathAudit(t, row)
+	require.NotNil(t, details.LearningPathID)
+	assert.Equal(t, path.ID, *details.LearningPathID)
 	require.NotNil(t, details.ScenarioID)
 	assert.Equal(t, f.lab.ID, *details.ScenarioID)
 	assert.Equal(t, []uuid.UUID{f.groupID}, details.ClassIDs)
