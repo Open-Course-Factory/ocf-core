@@ -2,6 +2,7 @@ package scenarioHooks
 
 import (
 	"fmt"
+	"slices"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
@@ -33,18 +34,37 @@ func (h *learningPathSaveHook) Execute(ctx *hooks.HookContext) error {
 		return fmt.Errorf("learning path: unexpected %T", ctx.NewEntity)
 	}
 	path.CreatedByID = ctx.UserID
-	return labsOnPathProblem(path)
+	if err := labTwiceOnPath(path); err != nil {
+		return err
+	}
+	return h.labReadersWouldNotGet(path)
 }
 
-// labsOnPathProblem refuses a path that names a lab twice: its rank would not
+// labTwiceOnPath refuses a path that names a lab twice: its rank would not
 // say where the learner stands.
-func labsOnPathProblem(path *models.LearningPath) error {
+func labTwiceOnPath(path *models.LearningPath) error {
 	seen := map[uuid.UUID]bool{}
 	for _, id := range path.ScenarioIDs {
 		if seen[id] {
 			return entityErrors.NewValidationError("scenario_ids", fmt.Sprintf("scenario_ids: the lab %s is there twice", id))
 		}
 		seen[id] = true
+	}
+	return nil
+}
+
+// labReadersWouldNotGet refuses a lab the path's readers would not get
+// (models.LabsOnPath).
+func (h *learningPathSaveHook) labReadersWouldNotGet(path *models.LearningPath) error {
+	resolving, err := models.LabsOnPath(h.db, path)
+	if err != nil {
+		return err
+	}
+	for _, id := range path.ScenarioIDs {
+		if !slices.Contains(resolving, id) {
+			return entityErrors.NewValidationError("scenario_ids",
+				fmt.Sprintf("scenario_ids: the lab %s does not exist, is archived, or is outside the public catalogue on a public path", id))
+		}
 	}
 	return nil
 }
