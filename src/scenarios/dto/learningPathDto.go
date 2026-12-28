@@ -43,10 +43,11 @@ type LearningPathOutput struct {
 	SharedInOrg    bool        `json:"shared_in_org"`
 	LockedOrder    bool        `json:"locked_order"`
 	ScenarioIDs    []uuid.UUID `json:"scenario_ids"`
-	// ClassesCount is how many classes run the path: its edit reaches them all.
-	ClassesCount int       `json:"classes_count" ems:"computed"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	// Classes are the open classes that run the path, within the reader's
+	// organizations (all of them for an administrator): an edit reaches them.
+	Classes   []PathClass `json:"classes" ems:"computed"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
 }
 
 type CreateLearningPathFollowInput struct {
@@ -76,4 +77,10 @@ type PathPlace struct {
 	LearningPathTitle string    `json:"learning_path_title"`
 	Position          int       `json:"path_position"`
 	LabCount          int       `json:"path_lab_count"`
+}
+
+// PathClass is a class that runs a learning path.
+type PathClass struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }

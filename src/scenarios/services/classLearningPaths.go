@@ -5,7 +5,6 @@ import (
 	"slices"
 	"time"
 
-	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -133,16 +132,12 @@ func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy strin
 	return classIDs, nil
 }
 
-// openClassesRunningPath are the classes not archived (the owner of an open
-// class, entityManagementModels.NotArchived) that run the path: an archived
-// class's assignments, results and grades are history, and an edit leaves
-// them alone.
+// openClassesRunningPath are the open classes that run the path
+// (models.OpenClassesRunningPaths): an archived class's assignments, results
+// and grades are history, and an edit leaves them alone.
 func openClassesRunningPath(db *gorm.DB, pathID uuid.UUID) ([]uuid.UUID, error) {
 	var classIDs []uuid.UUID
-	err := db.Model(&models.ScenarioAssignment{}).
-		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
-		Scopes(entityManagementModels.NotArchived("class_groups")).
-		Where("scenario_assignments.learning_path_id = ?", pathID).
+	err := models.OpenClassesRunningPaths(db, []uuid.UUID{pathID}).
 		Distinct().Pluck("scenario_assignments.group_id", &classIDs).Error
 	return classIDs, err
 }

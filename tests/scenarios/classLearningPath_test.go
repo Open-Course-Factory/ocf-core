@@ -231,9 +231,9 @@ func TestClassPath_ALabInAPathRefusesItsOwnDateEdit(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 }
 
-// A path says how many classes use it, so its edit form can warn that a shared
-// path changes other trainers' classes; and it is not deleted while one does.
-func TestClassPath_APathCountsItsClassesAndIsNotDeletedWhileInUse(t *testing.T) {
+// A path lists the classes that run it, so its edit form can tell a trainer
+// whose session an edit changes; and it is not deleted while one runs it.
+func TestClassPath_APathListsItsClassesAndIsNotDeletedWhileInUse(t *testing.T) {
 	f := newClassPathFixture(t)
 	second := createTestGroupInOrg(t, f.db, f.school, "school-teacher")
 	for _, class := range []uuid.UUID{f.class, second} {
@@ -246,11 +246,7 @@ func TestClassPath_APathCountsItsClassesAndIsNotDeletedWhileInUse(t *testing.T) 
 
 	w := callTemplates(t, r, http.MethodGet, "/learning-paths/"+f.path.ID.String(), nil)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var read struct {
-		ClassesCount int `json:"classes_count"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &read))
-	assert.Equal(t, 2, read.ClassesCount)
+	assert.ElementsMatch(t, []uuid.UUID{f.class, second}, classIDsOf(t, w.Body.Bytes()))
 
 	w = callTemplates(t, r, http.MethodDelete, "/learning-paths/"+f.path.ID.String(), nil)
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
@@ -366,4 +362,44 @@ func TestClassPath_AnEditLeavesAnArchivedClassAlone(t *testing.T) {
 	assert.True(t, kept.IsActive, "the archived class's assignment stays active")
 	require.NotNil(t, kept.LearningPathID)
 	assert.Equal(t, f.path.ID, *kept.LearningPathID)
+}
+
+func classIDsOf(t *testing.T, body []byte) []uuid.UUID {
+	t.Helper()
+	var read struct {
+		Classes []struct {
+			ID   uuid.UUID `json:"id"`
+			Name string    `json:"name"`
+		} `json:"classes"`
+	}
+	require.NoError(t, json.Unmarshal(body, &read))
+	ids := []uuid.UUID{}
+	for _, class := range read.Classes {
+		assert.NotEmpty(t, class.Name)
+		ids = append(ids, class.ID)
+	}
+	return ids
+}
+
+// A public path's classes are listed to a reader within their own
+// organizations; an administrator sees them all.
+func TestClassPath_APathListsOnlyTheReadersOrganizationsClasses(t *testing.T) {
+	f := newClassPathFixture(t)
+	public := publicLab(t, f.db, "public-lab")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Shared", IsPublic: true, ScenarioIDs: []uuid.UUID{public.ID}})
+	elsewhere := createTestOrg(t, f.db, "elsewhere-owner")
+	theirClass := createTestGroupInOrg(t, f.db, elsewhere, "elsewhere-owner")
+	putPathOnClass(t, f.db, f.class, path)
+	putPathOnClass(t, f.db, theirClass, path)
+	addOrgMember(t, f.db, f.school, "school-reader", "teacher")
+	subscribeToPathsPlan(t, f.db, "school-reader", true)
+	at := "/learning-paths/" + path.ID.String()
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-reader", asMember), http.MethodGet, at, nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, []uuid.UUID{f.class}, classIDsOf(t, w.Body.Bytes()))
+
+	w = callTemplates(t, learningPathRouter(t, f.db, "platform-admin", asAdministrator), http.MethodGet, at, nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.ElementsMatch(t, []uuid.UUID{f.class, theirClass}, classIDsOf(t, w.Body.Bytes()))
 }

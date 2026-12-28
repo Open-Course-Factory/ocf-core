@@ -134,6 +134,16 @@ func LabsFrom(db *gorm.DB, source LabSource) *gorm.DB {
 	return live.Where("scenarios.organization_id = ? OR scenarios.id IN (?)", source.OrganizationID, public)
 }
 
+// OpenClassesRunningPaths is the query, on scenario_assignments joined to
+// class_groups, of the open classes (entityManagementModels.NotArchived) with
+// an assignment of one of pathIDs: those a path's edit reaches.
+func OpenClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
+	return db.Model(&ScenarioAssignment{}).
+		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
+		Scopes(entityManagementModels.NotArchived("class_groups")).
+		Where("scenario_assignments.learning_path_id IN ?", pathIDs)
+}
+
 // ClassesUsingPaths counts, for each of pathIDs, the classes that run it: a
 // live assignment of the class belongs to it. The path's output and its
 // delete check read it.

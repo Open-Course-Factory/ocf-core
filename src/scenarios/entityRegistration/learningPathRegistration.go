@@ -51,19 +51,39 @@ func learningPathComputed(c *gin.Context, items []*dto.LearningPathOutput) error
 	if err := labsStillOnPaths(c, items); err != nil {
 		return err
 	}
-	return countClassesOnPaths(items)
+	return listClassesOnPaths(c, items)
 }
 
-func countClassesOnPaths(items []*dto.LearningPathOutput) error {
+// listClassesOnPaths names the open classes that run each path, within the
+// reader's organizations; an administrator sees them all.
+func listClassesOnPaths(c *gin.Context, items []*dto.LearningPathOutput) error {
 	ids := make([]uuid.UUID, len(items))
 	for i, item := range items {
 		ids[i] = item.ID
+		item.Classes = []dto.PathClass{}
 	}
-	counts, err := models.ClassesUsingPaths(sqldb.DB, ids)
+	classes := models.OpenClassesRunningPaths(sqldb.DB, ids)
+	if !access.IsAdmin(c.GetStringSlice("userRoles")) {
+		readersOrgs := access.OrganizationsWhereRoleAtLeast(sqldb.DB, c.GetString("userId"), access.RoleMember)
+		classes = classes.Where("class_groups.organization_id IN (?)", readersOrgs)
+	}
+	var rows []struct {
+		LearningPathID uuid.UUID
+		ID             uuid.UUID
+		Name           string
+	}
+	if err := classes.Distinct("scenario_assignments.learning_path_id", "class_groups.id", "class_groups.display_name AS name").
+		Order("class_groups.display_name").Scan(&rows).Error; err != nil {
+		return err
+	}
+	byPath := map[uuid.UUID]*dto.LearningPathOutput{}
 	for _, item := range items {
-		item.ClassesCount = counts[item.ID]
+		byPath[item.ID] = item
 	}
-	return err
+	for _, row := range rows {
+		byPath[row.LearningPathID].Classes = append(byPath[row.LearningPathID].Classes, dto.PathClass{ID: row.ID, Name: row.Name})
+	}
+	return nil
 }
 
 // labsStillOnPaths leaves on each path read only the labs that still resolve
