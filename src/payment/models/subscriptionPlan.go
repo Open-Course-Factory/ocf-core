@@ -1,6 +1,8 @@
 package models
 
 import (
+	"slices"
+
 	entityManagementModels "soli/formations/src/entityManagement/models"
 )
 
@@ -75,6 +77,11 @@ type SubscriptionPlan struct {
 	// machine in their own browser tab instead of a container: one of the
 	// LocalMachines* values. Off unless the plan says so.
 	LocalMachines string `gorm:"default:'off'" json:"local_machines" mapstructure:"local_machines"`
+	// TrialDistributions are the distributions a browser-only plan
+	// (LocalMachinesBrowserOnly) still starts on the servers from the machines
+	// menu, blank or from a template (GivesServerMachineFor). Its sizes and
+	// budget still apply. Empty on every other plan, which starts any.
+	TrialDistributions []string `gorm:"serializer:json" json:"trial_distributions" mapstructure:"trial_distributions"`
 	// MachineTemplatesEnabled lets the plan's teachers author machine templates
 	// (terminalTrainer/services.CanAuthorMachineTemplates). Running a lab never
 	// depends on it.
@@ -143,11 +150,27 @@ type PricingTier struct {
 // What a plan allows of machines that run in the learner's browser tab.
 // Off: never. Allowed: for scenarios set to Local. ByAccountDefault: also for
 // scenarios set to By account, which run on Incus for any other plan.
+// BrowserOnly: the browser only, never a server (the free plan).
 const (
 	LocalMachinesOff              = "off"
 	LocalMachinesAllowed          = "allowed"
 	LocalMachinesByAccountDefault = "by_account_default"
+	LocalMachinesBrowserOnly      = "browser_only"
 )
+
+// GivesServerMachineFor is whether the plan's holders may start a machine of
+// distribution on the servers from the machines menu, blank or from a
+// template: any on most plans; on a browser-only plan, only one of its
+// TrialDistributions. Its sizes and budget apply either way. Lab runs have
+// their own rule (the showcase lab, Scenario.ServerTrial).
+func (p *SubscriptionPlan) GivesServerMachineFor(distribution string) bool {
+	return p.LocalMachines != LocalMachinesBrowserOnly || slices.Contains(p.TrialDistributions, distribution)
+}
+
+// ReasonNeedsPaidPlan is the refusal reason of what runs on the servers, which
+// the learner's plan does not include. The launcher and the machines menu
+// switch their copy on it.
+const ReasonNeedsPaidPlan = "needs_paid_plan"
 
 // Seat units. One purchased unit of a seat product buys either a seat for a
 // billing period, or one learner for one day — the prepaid pack's quantity is

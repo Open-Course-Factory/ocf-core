@@ -17,6 +17,7 @@
     "data_persistence_enabled": false,
     "data_persistence_gb": 0,
     "command_history_retention_days": 7,
+    "trial_distributions": ["alpine"],
     "tax_behavior": "inclusive"
   },
   {

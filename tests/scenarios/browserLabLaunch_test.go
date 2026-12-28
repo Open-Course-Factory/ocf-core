@@ -199,6 +199,20 @@ func addInternetGateway(t *testing.T, f labRunFixture) {
 	require.NoError(t, f.db.Create(&models.ScenarioCable{ScenarioID: f.lab.ID, MachineID: machine.ID, Port: "eth1", SwitchID: wan.ID}).Error)
 }
 
+// addRelay gives the platform a relay, so that a machine without one is
+// refused it, not left without for want of any.
+func addRelay(t *testing.T, f labRunFixture) {
+	t.Helper()
+	_, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	t.Setenv(terminalServices.LocalMachineRelaySigningKeyEnv, base64.StdEncoding.EncodeToString(private.Seed()))
+	pool := terminalModels.LocalMachineRelayPool{Name: "ours", IsDefault: true}
+	require.NoError(t, f.db.Create(&pool).Error)
+	relay := terminalModels.LocalMachineRelay{PoolID: pool.ID, URL: "wss://relay-a.example.org/", Enabled: true}
+	terminalModels.NewLocalMachineRelayKey(&relay)
+	require.NoError(t, f.db.Create(&relay).Error)
+}
+
 type bootedMachine struct {
 	Name     string            `json:"name"`
 	Internet bool              `json:"internet"`
@@ -236,19 +250,12 @@ func browserLabMachines(t *testing.T, f labRunFixture) map[string]bootedMachine 
 }
 
 // A machine on the internet switch has the internet when the plan grants it,
-// with no network layer when it has no lab cable; without the plan's network
+// and the network layer as every browser machine; without the plan's network
 // its internet cable is not in the run.
 func TestLaunchLab_InTheBrowser_InternetFollowsThePlan(t *testing.T) {
-	_, private, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-	t.Setenv(terminalServices.LocalMachineRelaySigningKeyEnv, base64.StdEncoding.EncodeToString(private.Seed()))
 	f := newBrowserLabFixture(t)
 	addInternetGateway(t, f)
-	pool := terminalModels.LocalMachineRelayPool{Name: "ours", IsDefault: true}
-	require.NoError(t, f.db.Create(&pool).Error)
-	relay := terminalModels.LocalMachineRelay{PoolID: pool.ID, URL: "wss://relay-a.example.org/", Enabled: true}
-	terminalModels.NewLocalMachineRelayKey(&relay)
-	require.NoError(t, f.db.Create(&relay).Error)
+	addRelay(t, f)
 
 	machines := browserLabMachines(t, f)
 	gateway := machines["gw"]
@@ -258,7 +265,7 @@ func TestLaunchLab_InTheBrowser_InternetFollowsThePlan(t *testing.T) {
 	assert.Nil(t, machines["router"].Relay, "a machine on lab switches only stays offline")
 	require.Len(t, gateway.NICs, 1)
 	assert.Equal(t, "wan", gateway.NICs[0].Switch)
-	assert.Empty(t, gateway.Layers, "an internet cable needs no page switch")
+	assert.Equal(t, []string{"network"}, gateway.Layers, "every browser machine boots the network layer")
 
 	offline := newBrowserLabFixture(t)
 	addInternetGateway(t, offline)
@@ -416,4 +423,50 @@ func TestBrowserLabRun_CutInTheLaunchOrganization_StartsCut(t *testing.T) {
 	gateway := f.labTerminals(t)["gw"]
 	assert.True(t, terminalModels.IsLocalSessionID(gateway.SessionID), "the run is in the browser")
 	assert.True(t, gateway.NetworkDisabled, "the machine starts cut")
+}
+
+// A free plan runs labs in the browser only and gives no internet: the
+// machine on the internet switch gets no relay, and its internet cable is
+// drawn unplugged.
+func TestLaunchLab_InTheBrowser_BrowserOnlyPlanWithoutNetworkStaysOffline(t *testing.T) {
+	f := newBrowserLabFixture(t)
+	addInternetGateway(t, f)
+	addRelay(t, f)
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Updates(map[string]any{"local_machines": paymentModels.LocalMachinesBrowserOnly, "network_access_enabled": false}).Error)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineByAccount).Error)
+
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	var run models.ScenarioSession
+	require.NoError(t, f.db.First(&run, "user_id = ?", f.learner).Error)
+	w := httptest.NewRecorder()
+	setupTestRouterWithUser(f.db, f.learner).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenario-sessions/"+run.ID.String()+"/info", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var info struct {
+		Runtime string `json:"runtime"`
+		Lab     struct {
+			Machines []bootedMachine `json:"machines"`
+			Cables   []struct {
+				Machine   string `json:"machine"`
+				Switch    string `json:"switch"`
+				Connected *bool  `json:"connected"`
+			} `json:"cables"`
+		} `json:"lab"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
+
+	assert.Equal(t, terminalModels.RuntimeBrowser, info.Runtime)
+	for _, machine := range info.Lab.Machines {
+		assert.False(t, machine.Internet, machine.Name)
+		assert.Nil(t, machine.Relay, machine.Name)
+	}
+	var wan int
+	for _, cable := range info.Lab.Cables {
+		if cable.Switch == "wan" {
+			wan++
+			require.NotNil(t, cable.Connected)
+			assert.False(t, *cable.Connected, "the internet cable is drawn unplugged")
+		}
+	}
+	assert.Equal(t, 1, wan)
 }

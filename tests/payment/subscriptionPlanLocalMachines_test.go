@@ -22,7 +22,7 @@ import (
 )
 
 func TestSubscriptionPlanValidation_LocalMachinesIsAClosedSet(t *testing.T) {
-	for _, value := range []string{"", models.LocalMachinesOff, models.LocalMachinesAllowed, models.LocalMachinesByAccountDefault} {
+	for _, value := range []string{"", models.LocalMachinesOff, models.LocalMachinesAllowed, models.LocalMachinesByAccountDefault, models.LocalMachinesBrowserOnly} {
 		require.NoError(t, execPlanValidation(hooks.BeforeCreate, &models.SubscriptionPlan{
 			Name: "Plan", MaxCPU: 1000, MaxMemoryMB: 1024, LocalMachines: value,
 		}), "local_machines %q must be accepted on create", value)

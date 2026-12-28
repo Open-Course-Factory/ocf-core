@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -72,7 +73,14 @@ const catalogCacheTTL = 60 * time.Second
 // resolvePersistenceMode reading plan.DataPersistenceEnabled (SSOT).
 var featurePlanMapping = map[string]func(*paymentModels.SubscriptionPlan) bool{
 	"network": func(p *paymentModels.SubscriptionPlan) bool { return p.NetworkAccessEnabled },
+	// No plan offers it: a server-trial lab run gets it after the plan check
+	// (dto.CreateComposedSessionInput.InboundOnly).
+	inboundFeatureKey: func(*paymentModels.SubscriptionPlan) bool { return false },
 }
+
+// inboundFeatureKey is tt-backend's feature of a NIC reachable through exposed
+// ports that opens no connection.
+const inboundFeatureKey = "inbound"
 
 // ==========================================
 // Curation: what a person may be offered
@@ -255,6 +263,25 @@ func (c *terminalCatalogService) GetCatalogFeatures() ([]dto.TTFeature, error) {
 	c.catalogFeaturesMu.Unlock()
 
 	return features, nil
+}
+
+// NeedingPaidPlan is options with every size and feature refused,
+// needs_paid_plan: what the machines menu previews of a machine on the servers
+// the learner's plan does not include (SubscriptionPlan.GivesServerMachineFor),
+// as paymentMiddleware.RefuseNeedsPaidPlan refuses its start. options is left
+// as it is: a list judging several machines shares it. A lab run's options
+// keep the plan's own verdicts, so the showcase lab still runs.
+func NeedingPaidPlan(options *dto.SessionOptionsResponse) *dto.SessionOptionsResponse {
+	refused := *options
+	refused.AllowedSizes = slices.Clone(options.AllowedSizes)
+	for i := range refused.AllowedSizes {
+		refused.AllowedSizes[i].Allowed, refused.AllowedSizes[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
+	}
+	refused.AllowedFeatures = slices.Clone(options.AllowedFeatures)
+	for i := range refused.AllowedFeatures {
+		refused.AllowedFeatures[i].Allowed, refused.AllowedFeatures[i].Reason = false, paymentModels.ReasonNeedsPaidPlan
+	}
+	return &refused
 }
 
 // ComputeSessionOptions computes allowed sizes and features given catalogs, a distribution, and a plan.

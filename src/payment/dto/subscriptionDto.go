@@ -24,6 +24,7 @@ type CreateSubscriptionPlanInput struct {
 	PortExposureEnabled         bool     `json:"port_exposure_enabled" mapstructure:"port_exposure_enabled"`
 	PortExposureTTLMinutes      int      `json:"port_exposure_ttl_minutes" mapstructure:"port_exposure_ttl_minutes"`
 	LocalMachines               string   `json:"local_machines" mapstructure:"local_machines"`
+	TrialDistributions          []string `json:"trial_distributions" mapstructure:"trial_distributions"`
 	MachineTemplatesEnabled     bool     `json:"machine_templates_enabled" mapstructure:"machine_templates_enabled"`
 	DataPersistenceEnabled      bool     `json:"data_persistence_enabled" mapstructure:"data_persistence_enabled"`
 	SessionSupervisionEnabled   bool     `json:"session_supervision_enabled" mapstructure:"session_supervision_enabled"`
@@ -54,6 +55,7 @@ type UpdateSubscriptionPlanInput struct {
 	PortExposureEnabled         *bool    `json:"port_exposure_enabled,omitempty" mapstructure:"port_exposure_enabled"`
 	PortExposureTTLMinutes      *int     `json:"port_exposure_ttl_minutes,omitempty" mapstructure:"port_exposure_ttl_minutes"`
 	LocalMachines               *string  `json:"local_machines,omitempty" mapstructure:"local_machines"`
+	TrialDistributions          []string `json:"trial_distributions,omitempty" mapstructure:"trial_distributions"`
 	MachineTemplatesEnabled     *bool    `json:"machine_templates_enabled,omitempty" mapstructure:"machine_templates_enabled"`
 	DataPersistenceEnabled      *bool    `json:"data_persistence_enabled,omitempty" mapstructure:"data_persistence_enabled"`
 	SessionSupervisionEnabled   *bool    `json:"session_supervision_enabled,omitempty" mapstructure:"session_supervision_enabled"`
@@ -115,16 +117,17 @@ type SubscriptionPlanOutput struct {
 	UpdatedAt              time.Time `json:"updated_at"`
 
 	// Terminal-specific limits (for Terminal Trainer feature)
-	MaxSessionDurationMinutes   int    `json:"max_session_duration_minutes"`
-	NetworkAccessEnabled        bool   `json:"network_access_enabled"`
-	PortExposureEnabled         bool   `json:"port_exposure_enabled"`
-	PortExposureTTLMinutes      int    `json:"port_exposure_ttl_minutes"`
-	LocalMachines               string `json:"local_machines"`
-	MachineTemplatesEnabled     bool   `json:"machine_templates_enabled"`
-	DataPersistenceEnabled      bool   `json:"data_persistence_enabled"`
-	SessionSupervisionEnabled   bool   `json:"session_supervision_enabled" mapstructure:"session_supervision_enabled"`
-	DataPersistenceGB           int    `json:"data_persistence_gb"`
-	CommandHistoryRetentionDays int    `json:"command_history_retention_days" mapstructure:"command_history_retention_days"`
+	MaxSessionDurationMinutes   int      `json:"max_session_duration_minutes"`
+	NetworkAccessEnabled        bool     `json:"network_access_enabled"`
+	PortExposureEnabled         bool     `json:"port_exposure_enabled"`
+	PortExposureTTLMinutes      int      `json:"port_exposure_ttl_minutes"`
+	LocalMachines               string   `json:"local_machines"`
+	TrialDistributions          []string `json:"trial_distributions"`
+	MachineTemplatesEnabled     bool     `json:"machine_templates_enabled"`
+	DataPersistenceEnabled      bool     `json:"data_persistence_enabled"`
+	SessionSupervisionEnabled   bool     `json:"session_supervision_enabled" mapstructure:"session_supervision_enabled"`
+	DataPersistenceGB           int      `json:"data_persistence_gb"`
+	CommandHistoryRetentionDays int      `json:"command_history_retention_days" mapstructure:"command_history_retention_days"`
 
 	// Backend routing
 	DefaultBackend  string   `json:"default_backend"`

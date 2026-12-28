@@ -585,7 +585,8 @@ func runLab(t *testing.T, f labRunFixture, main string) map[string]dto.RunLabMac
 }
 
 // The page boots a machine offered a build over the network layer, which the
-// template's layer was built on, with or without a lab cable.
+// template's layer was built on, with or without a lab cable; a machine
+// offered none boots the network layer alone, as every browser machine.
 func TestRunLab_MachineOfferedABuild_SaysWhichLayerToBoot(t *testing.T) {
 	f, _, hash := newPrebuiltBrowserLab(t)
 	main, _ := offeredRun(t, f, hash)
@@ -597,10 +598,10 @@ func TestRunLab_MachineOfferedABuild_SaysWhichLayerToBoot(t *testing.T) {
 	assert.JSONEq(t, `{"url":"https://layers.example.org/5tack001/labinux-template-`+hash+`-feed.erofs","size":13000000,"on":["ba5e","0e7"],"sha256":"`+layerSHA256+`"}`, string(answer))
 	assert.Equal(t, []string{"network"}, machines["router"].Layers)
 	assert.Nil(t, machines[f.lab.MainMachine().Name].TemplateLayer)
-	assert.Empty(t, machines[f.lab.MainMachine().Name].Layers)
+	assert.Equal(t, []string{"network"}, machines[f.lab.MainMachine().Name].Layers)
 }
 
-func TestRunLab_NoLayerToBoot_NoneIsNamed(t *testing.T) {
+func TestRunLab_NoBuildToBoot_NoTemplateLayerIsNamed(t *testing.T) {
 	for name, undo := range map[string]func(t *testing.T, f labRunFixture, hash, router string){
 		"refused": func(t *testing.T, f labRunFixture, _, router string) {
 			require.NoError(t, f.db.Model(&terminalModels.Terminal{}).Where("session_id = ?", router).Update("template_build", "").Error)
@@ -627,7 +628,11 @@ func TestRunLab_NoLayerToBoot_NoneIsNamed(t *testing.T) {
 			machines := runLab(t, f, main)
 
 			assert.Nil(t, machines["router"].TemplateLayer)
-			assert.Empty(t, machines["router"].Layers)
+			if name == "on a server" {
+				assert.Empty(t, machines["router"].Layers, "a server boots no layers")
+			} else {
+				assert.Equal(t, []string{"network"}, machines["router"].Layers, "every browser machine boots the network layer")
+			}
 		})
 	}
 }

@@ -123,6 +123,9 @@ func (j *startJudge) option(template *models.MachineTemplate) dto.MachineTemplat
 		option.Reason = blockReasonFor(err)
 		return option
 	}
+	if !j.plan.GivesServerMachineFor(provisioning.Distribution) {
+		sessionOptions = terminalServices.NeedingPaidPlan(sessionOptions)
+	}
 	option.Features = startFeatures(sessionOptions, provisioning.Features)
 	option.Reason = j.refusal(sessionOptions, provisioning, template.Name)
 	option.Allowed = option.Reason == ""

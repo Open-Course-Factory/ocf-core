@@ -423,6 +423,10 @@ func respondImportError(ctx *gin.Context, err error) {
 	if respondNetworkRefused(ctx, err) {
 		return
 	}
+	if stderrors.Is(err, services.ErrServerTrialIsAdmins) {
+		errors.Respond(ctx, http.StatusForbidden, err.Error())
+		return
+	}
 	slog.Error("failed to import scenario", "err", err)
 	errors.Respond(ctx, http.StatusInternalServerError, "Failed to import scenario")
 }

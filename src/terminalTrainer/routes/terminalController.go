@@ -1090,6 +1090,10 @@ func (tc *terminalController) BulkCreateTerminalsForGroup(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusBadRequest, fmt.Sprintf("Invalid request: %v", err))
 		return
 	}
+	// InstanceType names the distribution here (see the composer).
+	if paymentMiddleware.GateServerMachines(ctx, request.InstanceType) {
+		return
+	}
 
 	// Get subscription plan from middleware context
 	planInterface, exists := ctx.Get("subscription_plan")
@@ -1979,6 +1983,9 @@ func (tc *terminalController) GetSessionOptions(ctx *gin.Context) {
 	// charges collectively (#457).
 	userID := ctx.GetString("userId")
 	tc.service.EnrichSessionOptionsBudget(options, plan, userID)
+	if !plan.GivesServerMachineFor(distribution) {
+		options = services.NeedingPaidPlan(options)
+	}
 
 	ctx.JSON(http.StatusOK, options)
 }
@@ -1995,6 +2002,7 @@ func (tc *terminalController) GetSessionOptions(ctx *gin.Context) {
 //	@Success		200	{object}	dto.TerminalSessionResponse
 //	@Failure		400	{object}	errors.APIError	"Bad request"
 //	@Failure		403	{object}	errors.APIError	"Access denied"
+//	@Failure		422	{object}	map[string]interface{}	"reason needs_paid_plan: the plan gives no machine on the servers"
 //	@Failure		500	{object}	errors.APIError	"Terminal trainer error"
 //	@Router			/terminals/start-composed-session [post]
 //
@@ -2023,6 +2031,9 @@ func (tc *terminalController) StartComposedSession(ctx *gin.Context) {
 	var input dto.CreateComposedSessionInput
 	if err := ctx.ShouldBindBodyWith(&input, binding.JSON); err != nil {
 		errors.Respond(ctx, http.StatusBadRequest, err.Error())
+		return
+	}
+	if paymentMiddleware.GateServerMachines(ctx, input.Distribution) {
 		return
 	}
 

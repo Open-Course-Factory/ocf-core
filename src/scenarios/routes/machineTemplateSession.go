@@ -32,6 +32,7 @@ import (
 // @Success 202 {object} dto.MachineTemplateSessionOutput
 // @Failure 403 {object} errors.APIError
 // @Failure 404 {object} errors.APIError
+// @Failure 422 {object} map[string]interface{} "reason needs_paid_plan: the plan gives no machine on the servers"
 // @Security Bearer
 // @Router /machine-templates/{id}/start-session [post]
 func (sc *scenarioLaunchController) StartMachineTemplateSession(ctx *gin.Context) {
@@ -89,7 +90,9 @@ func (sc *scenarioLaunchController) loadStartableTemplate(ctx *gin.Context, temp
 // by plan, through the path every lab run takes (plan, budget, backend),
 // then its setup script run as a lab run's setup runs it, or the copy of its
 // ready build. A test boot and a template session differ only in who may
-// ask. The terminal starts in the request, so every refusal is still the
+// ask. A plan that does not give a machine of the template's distribution on
+// the servers (SubscriptionPlan.GivesServerMachineFor) is refused, as the
+// start options say. The terminal starts in the request, so every refusal is still the
 // request's answer, as on a lab launch; the setup script runs in the
 // background, as a lab launch's does, and the boot it answers says how it
 // goes. On failure to start the terminal it has answered the request, and
@@ -98,6 +101,10 @@ func (sc *scenarioLaunchController) bootTemplateMachine(ctx *gin.Context, userID
 	run := templateRun(template, terminalName, orgID)
 	provisioning, ok := sc.resolveProvisioning(ctx, run, models.ScenarioMachineIncus, orgID, plan, backend)
 	if !ok {
+		return nil, nil, false
+	}
+	if plan != nil && !plan.GivesServerMachineFor(provisioning.Distribution) {
+		paymentMiddleware.RefuseNeedsPaidPlan(ctx)
 		return nil, nil, false
 	}
 	runsSetup := template.SetupScript != ""
