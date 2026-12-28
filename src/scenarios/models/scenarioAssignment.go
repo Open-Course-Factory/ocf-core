@@ -40,6 +40,11 @@ type ScenarioAssignment struct {
 	// lab assigned on its own. Set only by the class path routes and the path's
 	// edits (services.SyncClassesWithPath), never by the entity DTOs.
 	LearningPathID *uuid.UUID `gorm:"type:uuid;index" json:"learning_path_id,omitempty"`
+	// RemovedFromPath marks the assignment of a lab its path no longer holds:
+	// switched off, never deleted, it keeps LearningPathID so the class's
+	// results still show it under its former path. Put back on the path, it
+	// comes back.
+	RemovedFromPath bool `gorm:"not null;default:false" json:"removed_from_path"`
 
 	// Relations
 	Scenario Scenario `gorm:"foreignKey:ScenarioID" json:"scenario,omitempty"`

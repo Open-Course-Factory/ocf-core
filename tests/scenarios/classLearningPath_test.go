@@ -418,3 +418,41 @@ func TestClassPath_TheClassRoutesNeedTheRightToWritePaths(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
 	assert.Equal(t, f.path.ID, *f.classAssignments(t)[f.first.ID].LearningPathID, "the class is left as it was")
 }
+
+// A lab taken off a path stays readable in the class's results, as a lab its
+// trainer switched off does: its assignment is switched off, still names its
+// former path and says it left it, and its completions still count. Put back
+// on the path, it comes back.
+func TestClassPath_ALabTakenOffThePathKeepsItsResults(t *testing.T) {
+	f := newClassPathFixture(t)
+	putPathOnClass(t, f.db, f.class, f.path)
+	seedRunOfLab(t, f.db, f.last.ID, "school-learner", "completed", false)
+	editor := learningPathRouter(t, f.db, "school-teacher", asMember)
+	at := "/learning-paths/" + f.path.ID.String()
+
+	w := callTemplates(t, editor, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{f.first.ID}})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	removed := f.classAssignments(t)[f.last.ID]
+	assert.False(t, removed.IsActive)
+	assert.True(t, removed.RemovedFromPath)
+	require.NotNil(t, removed.LearningPathID, "it keeps its former path")
+	assert.Equal(t, f.path.ID, *removed.LearningPathID)
+	progress, err := services.NewTeacherDashboardService(f.db, nil, nil).GetGroupAssignmentsProgress(f.class)
+	require.NoError(t, err)
+	completed := map[uuid.UUID]int{}
+	for _, row := range progress {
+		completed[row.ScenarioID] = row.CompletedCount
+	}
+	assert.Equal(t, 1, completed[f.last.ID], "its completions still count in the results")
+	lock, err := scenarioHooks.ClassPathLocks(f.db, f.class, f.last.ID, []string{"school-learner"})
+	require.NoError(t, err)
+	assert.Empty(t, lock, "a lab no longer on the path is held by none of it")
+
+	w = callTemplates(t, editor, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{f.first.ID, f.last.ID}})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	back := f.classAssignments(t)[f.last.ID]
+	assert.True(t, back.IsActive, "put back on the path, it comes back")
+	assert.False(t, back.RemovedFromPath)
+	assert.Len(t, f.classAssignments(t), 2, "on its own assignment")
+}

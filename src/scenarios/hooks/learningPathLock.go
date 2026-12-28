@@ -161,7 +161,7 @@ func learnersWhoCompleted(db *gorm.DB, learners []string, labID uuid.UUID) ([]st
 func ClassPathLocks(db *gorm.DB, classID, scenarioID uuid.UUID, learners []string) (map[string]*PathLock, error) {
 	var pathIDs []uuid.UUID
 	if err := db.Model(&models.ScenarioAssignment{}).
-		Where("group_id = ? AND scenario_id = ? AND learning_path_id IS NOT NULL", classID, scenarioID).
+		Where("group_id = ? AND scenario_id = ? AND learning_path_id IS NOT NULL AND is_active = ?", classID, scenarioID, true).
 		Pluck("learning_path_id", &pathIDs).Error; err != nil {
 		return nil, err
 	}

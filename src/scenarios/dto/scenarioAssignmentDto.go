@@ -50,6 +50,8 @@ type ScenarioAssignmentOutput struct {
 	StepGate       *int            `json:"step_gate"`
 	// LearningPathID is read-only too: only the class path routes write it.
 	LearningPathID *uuid.UUID      `json:"learning_path_id,omitempty"`
+	// RemovedFromPath: the path no longer holds this lab (switched off).
+	RemovedFromPath bool            `json:"removed_from_path"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
 	Scenario       *ScenarioOutput `json:"scenario,omitempty"`

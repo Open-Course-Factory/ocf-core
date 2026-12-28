@@ -32,6 +32,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 						ResultsPublishedAt: model.ResultsPublishedAt,
 						StepGate:       model.StepGate,
 						LearningPathID:     model.LearningPathID,
+						RemovedFromPath:    model.RemovedFromPath,
 						CreatedAt:      model.CreatedAt,
 						UpdatedAt:      model.UpdatedAt,
 					}
