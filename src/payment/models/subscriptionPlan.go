@@ -93,6 +93,10 @@ type SubscriptionPlan struct {
 	// (payment/services.CanAuthorLabs). Running a lab never depends on it: the
 	// free plan runs labs and writes none.
 	LabAuthoringEnabled bool `gorm:"default:false" json:"lab_authoring_enabled" mapstructure:"lab_authoring_enabled"`
+	// LearningPathsEnabled lets the plan's holders follow the public learning
+	// paths (payment/services.CanFollowLearningPaths). The labs on a path stay
+	// open one by one without it.
+	LearningPathsEnabled bool `gorm:"default:false" json:"learning_paths_enabled" mapstructure:"learning_paths_enabled"`
 
 	// IsDefaultFree marks the ONE plan new signups are given automatically.
 	//
