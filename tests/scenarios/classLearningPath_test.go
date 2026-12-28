@@ -399,8 +399,8 @@ func classIDsOf(t *testing.T, body []byte) []uuid.UUID {
 	return ids
 }
 
-// A public path's classes are listed to a reader within their own
-// organizations; an administrator sees them all.
+// A public path's classes are listed to a reader within the organizations
+// where they teach, never to a learner; an administrator sees them all.
 func TestClassPath_APathListsOnlyTheReadersOrganizationsClasses(t *testing.T) {
 	f := newClassPathFixture(t)
 	public := publicLab(t, f.db, "public-lab")
@@ -420,6 +420,10 @@ func TestClassPath_APathListsOnlyTheReadersOrganizationsClasses(t *testing.T) {
 	w = callTemplates(t, learningPathRouter(t, f.db, "platform-admin", asAdministrator), http.MethodGet, at, nil)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.ElementsMatch(t, []uuid.UUID{f.class, theirClass}, classIDsOf(t, w.Body.Bytes()))
+	subscribeToPathsPlan(t, f.db, "school-learner", true)
+	w = callTemplates(t, learningPathRouter(t, f.db, "school-learner", asMember), http.MethodGet, at, nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Empty(t, classIDsOf(t, w.Body.Bytes()), "a learner of the school sees none of its classes")
 }
 
 // Assigning a path to a class takes the right to write paths in its

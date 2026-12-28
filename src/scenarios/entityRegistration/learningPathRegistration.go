@@ -55,7 +55,8 @@ func learningPathComputed(c *gin.Context, items []*dto.LearningPathOutput) error
 }
 
 // listClassesOnPaths names the open classes that run each path, within the
-// reader's organizations; an administrator sees them all.
+// organizations where the reader teaches (TeachingOrganizations), never to a
+// learner; an administrator sees them all.
 func listClassesOnPaths(c *gin.Context, items []*dto.LearningPathOutput) error {
 	ids := make([]uuid.UUID, len(items))
 	for i, item := range items {
@@ -64,8 +65,11 @@ func listClassesOnPaths(c *gin.Context, items []*dto.LearningPathOutput) error {
 	}
 	classes := models.OpenClassesRunningPaths(sqldb.DB, ids)
 	if !access.IsAdmin(c.GetStringSlice("userRoles")) {
-		readersOrgs := access.OrganizationsWhereRoleAtLeast(sqldb.DB, c.GetString("userId"), access.RoleMember)
-		classes = classes.Where("class_groups.organization_id IN (?)", readersOrgs)
+		teaching, err := scenarioHooks.TeachingOrganizations(sqldb.DB, c.GetString("userId"))
+		if err != nil {
+			return err
+		}
+		classes = classes.Where("class_groups.organization_id IN ?", teaching)
 	}
 	var rows []struct {
 		LearningPathID uuid.UUID

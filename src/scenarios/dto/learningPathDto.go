@@ -43,8 +43,9 @@ type LearningPathOutput struct {
 	SharedInOrg    bool        `json:"shared_in_org"`
 	LockedOrder    bool        `json:"locked_order"`
 	ScenarioIDs    []uuid.UUID `json:"scenario_ids"`
-	// Classes are the open classes that run the path, within the reader's
-	// organizations (all of them for an administrator): an edit reaches them.
+	// Classes are the open classes that run the path, within the organizations
+	// where the reader teaches (all of them for an administrator): an edit
+	// reaches them.
 	Classes   []PathClass `json:"classes" ems:"computed"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
