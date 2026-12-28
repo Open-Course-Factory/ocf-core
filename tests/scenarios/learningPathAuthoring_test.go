@@ -157,21 +157,32 @@ func TestLearningPathAuthoring_AnotherOrganizationsLabRefused(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
-// Each lab is one the editor may put in front of a class (CanAssignScenario):
-// an author who left the school keeps editing their path, but adds none of
-// its private labs.
-func TestLearningPathAuthoring_ALabTheEditorMayNotAssignRefused(t *testing.T) {
+// An author keeps their path only while they teach in its organization: once
+// they have left it, or been demoted to a plain member, they neither read it
+// (404, as any path they may not read) nor edit nor delete it. A manager of the organization still reads and edits
+// the path they left behind.
+func TestLearningPathAuthoring_AnAuthorWhoLeftOrWasDemotedLosesTheirPath(t *testing.T) {
 	f := newSchoolFixture(t)
-	public := publicLab(t, f.db, "public-lab")
-	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.school,
-		CreatedByID: "former-teacher", ScenarioIDs: []uuid.UUID{public.ID}})
-	former := learningPathRouter(t, f.db, "former-teacher", asMember)
-	at := "/learning-paths/" + path.ID.String()
+	addOrgMember(t, f.db, f.school, "demoted-teacher", orgModels.OrgRoleMember)
+	for _, author := range []string{"former-teacher", "demoted-teacher"} {
+		path := seedLearningPath(t, f.db, models.LearningPath{Title: "Path of " + author, OrganizationID: &f.school,
+			CreatedByID: author, ScenarioIDs: []uuid.UUID{f.lab.ID}})
+		at := "/learning-paths/" + path.ID.String()
+		r := learningPathRouter(t, f.db, author, asMember)
 
-	w := callTemplates(t, former, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{public.ID, f.lab.ID}})
-	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
-	w = callTemplates(t, former, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{public.ID}, "title": "Renamed"})
-	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+		assert.Empty(t, listedPaths(t, r), author)
+		assert.Equal(t, http.StatusNotFound, callTemplates(t, r, http.MethodGet, at, nil).Code, author)
+		assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, at, map[string]any{"title": "Mine"}).Code, author)
+		assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, at, nil).Code, author)
+
+		manager := learningPathRouter(t, f.db, "school-manager", asMember)
+		assert.Equal(t, http.StatusOK, callTemplates(t, manager, http.MethodGet, at, nil).Code, author)
+		w := callTemplates(t, manager, http.MethodPatch, at, map[string]any{"title": "Taken over"})
+		require.Equal(t, http.StatusNoContent, w.Code, "%s: %s", author, w.Body.String())
+		var saved models.LearningPath
+		require.NoError(t, f.db.First(&saved, "id = ?", path.ID).Error)
+		assert.Equal(t, "Taken over", saved.Title)
+	}
 }
 
 // pathLabsRouter serves the labs a trainer may put on a path of an

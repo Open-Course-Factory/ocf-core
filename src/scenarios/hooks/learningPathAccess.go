@@ -16,14 +16,16 @@ import (
 
 // LearningPathReaders read a public path when their plan follows paths; an
 // organization's shared path when they teach there (CanTeachInOrg), and any of
-// its paths when they manage it; and their own. A learner of the organization
-// reads none of its paths: a class's paths reach its learners through the
-// class's assignments.
+// its paths when they manage it; and their own while they teach there. A
+// learner of the organization reads none of its paths: a class's paths reach
+// its learners through the class's assignments. An author who left or was
+// demoted loses their paths to the organization's managers; a platform path,
+// of no organization, is its administrators' alone.
 var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 	rules.AllOf(rules.Flag("IsPublic"), pathFollowerPlan{}),
 	rules.AllOf(rules.Flag("SharedInOrg"), teachesInPathOrganization{}),
 	rules.OrgRoleAtLeast("OrganizationID", access.RoleManager),
-	rules.Owner("CreatedByID"),
+	authorTeachingInPathOrganization,
 ))
 
 // LearningPathAuthors create a path of an organization where they teach
@@ -31,12 +33,14 @@ var LearningPathReaders = rules.AllOf(rules.AnyMember(), rules.AnyOf(
 // path, or one of no organization, is the platform's: administrators only.
 var LearningPathAuthors = rules.AllOf(rules.Not(rules.Flag("IsPublic")), authorsInPathOrganization{})
 
-// LearningPathManagers edit and delete a path: its author, or a manager of
-// its organization.
+// LearningPathManagers edit and delete a path: its author while they teach in
+// its organization, or a manager of it.
 var LearningPathManagers = rules.AnyOf(
-	rules.Owner("CreatedByID"),
+	authorTeachingInPathOrganization,
 	rules.OrgRoleAtLeast("OrganizationID", access.RoleManager),
 )
+
+var authorTeachingInPathOrganization = rules.AllOf(rules.Owner("CreatedByID"), teachesInPathOrganization{})
 
 // ReadableLearningPaths are the paths userID may read, as the generic list
 // scopes them.
