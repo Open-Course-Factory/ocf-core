@@ -49,10 +49,11 @@ var ErrScenarioNeedsDesktop = errors.New("this lab needs its desktop, which cann
 // or any lab while the platform's browser switch is off.
 var ErrNeedsPaidPlan = errors.New("this lab runs on our servers, which your plan does not include")
 
-// ErrNeedsPaidPlanOrDevice refuses a By account lab the learner's browser
-// cannot run to a learner whose plan runs labs in the browser only
-// (LocalMachinesBrowserOnly): another browser or device may run it, or a
-// paid plan on a server.
+// ErrNeedsPaidPlanOrDevice refuses a By account lab the requesting browser
+// cannot run (ErrLocalMachineUnavailable) to a learner whose plan runs labs in
+// the browser only (LocalMachinesBrowserOnly): another browser or device may
+// run it, or a paid plan on a server. A lab no browser runs gets
+// ErrNeedsPaidPlan instead: no other computer would help.
 var ErrNeedsPaidPlanOrDevice = errors.New("this lab runs in your browser, which cannot run it: open it on another computer, or run it on our servers with a paid plan")
 
 // ErrLocalMachineUnavailable refuses a Local scenario launched from a browser
@@ -182,16 +183,16 @@ func ScenarioMachine(ctx MachineContext) (MachineDecision, error) {
 // byAccountFallback is where a By account run goes when it cannot run in the
 // browser (refusal). It accepts either machine, so it gets the container,
 // unless the plan gives none (LocalMachinesBrowserOnly): then it is refused,
-// offering what would run it. Another browser or a paid plan lifts a refusal
-// of the browser itself; the organization's rule stays its own refusal; a paid
-// plan, whose server runs it, lifts any other (what the learner could fake in
-// a browser: an exam, crash traps), so a new refusal of that kind is covered
-// without being named here.
+// offering what would run it. Another device or a paid plan lifts the
+// requesting browser's own refusal; the organization's rule stays its own
+// refusal; a paid plan, whose server runs it, lifts any other (a lab beyond
+// any browser, what the learner could fake in a browser: an exam, crash
+// traps), so a new refusal of that kind is covered without being named here.
 func byAccountFallback(ctx MachineContext, refusal error) (MachineDecision, error) {
 	if ctx.PlanSetting != paymentModels.LocalMachinesBrowserOnly {
 		return MachineDecision{Machine: models.ScenarioMachineIncus}, nil
 	}
-	if browserCannotRun(refusal) {
+	if errors.Is(refusal, ErrLocalMachineUnavailable) {
 		return MachineDecision{}, ErrNeedsPaidPlanOrDevice
 	}
 	if errors.Is(refusal, ErrServerRunsRequired) {
@@ -200,14 +201,6 @@ func byAccountFallback(ctx MachineContext, refusal error) (MachineDecision, erro
 	// With where a paid plan runs it, as ScenarioMachine's own ErrNeedsPaidPlan
 	// (RunMachine's desktop check reads it).
 	return MachineDecision{Machine: models.ScenarioMachineIncus}, ErrNeedsPaidPlan
-}
-
-// browserCannotRun is whether refusal is about the browser itself, which a
-// server or another browser lifts, rather than about the learner owning the
-// machine or their organization's rules.
-func browserCannotRun(refusal error) bool {
-	return errors.Is(refusal, ErrLabRunNeedsContainers) || errors.Is(refusal, ErrMachineNeedsServer) ||
-		errors.Is(refusal, ErrNoBrowserImage) || errors.Is(refusal, ErrLocalMachineUnavailable)
 }
 
 // localRefusal says why a run that would go local cannot, nil when it can.
