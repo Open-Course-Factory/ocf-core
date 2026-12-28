@@ -1150,9 +1150,20 @@ func (b *scenarioControllerBase) cardAssignments(userID string, orgID *uuid.UUID
 		classNames[class.ID] = class.DisplayName
 	}
 
+	var pathIDs []uuid.UUID
+	for _, row := range rows {
+		if row.LearningPathID != nil {
+			pathIDs = append(pathIDs, *row.LearningPathID)
+		}
+	}
+	places, err := services.LoadPathPlaces(b.db, pathIDs)
+	if err != nil {
+		return nil, err
+	}
 	byScenario := make(map[uuid.UUID][]dto.CardAssignment, len(rows))
 	for _, row := range rows {
-		card := dto.CardAssignment{GroupID: row.GroupID, CourseName: row.CourseName, Deadline: row.Deadline}
+		card := dto.CardAssignment{GroupID: row.GroupID, CourseName: row.CourseName, Deadline: row.Deadline,
+			PathPlace: places.Of(row.LearningPathID, row.ScenarioID)}
 		if row.GroupID != nil {
 			card.GroupName = classNames[*row.GroupID]
 		}

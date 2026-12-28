@@ -66,3 +66,14 @@ type LearningPathLabOutput struct {
 	Title    string    `json:"title"`
 	IsPublic bool      `json:"is_public"`
 }
+
+// PathPlace is where an assignment's lab sits in the class's learning path:
+// absent for a lab assigned on its own. Position counts from 1 among the
+// path's labs that still resolve, 0 for a lab that no longer does; LabCount
+// is how many there are, for "X of N labs done".
+type PathPlace struct {
+	LearningPathID    uuid.UUID `json:"learning_path_id"`
+	LearningPathTitle string    `json:"learning_path_title"`
+	Position          int       `json:"path_position"`
+	LabCount          int       `json:"path_lab_count"`
+}

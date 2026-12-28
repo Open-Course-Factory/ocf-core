@@ -2,8 +2,10 @@ package services
 
 import (
 	"errors"
+	"slices"
 	"time"
 
+	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
 	"github.com/google/uuid"
@@ -207,4 +209,47 @@ func widestDates(assignments []models.ScenarioAssignment) PathDates {
 		}
 	}
 	return dates
+}
+
+// PathPlaces knows where the labs of some paths sit in them, for the pages
+// that show a class's labs by path.
+type PathPlaces map[uuid.UUID]pathOrder
+
+type pathOrder struct {
+	title string
+	labs  []uuid.UUID
+}
+
+// LoadPathPlaces reads the paths of pathIDs and their labs in order, in one
+// query set.
+func LoadPathPlaces(db *gorm.DB, pathIDs []uuid.UUID) (PathPlaces, error) {
+	places := PathPlaces{}
+	if len(pathIDs) == 0 {
+		return places, nil
+	}
+	var paths []models.LearningPath
+	if err := db.Where("id IN ?", pathIDs).Find(&paths).Error; err != nil {
+		return nil, err
+	}
+	labs, err := models.LabsOnPaths(db, paths)
+	if err != nil {
+		return nil, err
+	}
+	for i, path := range paths {
+		places[path.ID] = pathOrder{title: path.Title, labs: labs[i]}
+	}
+	return places, nil
+}
+
+// Of is the place of the lab in the path, nil for no path or a path gone.
+func (p PathPlaces) Of(pathID *uuid.UUID, labID uuid.UUID) *dto.PathPlace {
+	if pathID == nil {
+		return nil
+	}
+	order, found := p[*pathID]
+	if !found {
+		return nil
+	}
+	return &dto.PathPlace{LearningPathID: *pathID, LearningPathTitle: order.title,
+		Position: slices.Index(order.labs, labID) + 1, LabCount: len(order.labs)}
 }

@@ -113,6 +113,8 @@ type LearnerAssignmentProgress struct {
 	Deadline      *time.Time `json:"deadline,omitempty"`
 	// Tags are the lab's tags, drawn in the trainer's language.
 	Tags []dto.LabTagRef `json:"tags"`
+	// PathPlace places the lab in its path; absent for a lab on its own.
+	*dto.PathPlace
 	// SessionID is the attempt this row describes, nil when not started.
 	SessionID *uuid.UUID `json:"session_id,omitempty"`
 	// Status is the three-value standing the class view renders:
@@ -617,6 +619,7 @@ func buildLearnerAssignmentProgress(assignment groupAssignmentRow, attempt *lear
 		Tags:          assignment.Tags,
 		CourseName:    assignment.CourseName,
 		Deadline:      assignment.Deadline,
+		PathPlace:     assignment.PathPlace,
 		TotalSteps:    steps.total,
 		Status:        LearnerStatusNotStarted,
 		StepGate:      gateStepNumber(steps.steps, assignment.StepGate),

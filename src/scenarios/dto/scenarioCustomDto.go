@@ -753,6 +753,8 @@ type CardAssignment struct {
 	GroupName  string     `json:"group_name,omitempty"`
 	CourseName string     `json:"course_name"`
 	Deadline   *time.Time `json:"deadline,omitempty"`
+	// PathPlace places the lab in the class's path; absent for a lab on its own.
+	*PathPlace
 }
 
 // ScenarioText is what a catalogue card shows, in one language.

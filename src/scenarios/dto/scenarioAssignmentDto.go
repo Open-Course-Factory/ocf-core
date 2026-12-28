@@ -48,6 +48,8 @@ type ScenarioAssignmentOutput struct {
 	ResultsPublishedAt *time.Time  `json:"results_published_at"`
 	// StepGate is read-only here too: only the teacher step-gate route writes it.
 	StepGate       *int            `json:"step_gate"`
+	// LearningPathID is read-only too: only the class path routes write it.
+	LearningPathID *uuid.UUID      `json:"learning_path_id,omitempty"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
 	Scenario       *ScenarioOutput `json:"scenario,omitempty"`

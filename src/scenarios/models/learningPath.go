@@ -64,6 +64,29 @@ func LabsOnPath(db *gorm.DB, path *LearningPath) ([]uuid.UUID, error) {
 	return KeepResolvingInOrder(path.ScenarioIDs, resolving), nil
 }
 
+// LabsOnPaths is LabsOnPath for several paths, in one query per lab source:
+// the labs of paths[i] are at index i.
+func LabsOnPaths(db *gorm.DB, paths []LearningPath) ([][]uuid.UUID, error) {
+	idsBySource := map[LabSource][]uuid.UUID{}
+	for i := range paths {
+		source := LabSourceOf(&paths[i])
+		idsBySource[source] = append(idsBySource[source], paths[i].ScenarioIDs...)
+	}
+	resolvingBySource := map[LabSource]map[uuid.UUID]bool{}
+	for source, ids := range idsBySource {
+		resolving, err := ResolvingLabs(db, ids, source)
+		if err != nil {
+			return nil, err
+		}
+		resolvingBySource[source] = resolving
+	}
+	labs := make([][]uuid.UUID, len(paths))
+	for i := range paths {
+		labs[i] = KeepResolvingInOrder(paths[i].ScenarioIDs, resolvingBySource[LabSourceOf(&paths[i])])
+	}
+	return labs, nil
+}
+
 // LabSource is what a path draws its labs from: the public catalogue for a
 // public path, an organization's own labs and the public catalogue for an
 // organization's path, any live lab for the platform's drafts.

@@ -24,10 +24,12 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
+	"soli/formations/src/scenarios/dto"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	scenarioController "soli/formations/src/scenarios/routes"
+	"soli/formations/src/scenarios/services"
 )
 
 // classPathRouter mounts the class path routes as production does, behind
@@ -291,4 +293,57 @@ func TestClassPath_EditingThePathReachesItsClasses(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	assert.False(t, f.classAssignments(t)[third.ID].IsActive, "a lab of the path its trainer switched off stays off")
 	assert.Len(t, f.classAssignments(t), 3)
+}
+
+// The class's pages and the learner's card say which path each lab belongs
+// to, its title, the lab's place in it and how many labs it has; a lab on its
+// own says none.
+func TestClassPath_ReadModelsPlaceEachLabInItsPath(t *testing.T) {
+	f := newClassPathFixture(t)
+	single := createTestScenarioForOrg(t, f.db, f.school, "single-lab")
+	createScenarioAssignment(t, f.db, single.ID, &f.class, nil, "group")
+	putPathOnClass(t, f.db, f.class, f.path)
+
+	rows, err := services.NewTeacherDashboardService(f.db, nil, nil).GetGroupLiveProgress(f.class)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	byLab := map[uuid.UUID]services.LearnerAssignmentProgress{}
+	for _, a := range rows[0].Assignments {
+		byLab[a.ScenarioID] = a
+	}
+	last := byLab[f.last.ID]
+	require.NotNil(t, last.PathPlace, "live progress places the lab")
+	assert.Equal(t, dto.PathPlace{LearningPathID: f.path.ID, LearningPathTitle: "Networking", Position: 2, LabCount: 2}, *last.PathPlace)
+	assert.Nil(t, byLab[single.ID].PathPlace)
+
+	registry := ems.NewEntityRegistrationService()
+	scenarioRegistration.RegisterScenarioAssignment(registry)
+	ops, found := registry.GetEntityOps("ScenarioAssignment")
+	require.True(t, found)
+	assigned := f.classAssignments(t)[f.last.ID]
+	converted, err := ops.ConvertModelToDto(&assigned)
+	require.NoError(t, err)
+	out := converted.(dto.ScenarioAssignmentOutput)
+	require.NotNil(t, out.LearningPathID, "the class's assignment list names the path")
+	assert.Equal(t, f.path.ID, *out.LearningPathID)
+}
+
+// The learner's card places each lab of a class in its path.
+func TestCatalogue_PlacesAClassLabInItsPath(t *testing.T) {
+	db := freshTestDB(t)
+	first, second := newLaunchableScenario(t, db, "path-first"), newLaunchableScenario(t, db, "path-second")
+	single := newLaunchableScenario(t, db, "on-its-own")
+	class := newGroupWithMember(t, db, "path-class", "path-learner")
+	path := seedLearningPath(t, db, models.LearningPath{Title: "Networking", ScenarioIDs: []uuid.UUID{first.ID, second.ID}})
+	putPathOnClass(t, db, class.ID, path)
+	createScenarioAssignment(t, db, single.ID, &class.ID, nil, "group")
+
+	cards := availableCards(t, db, "path-learner")
+
+	place := cards[second.ID.String()]["assignments"].([]any)[0].(map[string]any)
+	assert.Equal(t, path.ID.String(), place["learning_path_id"])
+	assert.Equal(t, "Networking", place["learning_path_title"])
+	assert.EqualValues(t, 2, place["path_position"])
+	assert.EqualValues(t, 2, place["path_lab_count"])
+	assert.NotContains(t, cards[single.ID.String()]["assignments"].([]any)[0].(map[string]any), "learning_path_id")
 }

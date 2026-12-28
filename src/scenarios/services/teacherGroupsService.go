@@ -7,6 +7,7 @@ package services
 // out one request per group.
 
 import (
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -102,6 +103,8 @@ type TeacherGroupAssignment struct {
 	Deadline      *time.Time `json:"deadline,omitempty"`
 	// Tags are the lab's tags, drawn in the trainer's language.
 	Tags []dto.LabTagRef `json:"tags"`
+	// PathPlace places the lab in its path; absent for a lab on its own.
+	*dto.PathPlace
 	// StartedCount / CompletedCount count DISTINCT active APPRENANTS, not
 	// sessions and not staff: a teacher walking through their own scenario is
 	// preparation, not class progress (#480).
@@ -280,12 +283,13 @@ func buildAssignmentItems(assignments []groupAssignmentRow, progress []scenarioP
 	for _, assignment := range assignments {
 		done := progressByScenario[assignment.ScenarioID]
 		items = append(items, TeacherGroupAssignment{
-			AssignmentID:   assignment.AssignmentID,
-			ScenarioID:     assignment.ScenarioID,
-			ScenarioTitle:  assignment.ScenarioTitle,
-			Tags:           assignment.Tags,
-			StartDate:      assignment.StartDate,
-			Deadline:       assignment.Deadline,
+			AssignmentID:        assignment.AssignmentID,
+			ScenarioID:          assignment.ScenarioID,
+			ScenarioTitle:       assignment.ScenarioTitle,
+			Tags:                assignment.Tags,
+			StartDate:           assignment.StartDate,
+			Deadline:            assignment.Deadline,
+			PathPlace:           assignment.PathPlace,
 			StartedCount:        done.StartedCount,
 			CompletedCount:      done.CompletedCount,
 			ClassCompletionRate: classCompletionPercent(done.CompletedCount, learnerCount),
@@ -438,7 +442,10 @@ type groupAssignmentRow struct {
 	CourseName    string
 	TagKeys       []string `gorm:"serializer:json"`
 	// Tags are TagKeys drawn in the service's language.
-	Tags []dto.LabTagRef `gorm:"-"`
+	Tags           []dto.LabTagRef `gorm:"-"`
+	LearningPathID *uuid.UUID
+	// PathPlace is the lab's place in its path (PathPlaces.Of).
+	PathPlace *dto.PathPlace `gorm:"-"`
 }
 
 // activeAssignmentsByGroup loads the active group-scoped assignments of every
@@ -454,7 +461,7 @@ func (s *TeacherDashboardService) activeAssignmentsByGroup(groupIDs []uuid.UUID)
 	}
 	var rows []groupAssignmentRow
 	err := s.db.Table("scenario_assignments sa").
-		Select("sa.group_id as group_id, sa.id as assignment_id, sa.scenario_id as scenario_id, sc.title as scenario_title, sa.start_date as start_date, sa.deadline as deadline, sa.step_gate as step_gate, sa.course_name as course_name, sc.tag_keys as tag_keys").
+		Select("sa.group_id as group_id, sa.id as assignment_id, sa.scenario_id as scenario_id, sc.title as scenario_title, sa.start_date as start_date, sa.deadline as deadline, sa.step_gate as step_gate, sa.course_name as course_name, sc.tag_keys as tag_keys, sa.learning_path_id as learning_path_id").
 		Joins("LEFT JOIN scenarios sc ON sc.id = sa.scenario_id AND sc.deleted_at IS NULL").
 		Where("sa.group_id IN ? AND sa.is_active = ? AND sa.deleted_at IS NULL", groupIDs, true).
 		Order("(sa.deadline IS NULL), sa.deadline ASC, sc.title ASC").
@@ -470,10 +477,15 @@ func (s *TeacherDashboardService) activeAssignmentsByGroup(groupIDs []uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
+	places, err := LoadPathPlaces(s.db, assignedPathIDs(rows))
+	if err != nil {
+		return nil, err
+	}
 	byGroup := make(map[uuid.UUID][]groupAssignmentRow, len(groupIDs))
 	for _, row := range rows {
 		row.ScenarioTitle = translations.Title(row.ScenarioID, row.ScenarioTitle, s.locale)
 		row.Tags = tags.Refs(row.TagKeys, s.locale)
+		row.PathPlace = places.Of(row.LearningPathID, row.ScenarioID)
 		byGroup[row.GroupID] = append(byGroup[row.GroupID], row)
 	}
 	return byGroup, nil
@@ -536,4 +548,15 @@ func (s *TeacherDashboardService) assignmentsProgressByGroup(groupIDs []uuid.UUI
 		byGroup[row.GroupID] = append(byGroup[row.GroupID], row)
 	}
 	return byGroup, nil
+}
+
+// assignedPathIDs are the paths the assignments belong to.
+func assignedPathIDs(assignments []groupAssignmentRow) []uuid.UUID {
+	var ids []uuid.UUID
+	for _, a := range assignments {
+		if a.LearningPathID != nil && !slices.Contains(ids, *a.LearningPathID) {
+			ids = append(ids, *a.LearningPathID)
+		}
+	}
+	return ids
 }

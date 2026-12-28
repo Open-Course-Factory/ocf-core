@@ -67,27 +67,18 @@ func countClassesOnPaths(items []*dto.LearningPathOutput) error {
 }
 
 // labsStillOnPaths leaves on each path read only the labs that still resolve
-// (models.ResolvingLabs), with one query per lab source on the page: the
-// public paths, the platform's drafts, and each organization's paths.
+// (models.LabsOnPaths), with one query per lab source on the page.
 func labsStillOnPaths(_ *gin.Context, items []*dto.LearningPathOutput) error {
-	sourceOf := func(item *dto.LearningPathOutput) models.LabSource {
-		return models.LabSourceOf(&models.LearningPath{IsPublic: item.IsPublic, OrganizationID: item.OrganizationID})
+	paths := make([]models.LearningPath, len(items))
+	for i, item := range items {
+		paths[i] = models.LearningPath{IsPublic: item.IsPublic, OrganizationID: item.OrganizationID, ScenarioIDs: item.ScenarioIDs}
 	}
-	idsBySource := map[models.LabSource][]uuid.UUID{}
-	for _, item := range items {
-		source := sourceOf(item)
-		idsBySource[source] = append(idsBySource[source], item.ScenarioIDs...)
+	labs, err := models.LabsOnPaths(sqldb.DB, paths)
+	if err != nil {
+		return err
 	}
-	resolvingBySource := map[models.LabSource]map[uuid.UUID]bool{}
-	for source, ids := range idsBySource {
-		resolving, err := models.ResolvingLabs(sqldb.DB, ids, source)
-		if err != nil {
-			return err
-		}
-		resolvingBySource[source] = resolving
-	}
-	for _, item := range items {
-		item.ScenarioIDs = models.KeepResolvingInOrder(item.ScenarioIDs, resolvingBySource[sourceOf(item)])
+	for i, item := range items {
+		item.ScenarioIDs = labs[i]
 	}
 	return nil
 }
