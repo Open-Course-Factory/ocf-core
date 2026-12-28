@@ -65,6 +65,7 @@ func TestOrgCreateScenario_Tags_KnownSaved_UnknownRefused(t *testing.T) {
 	ownerID := "org-owner-tags"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 	create := func(name string, tags []string) int {
 		return sendJSON(t, router, http.MethodPost, "/organizations/"+orgID.String()+"/scenarios", map[string]any{
@@ -221,6 +222,7 @@ func TestOrgCreateScenario_AnswersWithTheTags(t *testing.T) {
 	ownerID := "org-owner-tags-answer"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	w := sendJSON(t, router, http.MethodPost, "/organizations/"+orgID.String()+"/scenarios", map[string]any{
@@ -241,6 +243,7 @@ func TestOrgAndGroupScenarioLists_DrawTheTags(t *testing.T) {
 	ownerID := "owner-tag-lists"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 	groupID := createTestGroupInOrg(t, db, orgID, ownerID)
 	addGroupMember(t, db, groupID, ownerID, groupModels.GroupMemberRoleOwner)
 	lab := createTestScenarioForOrg(t, db, orgID, "tagged-in-lists")
