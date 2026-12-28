@@ -32,27 +32,31 @@ type EditScenarioAssignmentInput struct {
 
 // ScenarioAssignmentOutput - DTO for scenario assignment responses
 type ScenarioAssignmentOutput struct {
-	ID             uuid.UUID       `json:"id"`
-	ScenarioID     uuid.UUID       `json:"scenario_id"`
-	GroupID        *uuid.UUID      `json:"group_id,omitempty"`
-	OrganizationID *uuid.UUID      `json:"organization_id,omitempty"`
-	Scope          string          `json:"scope"`
-	CreatedByID    string          `json:"created_by_id"`
-	StartDate      *time.Time      `json:"start_date,omitempty"`
-	Deadline       *time.Time      `json:"deadline,omitempty"`
-	IsActive       bool            `json:"is_active"`
-	Backend        string          `json:"backend"`
-	CourseName     string          `json:"course_name"`
+	ID             uuid.UUID  `json:"id"`
+	ScenarioID     uuid.UUID  `json:"scenario_id"`
+	GroupID        *uuid.UUID `json:"group_id,omitempty"`
+	OrganizationID *uuid.UUID `json:"organization_id,omitempty"`
+	Scope          string     `json:"scope"`
+	CreatedByID    string     `json:"created_by_id"`
+	StartDate      *time.Time `json:"start_date,omitempty"`
+	Deadline       *time.Time `json:"deadline,omitempty"`
+	IsActive       bool       `json:"is_active"`
+	Backend        string     `json:"backend"`
+	CourseName     string     `json:"course_name"`
 	// ResultsPublishedAt is read-only here: only the teacher publish route
 	// writes it.
-	ResultsPublishedAt *time.Time  `json:"results_published_at"`
+	ResultsPublishedAt *time.Time `json:"results_published_at"`
 	// StepGate is read-only here too: only the teacher step-gate route writes it.
-	StepGate       *int            `json:"step_gate"`
+	StepGate *int `json:"step_gate"`
 	// LearningPathID is read-only too: only the class path routes write it.
-	LearningPathID *uuid.UUID      `json:"learning_path_id,omitempty"`
+	LearningPathID *uuid.UUID `json:"learning_path_id,omitempty"`
 	// RemovedFromPath: the path no longer holds this lab (switched off).
-	RemovedFromPath bool            `json:"removed_from_path"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
-	Scenario       *ScenarioOutput `json:"scenario,omitempty"`
+	RemovedFromPath bool `json:"removed_from_path"`
+	// PathPlace is the lab's path title, its position and the path's lab
+	// count (services.PathPlaces), filled on reads; absent for a lab on its
+	// own.
+	*PathPlace
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+	Scenario  *ScenarioOutput `json:"scenario,omitempty"`
 }

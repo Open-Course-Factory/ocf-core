@@ -75,6 +75,7 @@ func classPathRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
 	api.PATCH("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.SetLearningPathDates)
 	api.DELETE("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.DetachLearningPath)
 	api.PATCH("/scenario-assignments/:id", entityManagementController.NewGenericController(db, nil).EditEntity)
+	api.GET("/scenario-assignments", entityManagementController.NewGenericController(db, nil).GetEntities)
 	return r
 }
 
@@ -455,4 +456,31 @@ func TestClassPath_ALabTakenOffThePathKeepsItsResults(t *testing.T) {
 	assert.True(t, back.IsActive, "put back on the path, it comes back")
 	assert.False(t, back.RemovedFromPath)
 	assert.Len(t, f.classAssignments(t), 2, "on its own assignment")
+}
+
+// The class's list of assignments places each lab in its path, so a
+// co-trainer who cannot read a private path still sees its title and order.
+func TestClassPath_TheClasssAssignmentsPlaceEachLabInItsPath(t *testing.T) {
+	f := newClassPathFixture(t)
+	putPathOnClass(t, f.db, f.class, f.path)
+	r := classPathRouter(t, f.db, "school-teacher")
+
+	w := callTemplates(t, r, http.MethodGet, "/scenario-assignments?group_id="+f.class.String(), nil)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var page struct {
+		Data []map[string]any `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+	require.Len(t, page.Data, 2)
+	for _, row := range page.Data {
+		assert.Equal(t, f.path.ID.String(), row["learning_path_id"])
+		assert.Equal(t, "Networking", row["learning_path_title"])
+		assert.EqualValues(t, 2, row["path_lab_count"])
+		wantPosition := 1
+		if row["scenario_id"] == f.last.ID.String() {
+			wantPosition = 2
+		}
+		assert.EqualValues(t, wantPosition, row["path_position"])
+	}
 }
