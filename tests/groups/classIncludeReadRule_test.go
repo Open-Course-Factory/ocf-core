@@ -2,16 +2,19 @@ package groups_tests
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	controller "soli/formations/src/entityManagement/routes"
 	groupRegistration "soli/formations/src/groups/entityRegistration"
 	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
@@ -28,6 +31,22 @@ func nestClassUnderParent(t *testing.T, db *gorm.DB, orgID, childID uuid.UUID) u
 	}).Error)
 	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", childID).Update("parent_group_id", parent.ID).Error)
 	return parent.ID
+}
+
+func listClassesAs(t *testing.T, db *gorm.DB, query, userID string) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("userId", userID)
+		c.Set("userRoles", []string{"member"})
+	})
+	router.GET("/api/v1/class-groups", controller.NewGenericController(db, nil).GetEntities)
+	recorder := httptest.NewRecorder()
+	request, err := http.NewRequest(http.MethodGet, "/api/v1/class-groups"+query, nil)
+	require.NoError(t, err)
+	router.ServeHTTP(recorder, request)
+	return recorder
 }
 
 // #698: an include must not show a class, or its members, that the caller's
@@ -52,6 +71,13 @@ func TestClassInclude_RelatedClassOutsideReadRule_IsNotShown(t *testing.T) {
 		require.Equal(t, http.StatusOK, response.Code, path)
 		assert.NotContains(t, response.Body.String(), "ParentClass", path)
 		assert.NotContains(t, response.Body.String(), "parentStudent", path)
+	}
+
+	for _, query := range []string{"?include=ParentGroup.Members", "?include=ParentGroup.Members&cursor="} {
+		response := listClassesAs(t, db, query, "userStudent1")
+		require.Equal(t, http.StatusOK, response.Code, query)
+		assert.Contains(t, response.Body.String(), "userStudent2", "%s: the student still sees their own class's members", query)
+		assert.NotContains(t, response.Body.String(), "parentStudent", query)
 	}
 
 	require.Equal(t, http.StatusNotFound, readByIDAs(t, db, child, "parentStudent", "member").Code)
