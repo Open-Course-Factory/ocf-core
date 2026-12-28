@@ -33,6 +33,7 @@ func TestGroupCreateScenario_Success(t *testing.T) {
 	groupID := createTestGroupInOrg(t, db, orgID, ownerID)
 	addGroupMember(t, db, groupID, ownerID, groupModels.GroupMemberRoleOwner)
 
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	payload := map[string]any{
@@ -80,6 +81,8 @@ func TestGroupCreateScenario_ManagerCanCreate(t *testing.T) {
 	addGroupMember(t, db, groupID, ownerID, groupModels.GroupMemberRoleOwner)
 	addGroupMember(t, db, groupID, managerID, groupModels.GroupMemberRoleManager)
 
+	addOrgMember(t, db, orgID, managerID, orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, managerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, managerID, []string{"Member"})
 
 	payload := map[string]any{
@@ -144,6 +147,7 @@ func TestGroupCreateScenario_BodyOrgIDIgnored(t *testing.T) {
 	groupID := createTestGroupInOrg(t, db, orgID, ownerID)
 	addGroupMember(t, db, groupID, ownerID, groupModels.GroupMemberRoleOwner)
 
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	payload := map[string]any{
@@ -207,6 +211,7 @@ func TestScopedCreateScenario_WithLocales_PersistsLocales(t *testing.T) {
 				addGroupMember(t, db, groupID, ownerID, groupModels.GroupMemberRoleOwner)
 				url = "/api/v1/groups/" + groupID.String() + "/scenarios"
 			}
+			grantLabAuthoring(t, db, ownerID)
 			router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 			body, _ := json.Marshal(map[string]any{

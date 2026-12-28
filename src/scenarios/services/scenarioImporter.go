@@ -144,6 +144,13 @@ type KillerCodaOCF struct {
 	// Kind is course or challenge (models.ScenarioKind*). Absent keeps on
 	// re-import, and means course on a new scenario.
 	Kind *string `json:"kind,omitempty"`
+	// Tags are the keys of the platform's tags the lab carries, in order
+	// (models.Scenario.TagKeys). Absent keeps on re-import, and means none on a
+	// new scenario.
+	Tags []string `json:"tags,omitempty"`
+	// Subject is the former single subject, read as a one-tag list when Tags
+	// is absent. Accepted for one release, until the lab repositories say tags.
+	Subject *string `json:"subject,omitempty"`
 	// AllowRewiring lets the learner of a lab run cut and restore its cables.
 	// Absent keeps on re-import, as for PortExposureAllowed.
 	AllowRewiring *bool `json:"allow_rewiring,omitempty"`
@@ -277,6 +284,9 @@ func (s *ScenarioImporterService) ImportFromDirectory(dirPath string, createdByI
 				if ocf.OCF.Kind != nil {
 					updates["kind"] = scenario.Kind
 				}
+				if _, declared := ocf.OCF.declaredTags(); declared {
+					updates["tag_keys"] = encodedTags(scenario.TagKeys)
+				}
 				if ocf.OCF.AllowRewiring != nil {
 					updates["allow_rewiring"] = scenario.AllowRewiring
 				}
@@ -399,6 +409,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	portExposureAllowed := false
 	machineNetwork := false
 	kind := models.ScenarioKindCourse
+	var tags []string
 	allowRewiring := false
 	needsDesktop := false
 	machine := models.ScenarioMachineIncus
@@ -426,6 +437,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		portExposureAllowed = index.Extensions.OCF.PortExposureAllowed != nil && *index.Extensions.OCF.PortExposureAllowed
 		machineNetwork = index.Extensions.OCF.MachineNetwork != nil && *index.Extensions.OCF.MachineNetwork
 		kind = orDefault(index.Extensions.OCF.Kind, kind)
+		tags, _ = index.Extensions.OCF.declaredTags()
 		allowRewiring = index.Extensions.OCF.AllowRewiring != nil && *index.Extensions.OCF.AllowRewiring
 		needsDesktop = index.Extensions.OCF.NeedsDesktop != nil && *index.Extensions.OCF.NeedsDesktop
 		if index.Extensions.OCF.Machine != nil {
@@ -491,6 +503,7 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 		NeedsDesktop:         needsDesktop,
 		Machine:              machine,
 		Kind:                 kind,
+		TagKeys:              tags,
 		MachineNetwork:       machineNetwork,
 		IntroText:            introText,
 		FinishText:           finishText,
@@ -587,10 +600,26 @@ func (s *ScenarioImporterService) BuildScenarioFromIndex(index *KillerCodaIndex,
 	scenario.Steps = steps
 
 	problems := append(ScenarioContentProblems(scenario), topologyContentProblems(scenario.MainTemplate(), index.topology())...)
-	if err := contentErrorOrNil(problems); err != nil {
+	tagsProblems, err := labTagsContentProblems(s.db, scenario.TagKeys)
+	if err != nil {
+		return nil, err
+	}
+	if err := contentErrorOrNil(append(problems, tagsProblems...)); err != nil {
 		return nil, err
 	}
 	return scenario, nil
+}
+
+// declaredTags are the tags the index names, and whether it names any: its
+// tags, else its former single subject as a one-tag list.
+func (o *KillerCodaOCF) declaredTags() ([]string, bool) {
+	if o.Tags != nil {
+		return o.Tags, true
+	}
+	if o.Subject != nil && *o.Subject != "" {
+		return []string{*o.Subject}, true
+	}
+	return nil, false
 }
 
 // stepExtensions mirrors the per-step extension data written to step{N}/extensions.json

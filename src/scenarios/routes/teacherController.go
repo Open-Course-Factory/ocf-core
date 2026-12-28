@@ -20,6 +20,7 @@ import (
 	scenarioModels "soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	ttServices "soli/formations/src/terminalTrainer/services"
+	"soli/formations/src/utils"
 )
 
 // TeacherController handles teacher-facing dashboard endpoints
@@ -60,7 +61,7 @@ func NewTeacherController(db *gorm.DB) *TeacherController {
 // @Router /teacher/groups [get]
 // @Security BearerAuth
 func (tc *TeacherController) GetMyGroups(c *gin.Context) {
-	summaries, err := tc.dashboardService.GetManagedGroupsOverview(c.GetString("userId"))
+	summaries, err := tc.dashboardService.InLocale(utils.RequestLocale(c)).GetManagedGroupsOverview(c.GetString("userId"))
 	if err != nil {
 		slog.Error("failed to get managed groups overview", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get managed groups"})
@@ -93,7 +94,7 @@ func (tc *TeacherController) GetGroupLiveProgress(c *gin.Context) {
 		return
 	}
 
-	rows, err := tc.dashboardService.GetGroupLiveProgress(groupID)
+	rows, err := tc.dashboardService.InLocale(utils.RequestLocale(c)).GetGroupLiveProgress(groupID)
 	if err != nil {
 		slog.Error("failed to get group live progress", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get group live progress"})

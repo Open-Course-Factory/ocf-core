@@ -288,14 +288,14 @@ func (pc *scenarioProgressController) refuseTestVerify(ctx *gin.Context, session
 		errors.Respond(ctx, http.StatusForbidden, "Scripts can only be tested on a preview session")
 		return true
 	}
-	_, allowed, err := pc.canManageScenarioByID(ctx, session.ScenarioID)
+	scenario, allowed, err := pc.canManageScenarioByID(ctx, session.ScenarioID)
 	if err != nil {
 		slog.Error("failed to check scenario manage access", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check scenario access")
 		return true
 	}
 	if !allowed {
-		errors.Respond(ctx, http.StatusForbidden, "not authorized to edit this scenario")
+		pc.respondManageRefused(ctx, scenario, "not authorized to edit this scenario")
 		return true
 	}
 	return false

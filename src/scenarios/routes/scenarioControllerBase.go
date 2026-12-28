@@ -13,12 +13,14 @@ import (
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
 	groupServices "soli/formations/src/groups/services"
+	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/dto"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 	"soli/formations/src/scenarios/utils"
+	appUtils "soli/formations/src/utils"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -153,10 +155,45 @@ func (b *scenarioControllerBase) rejectIfArchived(ctx *gin.Context, scenario *mo
 	return true
 }
 
+// mayWriteLabsIn applies paymentServices.CanAuthorLabs to the caller for a new
+// lab of orgID: every route that writes one (create, import, upload,
+// duplicate) asks it before writing. It answers the request itself, 403 with
+// reason plan_lacks_lab_authoring, when it returns false.
+func (b *scenarioControllerBase) mayWriteLabsIn(ctx *gin.Context, orgID *uuid.UUID) bool {
+	if paymentServices.CanAuthorLabs(b.db, ctx.GetString("userId"), ctx.GetStringSlice("userRoles"), orgID) {
+		return true
+	}
+	respondLabWritingRefused(ctx)
+	return false
+}
+
+// respondManageRefused answers 403 for a scenario the caller may not edit:
+// the plan's refusal when only the plan stands in the way, message otherwise.
+func (b *scenarioControllerBase) respondManageRefused(ctx *gin.Context, scenario *models.Scenario, message string) {
+	if scenario != nil && scenarioHooks.RefusedForThePlan(b.db, scenario, ctx.GetString("userId")) {
+		respondLabWritingRefused(ctx)
+		return
+	}
+	errors.Respond(ctx, http.StatusForbidden, message)
+}
+
+// respondLabWritingRefused is the 403 of a lab write the plan refuses, with
+// its reason code beside the message.
+func respondLabWritingRefused(ctx *gin.Context) {
+	ctx.JSON(http.StatusForbidden, gin.H{
+		"error_code":    http.StatusForbidden,
+		"error_message": "Your plan does not include writing labs",
+		"reason":        paymentServices.LabAuthoringDeniedReason,
+	})
+}
+
 // importUploadedArchive imports the scenario archive sent in the "file" form
 // field under the given owner, optionally assigning it to a group, and answers
 // the request. The caller has already run its authorization gate.
 func (b *scenarioControllerBase) importUploadedArchive(ctx *gin.Context, orgID *uuid.UUID, assignToGroup *uuid.UUID) {
+	if !b.mayWriteLabsIn(ctx, orgID) {
+		return
+	}
 	userID := ctx.GetString("userId")
 
 	file, err := ctx.FormFile("file")
@@ -261,13 +298,17 @@ func (b *scenarioControllerBase) importUploadedArchive(ctx *gin.Context, orgID *
 		return
 	}
 
-	respondScenario(ctx, http.StatusOK, &loaded)
+	b.respondScenario(ctx, http.StatusOK, &loaded)
 }
 
-// respondScenario writes scenario as the API's ScenarioOutput, or a 500 when
-// it cannot: a scenario rendered without its machine would show it empty.
-func respondScenario(ctx *gin.Context, status int, scenario *models.Scenario) {
+// respondScenario writes scenario as the API's ScenarioOutput, its tags drawn
+// in the request's language, or a 500 when it cannot: a scenario rendered
+// without its machine would show it empty.
+func (b *scenarioControllerBase) respondScenario(ctx *gin.Context, status int, scenario *models.Scenario) {
 	out, err := scenarioRegistration.ScenarioToOutput(scenario)
+	if err == nil {
+		err = scenarioRegistration.FillScenarioTags(b.db, appUtils.RequestLocale(ctx), &out)
+	}
 	if err != nil {
 		slog.Error("cannot render scenario", "scenario_id", scenario.ID, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to load scenario")
@@ -347,6 +388,9 @@ func bindSeedScenarioInput(ctx *gin.Context) (dto.SeedScenarioInput, bool) {
 // the given owner, optionally assigning it to a group, and answers the
 // request. The caller has already run its authorization gate.
 func (b *scenarioControllerBase) importScenarioJSON(ctx *gin.Context, orgID *uuid.UUID, assignToGroup *uuid.UUID) {
+	if !b.mayWriteLabsIn(ctx, orgID) {
+		return
+	}
 	input, ok := bindSeedScenarioInput(ctx)
 	if !ok {
 		return
@@ -372,7 +416,7 @@ func (b *scenarioControllerBase) importScenarioJSON(ctx *gin.Context, orgID *uui
 	if isUpdate {
 		statusCode = http.StatusOK
 	}
-	respondScenario(ctx, statusCode, scenario)
+	b.respondScenario(ctx, statusCode, scenario)
 }
 
 // mayImportOver refuses an import into an organization that would replace a

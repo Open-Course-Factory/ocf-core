@@ -33,6 +33,7 @@ type testVerifyFixture struct {
 // given streams, recording each request body.
 func newTestVerifyFixture(t *testing.T, db *gorm.DB, owner string, isPreview bool, exitCode int, stdout, stderr string) testVerifyFixture {
 	t.Helper()
+	grantLabAuthoring(t, db, testVerifyAuthor)
 
 	scenario := models.Scenario{
 		Name: "test-verify", Title: "Test verify", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}),

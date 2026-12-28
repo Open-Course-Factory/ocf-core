@@ -191,6 +191,7 @@ func AutoMigrateAll(db *gorm.DB) {
 		log.Printf("[MACHINE-TEMPLATE-MIGRATION] mark existing templates lab-owned: %v", err)
 	}
 	migrate(db, &scenarioModels.MachineTemplateCategory{}) // before the templates that point at it
+	migrate(db, &scenarioModels.LabTag{})
 	migrate(db, &scenarioModels.MachineTemplate{})
 	migrate(db, &scenarioModels.TemplateBuild{})
 	migrate(db, &scenarioModels.MachineTemplateBoot{})
@@ -338,6 +339,11 @@ func AutoMigrateAll(db *gorm.DB) {
 	if err := SeedMachineTemplateCategories(db); err != nil {
 		log.Printf("[MACHINE-TEMPLATE-CATEGORIES] seed the default categories: %v", err)
 	}
+	// Without them a lab can carry no tag, and an import naming one is
+	// refused; startup goes on.
+	if err := SeedLabTags(db); err != nil {
+		log.Printf("[LAB-TAGS] seed the default tags: %v", err)
+	}
 
 	// Give the public plans the names the offer uses. Runs BEFORE the two routines
 	// below: EnsureFreePlanExists keys on the current name and would otherwise
@@ -362,6 +368,9 @@ func AutoMigrateAll(db *gorm.DB) {
 
 	// #700: mark the admin assignments that already exist as paid directly.
 	BackfillPaidDirectly(db)
+
+	// #710: every plan but the free one keeps writing labs.
+	BackfillLabAuthoring(db)
 
 	// Enforce "one active subscription per organization" on existing data.
 	// Runs BEFORE ensureOrganizationsHaveTrialPlan so the latter sees a
@@ -838,6 +847,40 @@ func BackfillPaidDirectly(db *gorm.DB) {
 	}
 	if res.RowsAffected > 0 {
 		log.Printf("[MIGRATION] marked %d admin-assigned subscription(s) paid directly", res.RowsAffected)
+	}
+}
+
+// BackfillLabAuthoring gives LabAuthoringEnabled to every plan but the
+// default free one and the bulk-purchasable seats (#710): the flag arrives
+// off, and every plan sold before it wrote labs. Contract plans cost nothing
+// on the platform and keep it, so the rule is never the price. A learner on a
+// seat their trainer bought gets no editor by a migration; an administrator
+// switches a seat plan on by hand if wanted.
+//
+// Seeds ONCE, like BackfillBulkPurchasableFromGroupManagement: any plan already
+// marked proves the seeding happened, so a plan an administrator switched off
+// stays off after a restart. Runs after MarkDefaultFreePlan, which names the
+// plan to leave out.
+func BackfillLabAuthoring(db *gorm.DB) {
+	var alreadyMarked int64
+	if err := db.Model(&paymentModels.SubscriptionPlan{}).
+		Where("lab_authoring_enabled = ?", true).Count(&alreadyMarked).Error; err != nil {
+		log.Printf("[MIGRATION] BackfillLabAuthoring probe failed: %v", err)
+		return
+	}
+	if alreadyMarked > 0 {
+		return
+	}
+
+	res := db.Model(&paymentModels.SubscriptionPlan{}).
+		Where("is_default_free = ? AND bulk_purchasable = ?", false, false).
+		Update("lab_authoring_enabled", true)
+	if res.Error != nil {
+		log.Printf("[MIGRATION] BackfillLabAuthoring failed: %v", res.Error)
+		return
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("[MIGRATION] gave lab authoring to %d plan(s)", res.RowsAffected)
 	}
 }
 

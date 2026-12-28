@@ -30,6 +30,8 @@ func TestGroupCreateScenario_AppOutsideThePlatformList_Refused(t *testing.T) {
 	orgID := createTestOrg(t, db, "org-owner-machine-apps")
 	groupID := createTestGroupInOrg(t, db, orgID, "org-owner-machine-apps")
 	addGroupMember(t, db, groupID, managerID, groupModels.GroupMemberRoleManager)
+	addOrgMember(t, db, orgID, managerID, orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, managerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, managerID, []string{"Member"})
 
 	w := sendJSON(t, router, http.MethodPost, "/groups/"+groupID.String()+"/scenarios", map[string]any{
@@ -48,6 +50,7 @@ func TestOrgCreateScenario_AppsNotAJSONList_Refused(t *testing.T) {
 	ownerID := "org-owner-machine-apps-2"
 	orgID := createTestOrg(t, db, ownerID)
 	addOrgMember(t, db, orgID, ownerID, orgModels.OrgRoleOwner)
+	grantLabAuthoring(t, db, ownerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, ownerID, []string{"Member"})
 
 	for _, field := range []map[string]any{{"machine_apps": "nvim"}, {"machine": "bogus"}, {"machine_display": "fullscreen"}} {

@@ -2659,6 +2659,18 @@ func (s *ScenarioSessionService) SubmitFlag(sessionID uuid.UUID, submittedFlag s
 	return response, nil
 }
 
+// runTranslations are the translations of the labs of runs into the
+// languages they are played in, so a run is listed in its own language.
+func runTranslations(db *gorm.DB, runs []models.ScenarioSession) (ScenarioTranslations, error) {
+	scenarioIDs := make([]uuid.UUID, 0, len(runs))
+	locales := make([]string, 0, len(runs))
+	for _, run := range runs {
+		scenarioIDs = append(scenarioIDs, run.ScenarioID)
+		locales = append(locales, run.Locale)
+	}
+	return LoadScenarioTranslations(db, scenarioIDs, locales)
+}
+
 // GetMySessions returns all scenario sessions for the authenticated user.
 func (s *ScenarioSessionService) GetMySessions(userID string) ([]dto.MySessionResponse, error) {
 	var sessions []models.ScenarioSession
@@ -2684,6 +2696,10 @@ func (s *ScenarioSessionService) GetMySessions(userID string) ([]dto.MySessionRe
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve exam attempts: %w", err)
 	}
+	translations, err := runTranslations(s.db, sessions)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the labs' translations: %w", err)
+	}
 
 	result := make([]dto.MySessionResponse, 0, len(sessions))
 	for _, session := range sessions {
@@ -2700,7 +2716,7 @@ func (s *ScenarioSessionService) GetMySessions(userID string) ([]dto.MySessionRe
 		resp := dto.MySessionResponse{
 			ID:                session.ID,
 			ScenarioID:        session.ScenarioID,
-			ScenarioTitle:     session.Scenario.Title,
+			ScenarioTitle:     translations.Text(session.Scenario, session.Locale).Title,
 			TrainerID:         session.TrainerID,
 			Status:            session.Status,
 			ProvisioningPhase: session.ProvisioningPhase,

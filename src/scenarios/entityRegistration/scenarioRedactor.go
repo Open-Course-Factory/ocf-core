@@ -51,7 +51,7 @@ func settleCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 		return nil
 	}
 	scenario, _ := scenarioFromOutput(db, &output)
-	canManage, err := scenarioHooks.CanManageScenario(db, groupServices.NewGroupService(db), scenario, c.GetString("userId"))
+	canManage, err := scenarioHooks.CanManageScenarioUsing(db, scenario, c.GetString("userId"), requestLabAuthoring(c))
 	if err != nil {
 		return fmt.Errorf("scenarioRedactor: check manage permission: %w", err)
 	}
@@ -62,6 +62,20 @@ func settleCanManage(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 
 // scenarioFromOutput builds a thin Scenario for the manage check from the
 // scope fields the DTO already carries — no DB round-trip needed.
+// labAuthoringKey holds the request's scenarioHooks.LabAuthoringByOrg: the
+// redactor runs once per row of a list, the plan is resolved once per
+// organization of it.
+const labAuthoringKey = "scenarioRedactor.labAuthoring"
+
+func requestLabAuthoring(c *gin.Context) scenarioHooks.LabAuthoringByOrg {
+	if plans, ok := c.Get(labAuthoringKey); ok {
+		return plans.(scenarioHooks.LabAuthoringByOrg)
+	}
+	plans := scenarioHooks.LabAuthoringByOrg{}
+	c.Set(labAuthoringKey, plans)
+	return plans
+}
+
 func scenarioFromOutput(_ *gorm.DB, output *dto.ScenarioOutput) (*models.Scenario, error) {
 	scenario := &models.Scenario{}
 	scenario.ID = output.ID

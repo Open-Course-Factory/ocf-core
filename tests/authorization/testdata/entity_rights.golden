@@ -345,6 +345,46 @@ route GET /lab-preparations login
 route GET /lab-preparations/:id login
 swagger GET /lab-preparations bearer
 swagger GET /lab-preparations/{id} bearer
+== LabTag
+casbin admin /api/v1/lab-tags (GET|POST|PATCH|DELETE)
+casbin admin /api/v1/lab-tags/:id (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/lab-tags (GET|POST|PATCH|DELETE)
+casbin administrator /api/v1/lab-tags/:id (GET|POST|PATCH|DELETE)
+casbin member /api/v1/lab-tags (GET)
+casbin member /api/v1/lab-tags/:id (GET)
+casbin premium_student /api/v1/lab-tags (GET)
+casbin premium_student /api/v1/lab-tags/:id (GET)
+casbin student /api/v1/lab-tags (GET)
+casbin student /api/v1/lab-tags/:id (GET)
+casbin supervisor /api/v1/lab-tags (GET)
+casbin supervisor /api/v1/lab-tags/:id (GET)
+casbin teacher /api/v1/lab-tags (GET)
+casbin teacher /api/v1/lab-tags/:id (GET)
+casbin trainer /api/v1/lab-tags (GET)
+casbin trainer /api/v1/lab-tags/:id (GET)
+casbin user /api/v1/lab-tags (GET)
+casbin user /api/v1/lab-tags/:id (GET)
+hook before_archive LabTagRuleHook
+hook before_create LabTagRuleHook
+hook before_create lab_tag_save
+hook before_delete LabTagRuleHook
+hook before_delete lab_tag_delete
+hook before_unarchive LabTagRuleHook
+hook before_update LabTagRuleHook
+hook before_update lab_tag_save
+page create={"type":"admin_only","description":"Platform administrators only"} read={"type":"public","description":"Any logged-in user"} update={"type":"admin_only","description":"Platform administrators only"} delete={"type":"admin_only","description":"Platform administrators only"}
+read-scope rule:{"type":"public","description":"Any logged-in user"}
+redactor none
+route DELETE /lab-tags/:id login
+route GET /lab-tags login
+route GET /lab-tags/:id login
+route PATCH /lab-tags/:id login
+route POST /lab-tags login
+swagger DELETE /lab-tags/{id} bearer
+swagger GET /lab-tags bearer
+swagger GET /lab-tags/{id} bearer
+swagger PATCH /lab-tags/{id} bearer
+swagger POST /lab-tags bearer
 == LocalMachineRelay
 casbin admin /api/v1/local-machine-relays (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/local-machine-relays/:id (GET|POST|PATCH|DELETE)
@@ -741,10 +781,12 @@ casbin trainer /api/v1/scenarios (GET|PATCH|DELETE)
 casbin trainer /api/v1/scenarios/:id (GET|PATCH|DELETE)
 casbin user /api/v1/scenarios (GET|PATCH|DELETE)
 casbin user /api/v1/scenarios/:id (GET|PATCH|DELETE)
+computed declared
 hook after_delete scenario_delete_cleanup
 hook before_archive scenario_archive_authorization
 hook before_create scenario_authorization
 hook before_create scenario_machine
+hook before_create scenario_tags
 hook before_delete scenario_authorization
 hook before_unarchive scenario_archive_authorization
 hook before_update lab_machine_policy
@@ -752,6 +794,7 @@ hook before_update lab_needs_desktop
 hook before_update scenario_authorization
 hook before_update scenario_machine
 hook before_update scenario_machine_template
+hook before_update scenario_tags
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope
 redactor soli/formations/src/scenarios/entityRegistration.scenarioRedactor
@@ -788,6 +831,7 @@ casbin trainer /api/v1/scenario-assignments (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/scenario-assignments/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-assignments (GET|POST|PATCH|DELETE)
 casbin user /api/v1/scenario-assignments/:id (GET|POST|PATCH|DELETE)
+computed declared
 hook after_delete scenario_assignment_authorization
 hook before_create group_archived_ScenarioAssignment
 hook before_create scenario_assignment_archived

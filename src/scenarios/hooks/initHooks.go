@@ -22,6 +22,10 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario assignment authorization hook registered")
 	}
 
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewScenarioTagsHook(db)); err != nil {
+		log.Printf("Failed to register scenario tags hook: %v", err)
+	}
+
 	// Hook for gating scenario PATCH/DELETE on manageable scenarios
 	archivedHook := NewScenarioAssignmentArchivedHook(db)
 	if err := hooks.GlobalHookRegistry.RegisterHook(archivedHook); err != nil {
@@ -112,7 +116,7 @@ func InitScenarioHooks(db *gorm.DB) {
 		log.Println("Scenario machine template hook registered")
 	}
 
-	for _, hook := range slices.Concat(NewMachineTemplateHooks(db), []hooks.Hook{NewScenarioImageRecipeHook(db)}, NewMachineTemplateCategoryHooks(db)) {
+	for _, hook := range slices.Concat(NewMachineTemplateHooks(db), []hooks.Hook{NewScenarioImageRecipeHook(db)}, NewMachineTemplateCategoryHooks(db), NewLabTagHooks(db)) {
 		if err := hooks.GlobalHookRegistry.RegisterHook(hook); err != nil {
 			log.Printf("Failed to register %s hook: %v", hook.GetName(), err)
 		}

@@ -59,6 +59,7 @@ func TestScenarioHealthForOne_ManagerSeesFindings_OthersAreRefused(t *testing.T)
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "health-org-owner")
 	addOrgMember(t, db, orgID, "health-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "health-manager")
 	// One step without a verify script: a warning finding.
 	scenario := createPlatformScenario(t, db, "health-one", "health-author", &orgID)
 
@@ -89,6 +90,7 @@ func TestScenarioHealthForOne_HealthyScenario_HasEmptyFindings(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "healthy-org-owner")
 	addOrgMember(t, db, orgID, "healthy-manager", orgModels.OrgRoleManager)
+	grantLabAuthoring(t, db, "healthy-manager")
 	scenario := createPlatformScenario(t, db, "healthy-one", "healthy-author", &orgID)
 	require.NoError(t, db.Exec("UPDATE scenario_steps SET verify_script = 'exit 0' WHERE scenario_id = ?", scenario.ID).Error)
 

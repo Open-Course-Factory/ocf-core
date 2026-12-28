@@ -25,7 +25,8 @@ import (
 )
 
 // launchCheckFixture is a lab run fixture whose lab belongs to an
-// organization, written by a trainer who manages the class the learner is in.
+// organization, written by a trainer, on a plan that writes labs, who manages
+// the class the learner is in.
 type launchCheckFixture struct {
 	labRunFixture
 	trainer string
@@ -38,6 +39,7 @@ func newLaunchCheckFixture(t *testing.T) launchCheckFixture {
 	f := launchCheckFixture{labRunFixture: newLabRunFixture(t, true), trainer: "trainer-" + uuid.NewString()[:8]}
 	f.orgID = createTestOrg(t, f.db, "org-owner")
 	addOrgMember(t, f.db, f.orgID, f.trainer, "teacher")
+	grantLabAuthoring(t, f.db, f.trainer)
 	addOrgMember(t, f.db, f.orgID, f.learner, "member")
 	f.groupID = createTestGroupInOrg(t, f.db, f.orgID, f.trainer)
 	addGroupMember(t, f.db, f.groupID, f.learner, "member")
@@ -247,6 +249,7 @@ func TestLaunchCheck_OrganizationManager_ChecksItsMembersOnly(t *testing.T) {
 	f := newLaunchCheckFixture(t)
 	manager := "org-manager-" + uuid.NewString()[:8]
 	addOrgMember(t, f.db, f.orgID, manager, "manager")
+	grantLabAuthoring(t, f.db, manager)
 	member := "classless-" + uuid.NewString()[:8]
 	addOrgMember(t, f.db, f.orgID, member, "member")
 

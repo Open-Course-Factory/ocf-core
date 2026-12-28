@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	groupModels "soli/formations/src/groups/models"
+	"soli/formations/src/scenarios/dto"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -99,6 +100,8 @@ type TeacherGroupAssignment struct {
 	ScenarioTitle string     `json:"scenario_title"`
 	StartDate     *time.Time `json:"start_date,omitempty"`
 	Deadline      *time.Time `json:"deadline,omitempty"`
+	// Tags are the lab's tags, drawn in the trainer's language.
+	Tags []dto.LabTagRef `json:"tags"`
 	// StartedCount / CompletedCount count DISTINCT active APPRENANTS, not
 	// sessions and not staff: a teacher walking through their own scenario is
 	// preparation, not class progress (#480).
@@ -280,6 +283,7 @@ func buildAssignmentItems(assignments []groupAssignmentRow, progress []scenarioP
 			AssignmentID:   assignment.AssignmentID,
 			ScenarioID:     assignment.ScenarioID,
 			ScenarioTitle:  assignment.ScenarioTitle,
+			Tags:           assignment.Tags,
 			StartDate:      assignment.StartDate,
 			Deadline:       assignment.Deadline,
 			StartedCount:        done.StartedCount,
@@ -432,6 +436,9 @@ type groupAssignmentRow struct {
 	Deadline      *time.Time
 	StepGate      *int
 	CourseName    string
+	TagKeys       []string `gorm:"serializer:json"`
+	// Tags are TagKeys drawn in the service's language.
+	Tags []dto.LabTagRef `gorm:"-"`
 }
 
 // activeAssignmentsByGroup loads the active group-scoped assignments of every
@@ -447,7 +454,7 @@ func (s *TeacherDashboardService) activeAssignmentsByGroup(groupIDs []uuid.UUID)
 	}
 	var rows []groupAssignmentRow
 	err := s.db.Table("scenario_assignments sa").
-		Select("sa.group_id as group_id, sa.id as assignment_id, sa.scenario_id as scenario_id, sc.title as scenario_title, sa.start_date as start_date, sa.deadline as deadline, sa.step_gate as step_gate, sa.course_name as course_name").
+		Select("sa.group_id as group_id, sa.id as assignment_id, sa.scenario_id as scenario_id, sc.title as scenario_title, sa.start_date as start_date, sa.deadline as deadline, sa.step_gate as step_gate, sa.course_name as course_name, sc.tag_keys as tag_keys").
 		Joins("LEFT JOIN scenarios sc ON sc.id = sa.scenario_id AND sc.deleted_at IS NULL").
 		Where("sa.group_id IN ? AND sa.is_active = ? AND sa.deleted_at IS NULL", groupIDs, true).
 		Order("(sa.deadline IS NULL), sa.deadline ASC, sc.title ASC").
@@ -455,8 +462,18 @@ func (s *TeacherDashboardService) activeAssignmentsByGroup(groupIDs []uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
+	translations, err := s.labTranslations(assignedScenarioIDs(rows))
+	if err != nil {
+		return nil, err
+	}
+	tags, err := LoadLabTagIndex(s.db)
+	if err != nil {
+		return nil, err
+	}
 	byGroup := make(map[uuid.UUID][]groupAssignmentRow, len(groupIDs))
 	for _, row := range rows {
+		row.ScenarioTitle = translations.Title(row.ScenarioID, row.ScenarioTitle, s.locale)
+		row.Tags = tags.Refs(row.TagKeys, s.locale)
 		byGroup[row.GroupID] = append(byGroup[row.GroupID], row)
 	}
 	return byGroup, nil

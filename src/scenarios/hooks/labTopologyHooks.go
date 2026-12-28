@@ -68,12 +68,8 @@ func (g labPartGuard) authorizeManager(ctx *hooks.HookContext, labID uuid.UUID) 
 	if ctx.IsAdmin() {
 		return lab, nil
 	}
-	allowed, err := CanManageScenario(g.db, g.groupService, lab, ctx.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("permission check failed: %w", err)
-	}
-	if !allowed {
-		return nil, entityErrors.NewForbiddenError("Only the lab's authors change its network")
+	if err := refuseUnlessManagesScenario(g.db, lab, ctx.UserID, entityErrors.NewForbiddenError("Only the lab's authors change its network")); err != nil {
+		return nil, err
 	}
 	return lab, nil
 }

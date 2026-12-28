@@ -56,6 +56,7 @@ func buildTeacherAuthoringFixture(t *testing.T, db *gorm.DB) teacherAuthoringFix
 	addOrgMember(t, db, f.org, "ta-teacher-a", orgRoleTeacher)
 	addOrgMember(t, db, f.org, "ta-teacher-b", orgRoleTeacher)
 	addOrgMember(t, db, f.org, "ta-student", orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, "ta-owner", "ta-manager", "ta-teacher-a", "ta-teacher-b")
 	f.class = createTestGroupInOrg(t, db, f.org, "ta-teacher-a")
 	addGroupMember(t, db, f.class, "ta-teacher-a", groupModels.GroupMemberRoleOwner)
 	addGroupMember(t, db, f.class, "ta-student", groupModels.GroupMemberRoleMember)

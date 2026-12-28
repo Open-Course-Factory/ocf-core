@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -151,6 +152,23 @@ type TeacherDashboardService struct {
 	sessionRepo     *repositories.ScenarioSessionRepository
 	terminalService ttServices.TerminalTrainerService
 	sessionService  *ScenarioSessionService
+	// locale is the language the labs it lists are titled in (InLocale); ""
+	// keeps their own titles.
+	locale string
+}
+
+// InLocale is the service listing labs with their title in locale, where a
+// translation has one.
+func (s *TeacherDashboardService) InLocale(locale string) *TeacherDashboardService {
+	localised := *s
+	localised.locale = locale
+	return &localised
+}
+
+// labTranslations are the translations of scenarioIDs into the locale the
+// service lists labs in.
+func (s *TeacherDashboardService) labTranslations(scenarioIDs []uuid.UUID) (ScenarioTranslations, error) {
+	return LoadScenarioTranslations(s.db, scenarioIDs, []string{s.locale})
 }
 
 // NewTeacherDashboardService creates a new teacher dashboard service
@@ -1111,8 +1129,39 @@ func (s *TeacherDashboardService) GetSessionDetails(groupID uuid.UUID, sessionID
 	userMap := fetchUserMap(userIDs)
 
 	details := assembleBulkSessionDetails(sessionIDs, sessions, graph, tracking, userMap)
+	if err := s.titleInRunLanguage(details, sessions, graph); err != nil {
+		return nil, err
+	}
 	s.attachRunMachines(details)
 	return details, nil
+}
+
+// titleInRunLanguage titles each detail's lab and steps in the language its
+// run is played in, as the learner read them.
+func (s *TeacherDashboardService) titleInRunLanguage(details []*SessionDetailResponse, runs []models.ScenarioSession, graph *scenarioGraph) error {
+	runLocale := make(map[uuid.UUID]string, len(runs))
+	locales := make([]string, 0, len(runs))
+	for _, run := range runs {
+		runLocale[run.ID] = run.Locale
+		locales = append(locales, run.Locale)
+	}
+	labs, err := LoadScenarioTranslations(s.db, slices.Collect(maps.Keys(graph.byID)), locales)
+	if err != nil {
+		return fmt.Errorf("failed to read the labs' translations: %w", err)
+	}
+	steps, err := LoadStepTranslations(s.db, graph.stepIDs(), locales)
+	if err != nil {
+		return fmt.Errorf("failed to read the steps' translations: %w", err)
+	}
+	for _, detail := range details {
+		locale := runLocale[detail.SessionID]
+		detail.ScenarioTitle = labs.Title(detail.ScenarioID, detail.ScenarioTitle, locale)
+		for i := range detail.Steps {
+			step := graph.stepByOrder[detail.ScenarioID][detail.Steps[i].StepOrder]
+			detail.Steps[i].StepTitle = steps.Text(step, locale).Title
+		}
+	}
+	return nil
 }
 
 // attachRunMachines lists each lab run's machines on its detail. They are
@@ -1215,6 +1264,17 @@ func (s *TeacherDashboardService) verifyGroupAccessForBulkDetails(groupID uuid.U
 // scenarioGraph holds all scenario-keyed data needed to render session details:
 // the scenarios themselves, their steps (in both per-order map and full-list
 // views), and quiz questions for any quiz steps.
+// stepIDs are the IDs of every step of the graph's scenarios.
+func (g *scenarioGraph) stepIDs() []uuid.UUID {
+	var ids []uuid.UUID
+	for _, steps := range g.stepsByScenario {
+		for _, step := range steps {
+			ids = append(ids, step.ID)
+		}
+	}
+	return ids
+}
+
 type scenarioGraph struct {
 	byID                  map[uuid.UUID]models.Scenario
 	stepByOrder           map[uuid.UUID]map[int]models.ScenarioStep // [scenario_id][order]

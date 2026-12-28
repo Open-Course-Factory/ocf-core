@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	groupModels "soli/formations/src/groups/models"
+	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/scenarios/models"
 )
 
@@ -29,6 +30,9 @@ func TestGetAvailableScenarios_CanManage_TeacherTrueLearnerFalse(t *testing.T) {
 	scenario := models.Scenario{Name: "can-manage", Title: "Can Manage", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "debian"}),
 		CreatedByID: teacher, OrganizationID: &orgID}
 	require.NoError(t, db.Create(&scenario).Error)
+	// Writing labs in the organization takes a member there on a plan that writes labs.
+	addOrgMember(t, db, orgID, teacher, orgModels.OrgRoleMember)
+	grantLabAuthoring(t, db, teacher)
 
 	class := groupModels.ClassGroup{Name: "can-manage-class", DisplayName: "Class",
 		OwnerUserID: "can-manage-org-owner", OrganizationID: &orgID}

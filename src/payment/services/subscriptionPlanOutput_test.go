@@ -51,6 +51,7 @@ func fullyPopulatedPlan() *models.SubscriptionPlan {
 		RequiredRole:    "trainer",
 
 		GroupManagementEnabled:    true,
+		LabAuthoringEnabled:       true,
 		BulkPurchasable:           true,
 		SeatUnit:                  models.SeatUnitLearnerDay,
 		IsDefaultFree:             true,
