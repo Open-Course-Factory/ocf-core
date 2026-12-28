@@ -91,6 +91,21 @@ func TestLabRunLocalPolicy_ALabBeyondTheBrowserCannotBeSetToIt(t *testing.T) {
 	assert.NoError(t, f.setLabMachinePolicy(t, models.ScenarioMachineIncus))
 }
 
+func TestLabRunLocalPolicy_ALabBeyondTheBrowserCannotBeSetToByAccount(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	r := f.as(t, f.author)
+	for order := 1; order <= terminalModels.BrowserCapabilities().MaxMachines; order++ {
+		code, body := f.addMachine(t, r, fmt.Sprintf("client%d", order), order)
+		require.Equal(t, http.StatusCreated, code, body)
+	}
+
+	err := f.setLabMachinePolicy(t, models.ScenarioMachineByAccount)
+
+	var refusal *entityErrors.EntityError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, models.LocalLabRunOverLimits, refusal.Details["reason_key"])
+}
+
 // A Local lab takes no machine on a distribution the browser does not boot,
 // and a lab with one cannot be set to the browser.
 func TestLabRunLocalPolicy_NoMachineOnAnotherDistribution(t *testing.T) {
@@ -211,6 +226,22 @@ func TestLabRunLocalPolicy_TemplateEditToAVirtualMachine_Refused(t *testing.T) {
 
 // A file is held to the rule too: a Local lab with more machines than the
 // browser holds is refused, and nothing of it is written.
+func TestLabRunLocalPolicy_ByAccountTemplateEditToAVirtualMachine_Refused(t *testing.T) {
+	f := newLabTopologyFixture(t, true)
+	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineByAccount).Error)
+	templateID := labTemplateID(t, f.db, f.lab.ID)
+	r := machineTemplateRouter(t, f.db, "admin-1", []string{"administrator"})
+
+	w := callTemplates(t, r, http.MethodPatch, "/machine-templates/"+templateID.String(),
+		map[string]any{"instance_kind": models.InstanceKindVM, "mode": "all"})
+
+	var answer map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assertRefusedByTheBrowser(t, answer, models.LocalLabRunNeedsServer, nil)
+	assert.NotEqual(t, models.InstanceKindVM, reloadTemplate(t, f.db, templateID).InstanceKind)
+}
+
 func TestLabRunLocalPolicy_ImportBeyondTheBrowser_Refused(t *testing.T) {
 	db := freshTestDB(t)
 	enableNetworkLabs(t, db)
@@ -230,6 +261,24 @@ func TestLabRunLocalPolicy_ImportBeyondTheBrowser_Refused(t *testing.T) {
 
 // The lab PATCH that edits a Local lab's own machine is held to the rule too:
 // its machine cannot move to a distribution the browser does not boot.
+func TestLabRunLocalPolicy_ByAccountImportBeyondTheBrowser_Refused(t *testing.T) {
+	db := freshTestDB(t)
+	enableNetworkLabs(t, db)
+	input := networkLabInput()
+	byAccount := models.ScenarioMachineByAccount
+	input.Machine = &byAccount
+	for order := len(input.Topology.Machines); order <= terminalModels.BrowserCapabilities().MaxMachines; order++ {
+		input.Topology.Machines = append(input.Topology.Machines, dto.SeedLabMachineInput{Name: fmt.Sprintf("pc%d", order), Order: order, Template: "public-router"})
+	}
+
+	_, _, err := services.NewScenarioSeedService(db).SeedScenario(input, "admin-1", administrator, nil)
+
+	var contentErr *services.ScenarioContentError
+	require.ErrorAs(t, err, &contentErr)
+	assert.Contains(t, err.Error(), "set it to run in containers first")
+	assert.Zero(t, countLabRows(t, db, &models.Scenario{}), "nothing of the file is written")
+}
+
 func TestLabRunLocalPolicy_LabPatchOfItsMachineToAnotherDistribution_Refused(t *testing.T) {
 	f := newLabTopologyFixture(t, true)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).Update("machine", models.ScenarioMachineLocal).Error)

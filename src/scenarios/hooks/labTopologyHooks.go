@@ -97,7 +97,8 @@ func refuseLocalLabRun(machine string, network models.LabNetwork) error {
 	return refusal
 }
 
-// labMachinePolicyHook refuses setting a lab run to run in the browser.
+// labMachinePolicyHook refuses setting a lab to run in the browser (Local or
+// By account) when the browser cannot run its network.
 type labMachinePolicyHook struct {
 	labPartGuard
 	hooks.BaseHook
@@ -109,7 +110,7 @@ func (h *labMachinePolicyHook) Execute(ctx *hooks.HookContext) error {
 		return nil
 	}
 	machine, _ := updates["machine"].(string)
-	if machine != models.ScenarioMachineLocal {
+	if !models.MachineMayRunLocally(machine) {
 		return nil
 	}
 	lab, ok := ctx.OldEntity.(*models.Scenario)
@@ -251,7 +252,8 @@ func networkEditError(problem models.NetworkProblem, editedID uuid.UUID) error {
 // RequireLabNetworksSoundAfter refuses a change the labs' networks would not
 // survive: a machine moved to a template, or a template edited, without the
 // ports their cables plug into (models.NetworkProblems, 409), or into one a
-// Local lab's browser run cannot hold (RequireBrowserRunsLabsAfter). The rule
+// browser run of the lab (Local or By account) cannot hold
+// (RequireBrowserRunsLabsAfter). The rule
 // of a machine's own template change, for the lab PATCH and the template edit.
 // Each lab is judged under its Machine policy as given: a lab PATCH passes the
 // one it sets.
@@ -264,8 +266,8 @@ func RequireLabNetworksSoundAfter(db *gorm.DB, labs []models.Scenario, change fu
 	})
 }
 
-// RequireBrowserRunsLabsAfter refuses a change after which a Local lab's
-// browser run could not hold its network (refuseLocalLabRun): an edit of a
+// RequireBrowserRunsLabsAfter refuses a change after which a browser run of a
+// lab (Local or By account) could not hold its network (refuseLocalLabRun): an edit of a
 // template that keeps its ports.
 func RequireBrowserRunsLabsAfter(db *gorm.DB, labs []models.Scenario, change func(models.LabNetwork) models.LabNetwork) error {
 	return eachLabAfter(db, labs, change, refuseLocalLabRun)

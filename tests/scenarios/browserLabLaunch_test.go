@@ -307,6 +307,22 @@ func TestLocalLabRunProblem_AMachineOnAnotherDistribution(t *testing.T) {
 	assert.Empty(t, problem)
 }
 
+// A By account lab runs in the browser for the plans that make it their
+// default (browser_only included): it is held to the same limits, in the
+// same words, as a Local one.
+func TestLocalLabRunProblem_ByAccountLabBeyondTheBrowser_RefusedLikeALocalOne(t *testing.T) {
+	network := models.LabNetwork{Machines: []models.ScenarioMachine{
+		{MachineTemplate: &models.MachineTemplate{OsType: "deb"}},
+		{Name: "poste", Order: 1, MachineTemplate: &models.MachineTemplate{CompatibleInstanceTypes: []models.ScenarioInstanceType{{InstanceType: "alpine", OsType: "apk"}}}},
+	}}
+
+	reasonKey, problem := models.LocalLabRunProblem(models.ScenarioMachineByAccount, network)
+	localKey, localProblem := models.LocalLabRunProblem(models.ScenarioMachineLocal, network)
+	assert.Equal(t, models.LocalLabRunNoImage, reasonKey)
+	assert.Equal(t, localKey, reasonKey)
+	assert.Equal(t, localProblem, problem)
+}
+
 // makeRouterADesktop has the lab's other machine show a desktop offering htop,
 // with the platform's desktop on.
 func makeRouterADesktop(t *testing.T, f labRunFixture) {
