@@ -298,6 +298,23 @@ func TestRegisterOwnershipHooks_RuleHookRegistrationFails_RefusesToBoot(t *testi
 	assert.Panics(t, func() { ems.RegisterOwnershipHooks(nil) })
 }
 
+type squattingOwnershipHook struct{ accessThingBusinessHook }
+
+func (squattingOwnershipHook) GetName() string { return "AccessThingOwnershipHook" }
+
+// The same holds for an ownership hook: without it, any member writes any row.
+func TestRegisterOwnershipHooks_OwnershipHookRegistrationFails_RefusesToBoot(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Roles:           entityManagementInterfaces.EntityRoles{Roles: map[string]string{access.RoleMember: "(GET|POST|PATCH|DELETE)"}},
+		OwnershipConfig: &access.OwnershipConfig{OwnerField: "Name", Operations: []string{"create", "update", "delete"}},
+	})
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(squattingOwnershipHook{}))
+
+	assert.Panics(t, func() { ems.RegisterOwnershipHooks(nil) })
+}
+
 // Archive and unarchive follow the update rule: when it admits every member,
 // a member reaches them and some Before hook must guard them, as for PATCH.
 func TestMemberWritesWithoutBeforeHook_ArchivableWithEveryMemberUpdate_ReportsArchiveActions(t *testing.T) {
