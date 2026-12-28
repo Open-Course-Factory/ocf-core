@@ -3,6 +3,8 @@ package dto
 import (
 	"time"
 
+	"soli/formations/src/auth/access"
+
 	"github.com/google/uuid"
 )
 
@@ -27,8 +29,11 @@ type EditLearningPathInput struct {
 }
 
 // LearningPathOutput is a path as its reader may follow it: ScenarioIDs holds
-// only the labs that still resolve for it (models.LabsOnPath).
+// only the labs that still resolve for it (models.LabsOnPath). Permissions
+// are the declared update and delete rules, which the front gates its edit
+// and delete actions on.
 type LearningPathOutput struct {
+	access.WithPermissions
 	ID             uuid.UUID   `json:"id"`
 	Title          string      `json:"title"`
 	Description    string      `json:"description"`

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/access"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	orgModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
@@ -120,6 +121,44 @@ func TestLearningPathAuthoring_TheAuthorOrAManagerEditsAndDeletes(t *testing.T) 
 	assert.True(t, saved.LockedOrder)
 
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, learningPathRouter(t, f.db, "school-manager", asMember), http.MethodDelete, at, nil).Code)
+}
+
+// Each read tells the caller whether they may edit and delete the path, from
+// the declared rules, so the front never copies them: its author and a manager
+// may, another teacher it is shared with may not.
+func TestLearningPathRead_PermissionsFollowTheDeclaredRules(t *testing.T) {
+	f := newSchoolFixture(t)
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.school,
+		CreatedByID: "school-teacher", SharedInOrg: true, ScenarioIDs: []uuid.UUID{f.lab.ID}})
+	type read struct {
+		Permissions access.RowPermissions `json:"permissions"`
+	}
+	for user, want := range map[string]access.RowPermissions{
+		"school-teacher": {Update: true, Delete: true},
+		"school-manager": {Update: true, Delete: true},
+		"other-teacher":  {},
+	} {
+		r := learningPathRouter(t, f.db, user, asMember)
+		w := callTemplates(t, r, http.MethodGet, "/learning-paths/"+path.ID.String(), nil)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var one read
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &one))
+		assert.Equal(t, want, one.Permissions, "GET one, %s", user)
+
+		w = callTemplates(t, r, http.MethodGet, "/learning-paths", nil)
+		var page struct {
+			Data []read `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &page))
+		require.Len(t, page.Data, 1, user)
+		assert.Equal(t, want, page.Data[0].Permissions, "list, %s", user)
+	}
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPost, "/learning-paths", f.path(f.lab.ID))
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created read
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+	assert.Equal(t, access.RowPermissions{Update: true, Delete: true}, created.Permissions, "the created path")
 }
 
 // The edit form always sends is_public: false. On a path holding a lab archived

@@ -19,7 +19,9 @@ import (
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
+	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
+	paymentModels "soli/formations/src/payment/models"
 	scenarioModels "soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
@@ -71,6 +73,11 @@ var rowPermissionsTables = map[string][]any{
 		&scenarioModels.MachineTemplateCategory{}, &scenarioModels.ScenarioInstanceType{},
 		&scenarioModels.Scenario{}, &scenarioModels.ScenarioMachine{}, &scenarioModels.ScenarioSession{},
 		&scenarioModels.TemplateBuild{}, &terminalModels.Terminal{},
+	},
+	"LearningPath": {
+		&orgModels.Organization{}, &orgModels.OrganizationMember{}, &groupModels.ClassGroup{}, &groupModels.GroupMember{},
+		&paymentModels.SubscriptionPlan{}, &paymentModels.UserSubscription{}, &paymentModels.OrganizationSubscription{},
+		&scenarioModels.Scenario{},
 	},
 }
 
