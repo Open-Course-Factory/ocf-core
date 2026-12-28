@@ -152,3 +152,21 @@ func TestLaunch_LockedPathRefusesTheNextLabUntilThePreviousIsCompleted(t *testin
 	w = f.launch(t)
 	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
+
+// A run already launched goes on: following a locked path after starting a
+// lab does not stop that run from moving to the servers.
+func TestContinueOnServers_ALockedPathDoesNotHoldARunAlreadyLaunched(t *testing.T) {
+	f := newBothRuntimesLab(t)
+	require.Equal(t, http.StatusOK, f.launch(t).Code)
+	run := f.learnersRun(t)
+	first := publicLab(t, f.db, "first-steps")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Linux basics", IsPublic: true, LockedOrder: true,
+		ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "Lab plan "+f.learner).
+		Update("learning_paths_enabled", true).Error)
+	followPath(t, f.db, f.learner, path.ID)
+
+	w := f.continueOnServers(t, f.learner, run)
+
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+}
