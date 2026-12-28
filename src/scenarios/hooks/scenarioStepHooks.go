@@ -36,8 +36,35 @@ import (
 // see CanSeeScenario for who may look at it. Admin bypass is handled by
 // callers via ctx.IsAdmin() (hooks) or access.IsAdmin(roles) (controllers).
 func CanManageScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenario *models.Scenario, userID string) (bool, error) {
-	verdict, err := manageVerdict(db, scenario, userID)
+	return CanManageScenarioUsing(db, scenario, userID, nil)
+}
+
+// CanManageScenarioUsing is CanManageScenario reading the plan half through
+// plans, which a page shares across its rows.
+func CanManageScenarioUsing(db *gorm.DB, scenario *models.Scenario, userID string, plans LabAuthoringByOrg) (bool, error) {
+	verdict, err := manageVerdict(db, scenario, userID, plans)
 	return verdict == managesIt, err
+}
+
+// LabAuthoringByOrg remembers paymentServices.CanAuthorLabs per organization
+// (uuid.Nil for none) for ONE user, so a page resolves the plan once per
+// organization rather than once per row. Keep one per request: a plan change
+// shows on the next. A nil one remembers nothing.
+type LabAuthoringByOrg map[uuid.UUID]bool
+
+func (plans LabAuthoringByOrg) canAuthorLabs(db *gorm.DB, userID string, orgID *uuid.UUID) bool {
+	if plans == nil {
+		return paymentServices.CanAuthorLabs(db, userID, nil, orgID)
+	}
+	key := uuid.Nil
+	if orgID != nil {
+		key = *orgID
+	}
+	if known, ok := plans[key]; ok {
+		return known
+	}
+	plans[key] = paymentServices.CanAuthorLabs(db, userID, nil, orgID)
+	return plans[key]
 }
 
 // refuseUnlessManagesScenario is CanManageScenario as a write hook answers it:
@@ -45,7 +72,7 @@ func CanManageScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenari
 // not let them, and a 403 with reason plan_lacks_lab_authoring when only
 // their plan stands in the way, so the front can offer the plans page.
 func refuseUnlessManagesScenario(db *gorm.DB, scenario *models.Scenario, userID string, notManager error) error {
-	verdict, err := manageVerdict(db, scenario, userID)
+	verdict, err := manageVerdict(db, scenario, userID, nil)
 	if err != nil {
 		return fmt.Errorf("permission check failed: %w", err)
 	}
@@ -62,7 +89,7 @@ func refuseUnlessManagesScenario(db *gorm.DB, scenario *models.Scenario, userID 
 // RefusedForThePlan says CanManageScenario refuses the user only because of
 // their plan: a route answering the refusal itself names the plan with it.
 func RefusedForThePlan(db *gorm.DB, scenario *models.Scenario, userID string) bool {
-	verdict, err := manageVerdict(db, scenario, userID)
+	verdict, err := manageVerdict(db, scenario, userID, nil)
 	return err == nil && verdict == notByPlan
 }
 
@@ -76,14 +103,14 @@ const (
 	notByPlan
 )
 
-func manageVerdict(db *gorm.DB, scenario *models.Scenario, userID string) (scenarioManageVerdict, error) {
+func manageVerdict(db *gorm.DB, scenario *models.Scenario, userID string, plans LabAuthoringByOrg) (scenarioManageVerdict, error) {
 	byRole, err := managesScenarioByRole(db, scenario, userID)
 	if err != nil || !byRole {
 		return notByRole, err
 	}
 	// Asked last: resolving the plan costs several queries, and list pages
 	// ask this of every scenario.
-	if !paymentServices.CanAuthorLabs(db, userID, nil, scenario.OrganizationID) {
+	if !plans.canAuthorLabs(db, userID, scenario.OrganizationID) {
 		return notByPlan, nil
 	}
 	return managesIt, nil
@@ -151,7 +178,13 @@ func CanCopyScenarioInto(db *gorm.DB, groupSvc groupServices.GroupService, sourc
 // CanManageScenarios is CanManageScenario for a page of scenarios, keyed by
 // scenario ID.
 func CanManageScenarios(db *gorm.DB, groupSvc groupServices.GroupService, scenarios []models.Scenario, userID string) (map[uuid.UUID]bool, error) {
-	return verdictsPerOrganisation(db, groupSvc, scenarios, userID, CanManageScenario)
+	// The author's own labs skip verdictsPerOrganisation's sharing; the plan
+	// is shared across them here.
+	plans := LabAuthoringByOrg{}
+	return verdictsPerOrganisation(db, groupSvc, scenarios, userID,
+		func(db *gorm.DB, _ groupServices.GroupService, scenario *models.Scenario, userID string) (bool, error) {
+			return CanManageScenarioUsing(db, scenario, userID, plans)
+		})
 }
 
 // CanRunScenarios is CanRunScenario for a page of scenarios, keyed by
