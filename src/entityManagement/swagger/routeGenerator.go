@@ -265,7 +265,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[basePath] == nil {
 				paths[basePath] = make(map[string]any)
 			}
-			paths[basePath].(map[string]any)["get"] = dg.generateGetAllOperationSpec(config.GetAll, entityName)
+			paths[basePath].(map[string]any)["get"] = withRuleRefusals(dg.generateGetAllOperationSpec(config.GetAll, entityName), entityName, "GET")
 		}
 
 		// POST /entities (Create) avec requestBody
@@ -273,7 +273,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[basePath] == nil {
 				paths[basePath] = make(map[string]any)
 			}
-			paths[basePath].(map[string]any)["post"] = dg.generateCreateOperationSpec(config.Create, entityName)
+			paths[basePath].(map[string]any)["post"] = withRuleRefusals(dg.generateCreateOperationSpec(config.Create, entityName), entityName, "POST")
 		}
 
 		// GET /entities/{id} (Get One)
@@ -282,7 +282,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[pathWithId] == nil {
 				paths[pathWithId] = make(map[string]any)
 			}
-			paths[pathWithId].(map[string]any)["get"] = dg.generateGetOneOperationSpec(config.GetOne, entityName)
+			paths[pathWithId].(map[string]any)["get"] = withRuleRefusals(dg.generateGetOneOperationSpec(config.GetOne, entityName), entityName, "GET")
 		}
 
 		// PATCH /entities/{id} (Update) avec requestBody
@@ -290,7 +290,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[pathWithId] == nil {
 				paths[pathWithId] = make(map[string]any)
 			}
-			paths[pathWithId].(map[string]any)["patch"] = dg.generateUpdateOperationSpec(config.Update, entityName)
+			paths[pathWithId].(map[string]any)["patch"] = withRuleRefusals(dg.generateUpdateOperationSpec(config.Update, entityName), entityName, "PATCH")
 		}
 
 		// DELETE /entities/{id} (Delete)
@@ -298,7 +298,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[pathWithId] == nil {
 				paths[pathWithId] = make(map[string]any)
 			}
-			paths[pathWithId].(map[string]any)["delete"] = dg.generateDeleteOperationSpec(config.Delete, entityName)
+			paths[pathWithId].(map[string]any)["delete"] = withRuleRefusals(dg.generateDeleteOperationSpec(config.Delete, entityName), entityName, "DELETE")
 		}
 	}
 
@@ -322,6 +322,27 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 		}
 	}
 
+	return spec
+}
+
+// withRuleRefusals keeps, for an entity that declares Access, only the
+// refusals its rule can give: 401 unless anonymous callers pass, and 403
+// unless the operation is a read members may call: a read rule that narrows
+// filters the list and answers 404 on GET /:id. A write keeps 403 even when
+// every member passes its rule, since its business Before hook may refuse.
+func withRuleRefusals(spec map[string]any, entityName, method string) map[string]any {
+	declared := ems.GlobalEntityRegistrationService.GetDeclaredAccess(entityName)
+	if declared == nil {
+		return spec
+	}
+	rule := declared.RuleFor(method)
+	responses := spec["responses"].(map[string]any)
+	if rule.AdmitsAnonymous() {
+		delete(responses, "401")
+	}
+	if method == "GET" && rule.AdmitsMembers() {
+		delete(responses, "403")
+	}
 	return spec
 }
 

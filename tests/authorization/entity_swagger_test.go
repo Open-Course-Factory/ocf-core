@@ -1,6 +1,8 @@
 package authorization_tests
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,4 +54,30 @@ func TestGenerateOpenAPISpec_AccessWithoutSwaggerConfig_DescribesTheEntityWhoMay
 	operations := documentedOperations()
 	assert.Equal(t, "Things the tests register.\n\nWho may read a row: Any logged-in user.", operations["get /access-things"]["description"])
 	assert.Equal(t, "Things the tests register.\n\nWho may call: Platform administrators only.\n\nRefused while archived.", operations["patch /access-things/{id}"]["description"])
+}
+
+func TestGenerateOpenAPISpec_Access_DocumentsTheRefusalsTheRulesCanGive(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.Public(), Create: rules.AnyMember(), Update: rules.AdminOnly()},
+	})
+
+	codes := map[string][]string{}
+	for key, op := range documentedOperations() {
+		codes[key] = slices.Sorted(maps.Keys(op["responses"].(map[string]any)))
+	}
+	assert.Equal(t, map[string][]string{
+		"get /access-things":        {"200"},
+		"get /access-things/{id}":   {"200", "404"},
+		"post /access-things":       {"201", "400", "401", "403"},
+		"patch /access-things/{id}": {"204", "400", "401", "403", "404"},
+	}, codes)
+}
+
+func TestGenerateOpenAPISpec_AccessReadForMembers_RefusesAnonymousOnly(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember()},
+	})
+
+	responses := documentedOperations()["get /access-things"]["responses"].(map[string]any)
+	assert.Equal(t, []string{"200", "401"}, slices.Sorted(maps.Keys(responses)))
 }
