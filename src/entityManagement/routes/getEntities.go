@@ -42,13 +42,9 @@ const (
 	MaxCursorLimit     = 100 // Maximum limit for cursor-based pagination
 )
 
-// GetEntities handles GET requests for entity lists with pagination and selective preloading
-//
-//	@Param	page	query	int		false	"Page number (offset pagination, default: 1)"
-//	@Param	size	query	int		false	"Page size (offset pagination, default: 20, max: 100)"
-//	@Param	cursor	query	string	false	"Cursor for cursor-based pagination (use empty string for first page)"
-//	@Param	limit	query	int		false	"Limit for cursor pagination (default: 20, max: 100)"
-//	@Param	include	query	string	false	"Comma-separated list of relations to preload (case-insensitive, e.g., 'chapters' or 'Chapters', nested: 'chapters.sections')"
+// GetEntities handles GET requests for entity lists with pagination and selective
+// preloading. Its query parameters are documented per entity by the swagger
+// package (withDeclaredListParameters).
 func (genericController genericController) GetEntities(ctx *gin.Context) {
 	// Check if cursor-based pagination is requested
 	cursor := ctx.Query("cursor")

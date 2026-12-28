@@ -1,11 +1,14 @@
 package authorization_tests
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"gorm.io/gorm"
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
@@ -80,4 +83,29 @@ func TestGenerateOpenAPISpec_AccessReadForMembers_RefusesAnonymousOnly(t *testin
 
 	responses := documentedOperations()["get /access-things"]["responses"].(map[string]any)
 	assert.Equal(t, []string{"200", "401"}, slices.Sorted(maps.Keys(responses)))
+}
+
+func TestGenerateOpenAPISpec_AccessList_DocumentsIncludePaginationAndFilters(t *testing.T) {
+	noCondition := func(q *gorm.DB, _ string, _ *gin.Context) *gorm.DB { return q }
+	registerAccessThing(t, accessThingRegistration{
+		Access: &access.EntityAccess{Read: rules.AnyMember()},
+		Filters: map[string]entityManagementInterfaces.Filter{
+			"unused": {Doc: "Things nothing uses", Scope: noCondition},
+			"mine":   {Doc: "Things the caller made", Scope: noCondition},
+		},
+	})
+
+	var params []string
+	for _, p := range documentedOperations()["get /access-things"]["parameters"].([]map[string]any) {
+		params = append(params, fmt.Sprintf("%v %v: %v", p["in"], p["name"], p["description"]))
+	}
+	assert.Equal(t, []string{
+		"query include: Comma-separated list of relations to preload (case-insensitive, e.g., 'chapters' or 'Chapters', nested: 'chapters.sections')",
+		"query page: Page number (offset pagination, default: 1)",
+		"query size: Page size (offset pagination, default: 20, max: 100)",
+		"query cursor: Cursor for cursor-based pagination (use empty string for first page)",
+		"query limit: Limit for cursor pagination (default: 20, max: 100)",
+		"query mine: Things the caller made",
+		"query unused: Things nothing uses",
+	}, params)
 }
