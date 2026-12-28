@@ -1090,6 +1090,10 @@ func (tc *terminalController) BulkCreateTerminalsForGroup(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusBadRequest, fmt.Sprintf("Invalid request: %v", err))
 		return
 	}
+	// InstanceType names the distribution here (see the composer).
+	if paymentMiddleware.GateServerMachines(ctx, request.InstanceType) {
+		return
+	}
 
 	// Get subscription plan from middleware context
 	planInterface, exists := ctx.Get("subscription_plan")

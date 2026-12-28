@@ -314,3 +314,27 @@ func TestBulkCreate_RecordingEnabledInTheRequest_ReachesTTBackend(t *testing.T) 
 	require.Equal(t, 1, rec.calls, w.Body.String())
 	assert.Equal(t, float64(1), rec.gotBody["recording_enabled"])
 }
+
+// A manager whose plan runs labs in the browser only (a lapsed trainer back on
+// the free plan) starts no machines on the servers for the group: the bulk
+// path refuses as the machines menu does (needs_paid_plan).
+func TestBulkCreate_BrowserOnlyPlan_AnswersNeedsPaidPlan(t *testing.T) {
+	db := setupBulkCreateTestDB(t)
+	ownerID := "browser-only-owner"
+	group := createTestGroup(t, db, ownerID)
+	plan := createTestPlanAndSubscription(t, db, ownerID)
+	plan.LocalMachines = paymentModels.LocalMachinesBrowserOnly
+
+	router := setupBulkCreateRouter(db, ownerID, []string{"member"}, plan)
+
+	body := `{"terms": "accepted", "instance_type": "debian"}`
+	req := httptest.NewRequest("POST", "/class-groups/"+group.ID.String()+"/bulk-create-terminals", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
+	assert.Equal(t, "needs_paid_plan", payload["reason"])
+}
