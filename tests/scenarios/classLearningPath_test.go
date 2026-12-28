@@ -256,3 +256,39 @@ func TestClassPath_APathCountsItsClassesAndIsNotDeletedWhileInUse(t *testing.T) 
 	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ?", f.path.ID).Update("learning_path_id", nil).Error)
 	assert.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, "/learning-paths/"+f.path.ID.String(), nil).Code)
 }
+
+// Editing a path reaches every class that runs it, from the next launch on: a
+// lab taken off the path is switched off in each class, its results kept; a
+// lab added is assigned with the path's dates there.
+func TestClassPath_EditingThePathReachesItsClasses(t *testing.T) {
+	f := newClassPathFixture(t)
+	start, deadline := time.Now().Add(time.Hour).Truncate(time.Second), time.Now().Add(48*time.Hour).Truncate(time.Second)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, classPathRouter(t, f.db, "school-teacher"), http.MethodPost,
+		"/teacher/groups/"+f.class.String()+"/learning-paths",
+		map[string]any{"learning_path_id": f.path.ID, "start_date": start, "deadline": deadline}).Code)
+	third := createTestScenarioForOrg(t, f.db, f.school, "school-lab-three")
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch,
+		"/learning-paths/"+f.path.ID.String(), map[string]any{"scenario_ids": []uuid.UUID{f.first.ID, third.ID}})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assignments := f.classAssignments(t)
+	require.Len(t, assignments, 3)
+	assert.True(t, assignments[f.first.ID].IsActive)
+	assert.False(t, assignments[f.last.ID].IsActive, "the lab taken off the path is switched off, never deleted")
+	added := assignments[third.ID]
+	assert.True(t, added.IsActive)
+	require.NotNil(t, added.LearningPathID)
+	assert.Equal(t, f.path.ID, *added.LearningPathID)
+	require.NotNil(t, added.StartDate)
+	assert.True(t, start.Equal(*added.StartDate))
+	require.NotNil(t, added.Deadline)
+	assert.True(t, deadline.Equal(*added.Deadline))
+
+	require.NoError(t, f.db.Model(&added).Update("is_active", false).Error)
+	w = callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch,
+		"/learning-paths/"+f.path.ID.String(), map[string]any{"title": "Renamed"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.False(t, f.classAssignments(t)[third.ID].IsActive, "a lab of the path its trainer switched off stays off")
+	assert.Len(t, f.classAssignments(t), 3)
+}

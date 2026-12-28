@@ -405,6 +405,7 @@ casbin trainer /api/v1/learning-paths/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/learning-paths (GET|POST|PATCH|DELETE)
 casbin user /api/v1/learning-paths/:id (GET|POST|PATCH|DELETE)
 computed declared
+hook after_update learning_path_classes_sync
 hook before_archive LearningPathRuleHook
 hook before_create LearningPathRuleHook
 hook before_create learning_path_save

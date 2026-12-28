@@ -101,3 +101,110 @@ func DetachPathFromClass(db *gorm.DB, groupID, pathID uuid.UUID) error {
 	}
 	return res.Error
 }
+
+// SyncClassesWithPath is the one place a path's edit reaches the classes
+// that run it (decision 6), from their next launch on. It brings each class
+// back in line with the path's labs, whatever the edit was:
+//   - a class's assignment of a lab no longer on the path is switched off,
+//     never deleted, so its results stay readable; it leaves the path, and its
+//     course name goes, so the course migration never brings it back;
+//   - a lab of the path the class has no assignment of in the path is
+//     assigned there, with the path's dates in that class (pathDatesInClass).
+//
+// A lab of the path a trainer switched off stays off. Order and lock are read
+// live from the path, so they need nothing here. createdBy names the new
+// assignments' author.
+func SyncClassesWithPath(db *gorm.DB, path *models.LearningPath, createdBy string) error {
+	var classIDs []uuid.UUID
+	if err := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ? AND group_id IS NOT NULL", path.ID).
+		Distinct().Pluck("group_id", &classIDs).Error; err != nil {
+		return err
+	}
+	if err := switchOffLabsThatLeftThePath(db, path); err != nil {
+		return err
+	}
+	for _, classID := range classIDs {
+		if err := assignPathLabsMissingInClass(db, classID, path, createdBy); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func switchOffLabsThatLeftThePath(db *gorm.DB, path *models.LearningPath) error {
+	left := db.Model(&models.ScenarioAssignment{}).Where("learning_path_id = ?", path.ID)
+	if len(path.ScenarioIDs) > 0 {
+		left = left.Where("scenario_id NOT IN ?", path.ScenarioIDs)
+	}
+	return left.Updates(map[string]any{"is_active": false, "learning_path_id": nil, "course_name": ""}).Error
+}
+
+// assignPathLabsMissingInClass gives the class the path's labs it has no
+// assignment of in the path: an assignment of its own joins the path, the
+// others are created. A lab the class runs in another path keeps that path.
+func assignPathLabsMissingInClass(db *gorm.DB, classID uuid.UUID, path *models.LearningPath, createdBy string) error {
+	var owned []models.ScenarioAssignment
+	if err := classAssignmentsOf(db, classID, path.ScenarioIDs).Find(&owned).Error; err != nil {
+		return err
+	}
+	assigned := map[uuid.UUID]bool{}
+	var joining []uuid.UUID
+	for _, a := range owned {
+		assigned[a.ScenarioID] = true
+		if a.LearningPathID == nil {
+			joining = append(joining, a.ScenarioID)
+		}
+	}
+	var missing []uuid.UUID
+	for _, lab := range path.ScenarioIDs {
+		if !assigned[lab] {
+			missing = append(missing, lab)
+		}
+	}
+	if len(joining) == 0 && len(missing) == 0 {
+		return nil
+	}
+	dates, err := pathDatesInClass(db, classID, path.ID)
+	if err != nil {
+		return err
+	}
+	if err := PutClassAssignmentsOnPath(db, classID, path.ID, joining, dates); err != nil {
+		return err
+	}
+	for _, lab := range missing {
+		row := models.ScenarioAssignment{ScenarioID: lab, GroupID: &classID, Scope: "group", CreatedByID: createdBy,
+			IsActive: true, StartDate: dates.StartDate, Deadline: dates.Deadline, LearningPathID: &path.ID}
+		if err := db.Create(&row).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pathDatesInClass are the dates a lab added to the path takes in the class:
+// the earliest start and the latest deadline among the path's assignments
+// there, none when one of them has none. When the trainer set the path's
+// dates, they are all equal anyway.
+func pathDatesInClass(db *gorm.DB, classID, pathID uuid.UUID) (PathDates, error) {
+	var assignments []models.ScenarioAssignment
+	if err := classPathAssignments(db, classID, pathID).Select("start_date", "deadline").Find(&assignments).Error; err != nil {
+		return PathDates{}, err
+	}
+	return widestDates(assignments), nil
+}
+
+func widestDates(assignments []models.ScenarioAssignment) PathDates {
+	if len(assignments) == 0 {
+		return PathDates{}
+	}
+	dates := PathDates{StartDate: assignments[0].StartDate, Deadline: assignments[0].Deadline}
+	for _, a := range assignments[1:] {
+		if a.StartDate == nil || (dates.StartDate != nil && a.StartDate.Before(*dates.StartDate)) {
+			dates.StartDate = a.StartDate
+		}
+		if a.Deadline == nil || (dates.Deadline != nil && a.Deadline.After(*dates.Deadline)) {
+			dates.Deadline = a.Deadline
+		}
+	}
+	return dates
+}

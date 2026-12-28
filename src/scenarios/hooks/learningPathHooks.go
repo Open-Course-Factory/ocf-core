@@ -12,6 +12,7 @@ import (
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/scenarios/models"
+	scenarioServices "soli/formations/src/scenarios/services"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -25,11 +26,32 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 			Name: "learning_path_save", EntityName: "LearningPath", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
+		&learningPathClassesSyncHook{db: db, BaseHook: hooks.BaseHook{
+			Name: "learning_path_classes_sync", EntityName: "LearningPath", Enabled: true, Priority: 20,
+			HookTypes: []hooks.HookType{hooks.AfterUpdate},
+		}},
 		&learningPathDeleteHook{db: db, BaseHook: hooks.BaseHook{
 			Name: "learning_path_delete", EntityName: "LearningPath", Enabled: true, Priority: 20,
 			HookTypes: []hooks.HookType{hooks.BeforeDelete},
 		}},
 	}
+}
+
+// learningPathClassesSyncHook passes a path's edit on to the classes that run
+// it (scenarioServices.SyncClassesWithPath), once the edit is saved.
+type learningPathClassesSyncHook struct {
+	db *gorm.DB
+	hooks.BaseHook
+}
+
+// It syncs to the saved path, not to a before and after: the update writes
+// into OldEntity too, so the two read alike here.
+func (h *learningPathClassesSyncHook) Execute(ctx *hooks.HookContext) error {
+	path, ok := ctx.NewEntity.(*models.LearningPath)
+	if !ok {
+		return fmt.Errorf("learning path sync: unexpected %T", ctx.NewEntity)
+	}
+	return scenarioServices.SyncClassesWithPath(h.db, path, ctx.UserID)
 }
 
 // learningPathDeleteHook refuses to delete a path a class runs, as
