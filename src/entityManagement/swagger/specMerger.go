@@ -74,7 +74,7 @@ func (sm *SwaggerSpecMerger) createValidBaseSpec() map[string]any {
 		"info": map[string]any{
 			"title":       "OCF API Documentation",
 			"version":     sm.getAPIVersion(),
-			"description": "API complète pour OCF - Documentation hybride (manuelle + auto-générée)",
+			"description": "API complète pour OCF - Documentation hybride (manuelle + auto-générée). Platform administrators pass every rule stated under \"Who may call\" or \"Who may read a row\", except a platform switch that is off: while machine templates are switched off, no one, administrators included, may create, edit or delete them.",
 			"contact": map[string]any{
 				"name": "OCF Development Team",
 			},
