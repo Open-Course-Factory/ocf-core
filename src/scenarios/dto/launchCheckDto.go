@@ -36,6 +36,8 @@ type LaunchCheckPathLock struct {
 	LearningPathID        uuid.UUID `json:"learning_path_id"`
 	PreviousScenarioID    uuid.UUID `json:"previous_scenario_id"`
 	PreviousScenarioTitle string    `json:"previous_scenario_title"`
+	// Source is "class" for a class's path, "follow" for a path followed.
+	Source string `json:"source"`
 }
 
 // LaunchFootprint is what a run's machines reserve together.

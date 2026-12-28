@@ -300,3 +300,31 @@ func TestPrepareClassLab_StartsPastTheClassPathsLockAndAuditsIt(t *testing.T) {
 	assert.Equal(t, f.lab.ID, *details.ScenarioID)
 	assert.Equal(t, []uuid.UUID{f.groupID}, details.ClassIDs)
 }
+
+// Each card of the learner's labs says what the launch would: the lab a
+// locked path still holds them behind, and whether their class or a follow
+// holds them; nothing on a lab nothing holds.
+func TestCatalogue_EachCardSaysWhatHoldsTheLearner(t *testing.T) {
+	db := freshTestDB(t)
+	first, second := newLaunchableScenario(t, db, "class-first"), newLaunchableScenario(t, db, "class-second")
+	class := newGroupWithMember(t, db, "locked-class", "card-learner")
+	classPath := seedLearningPath(t, db, models.LearningPath{Title: "Class path", LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, second.ID}})
+	putPathOnClass(t, db, class.ID, classPath)
+	followedFirst, followedSecond := publicLab(t, db, "followed-first"), publicLab(t, db, "followed-second")
+	followed := seedLearningPath(t, db, models.LearningPath{Title: "Followed", IsPublic: true, LockedOrder: true,
+		ScenarioIDs: []uuid.UUID{followedFirst.ID, followedSecond.ID}})
+	subscribeToPathsPlan(t, db, "card-learner", true)
+	followPath(t, db, "card-learner", followed.ID)
+
+	cards := availableCards(t, db, "card-learner")
+
+	assert.NotContains(t, cards[first.ID.String()], "path_lock")
+	held := cards[second.ID.String()]["path_lock"].(map[string]any)
+	assert.Equal(t, classPath.ID.String(), held["learning_path_id"])
+	assert.Equal(t, first.ID.String(), held["previous_scenario_id"])
+	assert.Equal(t, first.Title, held["previous_scenario_title"])
+	assert.Equal(t, "class", held["source"])
+	byFollow := cards[followedSecond.ID.String()]["path_lock"].(map[string]any)
+	assert.Equal(t, "follow", byFollow["source"])
+	assert.Equal(t, followedFirst.ID.String(), byFollow["previous_scenario_id"])
+}

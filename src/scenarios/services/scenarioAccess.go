@@ -43,22 +43,22 @@ func CheckScenarioAccess(db *gorm.DB, userID string, scenarioID uuid.UUID) (bool
 // OpenAssignmentReachesUser says whether an assignment of the scenario open
 // right now reaches the user.
 func OpenAssignmentReachesUser(db *gorm.DB, userID string, scenarioID uuid.UUID) (bool, error) {
-	assignments, err := OpenAssignmentsReachingUser(db, userID, scenarioID)
+	assignments, err := OpenAssignmentsReachingUser(db, userID, []uuid.UUID{scenarioID})
 	return len(assignments) > 0, err
 }
 
-// OpenAssignmentsReachingUser are the assignments of the scenario open right
+// OpenAssignmentsReachingUser are the assignments of the scenarios open right
 // now that reach the user (AssignmentsReachingUser, models.OpenAssignments),
-// with their learning path.
-func OpenAssignmentsReachingUser(db *gorm.DB, userID string, scenarioID uuid.UUID) ([]models.ScenarioAssignment, error) {
+// with their scenario and learning path.
+func OpenAssignmentsReachingUser(db *gorm.DB, userID string, scenarioIDs []uuid.UUID) ([]models.ScenarioAssignment, error) {
 	reaching, err := AssignmentsReachingUser(db, userID)
-	if err != nil || reaching == nil {
+	if err != nil || reaching == nil || len(scenarioIDs) == 0 {
 		return nil, err
 	}
 	var assignments []models.ScenarioAssignment
 	err = db.Model(&models.ScenarioAssignment{}).
-		Select("scenario_assignments.id", "scenario_assignments.learning_path_id").
-		Where("scenario_assignments.scenario_id = ?", scenarioID).
+		Select("scenario_assignments.id", "scenario_assignments.scenario_id", "scenario_assignments.learning_path_id").
+		Where("scenario_assignments.scenario_id IN ?", scenarioIDs).
 		Scopes(models.OpenAssignments(time.Now()), reaching).
 		Find(&assignments).Error
 	return assignments, err

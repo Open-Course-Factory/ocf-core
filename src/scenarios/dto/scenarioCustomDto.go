@@ -743,6 +743,10 @@ type AvailableScenarioOutput struct {
 	// in this context, one per class; none for a lab only the public
 	// catalogue offers.
 	Assignments []CardAssignment `json:"assignments,omitempty"`
+	// PathLock names the lab a locked learning path still holds the learner
+	// behind, as their launch would refuse it (scenarioHooks.PathLocksOf);
+	// absent when nothing holds them.
+	PathLock *LaunchCheckPathLock `json:"path_lock,omitempty"`
 }
 
 // CardAssignment is where a lab of the catalogue belongs: the class (none for

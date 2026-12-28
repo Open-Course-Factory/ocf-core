@@ -28,51 +28,180 @@ const (
 
 // PathLockOf is the one answer to "does a learning path keep this lab closed
 // to this learner" (#713): a locked path whose order applies to the launch
-// (pathsOrderingTheLab) holds the lab, and the learner has no completed run
+// (pathsOrderingTheLabs) holds the lab, and the learner has no completed run
 // (models.CompletedRuns) of the lab before it. "Before" is the nearest earlier
 // lab that still resolves (models.LabsOnPath), so an archived or deleted lab
 // holds nothing back. Progress is read from the runs, never stored. The
 // strictest path wins: any one holding the lab closes it. nil when nothing
 // keeps it.
 func PathLockOf(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID) (*PathLock, error) {
-	paths, source, err := pathsOrderingTheLab(db, userID, roles, scenarioID)
+	locks, err := PathLocksOf(db, userID, roles, []uuid.UUID{scenarioID})
+	return locks[scenarioID], err
+}
+
+// PathLocksOf is PathLockOf for each of scenarioIDs, in one query set for the
+// whole list: the learner's catalogue reads it card by card. A lab is absent
+// when nothing keeps it closed.
+func PathLocksOf(db *gorm.DB, userID string, roles []string, scenarioIDs []uuid.UUID) (map[uuid.UUID]*PathLock, error) {
+	ordering, err := pathsOrderingTheLabs(db, userID, roles, scenarioIDs)
+	if err != nil || len(ordering) == 0 {
+		return map[uuid.UUID]*PathLock{}, err
+	}
+	previous, err := previousLabsOnPaths(db, ordering)
 	if err != nil {
 		return nil, err
 	}
-	for i := range paths {
-		lock, err := lockOnPath(db, userID, &paths[i], scenarioID)
-		if err != nil {
-			return nil, err
-		}
-		if lock != nil {
-			lock.Source = source
-			return lock, nil
-		}
-	}
-	return nil, nil
+	return locksOfLearner(db, userID, previous)
 }
 
-// pathsOrderingTheLab are the locked paths whose order applies to the
-// learner's launch of the lab: the paths of its open assignments that reach
-// them; when none reaches them, the locked paths they follow. A class
-// assignment wins over a follow, never over the class's own path.
-func pathsOrderingTheLab(db *gorm.DB, userID string, roles []string, scenarioID uuid.UUID) ([]models.LearningPath, string, error) {
-	assignments, err := scenarioServices.OpenAssignmentsReachingUser(db, userID, scenarioID)
+// orderingPaths are the locked paths whose order applies to a lab's launch,
+// and how they reach the learner.
+type orderingPaths struct {
+	paths  []models.LearningPath
+	source string
+}
+
+// pathsOrderingTheLabs are, for each lab, the locked paths whose order
+// applies to the learner's launch of it: the paths of its open assignments
+// that reach them; when none reaches them, the locked paths they follow. A
+// class assignment wins over a follow, never over the class's own path.
+func pathsOrderingTheLabs(db *gorm.DB, userID string, roles []string, scenarioIDs []uuid.UUID) (map[uuid.UUID]orderingPaths, error) {
+	assignments, err := scenarioServices.OpenAssignmentsReachingUser(db, userID, scenarioIDs)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	if len(assignments) == 0 {
-		followed, err := lockedPathsFollowed(db, userID, roles)
-		return followed, PathLockFromFollow, err
-	}
+	assigned := map[uuid.UUID][]uuid.UUID{} // lab: its class paths, none for a lab assigned on its own
 	var classPathIDs []uuid.UUID
 	for _, a := range assignments {
-		if a.LearningPathID != nil {
-			classPathIDs = append(classPathIDs, *a.LearningPathID)
-		}
+		assigned[a.ScenarioID] = append(assigned[a.ScenarioID], pathIDsOf(a)...)
+		classPathIDs = append(classPathIDs, pathIDsOf(a)...)
 	}
 	classPaths, err := lockedPaths(db, classPathIDs)
-	return classPaths, PathLockFromClass, err
+	if err != nil {
+		return nil, err
+	}
+	var followed []models.LearningPath
+	if len(assigned) < len(scenarioIDs) {
+		if followed, err = lockedPathsFollowed(db, userID, roles); err != nil {
+			return nil, err
+		}
+	}
+	ordering := map[uuid.UUID]orderingPaths{}
+	for _, lab := range scenarioIDs {
+		pathIDs, isAssigned := assigned[lab]
+		switch {
+		case isAssigned:
+			ordering[lab] = orderingPaths{paths: pathsAmong(classPaths, pathIDs), source: PathLockFromClass}
+		case len(followed) > 0:
+			ordering[lab] = orderingPaths{paths: followed, source: PathLockFromFollow}
+		}
+	}
+	return ordering, nil
+}
+
+func pathIDsOf(a models.ScenarioAssignment) []uuid.UUID {
+	if a.LearningPathID == nil {
+		return nil
+	}
+	return []uuid.UUID{*a.LearningPathID}
+}
+
+// pathsAmong are those of paths whose id is one of ids, in paths' order.
+func pathsAmong(paths []models.LearningPath, ids []uuid.UUID) []models.LearningPath {
+	var kept []models.LearningPath
+	for _, path := range paths {
+		if slices.Contains(ids, path.ID) {
+			kept = append(kept, path)
+		}
+	}
+	return kept
+}
+
+// heldBehind is a lab, the path ordering it, and the lab before it there.
+type heldBehind struct {
+	path     *models.LearningPath
+	source   string
+	previous uuid.UUID
+}
+
+// previousLabsOnPaths are, for each lab, the labs before it on the paths that
+// order it, strictest first: the paths in their order.
+func previousLabsOnPaths(db *gorm.DB, ordering map[uuid.UUID]orderingPaths) (map[uuid.UUID][]heldBehind, error) {
+	var paths []models.LearningPath
+	seen := map[uuid.UUID]bool{}
+	for _, o := range ordering {
+		for _, path := range o.paths {
+			if !seen[path.ID] {
+				seen[path.ID] = true
+				paths = append(paths, path)
+			}
+		}
+	}
+	labsOf, err := models.LabsOnPaths(db, paths)
+	if err != nil {
+		return nil, err
+	}
+	labsByPath := map[uuid.UUID][]uuid.UUID{}
+	for i, path := range paths {
+		labsByPath[path.ID] = labsOf[i]
+	}
+	previous := map[uuid.UUID][]heldBehind{}
+	for lab, o := range ordering {
+		for i := range o.paths {
+			labs := labsByPath[o.paths[i].ID]
+			if rank := slices.Index(labs, lab); rank > 0 { // on the path, and not its first lab
+				previous[lab] = append(previous[lab], heldBehind{path: &o.paths[i], source: o.source, previous: labs[rank-1]})
+			}
+		}
+	}
+	return previous, nil
+}
+
+// locksOfLearner keeps, for each lab, the first path whose previous lab the
+// learner has not completed.
+func locksOfLearner(db *gorm.DB, userID string, previous map[uuid.UUID][]heldBehind) (map[uuid.UUID]*PathLock, error) {
+	var previousIDs []uuid.UUID
+	for _, held := range previous {
+		for _, h := range held {
+			previousIDs = append(previousIDs, h.previous)
+		}
+	}
+	locks := map[uuid.UUID]*PathLock{}
+	if len(previousIDs) == 0 {
+		return locks, nil
+	}
+	completed, err := labsCompletedBy(db, userID, previousIDs)
+	if err != nil {
+		return nil, err
+	}
+	var titled []models.Scenario
+	if err := db.Select("id", "title").Where("id IN ?", previousIDs).Find(&titled).Error; err != nil {
+		return nil, err
+	}
+	for lab, held := range previous {
+		for _, h := range held {
+			if slices.Contains(completed, h.previous) {
+				continue
+			}
+			lock := &PathLock{PathID: h.path.ID, PathTitle: h.path.Title, Source: h.source}
+			if i := slices.IndexFunc(titled, func(s models.Scenario) bool { return s.ID == h.previous }); i >= 0 {
+				lock.PreviousLab = titled[i]
+			}
+			locks[lab] = lock
+			break
+		}
+	}
+	return locks, nil
+}
+
+// labsCompletedBy are those of labIDs the learner completed, before following
+// a path or after.
+func labsCompletedBy(db *gorm.DB, userID string, labIDs []uuid.UUID) ([]uuid.UUID, error) {
+	var completed []uuid.UUID
+	err := db.Model(&models.ScenarioSession{}).Scopes(models.CompletedRuns).
+		Where("scenario_sessions.user_id = ? AND scenario_sessions.scenario_id IN ?", userID, labIDs).
+		Distinct().Pluck("scenario_sessions.scenario_id", &completed).Error
+	return completed, err
 }
 
 // lockedPaths are those of ids in locked order, oldest first. A class's path
@@ -109,31 +238,21 @@ func lockedPathsFollowed(db *gorm.DB, userID string, roles []string) ([]models.L
 	return paths, err
 }
 
-// lockOnPath is the lock one path puts on the lab, nil when it puts none.
-func lockOnPath(db *gorm.DB, userID string, path *models.LearningPath, scenarioID uuid.UUID) (*PathLock, error) {
-	locks, err := locksOnPath(db, []string{userID}, path, scenarioID)
-	return locks[userID], err
-}
-
-// locksOnPath is lockOnPath for several learners in one query set: those
-// without a completed run of the lab before it are held.
-func locksOnPath(db *gorm.DB, learners []string, path *models.LearningPath, scenarioID uuid.UUID) (map[string]*PathLock, error) {
+// locksOnPath is the lock one path puts on the lab for each of learners, in
+// one query set: those without a completed run of the lab before it are held.
+func locksOnPath(db *gorm.DB, learners []string, path models.LearningPath, source string, scenarioID uuid.UUID) (map[string]*PathLock, error) {
 	locks := map[string]*PathLock{}
-	labs, err := models.LabsOnPath(db, path)
-	if err != nil || len(learners) == 0 {
+	previous, err := previousLabsOnPaths(db, map[uuid.UUID]orderingPaths{scenarioID: {paths: []models.LearningPath{path}, source: source}})
+	held := previous[scenarioID]
+	if err != nil || len(held) == 0 || len(learners) == 0 {
 		return locks, err
 	}
-	rank := slices.Index(labs, scenarioID)
-	if rank <= 0 {
-		return locks, nil // not on the path, or its first lab
-	}
-	previous := labs[rank-1]
-	completed, err := learnersWhoCompleted(db, learners, previous)
+	completed, err := learnersWhoCompleted(db, learners, held[0].previous)
 	if err != nil {
 		return nil, err
 	}
-	lock := &PathLock{PathID: path.ID, PathTitle: path.Title}
-	if err := db.Select("id", "title").First(&lock.PreviousLab, "id = ?", previous).Error; err != nil {
+	lock := &PathLock{PathID: path.ID, PathTitle: path.Title, Source: source}
+	if err := db.Select("id", "title").First(&lock.PreviousLab, "id = ?", held[0].previous).Error; err != nil {
 		return nil, err
 	}
 	for _, learner := range learners {
@@ -169,9 +288,5 @@ func ClassPathLocks(db *gorm.DB, classID, scenarioID uuid.UUID, learners []strin
 	if err != nil || len(paths) == 0 {
 		return map[string]*PathLock{}, err
 	}
-	locks, err := locksOnPath(db, learners, &paths[0], scenarioID)
-	for _, lock := range locks {
-		lock.Source = PathLockFromClass
-	}
-	return locks, err
+	return locksOnPath(db, learners, paths[0], PathLockFromClass, scenarioID)
 }

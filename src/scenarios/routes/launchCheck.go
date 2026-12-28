@@ -253,10 +253,12 @@ func budgetMissMessage(reason string, needs dto.LaunchFootprint, maxCPU, maxMemo
 	return "The sessions the learner is running leave too little of their budget for this lab right now."
 }
 
-// pathLockOutput is the launch check's account of a path lock, nil for none.
+// pathLockOutput is the account of a path lock the launch checks and the
+// learner's cards give, nil for none.
 func pathLockOutput(lock *scenarioHooks.PathLock) *dto.LaunchCheckPathLock {
 	if lock == nil {
 		return nil
 	}
-	return &dto.LaunchCheckPathLock{LearningPathID: lock.PathID, PreviousScenarioID: lock.PreviousLab.ID, PreviousScenarioTitle: lock.PreviousLab.Title}
+	return &dto.LaunchCheckPathLock{LearningPathID: lock.PathID, PreviousScenarioID: lock.PreviousLab.ID,
+		PreviousScenarioTitle: lock.PreviousLab.Title, Source: lock.Source}
 }

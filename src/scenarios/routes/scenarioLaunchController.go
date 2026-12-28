@@ -259,6 +259,12 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		slog.Warn("could not load exam attempts", "err", lockErr)
 	}
 
+	pathLocks, pathLockErr := scenarioHooks.PathLocksOf(sc.db, userID, ctx.GetStringSlice("userRoles"), scenarioIDs)
+	if pathLockErr != nil {
+		// Not fatal: the card only loses its lock, and the launch still refuses.
+		slog.Warn("could not read the learning paths holding the labs", "err", pathLockErr)
+	}
+
 	manageable, manageErr := sc.scenarioVerdicts(ctx, scenarios, scenarioHooks.CanManageScenarios)
 	if manageErr != nil {
 		// Not fatal: the card only loses its Edit offer, and every edit route
@@ -313,6 +319,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			MachineCount:         s.MachineCount(),
 			StepCount:            stepCounts[s.ID],
 			Assignments:          cardAssignments[s.ID],
+			PathLock:             pathLockOutput(pathLocks[s.ID]),
 		}
 
 		// A scenario offered in more than one language says so here, so the card
