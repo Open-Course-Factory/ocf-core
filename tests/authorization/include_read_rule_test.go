@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
@@ -24,8 +25,7 @@ import (
 	"soli/formations/src/initialization"
 )
 
-// includedRelation is one association of a registered entity toward an
-// entity whose direct GET holds rows to a read rule.
+// includedRelation is one association of a registered entity toward another.
 type includedRelation struct {
 	owner, target *schema.Schema
 	rel           *schema.Relationship
@@ -34,16 +34,39 @@ type includedRelation struct {
 
 func (r includedRelation) String() string { return r.owner.Name + "." + r.name }
 
-// ruledRelations lists every association of a registered entity whose target
-// the caller's include scopes narrow.
-func ruledRelations(t *testing.T, db *gorm.DB, scopes repositories.IncludeScopes) []includedRelation {
+// includesNotNarrowed are associations toward an entity whose direct GET
+// refuses some rows, that ?include= still loads whole, each with its reason.
+var includesNotNarrowed = map[string]string{
+	"OrganizationRolePlan.SubscriptionPlan": "a hidden plan stays shown on the role plan that grants it",
+	"UserSubscription.SubscriptionPlan":     "a hidden plan stays shown on the subscription that uses it",
+	"Scenario.Cables":                       "a lab's topology is read through the lab",
+	"Scenario.Machines":                     "a lab's topology is read through the lab",
+	"Scenario.Switches":                     "a lab's topology is read through the lab",
+}
+
+// directReadIsGated reports whether GET /:id of entityName refuses some rows
+// to some member: the gates getEntity.go applies.
+func directReadIsGated(entityName string) bool {
+	registry := ems.GlobalEntityRegistrationService
+	_, itemScoped := registry.ItemReadScope(entityName)
+	owner := registry.GetOwnershipConfig(entityName)
+	return registry.GetDeclaredAccess(entityName) != nil ||
+		registry.GetMembershipConfig(entityName) != nil ||
+		(owner != nil && slices.Contains(owner.Operations, "read")) ||
+		registry.GetVisibilityScope(entityName) != nil ||
+		itemScoped
+}
+
+// gatedRelations lists every association of a registered entity toward an
+// entity whose direct GET is gated.
+func gatedRelations(t *testing.T, db *gorm.DB) []includedRelation {
 	t.Helper()
 	var found []includedRelation
 	for _, model := range ems.GlobalEntityRegistrationService.EntityModels() {
 		statement := &gorm.Statement{DB: db}
 		require.NoError(t, statement.Parse(model))
 		for name, rel := range statement.Schema.Relationships.Relations {
-			if rel.Schema == statement.Schema && scopes(rel.FieldSchema.Name) != nil {
+			if rel.Schema == statement.Schema && directReadIsGated(rel.FieldSchema.Name) {
 				found = append(found, includedRelation{owner: statement.Schema, target: rel.FieldSchema, rel: rel, name: name})
 			}
 		}
@@ -71,10 +94,22 @@ func seedLinkedPair(t *testing.T, db *gorm.DB, r includedRelation) (owner, targe
 	return owner, target
 }
 
+// newRowWithID gives the row a fresh id and fresh unique strings, so the zero
+// rows of every subtest fit in one table.
 func newRowWithID(t *testing.T, db *gorm.DB, s *schema.Schema) reflect.Value {
 	t.Helper()
 	row := reflect.New(s.ModelType)
 	require.NoError(t, s.LookUpField("ID").Set(db.Statement.Context, row.Elem(), uuid.New()))
+	for _, index := range s.ParseIndexes() {
+		if index.Class != "UNIQUE" {
+			continue
+		}
+		for _, option := range index.Fields {
+			if option.FieldType.Kind() == reflect.String {
+				require.NoError(t, option.Set(db.Statement.Context, row.Elem(), uuid.NewString()))
+			}
+		}
+	}
 	return row
 }
 
@@ -137,15 +172,24 @@ func TestIncludes_EveryRuledAssociation_ShowOnlyRowsTheDirectReadAdmits(t *testi
 	log.SetOutput(prev)
 
 	stranger := controller.IncludeReadScopes(access.Caller{UserID: "include-stranger", Roles: []string{"member"}})
-	relations := ruledRelations(t, db, stranger)
-	names := make([]string, len(relations))
-	for i, r := range relations {
+	var narrowed []includedRelation
+	notNarrowed := map[string]string{}
+	for _, r := range gatedRelations(t, db) {
+		if stranger(r.target.Name) == nil {
+			notNarrowed[r.String()] = includesNotNarrowed[r.String()]
+			continue
+		}
+		narrowed = append(narrowed, r)
+	}
+	assert.Equal(t, includesNotNarrowed, notNarrowed, "an include toward a gated entity is narrowed, or listed with its reason")
+	names := make([]string, len(narrowed))
+	for i, r := range narrowed {
 		names[i] = r.String()
 	}
-	assert.Subset(t, names, []string{"ClassGroup.Members", "ClassGroup.ParentGroup", "ClassGroup.SubGroups"})
+	assert.Subset(t, names, []string{"ClassGroup.Members", "ClassGroup.ParentGroup", "ClassGroup.SubGroups", "Course.Generations"})
 
 	repository := repositories.NewGenericRepository(db)
-	for _, r := range relations {
+	for _, r := range narrowed {
 		t.Run(r.String(), func(t *testing.T) {
 			owner, target := seedLinkedPair(t, db, r)
 			targetID := rowID(target)

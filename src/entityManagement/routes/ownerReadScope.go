@@ -18,16 +18,16 @@ import (
 // decision through this single predicate so the "read scope + admin bypass" rule
 // lives in one place.
 func ownerReadScope(ctx *gin.Context, entityName string) *access.OwnershipConfig {
+	return ownerReadScopeFor(ctx.GetStringSlice("userRoles"), entityName)
+}
+
+func ownerReadScopeFor(roles []string, entityName string) *access.OwnershipConfig {
 	config := ems.GlobalEntityRegistrationService.GetOwnershipConfig(entityName)
 	if config == nil || !ownershipConfigHasReadOp(config) {
 		return nil
 	}
-	if config.AdminBypass {
-		if rolesVal, exists := ctx.Get("userRoles"); exists {
-			if roles, ok := rolesVal.([]string); ok && access.IsAdmin(roles) {
-				return nil
-			}
-		}
+	if config.AdminBypass && access.IsAdmin(roles) {
+		return nil
 	}
 	return config
 }
