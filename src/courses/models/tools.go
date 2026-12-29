@@ -325,29 +325,47 @@ func GetCachedRepo(ownerId string, repositoryURL string, repositoryBranch string
 	return nil, false, nil
 }
 
-// CacheRepo saves a repository to the cache
+// CacheRepo saves a repository to the cache. The entry is built beside the
+// old one and swapped in, so files deleted upstream are not served any more
+// and a concurrent import never reads a half-written entry.
 func CacheRepo(repositoryURL string, repositoryBranch string, commitHash string, fs billy.Filesystem) error {
-	cacheKey := GetCacheKey(repositoryURL, repositoryBranch)
 	cacheDir := GetCacheDir()
+	cacheKey := GetCacheKey(repositoryURL, repositoryBranch)
 	repoCacheDir := filepath.Join(cacheDir, cacheKey)
 
-	// Create cache directory
-	if err := os.MkdirAll(repoCacheDir, 0755); err != nil {
+	if err := os.MkdirAll(cacheDir, 0755); err != nil {
 		return fmt.Errorf("failed to create cache directory: %w", err)
 	}
-
-	// Copy files from memory filesystem to cache directory
-	err := copyFilesFromBillyFS(fs, repoCacheDir)
+	stagingDir, err := os.MkdirTemp(cacheDir, cacheKey+".tmp-")
 	if err != nil {
-		return fmt.Errorf("failed to copy files to cache: %w", err)
+		return fmt.Errorf("failed to create cache directory: %w", err)
 	}
+	defer func() { _ = os.RemoveAll(stagingDir) }() // no-op once renamed into place
 
-	// Save cache info
 	cacheInfo := RepoCacheInfo{
 		URL:        repositoryURL,
 		Branch:     repositoryBranch,
 		CommitHash: commitHash,
 		CachedAt:   time.Now(),
+	}
+	if err := writeCacheEntry(stagingDir, cacheInfo, fs); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(repoCacheDir); err != nil {
+		return fmt.Errorf("failed to remove the outdated cache: %w", err)
+	}
+	if err := os.Rename(stagingDir, repoCacheDir); err != nil {
+		return fmt.Errorf("failed to move the cache into place: %w", err)
+	}
+
+	utils.Info("Repository cached successfully at %s", repoCacheDir)
+	return nil
+}
+
+// writeCacheEntry writes the repository files and their cache info into dir.
+func writeCacheEntry(dir string, cacheInfo RepoCacheInfo, fs billy.Filesystem) error {
+	if err := copyFilesFromBillyFS(fs, dir); err != nil {
+		return fmt.Errorf("failed to copy files to cache: %w", err)
 	}
 
 	cacheInfoBytes, err := json.MarshalIndent(cacheInfo, "", "  ")
@@ -355,12 +373,10 @@ func CacheRepo(repositoryURL string, repositoryBranch string, commitHash string,
 		return fmt.Errorf("failed to marshal cache info: %w", err)
 	}
 
-	cacheInfoFile := filepath.Join(repoCacheDir, ".cache_info.json")
+	cacheInfoFile := filepath.Join(dir, ".cache_info.json")
 	if err := os.WriteFile(cacheInfoFile, cacheInfoBytes, 0644); err != nil {
 		return fmt.Errorf("failed to write cache info: %w", err)
 	}
-
-	utils.Info("Repository cached successfully at %s", repoCacheDir)
 	return nil
 }
 

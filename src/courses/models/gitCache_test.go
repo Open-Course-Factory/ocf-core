@@ -44,8 +44,8 @@ func setupGitCacheTest(t *testing.T) {
 	t.Setenv("FIELD_ENCRYPTION_SECRET", "test-secret")
 }
 
-// commitCourseJSON commits course.json with the given content on main and
-// returns the repository's file:// URL.
+// commitCourseJSON writes course.json with the given content, commits every
+// change of the working tree on main and returns the repository's file:// URL.
 func commitCourseJSON(t *testing.T, repoDir string, content string) string {
 	run := func(args ...string) {
 		cmd := exec.Command("git", args...)
@@ -57,7 +57,7 @@ func commitCourseJSON(t *testing.T, repoDir string, content string) string {
 		run("init", "-q", "-b", "main")
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "course.json"), []byte(content), 0o644))
-	run("add", "course.json")
+	run("add", "--all")
 	run("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "-m", content)
 	return "file://" + repoDir
 }
@@ -197,4 +197,27 @@ func TestGitCloneWithCache_NoBranchThenDefaultBranch_ServesCache(t *testing.T) {
 	require.NoError(t, err)
 	_, err = fs.Stat("served-from-cache")
 	assert.NoError(t, err, "the re-import must use the cache")
+}
+
+// A file deleted upstream (a page, a leaked secret) is no longer served once
+// the cache is refreshed.
+func TestGitCloneWithCache_FileDeletedUpstream_GoneAfterReimport(t *testing.T) {
+	setupGitCacheTest(t)
+	repoDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "secret.md"), []byte("leaked"), 0o644))
+	url := commitCourseJSON(t, repoDir, "first")
+	memberA := uuid.NewString()
+	_, err := models.GitCloneWithCache(memberA, url, "main")
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(filepath.Join(repoDir, "secret.md")))
+	commitCourseJSON(t, repoDir, "second")
+	_, err = models.GitCloneWithCache(memberA, url, "main")
+	require.NoError(t, err)
+
+	fs, err := models.GitCloneWithCache(memberA, url, "main")
+
+	require.NoError(t, err)
+	assert.Equal(t, "second", readCourseJSON(t, fs))
+	_, err = fs.Stat("secret.md")
+	assert.True(t, os.IsNotExist(err), "the deleted file must not be served from the cache")
 }
