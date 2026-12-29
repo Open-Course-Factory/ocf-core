@@ -85,3 +85,22 @@ func TestGitCloneWithCache_CallerRemoteCheckFails_GetsErrorNotOtherMembersCopy(t
 	assert.Error(t, err)
 	assert.Nil(t, fs, "member B must not receive member A's cached repository")
 }
+
+// A member whose remote check succeeds and finds the cached commit is served
+// the cached copy rather than a fresh clone.
+func TestGitCloneWithCache_FreshCacheAndCallerWithAccess_ServesCache(t *testing.T) {
+	setupGitCacheTest(t)
+	url := commitCourseJSON(t, t.TempDir(), "A-private")
+	memberA := uuid.NewString()
+	_, err := models.GitCloneWithCache(memberA, url, "main")
+	require.NoError(t, err)
+	cacheDir := filepath.Join(models.GetCacheDir(), models.GetCacheKey(url, "main"))
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "served-from-cache"), nil, 0o644))
+
+	fs, err := models.GitCloneWithCache(memberA, url, "main")
+
+	require.NoError(t, err)
+	_, err = fs.Stat("served-from-cache")
+	assert.NoError(t, err, "the re-import must use the cache")
+	assert.Equal(t, "A-private", readCourseJSON(t, fs))
+}
