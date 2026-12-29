@@ -171,7 +171,8 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 	if err := h.authorizeAdd(ctx, member); err != nil {
 		return err
 	}
-	if member.InvitedBy == "" {
+	// Who added the member is the caller, whatever the body claims.
+	if ctx.UserID != "" {
 		member.InvitedBy = ctx.UserID
 	}
 
