@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	access "soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	groupModels "soli/formations/src/groups/models"
@@ -341,21 +340,16 @@ func CanUserManageOrg(db *gorm.DB, orgID uuid.UUID, userID string) (bool, error)
 
 // CanTeachInOrg reports whether the user runs classes in the organization:
 // they hold at least the classroom rank there (access.RoleMinimumForClassrooms),
-// or they manage one of its classes. The one owner of that predicate for
+// or they manage one of its classes (groupModels.TeachesInOrganization, the
+// SQL every caller shares). The one owner of that predicate for
 // scenario authoring and running.
 func CanTeachInOrg(db *gorm.DB, orgID uuid.UUID, userID string) (bool, error) {
-	ranked, err := access.NewGormMembershipChecker(db).CheckOrgRole(orgID.String(), userID, access.RoleMinimumForClassrooms)
-	if ranked || err != nil {
-		return ranked, err
+	teaches, args := groupModels.TeachesInOrganization(db, userID, "organizations.id")
+	var organizations int64
+	if err := db.Table("organizations").Where("organizations.id = ?", orgID).Where(teaches, args...).Count(&organizations).Error; err != nil {
+		return false, fmt.Errorf("check teaching in org: %w", err)
 	}
-	var managedClasses int64
-	if err := db.Model(&groupModels.ClassGroup{}).
-		Scopes(groupModels.ManagedByScope(userID)).
-		Where("class_groups.organization_id = ?", orgID).
-		Count(&managedClasses).Error; err != nil {
-		return false, fmt.Errorf("count managed classes in org: %w", err)
-	}
-	return managedClasses > 0, nil
+	return organizations > 0, nil
 }
 
 // refuseCrossOrgAssignment: an org scenario is assignable only to that org's

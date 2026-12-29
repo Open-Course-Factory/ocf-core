@@ -22,6 +22,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/entityManagement/repositories"
+	groupModels "soli/formations/src/groups/models"
 	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	"soli/formations/src/organizations/models"
 	"reflect"
@@ -273,6 +274,8 @@ func TestOrganizationMember_Visibility_KnownGap_MemberOfDeletedOrgStillListsMemb
 	defer func() { ems.GlobalEntityRegistrationService = original }()
 
 	orgRegistration.RegisterOrganizationMember(ems.GlobalEntityRegistrationService)
+	// The read rule asks who manages a class of the organization.
+	require.NoError(t, db.AutoMigrate(&groupModels.ClassGroup{}, &groupModels.GroupMember{}))
 	orgID := seedMemberVisibilityData(t, db)
 	require.NoError(t, db.Delete(&models.Organization{}, "id = ?", orgID).Error)
 
