@@ -55,3 +55,16 @@ func TestSystemWrites_SetArchivedAsSystem_ArchivesAndTellsHooksItIsTheSystem(t *
 	assert.True(t, recorder.seen[0].System)
 	assert.Empty(t, recorder.seen[0].UserID)
 }
+
+// A system create that names no owner stays without one: the system has no
+// user id to stamp, and an owner list holding "" is no owner either.
+func TestSystemWrites_CreateNamingNoOwner_StaysWithoutOwner(t *testing.T) {
+	db := registerRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("OwnerIDs")}, readRuleNoteOutput)
+
+	created, err := services.NewGenericService(db, nil).CreateEntityAsSystem(noteInput{Label: "ownerless"}, "ReadRuleNote")
+
+	require.NoError(t, err)
+	var stored ReadRuleNote
+	require.NoError(t, db.First(&stored, "id = ?", created.(*ReadRuleNote).ID).Error)
+	assert.Empty(t, stored.OwnerIDs)
+}

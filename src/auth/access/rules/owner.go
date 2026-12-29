@@ -96,8 +96,13 @@ func ownerValues(row any, field string) []string {
 }
 
 // StampCreator sets the owner field of a new row to the caller: a string field
-// takes the caller's ID, a string slice becomes just the caller.
+// takes the caller's ID, a string slice becomes just the caller. A caller with
+// no user id (the system, or an anonymous one the rule then refuses) stamps
+// nothing: an owner list holding "" is no owner.
 func (o owner) StampCreator(row any, caller access.Caller) {
+	if caller.UserID == "" {
+		return
+	}
 	value := reflect.Indirect(reflect.ValueOf(row))
 	if value.Kind() != reflect.Struct {
 		return
