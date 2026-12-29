@@ -6,8 +6,10 @@ package scenarios_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -388,4 +390,30 @@ func TestLearningPathAuthoring_AnAuthorWhosePlanLapsedNoLongerEdits(t *testing.T
 
 	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodPatch, at, map[string]any{"title": "Mine"}).Code)
 	assert.Equal(t, http.StatusForbidden, callTemplates(t, r, http.MethodDelete, at, nil).Code)
+}
+
+// pathListQueries counts the queries of a teacher's GET /learning-paths over
+// n paths of their school.
+func pathListQueries(t *testing.T, n int) int64 {
+	t.Helper()
+	f := newSchoolFixture(t)
+	for i := 0; i < n; i++ {
+		seedLearningPath(t, f.db, models.LearningPath{Title: fmt.Sprintf("Path %d", i), OrganizationID: &f.school,
+			CreatedByID: "school-teacher", SharedInOrg: true, ScenarioIDs: []uuid.UUID{f.lab.ID}})
+	}
+	r := learningPathRouter(t, f.db, "school-teacher", asMember)
+	var count int64
+	name := fmt.Sprintf("count_path_list_queries_%d", n)
+	require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(name, func(*gorm.DB) { atomic.AddInt64(&count, 1) }))
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(name) })
+	w := callTemplates(t, r, http.MethodGet, "/learning-paths", nil)
+	require.NoError(t, f.db.Callback().Query().Remove(name))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	return atomic.LoadInt64(&count)
+}
+
+// A page of paths costs as many queries whatever its size: each path's
+// rights are asked once per organization of the page, not once per path.
+func TestLearningPathRead_APageCostsTheSameQueriesWhateverItsSize(t *testing.T) {
+	assert.Equal(t, pathListQueries(t, 1), pathListQueries(t, 20))
 }
