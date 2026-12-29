@@ -74,7 +74,7 @@ func pathsOrderingTheLabs(db *gorm.DB, userID string, roles []string, scenarioID
 	if err != nil {
 		return nil, err
 	}
-	assigned := map[uuid.UUID][]uuid.UUID{} // lab: its class paths, none for a lab assigned on its own
+	assigned := map[uuid.UUID][]uuid.UUID{}  // lab: its class paths, none for a lab assigned on its own
 	classesOf := map[uuid.UUID][]uuid.UUID{} // lab: the classes that assign it in a path
 	var classPathIDs []uuid.UUID
 	for _, a := range assignments {
@@ -213,7 +213,7 @@ func locksOfLearner(db *gorm.DB, userID string, previous map[uuid.UUID][]heldBeh
 	if len(previousIDs) == 0 {
 		return locks, nil
 	}
-	completed, err := labsCompletedBy(db, userID, previousIDs)
+	completed, err := completedRunsOf(db, []string{userID}, previousIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func locksOfLearner(db *gorm.DB, userID string, previous map[uuid.UUID][]heldBeh
 	}
 	for lab, held := range previous {
 		for _, h := range held {
-			if slices.Contains(completed, h.previous) {
+			if completed[learnerLab{userID, h.previous}] {
 				continue
 			}
 			lock := &PathLock{PathID: h.path.ID, PathTitle: h.path.Title, Source: h.source}
@@ -237,13 +237,26 @@ func locksOfLearner(db *gorm.DB, userID string, previous map[uuid.UUID][]heldBeh
 	return locks, nil
 }
 
-// labsCompletedBy are those of labIDs the learner completed, before following
-// a path or after.
-func labsCompletedBy(db *gorm.DB, userID string, labIDs []uuid.UUID) ([]uuid.UUID, error) {
-	var completed []uuid.UUID
+// learnerLab is a learner and a lab.
+type learnerLab struct {
+	learner string
+	lab     uuid.UUID
+}
+
+// completedRunsOf are the (learner, lab) pairs of learners and labs with a
+// completed run (models.CompletedRuns), before following a path or after.
+func completedRunsOf(db *gorm.DB, learners []string, labIDs []uuid.UUID) (map[learnerLab]bool, error) {
+	var runs []struct {
+		UserID     string
+		ScenarioID uuid.UUID
+	}
 	err := db.Model(&models.ScenarioSession{}).Scopes(models.CompletedRuns).
-		Where("scenario_sessions.user_id = ? AND scenario_sessions.scenario_id IN ?", userID, labIDs).
-		Distinct().Pluck("scenario_sessions.scenario_id", &completed).Error
+		Where("scenario_sessions.user_id IN ? AND scenario_sessions.scenario_id IN ?", learners, labIDs).
+		Distinct("scenario_sessions.user_id", "scenario_sessions.scenario_id").Scan(&runs).Error
+	completed := map[learnerLab]bool{}
+	for _, run := range runs {
+		completed[learnerLab{run.UserID, run.ScenarioID}] = true
+	}
 	return completed, err
 }
 
@@ -292,7 +305,7 @@ func locksOnPath(db *gorm.DB, learners []string, path models.LearningPath, class
 	if err != nil || len(held) == 0 || len(learners) == 0 {
 		return locks, err
 	}
-	completed, err := learnersWhoCompleted(db, learners, held[0].previous)
+	completed, err := completedRunsOf(db, learners, []uuid.UUID{held[0].previous})
 	if err != nil {
 		return nil, err
 	}
@@ -301,21 +314,11 @@ func locksOnPath(db *gorm.DB, learners []string, path models.LearningPath, class
 		return nil, err
 	}
 	for _, learner := range learners {
-		if !slices.Contains(completed, learner) {
+		if !completed[learnerLab{learner, held[0].previous}] {
 			locks[learner] = lock
 		}
 	}
 	return locks, nil
-}
-
-// learnersWhoCompleted are those of learners with a completed run of the lab,
-// before following the path or after.
-func learnersWhoCompleted(db *gorm.DB, learners []string, labID uuid.UUID) ([]string, error) {
-	var completed []string
-	err := db.Model(&models.ScenarioSession{}).Scopes(models.CompletedRuns).
-		Where("scenario_sessions.user_id IN ? AND scenario_sessions.scenario_id = ?", learners, labID).
-		Distinct().Pluck("scenario_sessions.user_id", &completed).Error
-	return completed, err
 }
 
 // ClassPathLocks is PathLockOf for the learners of a class, on the class's

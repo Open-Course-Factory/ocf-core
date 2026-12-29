@@ -335,8 +335,8 @@ func TestClassPath_ReadModelsPlaceEachLabInItsPath(t *testing.T) {
 	converted, err := ops.ConvertModelToDto(&assigned)
 	require.NoError(t, err)
 	out := converted.(dto.ScenarioAssignmentOutput)
-	require.NotNil(t, out.LearningPathID, "the class's assignment list names the path")
-	assert.Equal(t, f.path.ID, *out.LearningPathID)
+	require.NotNil(t, out.PathPlace, "the class's assignment list names the path")
+	assert.Equal(t, f.path.ID, out.LearningPathID)
 }
 
 // The learner's card places each lab of a class in its path.

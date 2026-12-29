@@ -36,7 +36,6 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 						CourseName:     model.CourseName,
 						ResultsPublishedAt: model.ResultsPublishedAt,
 						StepGate:       model.StepGate,
-						LearningPathID:     model.LearningPathID,
 						RemovedFromPath:    model.RemovedFromPath,
 						CreatedAt:      model.CreatedAt,
 						UpdatedAt:      model.UpdatedAt,
@@ -67,6 +66,9 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 						output.Scenario = &scenarioOutput
 					}
 
+					if model.LearningPathID != nil {
+						output.PathPlace = &dto.PathPlace{LearningPathID: *model.LearningPathID}
+					}
 					return output, nil
 				},
 				DtoToModel: func(input dto.CreateScenarioAssignmentInput) *models.ScenarioAssignment {
@@ -163,8 +165,8 @@ func assignmentComputed(c *gin.Context, items []*dto.ScenarioAssignmentOutput) e
 func placeAssignmentsInTheirPaths(items []*dto.ScenarioAssignmentOutput) error {
 	var pathIDs []uuid.UUID
 	for _, item := range items {
-		if item.LearningPathID != nil {
-			pathIDs = append(pathIDs, *item.LearningPathID)
+		if item.PathPlace != nil {
+			pathIDs = append(pathIDs, item.LearningPathID)
 		}
 	}
 	places, err := services.LoadPathPlaces(sqldb.DB, pathIDs)
@@ -172,7 +174,9 @@ func placeAssignmentsInTheirPaths(items []*dto.ScenarioAssignmentOutput) error {
 		return err
 	}
 	for _, item := range items {
-		item.PathPlace = places.Of(item.LearningPathID, item.ScenarioID)
+		if item.PathPlace != nil {
+			item.PathPlace = places.Of(&item.LearningPathID, item.ScenarioID)
+		}
 	}
 	return nil
 }

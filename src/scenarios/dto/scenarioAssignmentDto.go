@@ -48,13 +48,11 @@ type ScenarioAssignmentOutput struct {
 	ResultsPublishedAt *time.Time `json:"results_published_at"`
 	// StepGate is read-only here too: only the teacher step-gate route writes it.
 	StepGate *int `json:"step_gate"`
-	// LearningPathID is read-only too: only the class path routes write it.
-	LearningPathID *uuid.UUID `json:"learning_path_id,omitempty"`
 	// RemovedFromPath: the path no longer holds this lab (switched off).
 	RemovedFromPath bool `json:"removed_from_path"`
-	// PathPlace is the lab's path title, its position and the path's lab
-	// count (services.PathPlaces), filled on reads; absent for a lab on its
-	// own.
+	// PathPlace is the lab's path (read-only: only the class path routes
+	// set it), its title, the lab's position and the path's lab count
+	// (services.PathPlaces), filled on reads; absent for a lab on its own.
 	*PathPlace
 	CreatedAt time.Time       `json:"created_at"`
 	UpdatedAt time.Time       `json:"updated_at"`
