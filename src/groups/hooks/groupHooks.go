@@ -1,6 +1,7 @@
 package groupHooks
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -156,12 +157,6 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return entityErrors.NewValidationError("user_id", "must not be empty")
 	}
 
-	var group models.ClassGroup
-	err := h.db.Where("id = ?", member.GroupID).Preload("Members").First(&group).Error
-	if err != nil {
-		return fmt.Errorf("group not found")
-	}
-
 	// Default role to "member" if not set, then refuse anything that is not a
 	// role at all — before the cap, which an administrator bypasses (#429).
 	if member.Role == "" {
@@ -171,13 +166,19 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 
-	// Authorization first: every check below reads the roster, and answering
-	// them to an outsider tells who is in the class (#722).
+	// Authorization first: every check below reads the class or its roster, and
+	// answering them to an outsider tells who is in it, or that it exists (#722).
 	if err := h.authorizeAdd(ctx, member); err != nil {
 		return err
 	}
 	if member.InvitedBy == "" {
 		member.InvitedBy = ctx.UserID
+	}
+
+	var group models.ClassGroup
+	err := h.db.Where("id = ?", member.GroupID).Preload("Members").First(&group).Error
+	if err != nil {
+		return fmt.Errorf("group not found")
 	}
 
 	if group.IsExpired() {
@@ -213,7 +214,9 @@ func (h *GroupMemberValidationHook) authorizeAdd(ctx *hooks.HookContext, member 
 	}
 
 	canManage, err := h.groupService.CanUserManageGroup(member.GroupID, ctx.UserID)
-	if err != nil {
+	// Nobody manages a class that does not exist: refusing it like any other
+	// class keeps an outsider from probing which ids exist.
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return fmt.Errorf("permission check failed: %w", err)
 	}
 	if !canManage {

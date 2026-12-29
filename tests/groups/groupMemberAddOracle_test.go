@@ -2,7 +2,7 @@ package groups_tests
 
 // #722: someone with no hold on a class must not learn who is on its roster
 // by trying to add people to it. The refusal they get is the same whether
-// the person is already in the class or not.
+// the person is already in the class or not, and whether the class exists.
 
 import (
 	"net/http"
@@ -25,7 +25,9 @@ func TestGroupMemberCreate_Outsider_GetsTheSameRefusalForARosterMemberAndAStrang
 	seedMembership(t, env.db, group.ID, "enrolled-learner", groupModels.GroupMemberRoleMember)
 	env.as("outsider")
 
-	for name, groupID := range map[string]uuid.UUID{"class": class.ID, "group of the class": group.ID} {
+	for name, groupID := range map[string]uuid.UUID{
+		"class": class.ID, "group of the class": group.ID, "class that does not exist": uuid.New(),
+	} {
 		t.Run(name, func(t *testing.T) {
 			post := func(userID string) (int, string) {
 				rec := env.do(http.MethodPost, "/api/v1/group-members", dto.CreateGroupMemberInput{
