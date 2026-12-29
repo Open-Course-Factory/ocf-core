@@ -2,6 +2,7 @@ package authorization_tests
 
 import (
 	"net/http"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,6 +10,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/access"
 	configModels "soli/formations/src/configuration/models"
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
@@ -17,14 +19,15 @@ import (
 	terminalServices "soli/formations/src/terminalTrainer/services"
 )
 
-// openAdministratorGates points sqldb.DB at a database where every platform
-// switch an AdministratorGate reads is on, so administrators pass every rule.
-func openAdministratorGates(t *testing.T) {
+// switchAdministratorGates points sqldb.DB at a database where every platform
+// switch an AdministratorGate reads is on or off.
+func switchAdministratorGates(t *testing.T, on bool) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&configModels.Feature{}))
-	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "templates", Enabled: true}).Error)
+	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "templates"}).Error)
+	require.NoError(t, db.Model(&configModels.Feature{}).Where("key = ?", terminalServices.MachineTemplatesFeatureKey).Update("enabled", on).Error)
 	prev := sqldb.DB
 	sqldb.DB = db
 	t.Cleanup(func() { sqldb.DB = prev })
@@ -37,7 +40,7 @@ func openAdministratorGates(t *testing.T) {
 // covered without a test of its own.
 func TestRuleHooks_RealRegistry_AdmitTheSystemCallerAndRefuseAnEmptyUser(t *testing.T) {
 	bootProductionEntitiesAndHooks(t)
-	openAdministratorGates(t)
+	switchAdministratorGates(t, true)
 	service := ems.GlobalEntityRegistrationService
 	checked := 0
 
@@ -66,7 +69,75 @@ func TestRuleHooks_RealRegistry_AdmitTheSystemCallerAndRefuseAnEmptyUser(t *test
 	assert.NotZero(t, checked, "no rule hook was found")
 }
 
-var writeHookTypes = map[hooks.HookType]bool{
-	hooks.BeforeCreate: true, hooks.BeforeUpdate: true, hooks.BeforeDelete: true,
-	hooks.BeforeArchive: true, hooks.BeforeUnarchive: true,
+// writeHookTypes maps each write hook to the method whose rule guards it.
+var writeHookTypes = map[hooks.HookType]string{
+	hooks.BeforeCreate: "POST", hooks.BeforeUpdate: "PATCH", hooks.BeforeDelete: "DELETE",
+	hooks.BeforeArchive: "PATCH", hooks.BeforeUnarchive: "PATCH",
+}
+
+// A platform switch that holds administrators holds the system caller too:
+// while machine templates are off, no internal code writes them either.
+func TestRuleHooks_RealRegistry_ClosedAdministratorGateRefusesTheSystemCaller(t *testing.T) {
+	bootProductionEntitiesAndHooks(t)
+	switchAdministratorGates(t, false)
+	service := ems.GlobalEntityRegistrationService
+	checked := 0
+
+	for entity, declared := range service.GetAllDeclaredAccess() {
+		ops, _ := service.GetEntityOps(entity)
+		for hookType, method := range writeHookTypes {
+			rule := declared.RuleFor(method)
+			if rule == nil || !access.GatesAdministrators(rule) {
+				continue
+			}
+			for _, hook := range hooks.GlobalHookRegistry.GetHooks(entity, hookType) {
+				if hook.GetName() != hooks.RuleHookName(entity) {
+					continue
+				}
+				checked++
+				row := ops.NewModelInstance()
+				system := &hooks.HookContext{EntityName: entity, HookType: hookType, NewEntity: row, OldEntity: row, System: true}
+				assert.Error(t, hook.Execute(system), "%s %s: the system caller passes a closed gate", entity, hookType)
+			}
+		}
+	}
+	assert.NotZero(t, checked, "no gated rule hook was found")
+}
+
+// Every ownership hook of the real registry lets the system caller through as
+// it lets an administrator: an update or delete passes, and a create keeps the
+// owner it names. A write with no user is still refused.
+func TestOwnershipHooks_RealRegistry_AdmitTheSystemCallerAndRefuseAnEmptyUser(t *testing.T) {
+	bootProductionEntitiesAndHooks(t)
+	service := ems.GlobalEntityRegistrationService
+	checked := 0
+
+	for entity, config := range service.GetAllOwnershipConfigs() {
+		ops, ok := service.GetEntityOps(entity)
+		require.True(t, ok, entity)
+		for hookType := range writeHookTypes {
+			for _, hook := range hooks.GlobalHookRegistry.GetHooks(entity, hookType) {
+				if hook.GetName() != entity+"OwnershipHook" {
+					continue
+				}
+				checked++
+				row := ops.NewModelInstance()
+				owner := reflect.ValueOf(row).Elem().FieldByName(config.OwnerField)
+				owner.SetString("named-owner")
+				system := &hooks.HookContext{EntityName: entity, HookType: hookType, EntityID: "any", NewEntity: row, System: true}
+				assert.NoError(t, hook.Execute(system), "%s %s: the system caller is refused", entity, hookType)
+				assert.Equal(t, "named-owner", owner.String(), "%s %s: the system caller lost the named owner", entity, hookType)
+
+				if hookType == hooks.BeforeCreate {
+					continue // a create with no user is stamped, not refused
+				}
+				anonymous := &hooks.HookContext{EntityName: entity, HookType: hookType, EntityID: "any", NewEntity: row}
+				var refusal *entityErrors.EntityError
+				if assert.ErrorAs(t, hook.Execute(anonymous), &refusal, "%s %s: a write with no user passes", entity, hookType) {
+					assert.Equal(t, http.StatusForbidden, refusal.HTTPStatus, "%s %s", entity, hookType)
+				}
+			}
+		}
+	}
+	assert.NotZero(t, checked, "no ownership hook was found")
 }

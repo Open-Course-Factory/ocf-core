@@ -66,9 +66,10 @@ type HookContext struct {
 	Context    context.Context        `json:"-"`                    // Go context for cancellation
 
 	// System marks a write the platform makes itself (a cron, a cascade, a
-	// webhook) through the generic service's AsSystem methods: rule hooks let
-	// it pass as they let an administrator. Nothing a request carries sets it,
-	// and UserID and UserRoles stay empty, so other hooks see what they did.
+	// Stripe sync) through the generic service's AsSystem methods: the rights
+	// hooks let it pass as they let an administrator. Nothing a request carries
+	// sets it, and UserID and UserRoles stay empty, so other hooks see what
+	// they did.
 	System bool `json:"-"`
 }
 

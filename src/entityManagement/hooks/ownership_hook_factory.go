@@ -79,8 +79,9 @@ func (h *ownershipHook) handleBeforeCreate(ctx *HookContext) error {
 		return fmt.Errorf("ownership field %s on %s is not a string type", h.config.OwnerField, h.entityName)
 	}
 
-	// Admin bypass: an admin may create for another user, but an unnamed owner defaults to the admin
-	if h.config.AdminBypass && ctx.IsAdmin() && field.String() != "" {
+	// Admin bypass: an admin (or the system) may create for another user, but an
+	// unnamed owner defaults to the caller, which the system leaves empty
+	if h.bypasses(ctx) && field.String() != "" {
 		return nil
 	}
 
@@ -101,7 +102,7 @@ func (h *ownershipHook) handleBeforeDelete(ctx *HookContext) error {
 // verifyOwnership checks that the authenticated user owns the entity.
 // Used by both handleBeforeUpdate and handleBeforeDelete.
 func (h *ownershipHook) verifyOwnership(ctx *HookContext) error {
-	if h.config.AdminBypass && ctx.IsAdmin() {
+	if h.bypasses(ctx) {
 		return nil
 	}
 	// Fail-closed: an unauthenticated / unknown actor (empty UserID) must never pass
@@ -123,6 +124,12 @@ func (h *ownershipHook) verifyOwnership(ctx *HookContext) error {
 		return entityErrors.NewForbiddenError(fmt.Sprintf("permission denied: you do not own this %s", h.entityName))
 	}
 	return nil
+}
+
+// bypasses reports whether the caller skips the ownership check: an
+// administrator, or the system caller, which passes as one.
+func (h *ownershipHook) bypasses(ctx *HookContext) bool {
+	return h.config.AdminBypass && (ctx.IsAdmin() || ctx.System)
 }
 
 // operationsToHookTypes converts operation strings to HookType values.
