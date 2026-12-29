@@ -133,20 +133,31 @@ func DetectURLFormat(url string) URLFormat {
 const defaultGitBranch = "main"
 
 func GitClone(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, error) {
+	fs, _, err := cloneWithCommitHash(ownerId, repositoryURL, repositoryBranch)
+	return fs, err
+}
+
+// cloneWithCommitHash clones the branch and returns the commit it checked out,
+// so the cache records the hash of the files it stores.
+func cloneWithCommitHash(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, string, error) {
 	gitCloneOption, err := prepareGitCloneOptions(ownerId, repositoryURL, repositoryBranch)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	fs := memfs.New()
 
-	_, errClone := git.Clone(memory.NewStorage(), fs, gitCloneOption)
+	repo, errClone := git.Clone(memory.NewStorage(), fs, gitCloneOption)
 
 	if errClone != nil {
 		utils.Error("cloning repository")
-		return nil, errClone
+		return nil, "", errClone
 	}
-	return fs, nil
+	head, err := repo.Head()
+	if err != nil {
+		return nil, "", err
+	}
+	return fs, head.Hash().String(), nil
 }
 
 func prepareGitCloneOptions(userId string, courseURL string, branchName ...string) (*git.CloneOptions, error) {
@@ -315,16 +326,10 @@ func GetCachedRepo(ownerId string, repositoryURL string, repositoryBranch string
 }
 
 // CacheRepo saves a repository to the cache
-func CacheRepo(ownerId string, repositoryURL string, repositoryBranch string, fs billy.Filesystem) error {
+func CacheRepo(repositoryURL string, repositoryBranch string, commitHash string, fs billy.Filesystem) error {
 	cacheKey := GetCacheKey(repositoryURL, repositoryBranch)
 	cacheDir := GetCacheDir()
 	repoCacheDir := filepath.Join(cacheDir, cacheKey)
-
-	// Get the current commit hash
-	commitHash, err := GetRemoteCommitHash(ownerId, repositoryURL, repositoryBranch)
-	if err != nil {
-		return fmt.Errorf("failed to get commit hash for caching: %w", err)
-	}
 
 	// Create cache directory
 	if err := os.MkdirAll(repoCacheDir, 0755); err != nil {
@@ -332,7 +337,7 @@ func CacheRepo(ownerId string, repositoryURL string, repositoryBranch string, fs
 	}
 
 	// Copy files from memory filesystem to cache directory
-	err = copyFilesFromBillyFS(fs, repoCacheDir)
+	err := copyFilesFromBillyFS(fs, repoCacheDir)
 	if err != nil {
 		return fmt.Errorf("failed to copy files to cache: %w", err)
 	}
@@ -425,13 +430,13 @@ func GitCloneWithCache(ownerId string, repositoryURL string, repositoryBranch st
 
 	// If not cached or outdated, clone normally
 	utils.Info("Cloning repository: %s (branch: %s)", repositoryURL, repositoryBranch)
-	fs, err := GitClone(ownerId, repositoryURL, repositoryBranch)
+	fs, commitHash, err := cloneWithCommitHash(ownerId, repositoryURL, repositoryBranch)
 	if err != nil {
 		return nil, err
 	}
 
 	// Cache the repository for future use
-	if err := CacheRepo(ownerId, repositoryURL, repositoryBranch, fs); err != nil {
+	if err := CacheRepo(repositoryURL, repositoryBranch, commitHash, fs); err != nil {
 		utils.Warn("Failed to cache repository: %v", err)
 		// Continue with the cloned repository even if caching fails
 	}
