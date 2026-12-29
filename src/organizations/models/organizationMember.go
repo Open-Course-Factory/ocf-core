@@ -2,6 +2,7 @@ package models
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	access "soli/formations/src/auth/access"
@@ -130,4 +131,26 @@ func (om *OrganizationMember) GetRolePriority() int {
 func (om *OrganizationMember) HasHigherRoleThan(otherRole OrganizationMemberRole) bool {
 	otherMember := &OrganizationMember{Role: otherRole}
 	return om.GetRolePriority() > otherMember.GetRolePriority()
+}
+
+// MemberRowsReadableBy is which rows of organization_members (under table)
+// userID reads: every row of an organization they manage, former members
+// included (proof of training); the current members of one where they run
+// classes, to name and enrol them; elsewhere only their own row and the
+// people to contact, its active owner and managers. GDPR data minimisation.
+// MembershipConfig.MemberRowsReadable of OrganizationMember, and the filter
+// of GET /organizations/:id/members.
+func MemberRowsReadableBy(db *gorm.DB, userID, table string) (string, []any) {
+	condition := fmt.Sprintf(`(%[1]s.organization_id IN (?) OR (%[1]s.is_active = ? AND (
+		%[1]s.user_id = ?
+		OR %[1]s.organization_id IN (?)
+		OR (%[1]s.role IN ? AND %[1]s.organization_id IN (?)))))`, table)
+	return condition, []any{
+		access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleManager),
+		true,
+		userID,
+		access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms),
+		access.RolesAtLeast(access.RoleManager),
+		access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMember),
+	}
 }

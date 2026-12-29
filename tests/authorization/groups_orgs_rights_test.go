@@ -102,7 +102,6 @@ var knownWrongCells = []knownWrongCell{
 	{"create a personal organization", http.StatusCreated, []string{"platform-admin"}, "#719 the organization created is a team"},
 	{"enrol an École member in classA as owner", http.StatusForbidden, []string{"org-owner", "org-manager"}, "#719 refused here, yet the PATCH to owner passes"},
 	{"list class memberships", http.StatusOK, []string{"class-creator", "class-co-manager", "class-learner"}, "#719 lists the removed manager's inactive row"},
-	{"list organization memberships", http.StatusOK, ecoleLearners(), "#719 #718 a learner lists the whole roster, the offboarded row included"},
 	{"rename classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"archive classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"preview archiving classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},

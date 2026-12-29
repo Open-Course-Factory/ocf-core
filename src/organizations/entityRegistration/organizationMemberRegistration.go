@@ -86,6 +86,8 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 				IsActiveColumn:   "is_active",
 				OrgAccessEnabled: false,
 				ManagerRoles:     []string{"owner", "manager"},
+				// A learner reads no list of the organization's learners.
+				MemberRowsReadable: models.MemberRowsReadableBy,
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "organization-members",

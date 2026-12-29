@@ -94,6 +94,9 @@ func (f *GenericMembershipFilter) Apply(
 
 	readable := directMembershipCondition
 	args := []any{userID}
+	if tableName == f.config.MemberTable && f.config.MemberRowsReadable != nil {
+		readable, args = f.config.MemberRowsReadable(query.Session(&gorm.Session{NewDB: true}), userID, tableName)
+	}
 
 	// If organization access is enabled and manager roles are specified,
 	// add organization-based access condition

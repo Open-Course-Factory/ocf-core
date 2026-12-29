@@ -56,4 +56,8 @@ type MembershipConfig struct {
 	// the membership filter ORs its condition with membership and organization
 	// access. table is the entity's table in the query; db builds subqueries.
 	ReadableAlso func(db *gorm.DB, userID, table string) (condition string, args []any)
+	// MemberRowsReadable, when set, replaces membership on the member table
+	// itself: a member no longer reads every row of an entity they belong to,
+	// only the rows its condition admits. Same arguments as ReadableAlso.
+	MemberRowsReadable func(db *gorm.DB, userID, table string) (condition string, args []any)
 }
