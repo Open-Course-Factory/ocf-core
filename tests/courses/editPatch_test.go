@@ -213,6 +213,20 @@ func TestThemePatch_EmptyBody_ChangesNothing(t *testing.T) {
 	assert.Equal(t, []string{"dark", "r", "main", "16:9"}, []string{got.Name, got.Repository, got.RepositoryBranch, got.Size})
 }
 
+func TestPagePatch_ParentSectionTitle_IsIgnored(t *testing.T) {
+	db := newEditPatchDB(t, &models.Page{})
+	page := models.Page{Order: 1}
+	require.NoError(t, db.Create(&page).Error)
+
+	// The output carries parentSectionTitle, so a client may send it back.
+	w := patchThroughGenericHandler(t, db, registration.RegisterPage, "pages", page.ID.String(), `{"parentSectionTitle":"x","order":7}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Page
+	require.NoError(t, db.First(&got, "id = ?", page.ID).Error)
+	assert.Equal(t, 7, got.Order)
+}
+
 func TestCoursePost_CourseModalBody_StoresSubtitleAndObjectives(t *testing.T) {
 	db := newEditPatchDB(t, &models.Page{}, &models.Section{}, &models.Chapter{}, &models.Course{}, &models.CourseChapters{})
 	prevSvc, prevHooks := ems.GlobalEntityRegistrationService, hooks.GlobalHookRegistry

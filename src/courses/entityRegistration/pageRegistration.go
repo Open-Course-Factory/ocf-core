@@ -43,9 +43,6 @@ func RegisterPage(service *ems.EntityRegistrationService) {
 					if input.Order != nil {
 						updates["order"] = *input.Order
 					}
-					if input.ParentSectionTitle != nil {
-						updates["parent_section_title"] = *input.ParentSectionTitle
-					}
 					if len(input.Toc) > 0 {
 						updates["toc"] = input.Toc
 					}

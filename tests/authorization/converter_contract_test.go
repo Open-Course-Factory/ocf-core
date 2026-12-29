@@ -64,7 +64,6 @@ var editContractExceptions = []converterException{
 	// the value the client sends (!860).
 	{"UserSetting", "RecordingAcknowledgedAt", "*", "the server stamps its own time"},
 	{"Organization", "AllowedBackends", "*", "the converter JSON-encodes the list itself for its serializer:json column"},
-	{"Page", "ParentSectionTitle", "*", "suspected bug: writes parent_section_title, which is not a column of Page"},
 	{"Page", "Toc", caseZero, "the converter drops an empty list"},
 	{"Page", "Content", caseZero, "the converter drops an empty list"},
 	{"Chapter", "Sections", "*", "nested rows, not a column of Chapter"},
