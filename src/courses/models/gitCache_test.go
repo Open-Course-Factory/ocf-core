@@ -1,3 +1,5 @@
+//go:build integration
+
 package models_test
 
 import (
@@ -22,7 +24,8 @@ import (
 )
 
 // The SSH key lookup that decides a caller's access uses PostgreSQL-only SQL
-// (owner_ids &&), so these tests need PostgreSQL; CI runs them in test:auth.
+// (owner_ids &&), so these tests need PostgreSQL: integration-tagged, CI runs
+// them in test:auth.
 func setupGitCacheTest(t *testing.T) {
 	if os.Getenv("POSTGRES_HOST") == "" {
 		t.Skip("POSTGRES_HOST not set")
