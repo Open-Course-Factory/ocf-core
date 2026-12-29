@@ -671,3 +671,20 @@ func TestClassPath_ThePathsDatesEditSetsOnlyWhatItSends(t *testing.T) {
 	assert.True(t, start.Equal(*kept.StartDate))
 	require.NotNil(t, kept.Deadline)
 }
+
+// A platform draft may hold any organization's lab, but its edit assigns a
+// class only the labs that may go to the class's organization.
+func TestClassPath_AnEditNeverAssignsAnotherOrganizationsLab(t *testing.T) {
+	f := newClassPathFixture(t)
+	public := publicLab(t, f.db, "public-lab")
+	draft := seedLearningPath(t, f.db, models.LearningPath{Title: "Platform draft", ScenarioIDs: []uuid.UUID{public.ID}})
+	putPathOnClass(t, f.db, f.class, draft)
+	elsewhere := createTestOrg(t, f.db, "elsewhere-owner")
+	theirs := createTestScenarioForOrg(t, f.db, elsewhere, "their-lab")
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "platform-admin", asAdministrator), http.MethodPatch,
+		"/learning-paths/"+draft.ID.String(), map[string]any{"scenario_ids": []uuid.UUID{public.ID, theirs.ID}})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.NotContains(t, f.classAssignments(t), theirs.ID, "another organization's lab stays out of the class")
+}
