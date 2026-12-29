@@ -531,6 +531,12 @@ func (o *genericRepository) mergeDefaultIncludes(entityName string, requestedInc
 // dotted Preload); nil scopes load every level whole. A segment that names no
 // relation is refused, GORM's own wildcard constant clause.Associations
 // included, so no path loads an association around its scope.
+// PreloadIncludes is applyIncludes for a repository outside the framework, so
+// its relations are held to the same read scopes as the generic routes'.
+func PreloadIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
+	return applyIncludes(query, includes, scopes)
+}
+
 func applyIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
 	if len(includes) == 0 {
 		return query

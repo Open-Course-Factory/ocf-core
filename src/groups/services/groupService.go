@@ -8,6 +8,8 @@ import (
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	entityErrors "soli/formations/src/entityManagement/errors"
+	emRepositories "soli/formations/src/entityManagement/repositories"
+	"soli/formations/src/entityManagement/repositories/filters"
 	"soli/formations/src/groups/models"
 	"soli/formations/src/groups/repositories"
 	"soli/formations/src/utils"
@@ -26,7 +28,7 @@ type GroupService interface {
 	GetGroup(groupID uuid.UUID, includeMembers bool) (*models.ClassGroup, error)
 	GetUserGroups(userID string) (*[]models.ClassGroup, error)
 	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)
-	GetGroupsByOrganization(organizationID uuid.UUID, includes []string) (*[]models.ClassGroup, error)
+	GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error)
 	UpdateGroup(groupID uuid.UUID, ownerUserID string, updates map[string]any) (*models.ClassGroup, error)
 	DeleteGroup(groupID uuid.UUID, ownerUserID string) error
 
@@ -94,9 +96,10 @@ func (gs *groupService) GetGroupsByOwner(ownerUserID string) (*[]models.ClassGro
 	return gs.repository.GetGroupsByOwner(ownerUserID)
 }
 
-// GetGroupsByOrganization returns all groups belonging to an organization
-func (gs *groupService) GetGroupsByOrganization(organizationID uuid.UUID, includes []string) (*[]models.ClassGroup, error) {
-	return gs.repository.GetGroupsByOrganization(organizationID, includes)
+// GetGroupsByOrganization returns the groups of an organization that classes
+// admits, their relations preloaded under related (nil: every row).
+func (gs *groupService) GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error) {
+	return gs.repository.GetGroupsByOrganization(organizationID, includes, classes, related)
 }
 
 // UpdateGroup updates a group (only owner or manager can update)

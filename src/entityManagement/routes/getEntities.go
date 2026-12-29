@@ -83,7 +83,7 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 
 	entityName := GetEntityNameFromPath(ctx.FullPath())
 	ClaimRegisteredFilters(ctx, entityName, filters)
-	if scope := readScopeFor(callerOf(ctx), entityName); scope != nil {
+	if scope := ReadScopeFor(callerOf(ctx), entityName); scope != nil {
 		filters[filterStrategies.ReadScopeKey] = scope
 	}
 

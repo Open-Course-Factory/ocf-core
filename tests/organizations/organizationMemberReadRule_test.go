@@ -9,8 +9,10 @@ package organizations_tests
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -23,6 +25,7 @@ import (
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
+	groupRegistration "soli/formations/src/groups/entityRegistration"
 	groupModels "soli/formations/src/groups/models"
 	orgController "soli/formations/src/organizations/controller"
 	orgRegistration "soli/formations/src/organizations/entityRegistration"
@@ -50,7 +53,10 @@ func seedMemberReadOrg(t *testing.T) (*gorm.DB, uuid.UUID, uuid.UUID) {
 	markOffboarded(t, db, orgID, "former-1")
 	markOffboarded(t, db, orgID, "exteacher-1")
 	seedClass(t, db, orgID, "class-a", "teacher-1", map[string]groupModels.GroupMemberRole{
-		"comanager-1": groupModels.GroupMemberRoleManager, "learner-1": groupModels.GroupMemberRoleMember, "former-1": groupModels.GroupMemberRoleMember,
+		"comanager-1": groupModels.GroupMemberRoleManager, "learner-1": groupModels.GroupMemberRoleMember,
+	})
+	seedClass(t, db, orgID, "class-b", "teacher-1", map[string]groupModels.GroupMemberRole{
+		"classmate-1": groupModels.GroupMemberRoleMember, "former-1": groupModels.GroupMemberRoleMember,
 	})
 
 	otherID := uuid.New()
@@ -218,4 +224,53 @@ func TestOrganizationMembersRoute_FollowsTheListRule(t *testing.T) {
 	assert.ElementsMatch(t, current, listOrganizationMembersAs(t, db, orgID, "teacher-1", "member"))
 	assert.ElementsMatch(t, append(current, "former-1", "exteacher-1"), listOrganizationMembersAs(t, db, orgID, "manager-1", "member"))
 	assert.ElementsMatch(t, append(current, "former-1", "exteacher-1"), listOrganizationMembersAs(t, db, orgID, "platform-admin", "administrator"))
+}
+
+// listOrganizationClassesAs serves GET /organizations/:id/groups?includes=Members
+// for caller: each class's name and the user ids of its roster.
+func listOrganizationClassesAs(t *testing.T, db *gorm.DB, orgID uuid.UUID, caller string, roles ...string) map[string][]string {
+	t.Helper()
+	original := ems.GlobalEntityRegistrationService
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService = original })
+	groupRegistration.RegisterGroup(ems.GlobalEntityRegistrationService)
+	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
+
+	ctrl := orgController.NewOrganizationController(orgServices.NewOrganizationService(db), nil, nil, newDeletionService(db, nil), db)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userId", caller); c.Set("userRoles", roles) })
+	router.GET("/api/v1/organizations/:id/groups", ctrl.GetOrganizationGroups)
+	recorder := httptest.NewRecorder()
+	request, err := http.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID.String()+"/groups?includes=Members", nil)
+	require.NoError(t, err)
+	router.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	var classes []struct {
+		Name    string `json:"name"`
+		Members []struct {
+			UserID string `json:"user_id"`
+		} `json:"members"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &classes))
+	rosters := map[string][]string{}
+	for _, class := range classes {
+		rosters[class.Name] = []string{}
+		for _, member := range class.Members {
+			rosters[class.Name] = append(rosters[class.Name], member.UserID)
+		}
+	}
+	return rosters
+}
+
+func TestOrganizationClassesRoute_Learner_GetsOnlyTheirClasses(t *testing.T) {
+	db, orgID, _ := seedMemberReadOrg(t)
+
+	rosters := listOrganizationClassesAs(t, db, orgID, "learner-1", "member")
+
+	assert.ElementsMatch(t, []string{"class-a"}, slices.Collect(maps.Keys(rosters)), "a learner gets no class they are not in")
+	assert.ElementsMatch(t, []string{"comanager-1", "learner-1"}, rosters["class-a"])
+	assert.NotContains(t, rosters["class-a"], "former-1")
+	assert.Len(t, listOrganizationClassesAs(t, db, orgID, "manager-1", "member"), 2, "a manager gets every class")
 }

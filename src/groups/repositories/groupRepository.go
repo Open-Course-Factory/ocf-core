@@ -2,10 +2,15 @@ package repositories
 
 import (
 	"fmt"
+	"slices"
+
+	emRepositories "soli/formations/src/entityManagement/repositories"
+	"soli/formations/src/entityManagement/repositories/filters"
 	"soli/formations/src/groups/models"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 type GroupRepository interface {
@@ -14,7 +19,7 @@ type GroupRepository interface {
 	GetGroupByID(groupID uuid.UUID, includeMembers bool) (*models.ClassGroup, error)
 	GetGroupsByUserID(userID string) (*[]models.ClassGroup, error)
 	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)
-	GetGroupsByOrganization(organizationID uuid.UUID, includes []string) (*[]models.ClassGroup, error)
+	GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error)
 	UpdateGroup(groupID uuid.UUID, updates map[string]any) (*models.ClassGroup, error)
 	DeleteGroup(groupID uuid.UUID) error
 
@@ -88,27 +93,50 @@ func (gr *groupRepository) GetGroupsByOwner(ownerUserID string) (*[]models.Class
 	return &groups, nil
 }
 
-// GetGroupsByOrganization returns all groups belonging to an organization
-func (gr *groupRepository) GetGroupsByOrganization(organizationID uuid.UUID, includes []string) (*[]models.ClassGroup, error) {
-	var groups []models.ClassGroup
-	query := gr.db.Where("organization_id = ?", organizationID)
-
-	// Always preload Members for accurate member_count (but only active members)
-	query = query.Preload("Members", "is_active = ?", true)
-
-	// Handle additional selective preloading
-	for _, include := range includes {
-		// Skip Members since we already preloaded it above
-		if include != "Members" {
-			query = query.Preload(include)
-		}
+// GetGroupsByOrganization returns the groups of an organization that classes
+// admits, with their active members and the relations in includes, each
+// relation preloaded under the read scope related gives it. A nil scope admits
+// every row.
+func (gr *groupRepository) GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error) {
+	query := gr.db.Model(&models.ClassGroup{}).Where("class_groups.organization_id = ?", organizationID)
+	if classes != nil {
+		query = classes(query)
 	}
+	query = emRepositories.PreloadIncludes(query, withMembers(includes), activeMembersOnly(related))
 
-	err := query.Find(&groups).Error
-	if err != nil {
+	var groups []models.ClassGroup
+	if err := query.Find(&groups).Error; err != nil {
 		return nil, err
 	}
 	return &groups, nil
+}
+
+// withMembers adds Members to includes: the member count reads them.
+func withMembers(includes []string) []string {
+	if slices.Contains(includes, "Members") {
+		return includes
+	}
+	return append(slices.Clone(includes), "Members")
+}
+
+// activeMembersOnly is related, with a class's Members held to its active rows.
+func activeMembersOnly(related emRepositories.IncludeScopes) emRepositories.IncludeScopes {
+	return func(relation *schema.Relationship) filters.ReadScope {
+		var scope filters.ReadScope
+		if related != nil {
+			scope = related(relation)
+		}
+		if relation.Name != "Members" || relation.Schema.Name != "ClassGroup" {
+			return scope
+		}
+		return func(q *gorm.DB) *gorm.DB {
+			q = q.Where("group_members.is_active = ?", true)
+			if scope != nil {
+				q = scope(q)
+			}
+			return q
+		}
+	}
 }
 
 // UpdateGroup updates a group

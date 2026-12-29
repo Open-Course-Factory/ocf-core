@@ -63,7 +63,7 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		}
 	}
 
-	readable, err := genericController.scopeAdmitsRow(readScopeFor(callerOf(ctx), entityName), id, entity)
+	readable, err := genericController.scopeAdmitsRow(ReadScopeFor(callerOf(ctx), entityName), id, entity)
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}

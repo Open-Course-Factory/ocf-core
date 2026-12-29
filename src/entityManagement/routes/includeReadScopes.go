@@ -38,6 +38,6 @@ func IncludeReadScopes(caller access.Caller) repositories.IncludeScopes {
 		if !registered {
 			return nil
 		}
-		return readScopeFor(caller, entityName)
+		return ReadScopeFor(caller, entityName)
 	}
 }

@@ -9,13 +9,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// readScopeFor is the row-level read rule of entityName for caller, the one
+// ReadScopeFor is the row-level read rule of entityName for caller, the one
 // the list, GET /:id and includes apply: the declared Read rule, the
 // membership rule and the owner read scope, all required. No entity has more
 // than one today; requiring all keeps any future one from being widened by
 // the other. A caller with no user id reads nothing a membership or owner
 // rule guards. nil means the rows are not scoped.
-func readScopeFor(caller access.Caller, entityName string) filters.ReadScope {
+func ReadScopeFor(caller access.Caller, entityName string) filters.ReadScope {
 	var scopes []filters.ReadScope
 	if scope := declaredReadScopeFor(caller, entityName); scope != nil {
 		scopes = append(scopes, scope)
