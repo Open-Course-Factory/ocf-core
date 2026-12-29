@@ -35,11 +35,16 @@ func setupGitCacheTest(t *testing.T) {
 	}
 	db, err := gorm.Open(postgres.Open(testTools.PostgresDSN()), &gorm.Config{})
 	require.NoError(t, err)
+	pool, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = pool.Close() })
 	tx := db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { tx.Rollback() }) // runs before the pool closes
 	require.NoError(t, tx.AutoMigrate(&authModels.SshKey{}))
 	prevDB := sqldb.DB
 	sqldb.DB = tx
-	t.Cleanup(func() { sqldb.DB = prevDB; tx.Rollback() })
+	t.Cleanup(func() { sqldb.DB = prevDB })
 	t.Setenv("HOME", t.TempDir()) // the cache lives under $HOME
 	t.Setenv("FIELD_ENCRYPTION_SECRET", "test-secret")
 }
