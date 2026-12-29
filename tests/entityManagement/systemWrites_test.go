@@ -2,12 +2,14 @@ package entityManagement_tests
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
+	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/entityManagement/services"
 )
 
@@ -34,4 +36,22 @@ func TestSystemWrites_OwnerRule_PassAsSystemAndRefuseAnEmptyUser(t *testing.T) {
 	require.NoError(t, svc.DeleteEntityAsSystem(note.ID, ReadRuleNote{}, true))
 	_, kept := reloadRuleNote(t, db, note)
 	assert.False(t, kept)
+}
+
+// An archive the platform makes itself (the class auto-archive cron, an
+// organization's cascade) reaches its hooks as the system, with no user.
+func TestSystemWrites_SetArchivedAsSystem_ArchivesAndTellsHooksItIsTheSystem(t *testing.T) {
+	env := setupArchivableEnv(t, "(GET|POST|PATCH|DELETE)")
+	thing := env.createThing(t, "expired")
+	recorder := registerRecordingHook(t, "system-archive-recorder", nil, hooks.BeforeArchive)
+	now := time.Now()
+
+	_, changed, err := services.NewGenericService(env.db, nil).SetArchivedAsSystem(archivableEntityName, thing.ID, &now)
+
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.True(t, env.reload(t, thing.ID).IsArchived())
+	require.Len(t, recorder.seen, 1)
+	assert.True(t, recorder.seen[0].System)
+	assert.Empty(t, recorder.seen[0].UserID)
 }

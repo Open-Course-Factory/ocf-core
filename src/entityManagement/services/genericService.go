@@ -48,7 +48,7 @@ func stringToUUIDHookFunc() mapstructure.DecodeHookFunc {
 }
 
 type GenericService interface {
-	// The AsSystem writes are the platform's own (crons, cascades, webhooks):
+	// The AsSystem writes are the platform's own (crons, cascades, Stripe syncs):
 	// rule hooks let them pass as an administrator. Request handlers use the
 	// WithUser writes, where an empty user is refused.
 	CreateEntityAsSystem(inputDto any, entityName string) (any, error)
@@ -62,6 +62,7 @@ type GenericService interface {
 	EditEntityAsSystem(id uuid.UUID, entityName string, entity any, data any) error
 	EditEntityWithUser(id uuid.UUID, entityName string, entity any, data any, userID string, userRoles ...string) error
 	SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (entity any, changed bool, err error)
+	SetArchivedAsSystem(entityName string, id uuid.UUID, at *time.Time) (entity any, changed bool, err error)
 	GetEntityModelInterface(entityName string) any
 	ExtractUuidFromReflectEntity(entity any) uuid.UUID
 	GetDtoArrayFromEntitiesPages(allEntitiesPages []any, entityModelInterface any, entityName string) ([]any, bool)
@@ -330,6 +331,14 @@ func (g *genericService) editEntity(id uuid.UUID, entityName string, entity any,
 // no-op: no hook checked the caller, so the archive handler answers it as
 // GET /:id would.
 func (g *genericService) SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (entity any, changed bool, err error) {
+	return g.setArchived(entityName, id, at, userWriter(userID, userRoles))
+}
+
+func (g *genericService) SetArchivedAsSystem(entityName string, id uuid.UUID, at *time.Time) (entity any, changed bool, err error) {
+	return g.setArchived(entityName, id, at, systemWriter)
+}
+
+func (g *genericService) setArchived(entityName string, id uuid.UUID, at *time.Time, w writer) (entity any, changed bool, err error) {
 	ops, ok := ems.GlobalEntityRegistrationService.GetEntityOps(entityName)
 	if !ok {
 		return nil, false, entityErrors.NewEntityNotRegistered(entityName)
@@ -349,7 +358,7 @@ func (g *genericService) SetArchived(entityName string, id uuid.UUID, at *time.T
 	}
 	before, after := archiveHookTypes(archive)
 
-	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(before, entityName, id, entity, userID, userRoles)); err != nil {
+	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(w, before, entityName, id, entity)); err != nil {
 		return nil, false, entityErrors.WrapHookError(string(before), entityName, err)
 	}
 
@@ -364,7 +373,7 @@ func (g *genericService) SetArchived(entityName string, id uuid.UUID, at *time.T
 	if err != nil {
 		return nil, false, err
 	}
-	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(after, entityName, id, updated, userID, userRoles)); err != nil {
+	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(w, after, entityName, id, updated)); err != nil {
 		appUtils.Warn("%s hooks failed for %s: %v", after, entityName, err)
 	}
 	return updated, true, nil
@@ -380,17 +389,12 @@ func archiveHookTypes(archive bool) (before, after hooks.HookType) {
 }
 
 // newArchiveHookContext builds the context every archive hook receives: the
-// loaded model as NewEntity, no OldEntity, and the acting user.
-func newArchiveHookContext(hookType hooks.HookType, entityName string, id uuid.UUID, entity any, userID string, userRoles []string) *hooks.HookContext {
-	return &hooks.HookContext{
-		EntityName: entityName,
-		HookType:   hookType,
-		EntityID:   id,
-		NewEntity:  entity,
-		UserID:     userID,
-		UserRoles:  userRoles,
-		Context:    context.Background(),
-	}
+// loaded model as NewEntity, no OldEntity, and the acting writer.
+func newArchiveHookContext(w writer, hookType hooks.HookType, entityName string, id uuid.UUID, entity any) *hooks.HookContext {
+	ctx := w.hookContext(entityName, hookType)
+	ctx.EntityID = id
+	ctx.NewEntity = entity
+	return ctx
 }
 
 func (g *genericService) GetEntityModelInterface(entityName string) any {

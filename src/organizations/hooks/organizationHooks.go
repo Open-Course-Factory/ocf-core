@@ -332,9 +332,9 @@ func (h *OrganizationCleanupHook) archiveOrganizationClasses(orgID uuid.UUID) er
 	now := time.Now()
 	genericService := entityServices.NewGenericService(h.db, nil)
 	for _, groupID := range groupIDs {
-		// No acting user: this is a cascade, and the class authorization hook
-		// has nobody to refuse.
-		if _, _, err := genericService.SetArchived("ClassGroup", groupID, &now, "", nil); err != nil {
+		// A cascade the platform makes, with no acting user: the class
+		// authorization hook has nobody to refuse.
+		if _, _, err := genericService.SetArchivedAsSystem("ClassGroup", groupID, &now); err != nil {
 			return fmt.Errorf("failed to archive class %s: %w", groupID, err)
 		}
 	}
