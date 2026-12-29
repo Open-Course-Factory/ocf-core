@@ -16,7 +16,7 @@ import (
 // entities' OwnershipConfig declare, so it runs after RegisterEntities. main.go
 // and the registry guards in tests/authorization both call it, so the tests
 // boot the hooks production boots. accounts lifts an offboarding block when a
-// membership is created.
+// membership is created, and finds the account a new member's email names.
 func InitHooks(db *gorm.DB, accounts organizationHooks.Accounts) {
 	courseHooks.InitCourseHooks(db)
 	emailHooks.InitEmailHooks(db)

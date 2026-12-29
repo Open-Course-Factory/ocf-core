@@ -16,8 +16,7 @@ type Accounts interface {
 	authServices.AccountsByEmail
 }
 
-// InitOrganizationHooks registers all organization-related hooks. accounts
-// lifts an offboarding block when a membership is created.
+// InitOrganizationHooks registers all organization-related hooks.
 func InitOrganizationHooks(db *gorm.DB, accounts Accounts) {
 	log.Println("🔗 Initializing organization hooks...")
 
