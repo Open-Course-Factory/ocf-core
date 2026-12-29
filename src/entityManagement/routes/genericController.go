@@ -4,7 +4,6 @@ import (
 	authInterfaces "soli/formations/src/auth/interfaces"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/services"
-	"soli/formations/src/entityManagement/utils"
 	"strings"
 
 	"github.com/gertd/go-pluralize"
@@ -41,17 +40,15 @@ func NewGenericController(db *gorm.DB, enforcer authInterfaces.EnforcerInterface
 }
 
 // GetEntityNameFromPath resolves the registered entity mounted under the path.
-// Singularizing is only the fallback for unregistered paths: it turns
-// "usage-metrics" into "UsageMetric", not the registered "UsageMetrics".
+// An unregistered path returns its segment as is, which names no entity: a
+// guessed singular could name the wrong one ("usage-metrics" is not
+// "UsageMetric").
 func GetEntityNameFromPath(path string) string {
 	segment := prepareEntityName(path)
 	if name, ok := ems.GlobalEntityRegistrationService.EntityNameByBasePath("/" + segment); ok {
 		return name
 	}
-
-	client := pluralize.NewClient()
-	singular := client.Singular(segment)
-	return utils.KebabToPascal(singular)
+	return segment
 }
 
 func GetResourceNameFromPath(path string) string {
