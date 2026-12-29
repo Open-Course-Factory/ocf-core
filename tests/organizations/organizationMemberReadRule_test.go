@@ -19,9 +19,9 @@ import (
 	"gorm.io/gorm"
 
 	"soli/formations/src/auth/access"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
-	sqldb "soli/formations/src/db"
 	orgController "soli/formations/src/organizations/controller"
 	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	"soli/formations/src/organizations/models"
