@@ -9,20 +9,28 @@ import (
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 )
 
-// ConversionService gère les conversions entre models et DTOs
-// UserSubscriptionToDTO convertit un UserSubscription model vers DTO
+// UserSubscriptionToDTO is UserSubscriptionToOutput plus the batch owner's
+// details, fetched from Casdoor.
 func UserSubscriptionToDTO(subscription *models.UserSubscription) *dto.UserSubscriptionOutput {
 	if subscription == nil {
 		return nil
 	}
 
-	SubscriptionPlanDto := SubscriptionPlanToDTO(&subscription.SubscriptionPlan)
+	output := UserSubscriptionToOutput(subscription)
+	if output.BatchOwnerID != nil {
+		populateBatchOwnerInfo(&output, *output.BatchOwnerID)
+	}
+	return &output
+}
 
-	output := &dto.UserSubscriptionOutput{
+// UserSubscriptionToOutput builds the output from the row alone, without the
+// Casdoor lookup, so the generic entity routes can share it.
+func UserSubscriptionToOutput(subscription *models.UserSubscription) dto.UserSubscriptionOutput {
+	output := dto.UserSubscriptionOutput{
 		ID:                   subscription.ID,
 		UserID:               subscription.UserID,
 		SubscriptionPlanID:   subscription.SubscriptionPlanID,
-		SubscriptionPlan:     *SubscriptionPlanDto,
+		SubscriptionPlan:     *SubscriptionPlanToDTO(&subscription.SubscriptionPlan),
 		StripeSubscriptionID: subscription.StripeSubscriptionID,
 		StripeCustomerID:     subscription.StripeCustomerID,
 		Status:               subscription.Status,
@@ -32,26 +40,18 @@ func UserSubscriptionToDTO(subscription *models.UserSubscription) *dto.UserSubsc
 		CancelAtPeriodEnd:    subscription.CancelAtPeriodEnd,
 		CancelledAt:          subscription.CancelledAt,
 		ExpiresAt:            subscription.ExpiresAt,
+		AssignedByUserID:     subscription.AssignedByUserID,
 		PaidDirectly:         subscription.PaidDirectly,
 		CreatedAt:            subscription.CreatedAt,
 		UpdatedAt:            subscription.UpdatedAt,
 	}
 
-	// If this subscription is from a bulk purchase, fetch batch owner information
+	// A license from a bulk purchase: assigned when the subscription was created.
 	if subscription.SubscriptionBatchID != nil && subscription.PurchaserUserID != nil {
 		output.SubscriptionBatchID = subscription.SubscriptionBatchID
 		output.BatchOwnerID = subscription.PurchaserUserID
-		output.AssignedAt = &subscription.CreatedAt // License was assigned when subscription was created
-
-		// Fetch batch owner details from Casdoor
-		populateBatchOwnerInfo(output, *subscription.PurchaserUserID)
+		output.AssignedAt = &subscription.CreatedAt
 	}
-
-	// Admin assignment tracking
-	if subscription.AssignedByUserID != nil {
-		output.AssignedByUserID = subscription.AssignedByUserID
-	}
-
 	return output
 }
 

@@ -9,6 +9,7 @@ import (
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/payment/dto"
 	"soli/formations/src/payment/models"
+	"soli/formations/src/payment/services"
 )
 
 func RegisterUserSubscription(service *ems.EntityRegistrationService) {
@@ -18,25 +19,7 @@ func RegisterUserSubscription(service *ems.EntityRegistrationService) {
 		entityManagementInterfaces.TypedEntityRegistration[models.UserSubscription, dto.CreateUserSubscriptionInput, dto.UpdateUserSubscriptionInput, dto.UserSubscriptionOutput]{
 			Converters: entityManagementInterfaces.TypedEntityConverters[models.UserSubscription, dto.CreateUserSubscriptionInput, dto.UpdateUserSubscriptionInput, dto.UserSubscriptionOutput]{
 				ModelToDto: func(subscription *models.UserSubscription) (dto.UserSubscriptionOutput, error) {
-					return dto.UserSubscriptionOutput{
-						ID:                   subscription.ID,
-						UserID:               subscription.UserID,
-						SubscriptionPlanID:   subscription.SubscriptionPlanID,
-						StripeSubscriptionID: subscription.StripeSubscriptionID,
-						StripeCustomerID:     subscription.StripeCustomerID,
-						Status:               subscription.Status,
-						SubscriptionType:     subscription.SubscriptionType,
-						CurrentPeriodStart:   subscription.CurrentPeriodStart,
-						CurrentPeriodEnd:     subscription.CurrentPeriodEnd,
-						CancelAtPeriodEnd:    subscription.CancelAtPeriodEnd,
-						CancelledAt:          subscription.CancelledAt,
-						ExpiresAt:            subscription.ExpiresAt,
-						SubscriptionBatchID:  subscription.SubscriptionBatchID,
-						AssignedByUserID:     subscription.AssignedByUserID,
-						PaidDirectly:         subscription.PaidDirectly,
-						CreatedAt:            subscription.CreatedAt,
-						UpdatedAt:            subscription.UpdatedAt,
-					}, nil
+					return services.UserSubscriptionToOutput(subscription), nil
 				},
 				DtoToModel: func(input dto.CreateUserSubscriptionInput) *models.UserSubscription {
 					return &models.UserSubscription{

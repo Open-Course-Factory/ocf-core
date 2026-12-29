@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	ems "soli/formations/src/entityManagement/entityManagementService"
+	registration "soli/formations/src/payment/entityRegistration"
 	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/services"
 
@@ -115,6 +117,27 @@ func TestConversionService_UserSubscriptionToDTO(t *testing.T) {
 	assert.Equal(t, planID, result.SubscriptionPlanID)
 	// assert.Equal(t, "Test Plan", result.SubscriptionPlan.Name)
 	// assert.Equal(t, int64(1999), result.SubscriptionPlan.PriceAmount)
+}
+
+// The generic routes and the /current and /all routes must describe a
+// subscription the same way. A row with no purchaser keeps Casdoor out of it.
+func TestUserSubscriptionGenericOutput_MatchesTheServiceOutput(t *testing.T) {
+	svc := ems.NewEntityRegistrationService()
+	registration.RegisterUserSubscription(svc)
+	ops, ok := svc.GetEntityOps("UserSubscription")
+	assert.True(t, ok)
+	batchID := uuid.New()
+	subscription := &models.UserSubscription{
+		UserID:              "user123",
+		SubscriptionPlan:    models.SubscriptionPlan{Name: "Pro Plan"},
+		SubscriptionBatchID: &batchID,
+		SubscriptionType:    "assigned",
+	}
+
+	got, err := ops.ConvertModelToDto(subscription)
+
+	assert.NoError(t, err)
+	assert.Equal(t, *services.UserSubscriptionToDTO(subscription), got)
 }
 
 func TestConversionService_UsageMetricsToDTO(t *testing.T) {
