@@ -157,11 +157,8 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return entityErrors.NewValidationError("user_id", "must not be empty")
 	}
 
-	// Default role to "member" if not set, then refuse anything that is not a
-	// role at all — before the cap, which an administrator bypasses (#429).
-	if member.Role == "" {
-		member.Role = models.GroupMemberRoleMember
-	}
+	// Refuse anything that is not a role at all — before the cap, which an
+	// administrator bypasses (#429). DtoToModel already defaults an empty role.
 	if err := access.ValidateRole(string(member.Role)); err != nil {
 		return err
 	}
