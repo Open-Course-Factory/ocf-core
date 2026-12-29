@@ -167,3 +167,33 @@ func TestGitCloneWithCache_KeylessMemberPrivateRemote_SameErrorCachedOrNot(t *te
 	require.Error(t, err)
 	assert.Equal(t, uncachedErr.Error(), err.Error())
 }
+
+// A branchless import left entries without a commit hash ("unknown") on
+// servers before the fix: the next import replaces them with fresh content.
+func TestGitCloneWithCache_NoBranchLegacyUnknownEntry_ServesFreshContent(t *testing.T) {
+	setupGitCacheTest(t)
+	url := commitCourseJSON(t, t.TempDir(), "fresh")
+	plantCacheEntry(t, url, "", "unknown", "stale")
+
+	fs, err := models.GitCloneWithCache(uuid.NewString(), url, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, "fresh", readCourseJSON(t, fs))
+}
+
+// A branchless re-import whose cache is fresh is served from the cache.
+func TestGitCloneWithCache_NoBranchFreshCache_ServesCache(t *testing.T) {
+	setupGitCacheTest(t)
+	url := commitCourseJSON(t, t.TempDir(), "A-private")
+	memberA := uuid.NewString()
+	_, err := models.GitCloneWithCache(memberA, url, "")
+	require.NoError(t, err)
+	cacheDir := filepath.Join(models.GetCacheDir(), models.GetCacheKey(url, ""))
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "served-from-cache"), nil, 0o644))
+
+	fs, err := models.GitCloneWithCache(memberA, url, "")
+
+	require.NoError(t, err)
+	_, err = fs.Stat("served-from-cache")
+	assert.NoError(t, err, "the re-import must use the cache")
+}
