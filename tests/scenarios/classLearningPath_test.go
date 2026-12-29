@@ -78,6 +78,7 @@ func classPathRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
 	api.DELETE("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.DetachLearningPath)
 	api.PATCH("/scenario-assignments/:id", entityManagementController.NewGenericController(db, nil).EditEntity)
 	api.GET("/scenario-assignments", entityManagementController.NewGenericController(db, nil).GetEntities)
+	api.POST("/scenario-assignments", entityManagementController.NewGenericController(db, nil).AddEntity)
 	return r
 }
 
@@ -803,4 +804,22 @@ func TestClassPath_ReassigningAPathBringsBackALabTheTrainerDeleted(t *testing.T)
 	require.True(t, assigned, "the deleted lab is assigned again")
 	require.NotNil(t, back.LearningPathID)
 	assert.Equal(t, f.path.ID, *back.LearningPathID)
+}
+
+// One rule says which labs a class of no organization may run: its owner's
+// personal organization's (ClassPathOrganization). The lab a path's edit
+// gives such a class is one its owner may also assign to it by hand.
+func TestClassPath_AClassOfNoOrganizationTakesItsOwnersLabsByHandToo(t *testing.T) {
+	db := freshTestDB(t)
+	personal := createPersonalOrgOf(t, db, "solo-trainer")
+	class := createClassGroup(t, db, "solo-class", "solo-trainer", nil)
+	addGroupMember(t, db, class.ID, "solo-trainer", "manager")
+	owned := createTestScenarioForOrg(t, db, personal, "personal-lab")
+	require.NoError(t, db.Model(owned).Update("created_by_id", "solo-trainer").Error)
+	r := classPathRouter(t, db, "solo-trainer")
+
+	w := callTemplates(t, r, http.MethodPost, "/scenario-assignments",
+		map[string]any{"scenario_id": owned.ID, "group_id": class.ID, "scope": "group", "is_active": true})
+
+	assert.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 }
