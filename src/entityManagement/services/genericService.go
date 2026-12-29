@@ -48,15 +48,18 @@ func stringToUUIDHookFunc() mapstructure.DecodeHookFunc {
 }
 
 type GenericService interface {
-	CreateEntity(inputDto any, entityName string) (any, error)
+	// The AsSystem writes are the platform's own (crons, cascades, webhooks):
+	// rule hooks let them pass as an administrator. Request handlers use the
+	// WithUser writes, where an empty user is refused.
+	CreateEntityAsSystem(inputDto any, entityName string) (any, error)
 	CreateEntityWithUser(inputDto any, entityName string, userID string, userRoles ...string) (any, error)
 	SaveEntity(entity any) (any, error)
 	GetEntity(id uuid.UUID, data any, entityName string, includes []string) (any, error)
 	GetEntities(data any, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, error)
 	GetEntitiesCursor(data any, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, error)
-	DeleteEntity(id uuid.UUID, entity any, scoped bool) error
+	DeleteEntityAsSystem(id uuid.UUID, entity any, scoped bool) error
 	DeleteEntityWithUser(id uuid.UUID, entity any, scoped bool, userID string, userRoles ...string) error
-	EditEntity(id uuid.UUID, entityName string, entity any, data any) error
+	EditEntityAsSystem(id uuid.UUID, entityName string, entity any, data any) error
 	EditEntityWithUser(id uuid.UUID, entityName string, entity any, data any, userID string, userRoles ...string) error
 	SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (entity any, changed bool, err error)
 	GetEntityModelInterface(entityName string) any
@@ -89,16 +92,44 @@ func (g genericService) NarrowingIncludes(scopes repositories.IncludeScopes) Gen
 	return &g
 }
 
-func (g *genericService) CreateEntity(inputDto any, entityName string) (any, error) {
-	return g.CreateEntityWithUser(inputDto, entityName, "")
+// writer is who a generic write runs for, as its hooks see it: a user (none
+// for an anonymous request) or the system.
+type writer struct {
+	userID string
+	roles  []string
+	system bool
+}
+
+var systemWriter = writer{system: true}
+
+// userWriter defaults an authenticated user without roles to Member.
+func userWriter(userID string, roles []string) writer {
+	if userID != "" && len(roles) == 0 {
+		roles = []string{"Member"}
+	}
+	return writer{userID: userID, roles: roles}
+}
+
+func (w writer) hookContext(entityName string, hookType hooks.HookType) *hooks.HookContext {
+	return &hooks.HookContext{
+		EntityName: entityName,
+		HookType:   hookType,
+		UserID:     w.userID,
+		UserRoles:  w.roles,
+		System:     w.system,
+		Context:    context.Background(),
+	}
+}
+
+func (g *genericService) CreateEntityAsSystem(inputDto any, entityName string) (any, error) {
+	return g.createEntity(inputDto, entityName, systemWriter)
 }
 
 func (g *genericService) CreateEntityWithUser(inputDto any, entityName string, userID string, userRoles ...string) (any, error) {
-	// Default to "Member" role for authenticated users when no roles are specified
-	if userID != "" && len(userRoles) == 0 {
-		userRoles = []string{"Member"}
-	}
+	return g.createEntity(inputDto, entityName, userWriter(userID, userRoles))
+}
 
+func (g *genericService) createEntity(inputDto any, entityName string, w writer) (any, error) {
 	// Convert DTO to model entity before calling BeforeCreate hook
 	ops, ok := ems.GlobalEntityRegistrationService.GetEntityOps(entityName)
 	if !ok {
@@ -111,14 +142,8 @@ func (g *genericService) CreateEntityWithUser(inputDto any, entityName string, u
 	}
 
 	// Call BeforeCreate hook with the converted model
-	beforeCtx := &hooks.HookContext{
-		EntityName: entityName,
-		HookType:   hooks.BeforeCreate,
-		NewEntity:  entityModel,
-		UserID:     userID,
-		UserRoles:  userRoles,
-		Context:    context.Background(),
-	}
+	beforeCtx := w.hookContext(entityName, hooks.BeforeCreate)
+	beforeCtx.NewEntity = entityModel
 
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(beforeCtx); err != nil {
 		return nil, entityErrors.WrapHookError("BeforeCreate", entityName, err)
@@ -130,15 +155,9 @@ func (g *genericService) CreateEntityWithUser(inputDto any, entityName string, u
 		return nil, createEntityError
 	}
 
-	afterCtx := &hooks.HookContext{
-		EntityName: entityName,
-		HookType:   hooks.AfterCreate,
-		NewEntity:  entity,
-		EntityID:   g.extractEntityID(entityName, entity),
-		UserID:     userID,
-		UserRoles:  userRoles,
-		Context:    context.Background(),
-	}
+	afterCtx := w.hookContext(entityName, hooks.AfterCreate)
+	afterCtx.NewEntity = entity
+	afterCtx.EntityID = g.extractEntityID(entityName, entity)
 
 	// Exécuter les hooks après création (synchrone)
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(afterCtx); err != nil {
@@ -198,16 +217,15 @@ func (g *genericService) GetEntitiesCursor(data any, cursor string, limit int, f
 	return allPages, nextCursor, hasMore, total, nil
 }
 
-func (g *genericService) DeleteEntity(id uuid.UUID, entity any, scoped bool) error {
-	return g.DeleteEntityWithUser(id, entity, scoped, "")
+func (g *genericService) DeleteEntityAsSystem(id uuid.UUID, entity any, scoped bool) error {
+	return g.deleteEntity(id, entity, scoped, systemWriter)
 }
 
 func (g *genericService) DeleteEntityWithUser(id uuid.UUID, entity any, scoped bool, userID string, userRoles ...string) error {
-	// Default to "Member" role for authenticated users when no roles are specified
-	if userID != "" && len(userRoles) == 0 {
-		userRoles = []string{"Member"}
-	}
+	return g.deleteEntity(id, entity, scoped, userWriter(userID, userRoles))
+}
 
+func (g *genericService) deleteEntity(id uuid.UUID, entity any, scoped bool, w writer) error {
 	typeOfEntity := reflect.TypeOf(entity)
 	entityName := typeOfEntity.Name()
 
@@ -232,15 +250,9 @@ func (g *genericService) DeleteEntityWithUser(id uuid.UUID, entity any, scoped b
 	}
 
 	// 🎯 Hook BEFORE_DELETE
-	beforeCtx := &hooks.HookContext{
-		EntityName: entityName,
-		HookType:   hooks.BeforeDelete,
-		EntityID:   id,
-		NewEntity:  existingEntity,
-		UserID:     userID,
-		UserRoles:  userRoles,
-		Context:    context.Background(),
-	}
+	beforeCtx := w.hookContext(entityName, hooks.BeforeDelete)
+	beforeCtx.EntityID = id
+	beforeCtx.NewEntity = existingEntity
 
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(beforeCtx); err != nil {
 		return entityErrors.WrapHookError("BeforeDelete", entityName, err)
@@ -251,15 +263,9 @@ func (g *genericService) DeleteEntityWithUser(id uuid.UUID, entity any, scoped b
 		return errorDelete
 	}
 
-	afterCtx := &hooks.HookContext{
-		EntityName: entityName,
-		HookType:   hooks.AfterDelete,
-		EntityID:   id,
-		NewEntity:  existingEntity,
-		UserID:     userID,
-		UserRoles:  userRoles,
-		Context:    context.Background(),
-	}
+	afterCtx := w.hookContext(entityName, hooks.AfterDelete)
+	afterCtx.EntityID = id
+	afterCtx.NewEntity = existingEntity
 
 	// Exécuter les hooks après suppression (synchrone)
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(afterCtx); err != nil {
@@ -269,32 +275,25 @@ func (g *genericService) DeleteEntityWithUser(id uuid.UUID, entity any, scoped b
 	return nil
 }
 
-func (g *genericService) EditEntity(id uuid.UUID, entityName string, entity any, data any) error {
-	return g.EditEntityWithUser(id, entityName, entity, data, "")
+func (g *genericService) EditEntityAsSystem(id uuid.UUID, entityName string, entity any, data any) error {
+	return g.editEntity(id, entityName, entity, data, systemWriter)
 }
 
 func (g *genericService) EditEntityWithUser(id uuid.UUID, entityName string, entity any, data any, userID string, userRoles ...string) error {
-	// Default to "Member" role for authenticated users when no roles are specified
-	if userID != "" && len(userRoles) == 0 {
-		userRoles = []string{"Member"}
-	}
+	return g.editEntity(id, entityName, entity, data, userWriter(userID, userRoles))
+}
 
+func (g *genericService) editEntity(id uuid.UUID, entityName string, entity any, data any, w writer) error {
 	// Récupérer l'entité existante pour les hooks
 	oldEntity, err := g.GetEntity(id, entity, entityName, nil)
 	if err != nil {
 		return err
 	}
 
-	beforeCtx := &hooks.HookContext{
-		EntityName: entityName,
-		HookType:   hooks.BeforeUpdate,
-		EntityID:   id,
-		OldEntity:  oldEntity,
-		NewEntity:  data,
-		UserID:     userID,
-		UserRoles:  userRoles,
-		Context:    context.Background(),
-	}
+	beforeCtx := w.hookContext(entityName, hooks.BeforeUpdate)
+	beforeCtx.EntityID = id
+	beforeCtx.OldEntity = oldEntity
+	beforeCtx.NewEntity = data
 
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(beforeCtx); err != nil {
 		return entityErrors.WrapHookError("BeforeUpdate", entityName, err)
@@ -311,16 +310,10 @@ func (g *genericService) EditEntityWithUser(id uuid.UUID, entityName string, ent
 		updatedEntity = data // Fallback
 	}
 
-	afterCtx := &hooks.HookContext{
-		EntityName: entityName,
-		HookType:   hooks.AfterUpdate,
-		EntityID:   id,
-		OldEntity:  oldEntity,
-		NewEntity:  updatedEntity,
-		UserID:     userID,
-		UserRoles:  userRoles,
-		Context:    context.Background(),
-	}
+	afterCtx := w.hookContext(entityName, hooks.AfterUpdate)
+	afterCtx.EntityID = id
+	afterCtx.OldEntity = oldEntity
+	afterCtx.NewEntity = updatedEntity
 
 	// Exécuter les hooks après mise à jour (synchrone)
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(afterCtx); err != nil {

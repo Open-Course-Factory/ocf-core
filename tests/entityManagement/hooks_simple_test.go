@@ -442,7 +442,7 @@ func TestHooksSimple_ServiceIntegration_BeforeCreate(t *testing.T) {
 		Status: "pending",
 	}
 
-	_, err := service.CreateEntity(entity, "HookTestEntity")
+	_, err := service.CreateEntityAsSystem(entity, "HookTestEntity")
 	require.NoError(t, err)
 
 	time.Sleep(100 * time.Millisecond)
@@ -463,7 +463,7 @@ func TestHooksSimple_ServiceIntegration_AfterCreate(t *testing.T) {
 		Status: "pending",
 	}
 
-	_, err := service.CreateEntity(entity, "HookTestEntity")
+	_, err := service.CreateEntityAsSystem(entity, "HookTestEntity")
 	require.NoError(t, err)
 
 	// Wait for async after-create hook
@@ -494,7 +494,7 @@ func TestHooksSimple_ErrorTracking_AsyncHookFailure(t *testing.T) {
 		Status: "active",
 	}
 
-	createdEntity, err := service.CreateEntity(entity, "HookTestEntity")
+	createdEntity, err := service.CreateEntityAsSystem(entity, "HookTestEntity")
 	require.NoError(t, err, "Entity creation should succeed even if after-hook fails")
 
 	// Check that error was recorded
@@ -524,7 +524,7 @@ func TestHooksSimple_ErrorTracking_MultipleErrors(t *testing.T) {
 	// Create multiple entities to generate multiple errors
 	for i := range 3 {
 		entity := HookTestEntitySimple{Name: fmt.Sprintf("Test %d", i), Value: i, Status: "active"}
-		_, _ = service.CreateEntity(entity, "HookTestEntity")
+		_, _ = service.CreateEntityAsSystem(entity, "HookTestEntity")
 	}
 
 	// Check all errors recorded
@@ -757,7 +757,7 @@ func TestGenericService_AfterCreate_RunsSynchronouslyInProdMode(t *testing.T) {
 
 	entity := HookTestEntitySimple{Name: "Sync Test", Value: 1, Status: "active"}
 
-	_, err := service.CreateEntity(entity, "HookTestEntity")
+	_, err := service.CreateEntityAsSystem(entity, "HookTestEntity")
 	require.NoError(t, err)
 
 	// IMMEDIATE assertion — no sleep, no eventually. If the hook ran in a
@@ -790,7 +790,7 @@ func TestGenericService_AfterCreate_ErrorSurfacesSynchronously(t *testing.T) {
 
 	entity := HookTestEntitySimple{Name: "Error Sync Test", Value: 2, Status: "active"}
 
-	_, err := service.CreateEntity(entity, "HookTestEntity")
+	_, err := service.CreateEntityAsSystem(entity, "HookTestEntity")
 	require.NoError(t, err, "CreateEntity must still succeed even when AfterCreate fails")
 
 	// IMMEDIATE assertion — no sleep. If either the hook or the callback ran in

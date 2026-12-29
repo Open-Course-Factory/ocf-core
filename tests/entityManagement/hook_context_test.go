@@ -57,7 +57,7 @@ func TestHookContext_EditEntity_UserIDIsEmpty(t *testing.T) {
 	}
 
 	entityModel := service.GetEntityModelInterface("HookTestEntity")
-	err = service.EditEntity(createdEntity.ID, "HookTestEntity", entityModel, updateData)
+	err = service.EditEntityAsSystem(createdEntity.ID, "HookTestEntity", entityModel, updateData)
 	require.NoError(t, err)
 
 	// Wait for hook execution

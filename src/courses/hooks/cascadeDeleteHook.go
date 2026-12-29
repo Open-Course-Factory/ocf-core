@@ -82,7 +82,7 @@ func (h *CourseCascadeDeleteHook) Execute(ctx *hooks.HookContext) error {
 
 			// Use service to delete so hooks cascade
 			service := services.NewGenericService(h.db, nil)
-			if err := service.DeleteEntity(chapterID, chapter, false); err != nil {
+			if err := service.DeleteEntityAsSystem(chapterID, chapter, false); err != nil {
 				log.Printf("❌ Failed to delete orphaned chapter %s: %v", chapterID, err)
 			} else {
 				deletedCount++
@@ -165,7 +165,7 @@ func (h *ChapterCascadeDeleteHook) Execute(ctx *hooks.HookContext) error {
 
 			// Use service to delete so hooks cascade
 			service := services.NewGenericService(h.db, nil)
-			if err := service.DeleteEntity(sectionID, section, false); err != nil {
+			if err := service.DeleteEntityAsSystem(sectionID, section, false); err != nil {
 				log.Printf("❌ Failed to delete orphaned section %s: %v", sectionID, err)
 			} else {
 				deletedCount++
@@ -247,7 +247,7 @@ func (h *SectionCascadeDeleteHook) Execute(ctx *hooks.HookContext) error {
 
 			// Use service to delete so hooks cascade
 			service := services.NewGenericService(h.db, nil)
-			if err := service.DeleteEntity(pageID, page, false); err != nil {
+			if err := service.DeleteEntityAsSystem(pageID, page, false); err != nil {
 				log.Printf("❌ Failed to delete orphaned page %s: %v", pageID, err)
 			} else {
 				deletedCount++

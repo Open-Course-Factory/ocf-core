@@ -415,7 +415,7 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 		utils.Info("Creating new course '%s' v%s...", course.Name, course.Version)
 
 		courseInputDto := dto.CourseModelToCourseInputDto(course)
-		savedEntity, errorSaving := genericService.CreateEntity(courseInputDto, reflect.TypeFor[models.Course]().Name())
+		savedEntity, errorSaving := genericService.CreateEntityWithUser(courseInputDto, reflect.TypeFor[models.Course]().Name(), ownerId)
 
 		if errorSaving != nil {
 			utils.Error("%s", errorSaving.Error())

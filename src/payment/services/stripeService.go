@@ -909,7 +909,7 @@ func (ss *stripeService) CreateSubscriptionPlanInStripe(plan *models.Subscriptio
 	plan.StripeProductID = &stripeProduct.ID
 	plan.StripePriceID = &stripePrice.ID
 
-	return ss.genericService.EditEntity(plan.ID, "SubscriptionPlan", models.SubscriptionPlan{}, plan)
+	return ss.genericService.EditEntityAsSystem(plan.ID, "SubscriptionPlan", models.SubscriptionPlan{}, plan)
 }
 
 // UpdateSubscriptionPlanInStripe met à jour un plan dans Stripe.
@@ -3812,7 +3812,7 @@ func (ss *stripeService) migratePriceIfDrifted(plan *models.SubscriptionPlan, dr
 
 	// Repoint the plan to the new price using the same persistence path as create.
 	plan.StripePriceID = &newPrice.ID
-	if err := ss.genericService.EditEntity(plan.ID, "SubscriptionPlan", models.SubscriptionPlan{}, plan); err != nil {
+	if err := ss.genericService.EditEntityAsSystem(plan.ID, "SubscriptionPlan", models.SubscriptionPlan{}, plan); err != nil {
 		return false, fmt.Errorf("failed to repoint plan to new Stripe price: %w", err)
 	}
 

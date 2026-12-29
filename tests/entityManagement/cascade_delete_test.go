@@ -100,7 +100,7 @@ func TestCascadeDelete_Course_DeletesOrphanedChapters(t *testing.T) {
 	}).Error)
 
 	// Delete the course
-	err := service.DeleteEntity(course.ID, course, false)
+	err := service.DeleteEntityAsSystem(course.ID, course, false)
 	require.NoError(t, err)
 
 	// Verify chapters are deleted (orphaned)
@@ -160,7 +160,7 @@ func TestCascadeDelete_Course_PreservesSharedChapters(t *testing.T) {
 	}).Error)
 
 	// Delete course1
-	err := service.DeleteEntity(course1.ID, course1, false)
+	err := service.DeleteEntityAsSystem(course1.ID, course1, false)
 	require.NoError(t, err)
 
 	// Verify shared chapter still exists
@@ -210,7 +210,7 @@ func TestCascadeDelete_Chapter_DeletesOrphanedSections(t *testing.T) {
 	}).Error)
 
 	// Delete the chapter
-	err := service.DeleteEntity(chapter.ID, chapter, false)
+	err := service.DeleteEntityAsSystem(chapter.ID, chapter, false)
 	require.NoError(t, err)
 
 	// Verify sections are deleted (orphaned)
@@ -255,7 +255,7 @@ func TestCascadeDelete_Chapter_PreservesSharedSections(t *testing.T) {
 	}).Error)
 
 	// Delete chapter1
-	err := service.DeleteEntity(chapter1.ID, chapter1, false)
+	err := service.DeleteEntityAsSystem(chapter1.ID, chapter1, false)
 	require.NoError(t, err)
 
 	// Verify shared section still exists
@@ -299,7 +299,7 @@ func TestCascadeDelete_Section_DeletesOrphanedPages(t *testing.T) {
 	}).Error)
 
 	// Delete the section
-	err := service.DeleteEntity(section.ID, section, false)
+	err := service.DeleteEntityAsSystem(section.ID, section, false)
 	require.NoError(t, err)
 
 	// Verify pages are deleted (orphaned)
@@ -344,7 +344,7 @@ func TestCascadeDelete_Section_PreservesSharedPages(t *testing.T) {
 	}).Error)
 
 	// Delete section1
-	err := service.DeleteEntity(section1.ID, section1, false)
+	err := service.DeleteEntityAsSystem(section1.ID, section1, false)
 	require.NoError(t, err)
 
 	// Verify shared page still exists
@@ -401,7 +401,7 @@ func TestCascadeDelete_Course_FullCascade(t *testing.T) {
 	}).Error)
 
 	// Delete the course
-	err := service.DeleteEntity(course.ID, course, false)
+	err := service.DeleteEntityAsSystem(course.ID, course, false)
 	require.NoError(t, err)
 
 	// Verify everything is deleted
