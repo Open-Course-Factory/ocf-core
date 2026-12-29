@@ -137,8 +137,12 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 }
 
 func (s *EntityRegistrationService) RegisterEntityInterface(name string, entityType any) {
+	basePath := ResourceBasePath(name)
+	if other, taken := s.entityByBasePath[basePath]; taken && other != name {
+		panic(fmt.Sprintf("entity %q: base path %s is already registered as %q", name, basePath, other))
+	}
 	s.registry[name] = entityType
-	s.entityByBasePath[ResourceBasePath(name)] = name
+	s.entityByBasePath[basePath] = name
 }
 
 // EntityNameByBasePath is the inverse of ResourceBasePath over the registered
