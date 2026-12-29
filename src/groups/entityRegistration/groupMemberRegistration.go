@@ -146,6 +146,7 @@ func RegisterGroupMember(service *ems.EntityRegistrationService) {
 				IsActiveColumn:   "is_active",
 				OrgAccessEnabled: true,
 				ManagerRoles:     []string{"owner", "manager"},
+				ReadableAlso:     models.MemberOfSubClassOfClassManagedBy,
 				// group_members has no organization_id column of its own;
 				// the org id lives on the parent class_groups row, so the
 				// filter must join through class_groups to enforce org

@@ -93,3 +93,45 @@ func TestClassInclude_SegmentNamingNoRelation_IsRefused(t *testing.T) {
 		assert.Error(t, err, "an internal read refuses %s too", include)
 	}
 }
+
+// addParentManager puts "parentManager" on the parent class's roster as a
+// manager, with no seat on the sub-class.
+func addParentManager(t *testing.T, classes nestedClasses) {
+	t.Helper()
+	require.NoError(t, classes.db.Omit("Metadata").Create(&groupModels.GroupMember{
+		GroupID: classes.parentID, UserID: "parentManager", Role: groupModels.GroupMemberRoleManager, JoinedAt: time.Now(), IsActive: true,
+	}).Error)
+}
+
+// A manager of the parent class reads its sub-classes and their member lists:
+// by id, in the lists and through the parent's SubGroups.Members.
+func TestClassRead_ParentClassManager_ReadsTheSubClassAndItsMembers(t *testing.T) {
+	classes := setupNestedClasses(t)
+	addParentManager(t, classes)
+	var student groupModels.GroupMember
+	require.NoError(t, classes.db.First(&student, "user_id = ?", "userStudent1").Error)
+
+	assert.Equal(t, http.StatusOK, readByIDAs(t, classes.db, classes.child, "parentManager", "member").Code)
+	assert.Equal(t, http.StatusOK, readByIDAs(t, classes.db, "/api/v1/group-members/"+student.ID.String(), "parentManager", "member").Code)
+	for _, path := range []string{classes.classes, classes.classes + "?cursor=", classes.parent + "?include=SubGroups,SubGroups.Members"} {
+		response := readByIDAs(t, classes.db, path, "parentManager", "member")
+		require.Equal(t, http.StatusOK, response.Code, path)
+		assert.Contains(t, response.Body.String(), "GroupG", path)
+	}
+	assert.Contains(t, readByIDAs(t, classes.db, classes.parent+"?include=SubGroups,SubGroups.Members", "parentManager", "member").Body.String(), "userStudent1")
+}
+
+// A member of the parent class gains nothing on its sub-classes: reading them
+// takes a manager role on the parent.
+func TestClassRead_ParentClassStudent_DoesNotReadTheSubClass(t *testing.T) {
+	classes := setupNestedClasses(t)
+	addParentManager(t, classes)
+	var student groupModels.GroupMember
+	require.NoError(t, classes.db.First(&student, "user_id = ?", "userStudent1").Error)
+
+	assert.Equal(t, http.StatusNotFound, readByIDAs(t, classes.db, classes.child, "parentStudent", "member").Code)
+	assert.Equal(t, http.StatusNotFound, readByIDAs(t, classes.db, "/api/v1/group-members/"+student.ID.String(), "parentStudent", "member").Code)
+	for _, path := range []string{classes.classes, classes.classes + "?cursor=", classes.parent + "?include=SubGroups,SubGroups.Members"} {
+		assert.NotContains(t, readByIDAs(t, classes.db, path, "parentStudent", "member").Body.String(), "GroupG", path)
+	}
+}

@@ -92,6 +92,7 @@ func (f *GenericMembershipFilter) Apply(
 		)
 	}
 
+	readable := directMembershipCondition
 	args := []any{userID}
 
 	// If organization access is enabled and manager roles are specified,
@@ -152,11 +153,14 @@ func (f *GenericMembershipFilter) Apply(
 			args = append(args, role)
 		}
 
-		// Combine both conditions with OR
-		finalCondition := fmt.Sprintf("(%s OR %s)", directMembershipCondition, orgAccessCondition)
-		return query.Where(finalCondition, args...)
+		readable = fmt.Sprintf("%s OR %s", readable, orgAccessCondition) // or a manager of its organization
 	}
 
-	// Only direct membership check
-	return query.Where(directMembershipCondition, args...)
+	if f.config.ReadableAlso != nil {
+		condition, alsoArgs := f.config.ReadableAlso(query.Session(&gorm.Session{NewDB: true}), userID, tableName)
+		readable = fmt.Sprintf("%s OR %s", readable, condition) // or whom the entity admits besides
+		args = append(args, alsoArgs...)
+	}
+
+	return query.Where("("+readable+")", args...)
 }

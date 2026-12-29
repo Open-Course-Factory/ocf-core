@@ -103,6 +103,26 @@ func ManagedByScope(callerUserID string) func(*gorm.DB) *gorm.DB {
 	}
 }
 
+// SubClassOfClassManagedBy admits a sub-class to whoever manages its parent
+// class, as ManagedByScope decides it. A group holds no groups
+// (services.ValidateParentClass), so the parent is a sub-class's only
+// ancestor. The class's own members gain nothing: managing needs a manager
+// role. MembershipConfig.ReadableAlso of ClassGroup.
+func SubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
+	return table + ".parent_group_id IN (?)", []any{classesManagedBy(db, userID)}
+}
+
+// MemberOfSubClassOfClassManagedBy admits the roster rows of such a
+// sub-class. MembershipConfig.ReadableAlso of GroupMember.
+func MemberOfSubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
+	subClasses := db.Model(&ClassGroup{}).Select("id").Where("parent_group_id IN (?)", classesManagedBy(db, userID))
+	return table + ".group_id IN (?)", []any{subClasses}
+}
+
+func classesManagedBy(db *gorm.DB, userID string) *gorm.DB {
+	return db.Model(&ClassGroup{}).Select("class_groups.id").Scopes(ManagedByScope(userID))
+}
+
 // OrgLearnerRoleScope is LearnerRoleScope for a query reading
 // organization_members under `alias`.
 func OrgLearnerRoleScope(alias string) func(*gorm.DB) *gorm.DB {

@@ -1,5 +1,7 @@
 package entityManagementInterfaces
 
+import "gorm.io/gorm"
+
 type EntityRoles struct {
 	Roles map[string]string
 }
@@ -50,4 +52,8 @@ type MembershipConfig struct {
 	OrgAccessEnabled bool            // If true, also grant access via organization membership (for nested entities like groups)
 	OrgIDViaParent   *OrgIDViaParent // Optional: resolve organization_id via a parent table when the entity table itself has no organization_id column
 	FeatureProvider  FeatureProvider // Optional: provider for fetching entity-specific features (e.g., subscription features)
+	// ReadableAlso, when set, admits rows to a caller who is no member of them:
+	// the membership filter ORs its condition with membership and organization
+	// access. table is the entity's table in the query; db builds subqueries.
+	ReadableAlso func(db *gorm.DB, userID, table string) (condition string, args []any)
 }
