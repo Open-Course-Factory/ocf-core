@@ -643,33 +643,33 @@ anonymous               401  | missing Authorization header
 
 ## Organization: create a team organization (POST /organizations)
 platform-admin          201  created owner=platform-admin type=team
-org-owner               201  created owner=org-owner type=team
-org-manager             201  created owner=org-manager type=team
-org-teacher             201  created owner=org-teacher type=team
-org-learner             201  created owner=org-learner type=team  # #719 a learner creates organizations
-class-creator           201  created owner=class-creator type=team
-class-co-manager        201  created owner=class-co-manager type=team  # #719 a learner creates organizations
-class-learner           201  created owner=class-learner type=team  # #719 a learner creates organizations
-removed-class-manager   201  created owner=removed-class-manager type=team  # #719 a learner creates organizations
-parent-class-manager    201  created owner=parent-class-manager type=team  # #719 a learner creates organizations
+org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations
+removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations
+parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations
 offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations
-csv-imported-learner    201  created owner=csv-imported-learner type=team  # #719 a learner creates organizations
+csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations
 outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations
 anonymous               401  not created  | missing Authorization header
 
 ## Organization: create a personal organization (POST /organizations)
 platform-admin          201  created owner=platform-admin type=team  # #719 the organization created is a team
-org-owner               201  created owner=org-owner type=team  # #719 the organization created is a team
-org-manager             201  created owner=org-manager type=team  # #719 the organization created is a team
-org-teacher             201  created owner=org-teacher type=team  # #719 the organization created is a team
-org-learner             201  created owner=org-learner type=team  # #719 the organization created is a team
-class-creator           201  created owner=class-creator type=team  # #719 the organization created is a team
-class-co-manager        201  created owner=class-co-manager type=team  # #719 the organization created is a team
-class-learner           201  created owner=class-learner type=team  # #719 the organization created is a team
-removed-class-manager   201  created owner=removed-class-manager type=team  # #719 the organization created is a team
-parent-class-manager    201  created owner=parent-class-manager type=team  # #719 the organization created is a team
+org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations
+removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations
+parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations
 offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations
-csv-imported-learner    201  created owner=csv-imported-learner type=team  # #719 the organization created is a team
+csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations
 outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations
 anonymous               401  not created  | missing Authorization header
 

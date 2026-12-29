@@ -104,9 +104,9 @@ type EffectivePlanService interface {
 	// on the strength of their school's subscription, because the school's
 	// subscription is what decides for the school (#461).
 	//
-	// Distinct from CanRunClassrooms(userID, nil): that answers "does any plan this
-	// user benefits from grant classrooms", which is the right question for a
-	// capability flag and the wrong one for spending.
+	// CanRunClassrooms(userID, nil) returns this same verdict: a plan inherited
+	// through an organization does not follow the user into one of their own
+	// either (#721).
 	CanPurchaseSeats(userID string) ClassroomEntitlement
 
 	// GetUserBudgetCeiling returns the largest CPU/RAM entitlement the user

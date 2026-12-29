@@ -73,14 +73,15 @@ func classroomEntitlementFor(plan *models.SubscriptionPlan) ClassroomEntitlement
 }
 
 // ClassroomEntitlementFor is the exported accessor for classroomEntitlementFor,
-// for packages that hold a resolved plan and need the same verdict.
+// for packages that hold a resolved plan and need the same verdict — today only
+// test stubs of EffectivePlanService.
 //
-// It applies the PLAN half of the rule only, so it is correct exactly when there is
-// no organization in hand — "does the plan this user holds grant classrooms at all".
-// A caller that knows which organization the answer is about must use
-// ClassroomEntitlementInOrg instead: the organization's shape and the caller's rank
-// in it decide before the plan does, and skipping them is how the /users/me/features
-// endpoint came to advertise classrooms inside personal organizations (#475).
+// It applies the PLAN half of the rule only, which no production gate may stop at.
+// Inside an organization, use ClassroomEntitlementInOrg: the organization's shape
+// and the caller's rank in it decide before the plan does, and skipping them is how
+// /users/me/features came to advertise classrooms inside personal organizations
+// (#475). Without one, use CanRunClassrooms(userID, nil): the highest plan a user
+// benefits from may be one they inherited as a learner (#721).
 func ClassroomEntitlementFor(plan *models.SubscriptionPlan) ClassroomEntitlement {
 	return classroomEntitlementFor(plan)
 }
@@ -93,18 +94,23 @@ func ClassroomEntitlementFor(plan *models.SubscriptionPlan) ClassroomEntitlement
 //     the organization's shape, the user's rank in it, and the plan that applies
 //     there. All three, because in a school every member inherits a plan that
 //     grants classrooms and only the role separates a teacher from a student.
-//   - orgID == nil — "does this user's plan allow classrooms at all?" Plan only.
+//   - orgID == nil — "does a plan this user holds themselves grant classrooms?"
 //     A trainer who has just bought Formateur and not yet created a team org
-//     manages nothing, and must still be able to buy seats.
+//     manages nothing, and must still be able to buy seats. A plan inherited
+//     through an organization does not count, whatever the role there: it does
+//     not follow the user into an organization of their own (resolveForOrg falls
+//     back to their own plan only, #461), and resolving it globally let every
+//     student of a school create organizations (#721).
 //
 // Resolution failure and "no subscription" are deliberately the same verdict:
 // GetUserEffectivePlan reports both as an error, and both mean the same thing
 // here — no plan grants this. Failing closed is the only safe reading.
 func (s *effectivePlanService) CanRunClassrooms(userID string, orgID *uuid.UUID) ClassroomEntitlement {
-	if orgID != nil {
-		if verdict, refused := s.refuseOnOrgContext(userID, *orgID); refused {
-			return verdict
-		}
+	if orgID == nil {
+		return s.CanPurchaseSeats(userID)
+	}
+	if verdict, refused := s.refuseOnOrgContext(userID, *orgID); refused {
+		return verdict
 	}
 
 	result, err := s.GetUserEffectivePlan(userID, orgID)

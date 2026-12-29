@@ -24,8 +24,9 @@ import (
 // The verdict is not re-derived here. CanRunClassrooms owns it, and this is the
 // third caller of the same computation: the personal-to-team conversion (#458) and
 // the can_create_group flag (#453) already ask it the same question with the same
-// nil organization context. Asking "does this user hold a classroom plan at all"
-// is precisely a global question — there is no organization yet to ask it inside.
+// nil organization context: "does a plan this user holds themselves grant
+// classrooms". Their own plan is the only one that will apply inside the new
+// organization, so a plan inherited from a school does not count (#721).
 //
 // Platform administrators bypass the check: they provision organizations for
 // customers and hold no subscription of their own.

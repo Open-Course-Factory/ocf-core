@@ -206,8 +206,8 @@ func (os *organizationService) ConvertToTeam(orgID uuid.UUID, requestingUserID s
 	// banner was built to avoid, while the endpoint behind it checked nothing
 	// (#458).
 	//
-	// Resolved with no org context: the question is whether this user holds such
-	// a plan at all, not what applies inside the personal org being converted —
+	// Resolved with no org context: the question is whether a plan this user
+	// holds grants classes, not what applies inside the personal org being converted —
 	// personal orgs resolve to the personal subscription anyway, and asking in
 	// their context would refuse on the personal-org rule itself.
 	if verdict := os.classroomEntitlement().CanRunClassrooms(requestingUserID, nil); !verdict.Allowed {
