@@ -41,14 +41,18 @@ func (sc *scenarioLaunchController) LaunchCheck(ctx *gin.Context) {
 		errors.Respond(ctx, http.StatusBadRequest, "user_id is required")
 		return
 	}
-	lab, ok := sc.checkableLab(ctx)
+	lab, manageable, managed, ok := sc.checkableLab(ctx)
 	if !ok {
 		return
 	}
-	orgID, mayCheck, err := sc.checkedLearnerOrganization(ctx.GetString("userId"), access.IsAdmin(ctx.GetStringSlice("userRoles")), lab, learnerID)
+	orgID, mayCheck, err := sc.checkedLearnerOrganization(ctx.GetString("userId"), access.IsAdmin(ctx.GetStringSlice("userRoles")), lab, managed, learnerID)
 	if err != nil {
 		slog.Error("failed to check who may check a learner's launch", "scenario_id", lab.ID, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Internal error")
+		return
+	}
+	if !mayCheck && !managed {
+		sc.respondManageRefused(ctx, manageable, "Access denied")
 		return
 	}
 	if !mayCheck {
@@ -76,47 +80,48 @@ func (sc *scenarioLaunchController) LaunchCheck(ctx *gin.Context) {
 }
 
 // checkableLab is the lab of the request, with what a launch reads of it,
-// when the caller manages it. On failure it has answered the request.
-func (sc *scenarioLaunchController) checkableLab(ctx *gin.Context) (*models.Scenario, bool) {
+// and whether the caller manages it (canManageScenarioByID, its row as that
+// check read it). On failure it has answered the request.
+func (sc *scenarioLaunchController) checkableLab(ctx *gin.Context) (*models.Scenario, *models.Scenario, bool, bool) {
 	scenarioID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		errors.Respond(ctx, http.StatusBadRequest, "Invalid scenario ID")
-		return nil, false
+		return nil, nil, false, false
 	}
-	manageable, allowed, err := sc.canManageScenarioByID(ctx, scenarioID)
+	manageable, managed, err := sc.canManageScenarioByID(ctx, scenarioID)
 	if stderrors.Is(err, gorm.ErrRecordNotFound) {
 		errors.Respond(ctx, http.StatusNotFound, "Scenario not found")
-		return nil, false
+		return nil, nil, false, false
 	}
 	if err != nil {
 		slog.Error("failed to check scenario manage permission", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Internal error")
-		return nil, false
-	}
-	if !allowed {
-		sc.respondManageRefused(ctx, manageable, "Access denied")
-		return nil, false
+		return nil, nil, false, false
 	}
 	var lab models.Scenario
 	if err := services.LabTopologyPreload(sc.db).Preload("Steps").First(&lab, scenarioID).Error; err != nil {
 		slog.Error("failed to load the lab to check", "scenario_id", scenarioID, "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Internal error")
-		return nil, false
+		return nil, nil, false, false
 	}
-	return &lab, true
+	return &lab, manageable, managed, true
 }
 
 // checkedLearnerOrganization is the organization learnerID's run of lab would
 // be launched in, when caller may check that learner: caller manages a class
-// learnerID is in (one of the lab's organization, for an organization's lab),
-// or manages the lab's organization, which learnerID is a member of. Platform
-// administrators check anyone.
-func (sc *scenarioLaunchController) checkedLearnerOrganization(caller string, admin bool, lab *models.Scenario, learnerID string) (*uuid.UUID, bool, error) {
-	class, found, err := sc.learnersClass(caller, admin, lab, learnerID)
-	if err != nil || found {
-		return services.ClassRunOrganization(class, lab), found, err
+// learnerID is in (learnersClass) and either manages the lab or that class has
+// it assigned, the start a trainer makes from the class's live page; or
+// caller manages the lab and its organization, which learnerID is a member
+// of. Platform administrators check anyone.
+func (sc *scenarioLaunchController) checkedLearnerOrganization(caller string, admin bool, lab *models.Scenario, managesLab bool, learnerID string) (*uuid.UUID, bool, error) {
+	class, found, assignsLab, err := sc.learnersClass(caller, admin, lab, learnerID)
+	if err != nil {
+		return nil, false, err
 	}
-	if lab.OrganizationID == nil {
+	if found && (managesLab || assignsLab) {
+		return services.ClassRunOrganization(class, lab), true, nil
+	}
+	if !managesLab || lab.OrganizationID == nil {
 		return nil, admin, nil
 	}
 	managesOrg, err := scenarioHooks.CanUserManageOrg(sc.db, *lab.OrganizationID, caller)
@@ -129,10 +134,10 @@ func (sc *scenarioLaunchController) checkedLearnerOrganization(caller string, ad
 // learnersClass finds an open class learnerID is an active member of that
 // caller manages (groupModels.ManagedByScope; any class for an
 // administrator), in the lab's organization when it has one or assigned the
-// lab, and answers the class's organization. A class an active assignment of
-// the lab reaches wins, then the oldest: the learner runs the lab where it was
-// assigned to them.
-func (sc *scenarioLaunchController) learnersClass(caller string, admin bool, lab *models.Scenario, learnerID string) (*uuid.UUID, bool, error) {
+// lab, and answers the class's organization and whether the class has the lab
+// assigned. A class an active assignment of the lab reaches wins, then the
+// oldest: the learner runs the lab where it was assigned to them.
+func (sc *scenarioLaunchController) learnersClass(caller string, admin bool, lab *models.Scenario, learnerID string) (*uuid.UUID, bool, bool, error) {
 	classes := sc.db.Model(&groupModels.ClassGroup{}).
 		Joins("JOIN group_members gm ON gm.group_id = class_groups.id AND gm.user_id = ? AND gm.is_active = ? AND gm.deleted_at IS NULL", learnerID, true).
 		Scopes(entityManagementModels.NotArchived("class_groups"))
@@ -144,20 +149,23 @@ func (sc *scenarioLaunchController) learnersClass(caller string, admin bool, lab
 	if lab.OrganizationID != nil {
 		classes = classes.Where("class_groups.organization_id = ? OR EXISTS (?)", *lab.OrganizationID, assignsTheLab)
 	}
-	var found []struct{ OrganizationID *uuid.UUID }
-	if err := classes.Select("class_groups.organization_id").
+	var found []struct {
+		OrganizationID *uuid.UUID
+		AssignsLab     bool
+	}
+	if err := classes.Select("class_groups.organization_id, EXISTS (?) AS assigns_lab", assignsTheLab).
 		Clauses(clause.OrderBy{Expression: clause.Expr{
 			SQL:                "CASE WHEN EXISTS (?) THEN 0 ELSE 1 END, class_groups.created_at",
 			Vars:               []any{assignsTheLab},
 			WithoutParentheses: true,
 		}}).
 		Limit(1).Scan(&found).Error; err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	if len(found) == 0 {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
-	return found[0].OrganizationID, true, nil
+	return found[0].OrganizationID, true, found[0].AssignsLab, nil
 }
 
 // errLaunchCheckUnavailable: the terminal service could not be asked, so

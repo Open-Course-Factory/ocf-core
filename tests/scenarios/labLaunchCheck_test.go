@@ -186,12 +186,14 @@ func TestLaunchCheck_LabAssignedToAClassOfAnotherOrganization_JudgedInTheClasssO
 	assert.Equal(t, classOrg.String(), body["organization_id"])
 }
 
-// Only someone who manages the lab checks it, even for a learner of theirs.
-func TestLaunchCheck_TeacherWhoDoesNotManageTheLab_Refused(t *testing.T) {
+// A teacher who does not manage the lab checks it only for a class of theirs
+// that has it assigned, not for a learner of theirs in another class.
+func TestLaunchCheck_TeacherWhoDoesNotManageTheLab_ClassWithoutIt_Refused(t *testing.T) {
 	f := newLaunchCheckFixture(t)
 	other := "other-teacher-" + uuid.NewString()[:8]
 	addOrgMember(t, f.db, f.orgID, other, "teacher")
-	addGroupMember(t, f.db, f.groupID, other, "manager")
+	otherClass := createTestGroupInOrg(t, f.db, f.orgID, other)
+	addGroupMember(t, f.db, otherClass, f.learner, "member")
 
 	code, body := f.check(t, other, f.learner)
 
