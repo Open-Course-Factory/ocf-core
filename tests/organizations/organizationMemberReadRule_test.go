@@ -22,8 +22,10 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
 	sqldb "soli/formations/src/db"
+	orgController "soli/formations/src/organizations/controller"
 	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	"soli/formations/src/organizations/models"
+	orgServices "soli/formations/src/organizations/services"
 )
 
 // seedMemberReadOrg is an organization with one member per role, a classmate
@@ -158,4 +160,40 @@ func TestOrganizationMembersInclude_Learner_FollowsTheListRule(t *testing.T) {
 		included = append(included, member.UserID)
 	}
 	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1"}, included)
+}
+
+// listOrganizationMembersAs serves GET /organizations/:id/members for caller.
+func listOrganizationMembersAs(t *testing.T, db *gorm.DB, orgID uuid.UUID, caller string, roles ...string) []string {
+	t.Helper()
+	installMockEnforcer(t)
+	ctrl := orgController.NewOrganizationController(orgServices.NewOrganizationService(db), nil, nil, newDeletionService(db, nil), db)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userId", caller); c.Set("userRoles", roles) })
+	router.GET("/api/v1/organizations/:id/members", ctrl.GetOrganizationMembers)
+	recorder := httptest.NewRecorder()
+	request, err := http.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID.String()+"/members", nil)
+	require.NoError(t, err)
+	router.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	var rows []struct {
+		UserID string `json:"user_id"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &rows))
+	var userIDs []string
+	for _, row := range rows {
+		userIDs = append(userIDs, row.UserID)
+	}
+	return userIDs
+}
+
+func TestOrganizationMembersRoute_FollowsTheListRule(t *testing.T) {
+	db, orgID, _ := seedMemberReadOrg(t)
+	current := []string{"owner-1", "manager-1", "teacher-1", "learner-1", "classmate-1"}
+
+	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1"}, listOrganizationMembersAs(t, db, orgID, "learner-1", "member"))
+	assert.ElementsMatch(t, current, listOrganizationMembersAs(t, db, orgID, "teacher-1", "member"))
+	assert.ElementsMatch(t, append(current, "former-1"), listOrganizationMembersAs(t, db, orgID, "manager-1", "member"))
+	assert.ElementsMatch(t, append(current, "former-1"), listOrganizationMembersAs(t, db, orgID, "platform-admin", "administrator"))
 }

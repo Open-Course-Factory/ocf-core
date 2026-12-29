@@ -145,8 +145,13 @@ var allHookTypes = []hooks.HookType{
 func readScopeMechanism(entity string) string {
 	service := ems.GlobalEntityRegistrationService
 	var mechanisms []string
-	if service.HasMembershipConfig(entity) {
-		mechanisms = append(mechanisms, "membership")
+	if config := service.GetMembershipConfig(entity); config != nil {
+		membership := "membership"
+		if config.MemberRowsReadable != nil {
+			// It narrows which member rows a member reads (GDPR).
+			membership += "(member-rows-narrowed)"
+		}
+		mechanisms = append(mechanisms, membership)
 	}
 	if config := service.GetOwnershipConfig(entity); config != nil && slices.Contains(config.Operations, "read") {
 		mechanisms = append(mechanisms, fmt.Sprintf("owner:%s(array=%v)", config.OwnerField, config.ArrayOwner))

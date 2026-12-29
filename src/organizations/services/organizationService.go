@@ -41,7 +41,7 @@ type OrganizationService interface {
 	AddMembersToOrganization(orgID uuid.UUID, requestingUserID string, userIDs []string, role models.OrganizationMemberRole) error
 	RemoveMemberFromOrganization(orgID uuid.UUID, requestingUserID string, userID string) error
 	UpdateMemberRole(orgID uuid.UUID, requestingUserID string, userID string, newRole models.OrganizationMemberRole) error
-	GetOrganizationMembers(orgID uuid.UUID, includes []string) (*[]models.OrganizationMember, error)
+	GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller) (*[]models.OrganizationMember, error)
 	IsUserInOrganization(orgID uuid.UUID, userID string) (bool, error)
 	GetUserOrganizationRole(orgID uuid.UUID, userID string) (models.OrganizationMemberRole, error)
 
@@ -440,9 +440,17 @@ func (os *organizationService) UpdateMemberRole(orgID uuid.UUID, requestingUserI
 	return nil
 }
 
-// GetOrganizationMembers returns all members of an organization
-func (os *organizationService) GetOrganizationMembers(orgID uuid.UUID, includes []string) (*[]models.OrganizationMember, error) {
-	return os.repository.GetOrganizationMembers(orgID, includes)
+// GetOrganizationMembers returns the members of an organization that caller
+// reads: the rule of the generic member reads, models.MemberRowsReadableBy.
+func (os *organizationService) GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller) (*[]models.OrganizationMember, error) {
+	if access.IsAdmin(caller.Roles) {
+		return os.repository.GetOrganizationMembers(orgID, includes)
+	}
+	readable := func(q *gorm.DB) *gorm.DB {
+		condition, args := models.MemberRowsReadableBy(q.Session(&gorm.Session{NewDB: true}), caller.UserID, "organization_members")
+		return q.Where(condition, args...)
+	}
+	return os.repository.GetOrganizationMembers(orgID, includes, readable)
 }
 
 // IsUserInOrganization checks if a user is an active member of an organization

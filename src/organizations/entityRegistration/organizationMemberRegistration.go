@@ -94,12 +94,12 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 				EntityName: "OrganizationMember",
 				GetAll: &entityManagementInterfaces.SwaggerOperation{
 					Summary:     "List all organization members",
-					Description: "Retrieve all members of organizations (system admin only) or members of organizations the user belongs to",
+					Description: "Retrieve the members of the organizations the user belongs to: every row, former members included, where they are owner or manager; the current members where they are teacher; elsewhere their own row and the active owner and managers (all rows for a system admin)",
 					Security:    true,
 				},
 				GetOne: &entityManagementInterfaces.SwaggerOperation{
 					Summary:     "Get organization member details",
-					Description: "Retrieve a specific organization member by ID",
+					Description: "Retrieve a specific organization member by ID, under the same rule as the list",
 					Security:    true,
 				},
 				Create: &entityManagementInterfaces.SwaggerOperation{

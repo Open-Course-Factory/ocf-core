@@ -58,7 +58,7 @@ func NewOrganizationController(
 
 // GetOrganizationMembers godoc
 // @Summary Get organization members
-// @Description Get all members of a specific organization
+// @Description The members of an organization the caller reads: every row, former members included, for its owner and managers; the current members for its teachers; for anyone else their own row and the active owner and managers
 // @Tags organizations
 // @Accept json
 // @Produce json
@@ -97,8 +97,9 @@ func (oc *OrganizationController) GetOrganizationMembers(ctx *gin.Context) {
 		}
 	}
 
-	// Get members from service (only with database relationships)
-	members, err := oc.service.GetOrganizationMembers(orgID, includes)
+	// The members the caller reads (only with database relationships)
+	caller := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
+	members, err := oc.service.GetOrganizationMembers(orgID, includes, caller)
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}
