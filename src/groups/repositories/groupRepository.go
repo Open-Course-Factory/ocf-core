@@ -20,8 +20,6 @@ type GroupRepository interface {
 	GetGroupsByUserID(userID string) (*[]models.ClassGroup, error)
 	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)
 	GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error)
-	UpdateGroup(groupID uuid.UUID, updates map[string]any) (*models.ClassGroup, error)
-	DeleteGroup(groupID uuid.UUID) error
 
 	// Group member operations
 	AddGroupMember(member *models.GroupMember) error
@@ -137,23 +135,6 @@ func activeMembersOnly(related emRepositories.IncludeScopes) emRepositories.Incl
 			return q
 		}
 	}
-}
-
-// UpdateGroup updates a group
-func (gr *groupRepository) UpdateGroup(groupID uuid.UUID, updates map[string]any) (*models.ClassGroup, error) {
-	var group models.ClassGroup
-	err := gr.db.Model(&group).Where("id = ?", groupID).Updates(updates).Error
-	if err != nil {
-		return nil, err
-	}
-
-	// Fetch the updated group
-	return gr.GetGroupByID(groupID, false)
-}
-
-// DeleteGroup deletes a group (cascade will delete members)
-func (gr *groupRepository) DeleteGroup(groupID uuid.UUID) error {
-	return gr.db.Where("id = ?", groupID).Delete(&models.ClassGroup{}).Error
 }
 
 // AddGroupMember adds a member to a group

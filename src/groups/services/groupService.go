@@ -21,16 +21,15 @@ import (
 type GroupService interface {
 	// Group management.
 	//
-	// There is deliberately no CreateGroup here. Groups are created through the
-	// generic entity route, and the placement rules this service used to hold —
+	// There is deliberately no CreateGroup, UpdateGroup or DeleteGroup here.
+	// Groups are written through the generic entity route, under the class
+	// rules (models.ClassManagers, ClassDeleters), and the placement rules this service used to hold —
 	// org membership, manager role, group limit — live in
 	// GroupPlacementValidationHook, on the path that actually runs (#452).
 	GetGroup(groupID uuid.UUID, includeMembers bool) (*models.ClassGroup, error)
 	GetUserGroups(userID string) (*[]models.ClassGroup, error)
 	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)
 	GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error)
-	UpdateGroup(groupID uuid.UUID, ownerUserID string, updates map[string]any) (*models.ClassGroup, error)
-	DeleteGroup(groupID uuid.UUID, ownerUserID string) error
 
 	// Member management
 	//
@@ -100,48 +99,6 @@ func (gs *groupService) GetGroupsByOwner(ownerUserID string) (*[]models.ClassGro
 // admits, their relations preloaded under related (nil: every row).
 func (gs *groupService) GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error) {
 	return gs.repository.GetGroupsByOrganization(organizationID, includes, classes, related)
-}
-
-// UpdateGroup updates a group (only owner or manager can update)
-func (gs *groupService) UpdateGroup(groupID uuid.UUID, requestingUserID string, updates map[string]any) (*models.ClassGroup, error) {
-	// Check if user can manage this group
-	canManage, err := gs.CanUserManageGroup(groupID, requestingUserID)
-	if err != nil {
-		return nil, err
-	}
-	if !canManage {
-		return nil, utils.PermissionDeniedError("manage", "group")
-	}
-
-	updatedGroup, err := gs.repository.UpdateGroup(groupID, updates)
-	if err != nil {
-		return nil, fmt.Errorf("failed to update group: %w", err)
-	}
-
-	return updatedGroup, nil
-}
-
-// DeleteGroup deletes a group (only owner can delete)
-func (gs *groupService) DeleteGroup(groupID uuid.UUID, requestingUserID string) error {
-	group, err := gs.repository.GetGroupByID(groupID, false)
-	if err != nil {
-		return err
-	}
-
-	// Only owner can delete
-	if group.OwnerUserID != requestingUserID {
-		return utils.OwnerOnlyError("group", "delete")
-	}
-
-	// Revoke all member permissions
-	members, err := gs.repository.GetGroupMembers(groupID)
-	if err == nil && members != nil {
-		for _, member := range *members {
-			gs.RevokeGroupPermissionsFromUser(member.UserID, groupID)
-		}
-	}
-
-	return gs.repository.DeleteGroup(groupID)
 }
 
 // AddMembersToGroup adds multiple members to a group
