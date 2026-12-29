@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -221,12 +222,13 @@ func TestListScenarios_CanManage_FollowsThePlanOfEachOrganization(t *testing.T) 
 	}
 	// Resolving a plan in an organization loads that organization first
 	// (resolveForOrg); nothing else on this page reads the table.
-	planReads := 0
+	var planReads atomic.Int64
 	require.NoError(t, db.Callback().Query().After("gorm:query").Register("count_plan_reads", func(tx *gorm.DB) {
 		if tx.Statement.Table == "organizations" {
-			planReads++
+			planReads.Add(1)
 		}
 	}))
+	t.Cleanup(func() { _ = db.Callback().Query().Remove("count_plan_reads") })
 	router := setupScenarioReadAuthzTest(t, db, author, []string{"member"}, "/scenarios")
 
 	w := httptest.NewRecorder()
@@ -246,5 +248,5 @@ func TestListScenarios_CanManage_FollowsThePlanOfEachOrganization(t *testing.T) 
 		verdicts[s.Name] = s.CanManage
 	}
 	assert.Equal(t, map[string]bool{"personal-1": false, "personal-2": false, "team-1": true, "team-2": true}, verdicts)
-	assert.Equal(t, 2, planReads, "the plan is resolved once per organization, not once per row")
+	assert.EqualValues(t, 2, planReads.Load(), "the plan is resolved once per organization, not once per row")
 }
