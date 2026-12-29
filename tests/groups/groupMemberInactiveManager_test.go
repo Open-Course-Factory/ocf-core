@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	testTools "soli/formations/tests/testTools"
 )
 
 const (
@@ -58,13 +59,13 @@ func seedManagedClass(t *testing.T, managerActive bool) (*gorm.DB, uuid.UUID) {
 
 func runAddMemberAsManager(t *testing.T, managerActive bool) error {
 	db, groupID := seedManagedClass(t, managerActive)
-	return groupHooks.NewGroupMemberValidationHook(db).Execute(&hooks.HookContext{
+	return groupHooks.NewGroupMemberValidationHook(db, testTools.EmailAccounts{}).Execute(&hooks.HookContext{
 		EntityName: "GroupMember",
 		HookType:   hooks.BeforeCreate,
 		NewEntity: &groupModels.GroupMember{
-			GroupID: groupID,
-			UserID:  "newcomer",
-			Role:    groupModels.GroupMemberRoleMember,
+			GroupID:   groupID,
+			UserEmail: testTools.AccountEmail("newcomer"),
+			Role:      groupModels.GroupMemberRoleMember,
 		},
 		UserID:    inactiveCaseManager,
 		UserRoles: platformMember,
@@ -244,10 +245,10 @@ func TestGroupMemberValidation_ReaddDeactivatedMember_OneActiveRow(t *testing.T)
 	deactivateGroupRow(t, db, groupID, inactiveCaseMember)
 
 	readd := func() error {
-		return groupHooks.NewGroupMemberValidationHook(db).Execute(&hooks.HookContext{
+		return groupHooks.NewGroupMemberValidationHook(db, testTools.EmailAccounts{}).Execute(&hooks.HookContext{
 			EntityName: "GroupMember",
 			HookType:   hooks.BeforeCreate,
-			NewEntity:  &groupModels.GroupMember{GroupID: groupID, UserID: inactiveCaseMember, Role: groupModels.GroupMemberRoleMember},
+			NewEntity:  &groupModels.GroupMember{GroupID: groupID, UserEmail: testTools.AccountEmail(inactiveCaseMember), Role: groupModels.GroupMemberRoleMember},
 			UserID:     inactiveCaseOwner,
 			UserRoles:  platformMember,
 		})

@@ -31,6 +31,10 @@ type GroupMember struct {
 	// active (#503). Every creation site states the value.
 	IsActive  bool            `json:"is_active"`
 
+	// UserEmail names the new member when the caller adds them by email (#722):
+	// the validation hook resolves it to UserID. Never stored.
+	UserEmail string `gorm:"-" json:"-"`
+
 	// Optional metadata (custom fields per member)
 	Metadata map[string]any `gorm:"type:jsonb" json:"metadata,omitempty"`
 

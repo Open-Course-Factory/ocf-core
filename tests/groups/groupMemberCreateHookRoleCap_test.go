@@ -27,6 +27,7 @@ import (
 	groupModels "soli/formations/src/groups/models"
 
 	"github.com/stretchr/testify/require"
+	testTools "soli/formations/tests/testTools"
 )
 
 // runGroupCreateHookRoleCapCase seeds a group owned by a distinct account with granterID as
@@ -52,14 +53,14 @@ func runGroupCreateHookRoleCapCase(
 		granterID: groupModels.GroupMemberRoleManager,
 	})
 
-	hook := groupHooks.NewGroupMemberValidationHook(db)
+	hook := groupHooks.NewGroupMemberValidationHook(db, testTools.EmailAccounts{})
 	ctx := &hooks.HookContext{
 		EntityName: "GroupMember",
 		HookType:   hooks.BeforeCreate,
 		NewEntity: &groupModels.GroupMember{
-			GroupID: groupID,
-			UserID:  targetID,
-			Role:    assignedRole,
+			GroupID:   groupID,
+			UserEmail: testTools.AccountEmail(targetID),
+			Role:      assignedRole,
 		},
 		UserID:    granterID,
 		UserRoles: platformRoles,

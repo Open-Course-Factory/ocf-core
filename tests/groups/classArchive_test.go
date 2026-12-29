@@ -35,6 +35,7 @@ import (
 	scenarioServices "soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 	"github.com/gin-gonic/gin"
@@ -125,7 +126,7 @@ func setupClassArchiveEnv(t *testing.T) *classArchiveEnv {
 	groupRegistration.RegisterGroup(ems.GlobalEntityRegistrationService)
 	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioAssignment(ems.GlobalEntityRegistrationService)
-	groupHooks.InitGroupHooks(db)
+	groupHooks.InitGroupHooks(db, testTools.EmailAccounts{})
 
 	caller := &identity{userID: "nobody", roles: []string{access.RoleMember}}
 	engine := gin.New()
@@ -325,6 +326,29 @@ func TestArchivedClass_RefusesANewMember(t *testing.T) {
 	var count int64
 	env.db.Model(&groupModels.GroupMember{}).Where("group_id = ? AND user_id = ?", group.ID, "late-student").Count(&count)
 	assert.Zero(t, count, "the refused membership must not be written")
+}
+
+// The add box reads the field and the reason to say "No user found" (#722).
+func TestAddClassMember_UnknownEmail_NamesTheFieldTheFrontReads(t *testing.T) {
+	env := setupClassArchiveEnv(t)
+	group := seedClass(t, env.db, "promo", "teacher", nil)
+	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
+	env.as("teacher")
+
+	rec := env.do(http.MethodPost, "/api/v1/group-members", map[string]any{
+		"group_id": group.ID, "user_email": "nobody@elsewhere.test", "role": "member",
+	})
+
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	var answer struct {
+		Error struct {
+			Code    string            `json:"code"`
+			Details map[string]string `json:"details"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer))
+	assert.Equal(t, "ENT004", answer.Error.Code)
+	assert.Equal(t, map[string]string{"field": "user_email", "reason": "no account has this email"}, answer.Error.Details)
 }
 
 func TestArchivedClass_RefusesANewAssignment(t *testing.T) {

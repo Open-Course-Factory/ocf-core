@@ -544,7 +544,7 @@ func groupMemberOps() []rightsOp {
 	const e = "GroupMember"
 	enrol := func(role string) func(w *rightsWorld) any {
 		return func(w *rightsWorld) any {
-			return map[string]any{"group_id": w.classA, "user_id": rxEnrolee, "role": role}
+			return map[string]any{"group_id": w.classA, "user_email": accountEmail(rxEnrolee), "role": role}
 		}
 	}
 	role := func(r string) func(*rightsWorld) any { return fixed(map[string]any{"role": r}) }
@@ -558,6 +558,11 @@ func groupMemberOps() []rightsOp {
 			request: call(http.MethodGet, e, rwLearnerGrpM, "", nil)},
 		{entity: e, route: "GET /group-members/:id", name: "read the classSub learner's membership",
 			request: call(http.MethodGet, e, rwSubGrpM, "", nil)},
+		{entity: e, route: "POST /group-members", name: "enrol an École member in classA by id",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_id": rxEnrolee, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
 		{entity: e, route: "POST /group-members", name: "enrol an École member in classA",
 			request: call(http.MethodPost, e, nil, "", enrol("member")),
 			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
@@ -566,6 +571,32 @@ func groupMemberOps() []rightsOp {
 				return map[string]any{"group_id": w.classA, "user_id": mxOtherOwner, "role": "member"}
 			}),
 			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "enrol a stranger to École in classA by email",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_email": accountEmail(mxOtherOwner), "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "enrol an unknown email in classA",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_email": "nobody@elsewhere.test", "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, "nobody") }},
+		{entity: e, route: "POST /group-members", name: "put a classParent learner from outside École in classSub by id",
+			prepare: strangerLearnsInClassParent,
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classSub, "user_id": mxOtherOwner, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classSub, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "put a stranger to École in classSub by id as manager",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classSub, "user_id": mxOtherOwner, "role": "manager"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classSub, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "enrol the offboarded manager in classA by id",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_id": rxOffboarded, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, rxOffboarded) }},
 		{entity: e, route: "POST /group-members", name: "enrol an École member in classA as owner",
 			request: call(http.MethodPost, e, nil, "", enrol("owner")),
 			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
@@ -577,7 +608,7 @@ func groupMemberOps() []rightsOp {
 			state: func(w *rightsWorld) string { return w.membershipOf(w.classGone, rxEnrolee) }},
 		{entity: e, route: "POST /group-members", name: "enrol class-learner in classA again",
 			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
-				return map[string]any{"group_id": w.classA, "user_id": mxLearner, "role": "member"}
+				return map[string]any{"group_id": w.classA, "user_email": accountEmail(mxLearner), "role": "member"}
 			}),
 			state: func(w *rightsWorld) string { return w.groupMemberState(w.learnerClassMembership) }},
 		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA manager",
@@ -734,6 +765,13 @@ func archiveClassAAsAdministrator(t *testing.T, s *matrixStack, w *rightsWorld, 
 	t.Helper()
 	code, body := s.do(t, mxAdmin, matrixRequest{http.MethodPost, at("ClassGroup", w.classA, "/archive"), nil})
 	require.Equal(t, http.StatusOK, code, body)
+}
+
+// strangerLearnsInClassParent enrols otherOrg's owner, who is not in École, in
+// classParent, as a class manager adding a learner by email does.
+func strangerLearnsInClassParent(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, groupServices.NewGroupService(s.db).EnrolMember(w.classParent, mxOtherOwner, groupModels.GroupMemberRoleMember, rxParentOwner))
 }
 
 // classWithNoOrganization seeds classLoose, made by class-creator outside any

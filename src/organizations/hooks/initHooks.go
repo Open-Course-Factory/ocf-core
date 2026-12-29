@@ -2,15 +2,23 @@ package organizationHooks
 
 import (
 	"log"
+	authServices "soli/formations/src/auth/services"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/organizations/services"
 
 	"gorm.io/gorm"
 )
 
+// Accounts is what the member hooks need of the identity provider: lifting an
+// offboarding block, and finding the account a new member's email names.
+type Accounts interface {
+	services.AccountForbidder
+	authServices.AccountsByEmail
+}
+
 // InitOrganizationHooks registers all organization-related hooks. accounts
 // lifts an offboarding block when a membership is created.
-func InitOrganizationHooks(db *gorm.DB, accounts services.AccountForbidder) {
+func InitOrganizationHooks(db *gorm.DB, accounts Accounts) {
 	log.Println("🔗 Initializing organization hooks...")
 
 	// Hook that strips subscription_plan_id from non-admin create/update payloads

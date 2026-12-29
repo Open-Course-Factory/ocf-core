@@ -65,6 +65,13 @@ func ClassMembers(db *gorm.DB, classID uuid.UUID) *gorm.DB {
 	return db.Model(&models.GroupMember{}).Select("user_id").Where("group_id = ? AND is_active = ?", classID, true)
 }
 
+// IsClassMember reports whether userID is an active member of the class.
+func IsClassMember(db *gorm.DB, classID uuid.UUID, userID string) (bool, error) {
+	var n int64
+	err := ClassMembers(db, classID).Where("user_id = ?", userID).Count(&n).Error
+	return n > 0, err
+}
+
 // HasGroups reports whether a class is divided into groups.
 func HasGroups(db *gorm.DB, classID uuid.UUID) (bool, error) {
 	var groups int64

@@ -107,7 +107,7 @@ func TestClassOfDeletedOrganization_CreatorAddsMember_Refused(t *testing.T) {
 	rec := env.do(http.MethodPost, classPath(group.ID)+"/unarchive", nil)
 	require.Equal(t, http.StatusOK, rec.Code, "an administrator still manages the class: %s", rec.Body.String())
 
-	err := groupHooks.NewGroupMemberValidationHook(env.db).Execute(&hooks.HookContext{
+	err := groupHooks.NewGroupMemberValidationHook(env.db, nil).Execute(&hooks.HookContext{
 		EntityName: "GroupMember",
 		HookType:   hooks.BeforeCreate,
 		NewEntity:  &groupModels.GroupMember{GroupID: group.ID, UserID: "newcomer", Role: groupModels.GroupMemberRoleMember},

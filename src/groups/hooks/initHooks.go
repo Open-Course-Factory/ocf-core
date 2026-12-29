@@ -2,13 +2,14 @@ package groupHooks
 
 import (
 	"log"
+	authServices "soli/formations/src/auth/services"
 	"soli/formations/src/entityManagement/hooks"
 
 	"gorm.io/gorm"
 )
 
 // InitGroupHooks registers all group-related hooks
-func InitGroupHooks(db *gorm.DB) {
+func InitGroupHooks(db *gorm.DB, accounts authServices.AccountsByEmail) {
 	log.Println("🔗 Initializing group hooks...")
 
 	// Hook validating that a group may live in the organization it names.
@@ -68,7 +69,7 @@ func InitGroupHooks(db *gorm.DB) {
 	}
 
 	// Hook for validating group member addition
-	memberValidationHook := NewGroupMemberValidationHook(db)
+	memberValidationHook := NewGroupMemberValidationHook(db, accounts)
 	if err := hooks.GlobalHookRegistry.RegisterHook(memberValidationHook); err != nil {
 		log.Printf("❌ Failed to register group member validation hook: %v", err)
 	} else {

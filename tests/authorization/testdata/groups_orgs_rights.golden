@@ -417,6 +417,22 @@ csv-imported-learner    404  | Entity Not Found
 outsider                404  | Entity Not Found
 anonymous               401  | missing Authorization header
 
+## GroupMember: enrol an École member in classA by id (POST /group-members)
+platform-admin          201  enrolled role=member active=true
+org-owner               403  not enrolled  | ENT006: add this person by their email
+org-manager             403  not enrolled  | ENT006: add this person by their email
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           403  not enrolled  | ENT006: add this person by their email
+class-co-manager        403  not enrolled  | ENT006: add this person by their email
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
 ## GroupMember: enrol an École member in classA (POST /group-members)
 platform-admin          201  enrolled role=member active=true
 org-owner               201  enrolled role=member active=true
@@ -435,12 +451,92 @@ anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol a stranger to École in classA by id (POST /group-members)
 platform-admin          201  enrolled role=member active=true
+org-owner               403  not enrolled  | ENT006: add this person by their email
+org-manager             403  not enrolled  | ENT006: add this person by their email
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           403  not enrolled  | ENT006: add this person by their email
+class-co-manager        403  not enrolled  | ENT006: add this person by their email
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol a stranger to École in classA by email (POST /group-members)
+platform-admin          201  enrolled role=member active=true
 org-owner               201  enrolled role=member active=true
 org-manager             201  enrolled role=member active=true
 org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
 org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
 class-creator           201  enrolled role=member active=true
 class-co-manager        201  enrolled role=member active=true
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol an unknown email in classA (POST /group-members)
+platform-admin          400  not enrolled  | ENT004: Validation failed
+org-owner               400  not enrolled  | ENT004: Validation failed
+org-manager             400  not enrolled  | ENT004: Validation failed
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           400  not enrolled  | ENT004: Validation failed
+class-co-manager        400  not enrolled  | ENT004: Validation failed
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: put a classParent learner from outside École in classSub by id (POST /group-members)
+platform-admin          201  enrolled role=member active=true
+org-owner               201  enrolled role=member active=true
+org-manager             201  enrolled role=member active=true
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-co-manager        403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: put a stranger to École in classSub by id as manager (POST /group-members)
+platform-admin          201  enrolled role=manager active=true
+org-owner               403  not enrolled  | ENT006: add this person by their email, or to the class first: they are not one of its members
+org-manager             403  not enrolled  | ENT006: add this person by their email, or to the class first: they are not one of its members
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-co-manager        403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol the offboarded manager in classA by id (POST /group-members)
+platform-admin          201  enrolled role=member active=true
+org-owner               403  not enrolled  | ENT006: add this person by their email
+org-manager             403  not enrolled  | ENT006: add this person by their email
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           403  not enrolled  | ENT006: add this person by their email
+class-co-manager        403  not enrolled  | ENT006: add this person by their email
 class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
 removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
 parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group

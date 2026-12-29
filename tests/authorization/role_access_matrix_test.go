@@ -294,7 +294,7 @@ func classRows() []accessRow {
 			allowed: allow(mxTeacherA, mxOrgOwner, mxOrgManager, mxAdmin)},
 		{action: "classA: enrol a member", request: send(http.MethodPost, entityPath("GroupMember", nil),
 			func(w matrixWorld) any {
-				return map[string]any{"group_id": w.classA, "user_id": mxNewcomer, "role": "member"}
+				return map[string]any{"group_id": w.classA, "user_email": accountEmail(mxNewcomer), "role": "member"}
 			}),
 			allowed: classManagers},
 		{action: "classA: remove the learner", request: send(http.MethodDelete, entityPath("GroupMember", learnerGrpM), nil),
@@ -669,7 +669,7 @@ func registerMatrixEntities(db *gorm.DB) {
 	userController.RegisterUserPermissions(casdoor.Enforcer)
 	access.RegisterBuiltinEnforcers(access.NewGormEntityLoader(db), access.NewGormMembershipChecker(db))
 
-	groupHooks.InitGroupHooks(db)
+	groupHooks.InitGroupHooks(db, nil)
 	orgHooks.InitOrganizationHooks(db, nil)
 	scenarioHooks.InitScenarioHooks(db)
 	ems.RegisterOwnershipHooks(db)

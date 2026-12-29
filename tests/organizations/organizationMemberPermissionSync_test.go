@@ -41,7 +41,6 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/organizations/models"
-	"soli/formations/src/organizations/services"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -65,7 +64,7 @@ func installMockEnforcer(t *testing.T) *mocks.MockEnforcer {
 // hook leaks into sibling tests. It also clears any globalDisable a prior test may have
 // left set, so ExecuteHooks actually runs the hooks. accounts is the identity the
 // member create path lifts offboarding blocks through (nil when the test sets none).
-func registerOrgHooks(t *testing.T, db *gorm.DB, accounts services.AccountForbidder) {
+func registerOrgHooks(t *testing.T, db *gorm.DB, accounts organizationHooks.Accounts) {
 	t.Helper()
 	hooks.GlobalHookRegistry.ClearAllHooks()
 	hooks.GlobalHookRegistry.DisableAllHooks(false)

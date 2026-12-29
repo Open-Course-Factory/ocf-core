@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	access "soli/formations/src/auth/access"
+	authServices "soli/formations/src/auth/services"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/groups/models"
@@ -124,13 +125,15 @@ func (h *GroupCleanupHook) Execute(ctx *hooks.HookContext) error {
 type GroupMemberValidationHook struct {
 	db           *gorm.DB
 	groupService services.GroupService
+	accounts     authServices.AccountsByEmail
 	hooks.BaseHook
 }
 
-func NewGroupMemberValidationHook(db *gorm.DB) hooks.Hook {
+func NewGroupMemberValidationHook(db *gorm.DB, accounts authServices.AccountsByEmail) hooks.Hook {
 	return &GroupMemberValidationHook{
 		db:           db,
 		groupService: services.NewGroupService(db),
+		accounts:     accounts,
 		BaseHook: hooks.BaseHook{
 			Name:       "group_member_validation",
 			EntityName: "GroupMember",
@@ -153,8 +156,8 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 	if member.GroupID == uuid.Nil {
 		return entityErrors.NewValidationError("group_id", "must not be empty")
 	}
-	if strings.TrimSpace(member.UserID) == "" {
-		return entityErrors.NewValidationError("user_id", "must not be empty")
+	if strings.TrimSpace(member.UserID) == "" && strings.TrimSpace(member.UserEmail) == "" {
+		return entityErrors.NewValidationError("user_email", "name the new member by user_email or user_id")
 	}
 
 	// Refuse anything that is not a role at all — before the cap, which an
@@ -189,6 +192,9 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 	if group.MaxMembers > 0 && len(group.Members) >= group.MaxMembers {
 		return utils.CapacityExceededError("group", len(group.Members), group.MaxMembers)
 	}
+	if err := h.identifyNewMember(ctx, &group, member); err != nil {
+		return err
+	}
 	isMember, _ := h.groupService.IsUserInGroup(member.GroupID, member.UserID)
 	if isMember {
 		return entityErrors.NewConflictError("user is already a member of this group")
@@ -211,7 +217,7 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 // membership in it and bypass this, like the removal side
 // (GroupMemberCleanupHook). An empty actor is an internal call.
 func (h *GroupMemberValidationHook) authorizeAdd(ctx *hooks.HookContext, member *models.GroupMember) error {
-	if ctx.UserID == "" || ctx.IsAdmin() {
+	if bypassesClassRights(ctx) {
 		return nil
 	}
 
@@ -239,6 +245,41 @@ func (h *GroupMemberValidationHook) authorizeAdd(ctx *hooks.HookContext, member 
 	return nil
 }
 
+// bypassesClassRights: platform administrators, and internal calls (no actor).
+func bypassesClassRights(ctx *hooks.HookContext) bool {
+	return ctx.UserID == "" || ctx.IsAdmin()
+}
+
+// identifyNewMember settles who is added (#722): the account an email names.
+// A bare id is a platform administrator's, or a learner's of the class above
+// the group (ChooseLearnersDialog picks among them, #701): a manager reading
+// ids off other rosters cannot enrol strangers.
+func (h *GroupMemberValidationHook) identifyNewMember(ctx *hooks.HookContext, group *models.ClassGroup, member *models.GroupMember) error {
+	if strings.TrimSpace(member.UserEmail) != "" {
+		userID, err := authServices.AccountIDForEmail(h.accounts, member.UserEmail)
+		if err != nil {
+			return err
+		}
+		member.UserID = userID
+		return nil
+	}
+	if bypassesClassRights(ctx) {
+		return nil
+	}
+	if group.ParentGroupID == nil {
+		return entityErrors.NewForbiddenError("add this person by their email")
+	}
+	// A group's learner is checked later, by #701's more helpful 409.
+	if member.Role == models.GroupMemberRoleMember {
+		return nil
+	}
+	inClass, err := services.IsClassMember(h.db, *group.ParentGroupID, member.UserID)
+	if err != nil || inClass {
+		return err
+	}
+	return entityErrors.NewForbiddenError("add this person by their email, or to the class first: they are not one of its members")
+}
+
 // GroupMemberRoleChangeHook authorizes PATCH /group-members/:id. The patch can
 // only carry a role (see the registration's DtoToMap); the rule itself lives in
 // GroupService.AuthorizeRoleChange.
@@ -252,11 +293,11 @@ func requireLearnerInClass(db *gorm.DB, groupID uuid.UUID, userID string) error 
 	if group.ParentGroupID == nil {
 		return nil
 	}
-	var inClass int64
-	if err := services.ClassMembers(db, *group.ParentGroupID).Where("user_id = ?", userID).Count(&inClass).Error; err != nil {
+	inClass, err := services.IsClassMember(db, *group.ParentGroupID, userID)
+	if err != nil {
 		return fmt.Errorf("failed to read class membership: %w", err)
 	}
-	if inClass == 0 {
+	if !inClass {
 		return entityErrors.NewConflictError("add this learner to the class before putting them in one of its groups")
 	}
 	return nil

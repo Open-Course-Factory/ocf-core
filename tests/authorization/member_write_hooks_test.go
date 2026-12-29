@@ -54,10 +54,13 @@ func registerProductionEntities(db *gorm.DB) {
 }
 
 // offlineAccounts stands in for the Casdoor account client main.go gives
-// InitHooks: forbidding or allowing an account succeeds and changes nothing.
-type offlineAccounts struct{}
+// InitHooks: forbidding or allowing an account succeeds and changes nothing,
+// and every user id has the account accountEmail(id).
+type offlineAccounts struct{ testTools.EmailAccounts }
 
 func (offlineAccounts) SetForbidden(string, bool) error { return nil }
+
+var accountEmail = testTools.AccountEmail
 
 // TestMemberWritesWithoutBeforeHook_RealRegistry_ReportsNone asserts that
 // every generic write a member may call runs at least one Before hook. Layer 2

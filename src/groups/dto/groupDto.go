@@ -110,10 +110,14 @@ type ArchivePreviewMember struct {
 	OrgMemberState string `json:"org_member_state"`
 }
 
-// CreateGroupMemberInput - DTO for creating a single group member (generic POST)
+// CreateGroupMemberInput - DTO for creating a single group member (generic POST).
+// The member is named by user_email, or by user_id when they already belong
+// to the class's organization or, for a group, to its class (#722). When both
+// are sent, the email decides.
 type CreateGroupMemberInput struct {
 	GroupID   uuid.UUID              `json:"group_id" mapstructure:"group_id" binding:"required"`
-	UserID    string                 `json:"user_id" mapstructure:"user_id" binding:"required"`
+	UserID    string                 `json:"user_id,omitempty" mapstructure:"user_id"`
+	UserEmail string                 `json:"user_email,omitempty" mapstructure:"user_email"`
 	Role      models.GroupMemberRole `json:"role" mapstructure:"role" binding:"omitempty,oneof=member manager owner"`
 	InvitedBy string                 `json:"invited_by,omitempty" mapstructure:"invited_by"`
 }

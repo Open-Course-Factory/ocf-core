@@ -53,7 +53,7 @@ func setupGroupTestEnvironment(t *testing.T) (*gorm.DB, services.GenericService)
 
 	// Clear hooks and register group hooks
 	hooks.GlobalHookRegistry.ClearAllHooks()
-	groupHooks.InitGroupHooks(db)
+	groupHooks.InitGroupHooks(db, nil)
 
 	genericService := services.NewGenericService(db, casdoor.Enforcer)
 	return db, genericService

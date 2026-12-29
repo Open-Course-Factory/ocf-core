@@ -165,6 +165,7 @@ func RegisterGroupMember(service *ems.EntityRegistrationService) {
 					return &models.GroupMember{
 						GroupID:   input.GroupID,
 						UserID:    input.UserID,
+						UserEmail: input.UserEmail,
 						Role:      role,
 						InvitedBy: input.InvitedBy,
 						JoinedAt:  time.Now(),
