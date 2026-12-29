@@ -24,7 +24,7 @@ type GenericRepository interface {
 	GetAllEntities(data any, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, error)
 	GetAllEntitiesCursor(data any, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, error)
 	EditEntity(id uuid.UUID, entityName string, entity any, data any) error
-	SetArchivedAt(id uuid.UUID, entityName string, model any, at *time.Time) error
+	SetArchivedAt(id uuid.UUID, model any, at *time.Time) (changed bool, err error)
 	DeleteEntity(id uuid.UUID, entity any, scoped bool) error
 	NarrowingIncludes(scopes IncludeScopes) GenericRepository
 }
@@ -128,16 +128,19 @@ func (r genericRepository) EditEntity(id uuid.UUID, entityName string, entity an
 
 // SetArchivedAt writes archived_at by explicit column rather than through the
 // loaded struct, so a nil value clears the column instead of being skipped as a
-// zero value.
-func (r genericRepository) SetArchivedAt(id uuid.UUID, entityName string, model any, at *time.Time) error {
-	result := r.db.Model(model).Where("id = ?", id).Update("archived_at", at)
+// zero value. The write is guarded on the prior state, so of two concurrent
+// calls only one changes the row; changed is false for the other, and for a
+// row that no longer exists.
+func (r genericRepository) SetArchivedAt(id uuid.UUID, model any, at *time.Time) (changed bool, err error) {
+	priorState := "archived_at IS NOT NULL"
+	if at != nil {
+		priorState = "archived_at IS NULL"
+	}
+	result := r.db.Model(model).Where("id = ?", id).Where(priorState).Update("archived_at", at)
 	if result.Error != nil {
-		return entityErrors.WrapDatabaseError(result.Error, "set archived_at")
+		return false, entityErrors.WrapDatabaseError(result.Error, "set archived_at")
 	}
-	if result.RowsAffected == 0 {
-		return entityErrors.NewEntityNotFound(entityName, id)
-	}
-	return nil
+	return result.RowsAffected == 1, nil
 }
 
 // GetEntity retrieves a single entity by ID with optional relationship preloading.

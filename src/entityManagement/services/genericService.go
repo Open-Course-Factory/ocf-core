@@ -366,13 +366,17 @@ func (g *genericService) setArchived(entityName string, id uuid.UUID, at *time.T
 	// A fresh model instance, not the loaded one: GORM writes the updated
 	// column back through the pointer it is given, which would rewrite the
 	// entity the BeforeArchive hooks just saw.
-	if err := g.genericRepository.SetArchivedAt(id, entityName, ops.NewModelInstance(), at); err != nil {
+	changed, err = g.genericRepository.SetArchivedAt(id, ops.NewModelInstance(), at)
+	if err != nil {
 		return nil, false, err
 	}
 
 	updated, err := g.GetEntity(id, ops.NewModelInstance(), entityName, nil)
 	if err != nil {
 		return nil, false, err
+	}
+	if !changed { // a concurrent call changed the row first and runs the After hooks
+		return updated, false, nil
 	}
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(w, after, entityName, id, updated)); err != nil {
 		appUtils.Warn("%s hooks failed for %s: %v", after, entityName, err)

@@ -1,9 +1,9 @@
 // tests/entityManagement/archiveNoOpReadRule_test.go
 //
-// Archiving a row already in the requested state runs no hook, so nothing on
-// that path checks the caller. The framework must then answer exactly as
-// GET /:id would: the same 404 for a caller GET refuses, the same redacted
-// DTO for a caller GET admits.
+// Archiving a row already in the requested state changes nothing. When no
+// Before hook refuses the caller (here every member may update), the
+// framework must answer exactly as GET /:id would: the same 404 for a caller
+// GET refuses, the same redacted DTO for a caller GET admits.
 package entityManagement_tests
 
 import (
@@ -19,6 +19,7 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
+	"soli/formations/src/entityManagement/repositories"
 	"soli/formations/src/entityManagement/services"
 	"soli/formations/src/entityManagement/swagger"
 	testTools "soli/formations/tests/testTools"
@@ -192,4 +193,34 @@ func TestSetArchived_ReportsWhetherTheRowChanged(t *testing.T) {
 	_, changed, err = svc.SetArchived(ownedArchivableEntityName, thing.ID, nil, "owner-1", []string{access.RoleMember})
 	require.NoError(t, err)
 	assert.True(t, changed, "unarchiving an archived row changes it")
+}
+
+// Two archives of an active row can both read it as active. The write is
+// guarded on the prior state so only one of them changes it, and only that
+// one runs the After hooks.
+func TestSetArchivedAt_RowAlreadyInThatState_ReportsNoChange(t *testing.T) {
+	db, _, _ := setupOwnedArchivableEnv(t)
+	thing := seedOwnedArchivableThing(t, db, "thing", false)
+	repo := repositories.NewGenericRepository(db)
+	first, second := time.Now().Add(-time.Hour), time.Now()
+
+	changed, err := repo.SetArchivedAt(thing.ID, &OwnedArchivableThing{}, &first)
+	require.NoError(t, err)
+	assert.True(t, changed, "archiving an active row changes it")
+
+	changed, err = repo.SetArchivedAt(thing.ID, &OwnedArchivableThing{}, &second)
+	require.NoError(t, err)
+	assert.False(t, changed, "archiving an archived row changes nothing")
+
+	var reloaded OwnedArchivableThing
+	require.NoError(t, db.First(&reloaded, "id = ?", thing.ID).Error)
+	assert.Equal(t, first.Unix(), reloaded.ArchivedAt.Unix(), "the first stamp is kept")
+
+	changed, err = repo.SetArchivedAt(thing.ID, &OwnedArchivableThing{}, nil)
+	require.NoError(t, err)
+	assert.True(t, changed, "unarchiving an archived row changes it")
+
+	changed, err = repo.SetArchivedAt(thing.ID, &OwnedArchivableThing{}, nil)
+	require.NoError(t, err)
+	assert.False(t, changed, "unarchiving an active row changes nothing")
 }
