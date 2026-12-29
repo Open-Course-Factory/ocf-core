@@ -331,11 +331,12 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 		}
 	}
 
-	// The verdict comes from HighestPlan, NOT from the union in
-	// effectivePlan.Features. The union answers "is this available to them
-	// somewhere", which is the gray-out question; entitlement is a property of the
-	// one plan that actually applies.
-	verdict := services.ClassroomEntitlementFor(features.HighestPlan)
+	// The verdict is CanRunClassrooms' org-less answer, NOT the union in
+	// effectivePlan.Features nor HighestPlan: in a school every learner inherits a
+	// plan that grants classrooms, which reading HighestPlan advertised to them —
+	// the same flaw that let them create organizations (#721). Only a plan the user
+	// holds themselves counts here.
+	verdict := osc.effectivePlanService.CanRunClassrooms(userID, nil)
 
 	output := dto.UserEffectiveFeaturesOutput{
 		UserID:                  userID,
