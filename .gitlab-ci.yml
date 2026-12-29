@@ -286,6 +286,8 @@ test:auth:
     - go test -v -tags integration -count=1 -timeout=120s ./tests/auth/... > auth_tests.log 2>&1 || TEST_RC=$?
     # PostgreSQL-only SQL of the entity rules, against this job's postgres-test.
     - go test -v -tags integration -count=1 -timeout=120s ./tests/entityRulesPostgres/ >> auth_tests.log 2>&1 || TEST_RC=$?
+    # The course git cache decides access with the PostgreSQL-only SSH key lookup.
+    - go test -v -count=1 -timeout=120s -run 'TestGitCloneWithCache' ./src/courses/models/ >> auth_tests.log 2>&1 || TEST_RC=$?
     # The cron jobs' advisory locks (OnOnePod, onOnePodOutsideATransaction,
     # OnePodAtATime) skip without PostgreSQL, so they run here too.
     - go test -v -count=1 -timeout=120s -run 'OnOnePod|OnePodAtATime' ./src/cron/ >> auth_tests.log 2>&1 || TEST_RC=$?

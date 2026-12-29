@@ -292,12 +292,11 @@ func GetCachedRepo(ownerId string, repositoryURL string, repositoryBranch string
 	}
 
 	// Get remote commit hash
+	// The cache is shared by every user: only a caller whose own remote check
+	// succeeds may read it, so a failed check is an error, never the cached copy.
 	remoteCommitHash, err := GetRemoteCommitHash(ownerId, repositoryURL, repositoryBranch)
 	if err != nil {
-		utils.Warn("Failed to get remote commit hash, using cached version: %v", err)
-		// If we can't check remote, use cached version (might be offline)
-		fs := osfs.New(repoCacheDir)
-		return fs, true, nil
+		return nil, false, err
 	}
 
 	// Compare commit hashes
@@ -411,7 +410,11 @@ func copyBillyFSRecursive(fs billy.Filesystem, srcPath string, destPath string) 
 // GitCloneWithCache clones a repository with caching support
 func GitCloneWithCache(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, error) {
 	// First, try to get from cache
-	if cachedFS, isCached, err := GetCachedRepo(ownerId, repositoryURL, repositoryBranch); err == nil && isCached {
+	cachedFS, isCached, err := GetCachedRepo(ownerId, repositoryURL, repositoryBranch)
+	if err != nil {
+		return nil, err
+	}
+	if isCached {
 		return cachedFS, nil
 	}
 
