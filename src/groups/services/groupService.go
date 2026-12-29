@@ -381,25 +381,18 @@ func (gs *groupService) GetUserGroupRole(groupID uuid.UUID, userID string) (mode
 	return member.Role, nil
 }
 
-// CanUserManageGroup checks if a user can manage a group (owner or manager)
+// CanUserManageGroup is the class's update rule, models.ClassManagers, asked
+// for one class. A class that does not exist is an error.
 func (gs *groupService) CanUserManageGroup(groupID uuid.UUID, userID string) (bool, error) {
 	group, err := gs.repository.GetGroupByID(groupID, false)
 	if err != nil {
 		return false, err
 	}
-
-	if group.OwnerUserID == userID {
-		keeps, err := access.NewGormMembershipChecker(gs.db).CreatorKeepsAuthority(group.OrganizationID)
-		if err != nil {
-			return false, err
-		}
-		if keeps {
-			return true, nil
-		}
+	manages, err := access.AllowsIn(gs.db, models.ClassManagers, access.Caller{UserID: userID}, []any{group})
+	if err != nil {
+		return false, err
 	}
-
-	// A manager on the roster or through the organization: the Layer 2 GroupRole rule.
-	return access.NewGormMembershipChecker(gs.db).CheckGroupRole(groupID.String(), userID, access.RoleManager)
+	return manages[0], nil
 }
 
 // CanUserAccessGroupViaOrg reports whether the user manages the group as a
