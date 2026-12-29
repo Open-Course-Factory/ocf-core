@@ -156,31 +156,14 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return entityErrors.NewValidationError("user_id", "must not be empty")
 	}
 
-	// 1. Check if group exists and load it
 	var group models.ClassGroup
 	err := h.db.Where("id = ?", member.GroupID).Preload("Members").First(&group).Error
 	if err != nil {
 		return fmt.Errorf("group not found")
 	}
 
-	// 2. Check if group is expired
-	if group.IsExpired() {
-		return entityErrors.NewConflictError("group has expired")
-	}
-
-	// 3. Check if group is full
-	if group.MaxMembers > 0 && len(group.Members) >= group.MaxMembers {
-		return utils.CapacityExceededError("group", len(group.Members), group.MaxMembers)
-	}
-
-	// 4. Check if user is already a member
-	isMember, _ := h.groupService.IsUserInGroup(member.GroupID, member.UserID)
-	if isMember {
-		return entityErrors.NewConflictError("user is already a member of this group")
-	}
-
-	// 5. Default role to "member" if not set, then refuse anything that is not a
-	// role at all — before the cap below, which an administrator bypasses (#429).
+	// Default role to "member" if not set, then refuse anything that is not a
+	// role at all — before the cap, which an administrator bypasses (#429).
 	if member.Role == "" {
 		member.Role = models.GroupMemberRoleMember
 	}
@@ -188,7 +171,27 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 
-	// 5b. A group's learners are chosen among its class's learners (#701).
+	// Authorization first: every check below reads the roster, and answering
+	// them to an outsider tells who is in the class (#722).
+	if err := h.authorizeAdd(ctx, member); err != nil {
+		return err
+	}
+	if member.InvitedBy == "" {
+		member.InvitedBy = ctx.UserID
+	}
+
+	if group.IsExpired() {
+		return entityErrors.NewConflictError("group has expired")
+	}
+	if group.MaxMembers > 0 && len(group.Members) >= group.MaxMembers {
+		return utils.CapacityExceededError("group", len(group.Members), group.MaxMembers)
+	}
+	isMember, _ := h.groupService.IsUserInGroup(member.GroupID, member.UserID)
+	if isMember {
+		return entityErrors.NewConflictError("user is already a member of this group")
+	}
+
+	// A group's learners are chosen among its class's learners (#701).
 	// Staff are not: an organization manager runs classes off their roster.
 	if member.Role == models.GroupMemberRoleMember {
 		if err := requireLearnerInClass(h.db, member.GroupID, member.UserID); err != nil {
@@ -196,39 +199,38 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		}
 	}
 
-	// 6. Check if requesting user can manage this group. Platform administrators
-	// hold no membership in it and bypass this check, like the removal side
-	// (GroupMemberCleanupHook).
-	if ctx.UserID != "" {
-		// Set InvitedBy if not already set
-		if member.InvitedBy == "" {
-			member.InvitedBy = ctx.UserID
-		}
+	utils.Debug("Validated group member: user %s joining group %s", member.UserID, member.GroupID)
+	return nil
+}
 
-		if !ctx.IsAdmin() {
-			canManage, err := h.groupService.CanUserManageGroup(member.GroupID, ctx.UserID)
-			if err != nil {
-				return fmt.Errorf("permission check failed: %w", err)
-			}
-			if !canManage {
-				return utils.PermissionDeniedError("add members to", "group")
-			}
-
-			// Cap the assigned role at the granter's own rank so a manager cannot mint a member
-			// who outranks them (e.g. an owner). An org-based manager who manages via the org
-			// holds no group_members row, so treat a GetUserGroupRole miss as manager-equivalent
-			// rather than a denial.
-			granterRole, err := h.groupService.GetUserGroupRole(member.GroupID, ctx.UserID)
-			if err != nil {
-				granterRole = models.GroupMemberRoleManager
-			}
-			if !access.IsRoleAtLeast(string(granterRole), string(member.Role)) {
-				return utils.PermissionDeniedError("assign a role higher than your own in", "group")
-			}
-		}
+// authorizeAdd lets the caller add a member only if they manage the group, and
+// caps the role they grant at their own. Platform administrators hold no
+// membership in it and bypass this, like the removal side
+// (GroupMemberCleanupHook). An empty actor is an internal call.
+func (h *GroupMemberValidationHook) authorizeAdd(ctx *hooks.HookContext, member *models.GroupMember) error {
+	if ctx.UserID == "" || ctx.IsAdmin() {
+		return nil
 	}
 
-	utils.Debug("Validated group member: user %s joining group %s", member.UserID, member.GroupID)
+	canManage, err := h.groupService.CanUserManageGroup(member.GroupID, ctx.UserID)
+	if err != nil {
+		return fmt.Errorf("permission check failed: %w", err)
+	}
+	if !canManage {
+		return utils.PermissionDeniedError("add members to", "group")
+	}
+
+	// Cap the assigned role at the granter's own rank so a manager cannot mint a member
+	// who outranks them (e.g. an owner). An org-based manager who manages via the org
+	// holds no group_members row, so treat a GetUserGroupRole miss as manager-equivalent
+	// rather than a denial.
+	granterRole, err := h.groupService.GetUserGroupRole(member.GroupID, ctx.UserID)
+	if err != nil {
+		granterRole = models.GroupMemberRoleManager
+	}
+	if !access.IsRoleAtLeast(string(granterRole), string(member.Role)) {
+		return utils.PermissionDeniedError("assign a role higher than your own in", "group")
+	}
 	return nil
 }
 

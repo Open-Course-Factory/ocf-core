@@ -469,16 +469,16 @@ anonymous               401  not enrolled  | missing Authorization header
 platform-admin          409  role=member active=true  | ENT012: user is already a member of this group
 org-owner               409  role=member active=true  | ENT012: user is already a member of this group
 org-manager             409  role=member active=true  | ENT012: user is already a member of this group
-org-teacher             409  role=member active=true  | ENT012: user is already a member of this group
-org-learner             409  role=member active=true  | ENT012: user is already a member of this group
+org-teacher             403  role=member active=true  | ENT006: you don't have permission to add members to this group
+org-learner             403  role=member active=true  | ENT006: you don't have permission to add members to this group
 class-creator           409  role=member active=true  | ENT012: user is already a member of this group
 class-co-manager        409  role=member active=true  | ENT012: user is already a member of this group
-class-learner           409  role=member active=true  | ENT012: user is already a member of this group
-removed-class-manager   409  role=member active=true  | ENT012: user is already a member of this group
-parent-class-manager    409  role=member active=true  | ENT012: user is already a member of this group
-offboarded-org-manager  409  role=member active=true  | ENT012: user is already a member of this group
-csv-imported-learner    409  role=member active=true  | ENT012: user is already a member of this group
-outsider                409  role=member active=true  | ENT012: user is already a member of this group
+class-learner           403  role=member active=true  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to add members to this group
+outsider                403  role=member active=true  | ENT006: you don't have permission to add members to this group
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: make class-learner a classA manager (PATCH /group-members/:id)
