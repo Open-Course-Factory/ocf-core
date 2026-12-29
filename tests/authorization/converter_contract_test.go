@@ -90,7 +90,6 @@ var outputContractExceptions = []converterException{
 	{"GroupMember", "*", "*", "the converter calls Casdoor for the user"},
 	{"Organization", "*", "*", "the converter queries the database for counts"},
 	{"Course", "CourseID_str", "*", "the output derives it from ID"},
-	{"Session", "Title", "*", notCopied},
 	{"Terminal", "SubscriptionPlanID", "*", notCopied},
 	{"UserSubscription", "SubscriptionBatchID", "*", notCopied},
 	{"UserSubscription", "SubscriptionType", "*", notCopied},

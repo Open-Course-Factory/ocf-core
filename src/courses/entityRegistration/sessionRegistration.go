@@ -18,6 +18,7 @@ func RegisterSession(service *ems.EntityRegistrationService) {
 						ID:        model.ID.String(),
 						CourseId:  model.CourseId,
 						GroupId:   model.GroupId,
+						Title:     model.Title,
 						StartTime: model.Beginning,
 						EndTime:   model.End,
 					}, nil
