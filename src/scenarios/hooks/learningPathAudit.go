@@ -90,12 +90,19 @@ func AuditTrainerStartPastPathLock(db *gorm.DB, trainerID string, classID, scena
 		return err
 	}
 	var entries []auditModels.AuditLogCreate
+	var path *models.LearningPath // the class's path, the same for every learner it holds
 	for _, learner := range learners {
 		lock, held := locks[learner]
 		if !held {
 			continue
 		}
-		entry, err := lockBypassEntry(db, trainerID, learner, classID, scenarioID, lock)
+		if path == nil {
+			path = &models.LearningPath{}
+			if err := db.Select("id", "organization_id").First(path, "id = ?", lock.PathID).Error; err != nil {
+				return err
+			}
+		}
+		entry, err := lockBypassEntry(trainerID, learner, classID, scenarioID, path)
 		if err != nil {
 			return err
 		}
@@ -104,12 +111,8 @@ func AuditTrainerStartPastPathLock(db *gorm.DB, trainerID string, classID, scena
 	return auditServices.LogAll(db, entries)
 }
 
-func lockBypassEntry(db *gorm.DB, trainerID, learner string, classID, scenarioID uuid.UUID, lock *PathLock) (auditModels.AuditLogCreate, error) {
-	var path models.LearningPath
-	if err := db.Select("id", "organization_id").First(&path, "id = ?", lock.PathID).Error; err != nil {
-		return auditModels.AuditLogCreate{}, err
-	}
-	details := pathAuditDetails{ClassIDs: []uuid.UUID{classID}, LearningPathID: &lock.PathID, ScenarioID: &scenarioID}
+func lockBypassEntry(trainerID, learner string, classID, scenarioID uuid.UUID, path *models.LearningPath) (auditModels.AuditLogCreate, error) {
+	details := pathAuditDetails{ClassIDs: []uuid.UUID{classID}, LearningPathID: &path.ID, ScenarioID: &scenarioID}
 	entry, err := pathAuditEntry(auditModels.AuditEventLearningPathLockBypassed, trainerID, path.OrganizationID, details)
 	if err != nil {
 		return entry, err

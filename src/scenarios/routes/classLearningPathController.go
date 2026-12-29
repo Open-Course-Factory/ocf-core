@@ -198,63 +198,59 @@ func (tc *TeacherController) classAndPath(c *gin.Context, pathID uuid.UUID) (*gr
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid group ID"})
 		return nil, nil, false
 	}
-	class, ok := tc.classWhosePathsCallerSetsUp(c, groupID)
+	class, classPathOrg, ok := tc.classWhosePathsCallerSetsUp(c, groupID)
 	if !ok {
 		return nil, nil, false
 	}
 	var path models.LearningPath
 	err = scenarioHooks.ReadableLearningPaths(tc.db, c.GetString("userId"), c.GetStringSlice("userRoles")).
 		First(&path, "learning_paths.id = ?", pathID).Error
-	if err != nil || !tc.pathBelongsWithClass(&path, class) {
+	if err != nil || !pathBelongsWithClass(&path, classPathOrg) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "learning path not found"})
 		return nil, nil, false
 	}
 	return class, &path, true
 }
 
-// classWhosePathsCallerSetsUp loads the class when the caller may assign it
-// paths: they may write paths in the organization its paths belong to
-// (services.ClassPathOrganization, CanWriteLearningPathsIn, decision 2). On
+// classWhosePathsCallerSetsUp loads the class, and the organization its paths
+// belong to (services.ClassPathOrganization), when the caller may assign it
+// paths: they may write paths there (CanWriteLearningPathsIn, decision 2). On
 // failure it has answered the request. Dating a class's path and taking it
 // off are its manager's, as any edit of its assignments (CanManageAssignment),
 // which the routes' GroupRole rule already holds them to.
-func (tc *TeacherController) classWhosePathsCallerSetsUp(c *gin.Context, groupID uuid.UUID) (*groupModels.ClassGroup, bool) {
+func (tc *TeacherController) classWhosePathsCallerSetsUp(c *gin.Context, groupID uuid.UUID) (*groupModels.ClassGroup, *uuid.UUID, bool) {
 	var class groupModels.ClassGroup
 	if err := tc.db.First(&class, "id = ?", groupID).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "class not found"})
-		return nil, false
-	}
-	if access.IsAdmin(c.GetStringSlice("userRoles")) {
-		return &class, true
+		return nil, nil, false
 	}
 	orgID, err := services.ClassPathOrganization(tc.db, class.ID)
 	if err != nil {
 		respondClassPathError(c, err)
-		return nil, false
+		return nil, nil, false
+	}
+	if access.IsAdmin(c.GetStringSlice("userRoles")) {
+		return &class, orgID, true
 	}
 	writes := false
 	if orgID != nil {
 		if writes, err = scenarioHooks.CanWriteLearningPathsIn(tc.db, c.GetString("userId"), *orgID); err != nil {
 			respondClassPathError(c, err)
-			return nil, false
+			return nil, nil, false
 		}
 	}
 	if !writes {
 		c.JSON(http.StatusForbidden, gin.H{"error": "you may not set up learning paths in this class's organization"})
-		return nil, false
+		return nil, nil, false
 	}
-	return &class, true
+	return &class, orgID, true
 }
 
 // pathBelongsWithClass: a path of an organization goes to the classes whose
-// paths belong there (services.ClassPathOrganization); a platform path goes
-// anywhere.
-func (tc *TeacherController) pathBelongsWithClass(path *models.LearningPath, class *groupModels.ClassGroup) bool {
-	if path.OrganizationID == nil {
-		return true
-	}
-	orgID, err := services.ClassPathOrganization(tc.db, class.ID)
-	return err == nil && orgID != nil && *orgID == *path.OrganizationID
+// paths belong there (classPathOrg, services.ClassPathOrganization); a
+// platform path goes anywhere.
+func pathBelongsWithClass(path *models.LearningPath, classPathOrg *uuid.UUID) bool {
+	return path.OrganizationID == nil || (classPathOrg != nil && *classPathOrg == *path.OrganizationID)
 }
 
 // respondClassPathError answers a class path route: no content on success, a
