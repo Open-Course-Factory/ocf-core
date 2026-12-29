@@ -821,16 +821,16 @@ anonymous               401  not a member  | missing Authorization header
 platform-admin          500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
 org-owner               500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
 org-manager             500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-org-teacher             500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-org-learner             500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-class-creator           500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-class-co-manager        500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-class-learner           500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-removed-class-manager   500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-parent-class-manager    500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-offboarded-org-manager  500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-csv-imported-learner    500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-outsider                500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
+org-teacher             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+org-learner             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+class-creator           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+class-learner           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+outsider                403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
 anonymous               401  role=manager active=false offboarded=true  | missing Authorization header
 
 ## OrganizationMember: make class-learner an École teacher (PATCH /organization-members/:id)

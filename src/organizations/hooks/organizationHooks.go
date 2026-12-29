@@ -388,22 +388,31 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 		return fmt.Errorf("expected *models.OrganizationMember, got %T", ctx.NewEntity)
 	}
 
-	// 1. Check if organization exists
+	// Authorization and the role cap first: every check below reads the
+	// organization or its roster, and answering them to an outsider tells who
+	// is in it, who was offboarded from it, or that it exists (#722). Seeding
+	// the org creator as owner goes through the AfterCreate OwnerSetupHook,
+	// not this BeforeCreate hook, so it never reaches the fail-closed
+	// empty-actor check.
+	if err := authorizeMemberWrite(ctx, h.organizationService, member.OrganizationID, "add members to"); err != nil {
+		return err
+	}
+	if err := h.validateAssignedRole(ctx, member); err != nil {
+		return err
+	}
+
 	var org models.Organization
 	err := h.db.Where("id = ?", member.OrganizationID).Preload("Members").First(&org).Error
 	if err != nil {
 		return fmt.Errorf("organization not found")
 	}
-
-	// 2. Check if organization is full
 	if org.MaxMembers > 0 && len(org.Members) >= org.MaxMembers {
 		return utils.CapacityExceededError("organization", len(org.Members), org.MaxMembers)
 	}
 
-	// 3. Check if user is already a member. An offboarded member still has a
-	// row: a BeforeCreate hook cannot turn this insert into an update, so it
-	// refuses and points at the reinstate action instead of inserting a
-	// second membership.
+	// An offboarded member still has a row: a BeforeCreate hook cannot turn
+	// this insert into an update, so it refuses and points at the reinstate
+	// action instead of inserting a second membership.
 	offboarded, err := h.isOffboardedMember(org.ID, member.UserID)
 	if err != nil {
 		return fmt.Errorf("failed to check membership state: %w", err)
@@ -416,13 +425,6 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 		return entityErrors.NewConflictError("user is already a member of this organization")
 	}
 
-	// 4. Check if requesting user can manage this organization. (Seeding the org
-	// creator as owner goes through the AfterCreate OwnerSetupHook, not this
-	// BeforeCreate hook, so it never reaches the fail-closed empty-actor check.)
-	if err := authorizeMemberWrite(ctx, h.organizationService, org.ID, "add members to"); err != nil {
-		return err
-	}
-
 	// Re-adding a removed member keeps the mark of the organization that created the account.
 	created, err := services.RemovedMembershipWasCreatedHere(h.db, org.ID, member.UserID)
 	if err != nil {
@@ -430,42 +432,40 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 	}
 	member.AccountCreatedByOrganization = created
 
-	// Set InvitedBy if not already set
 	if member.InvitedBy == "" {
 		member.InvitedBy = ctx.UserID
 	}
 
-	// 5. Default role to "member" if not set, then refuse anything that is not
-	// a role at all — before the cap, which an administrator bypasses (#429).
-	if member.Role == "" {
-		member.Role = models.OrgRoleMember
-	}
-	if err := access.ValidateRole(string(member.Role)); err != nil {
-		return err
-	}
-
-	// 5b. Cap the assigned role at the granter's own role: a granter must not mint a
-	// member who outranks them (e.g. a manager cannot create an owner). Platform
-	// administrators bypass the cap. The cap lives in the same authenticated branch as
-	// the step-4 manage check, so internal flows with an empty actor (e.g. seeding the
-	// org creator as owner) are unaffected.
-	if ctx.UserID != "" && !ctx.IsAdmin() {
-		granterRole, err := h.organizationService.GetUserOrganizationRole(org.ID, ctx.UserID)
-		if err != nil {
-			return utils.PermissionDeniedError("add members to", "organization")
-		}
-		if !access.IsRoleAtLeast(string(granterRole), string(member.Role)) {
-			return utils.PermissionDeniedError("assign a role higher than your own in", "organization")
-		}
-	}
-
-	// 6. Set JoinedAt and IsActive
 	if member.JoinedAt.IsZero() {
 		member.JoinedAt = time.Now()
 	}
 	member.IsActive = true
 
 	utils.Debug("Validated organization member: user %s joining organization %s", member.UserID, member.OrganizationID)
+	return nil
+}
+
+// validateAssignedRole defaults an empty role to member, refuses anything that is
+// not a role (#429), and caps the role at the granter's own so a manager
+// cannot mint a member who outranks them. Platform administrators bypass the
+// cap, not the role check.
+func (h *OrganizationMemberValidationHook) validateAssignedRole(ctx *hooks.HookContext, member *models.OrganizationMember) error {
+	if member.Role == "" {
+		member.Role = models.OrgRoleMember
+	}
+	if err := access.ValidateRole(string(member.Role)); err != nil {
+		return err
+	}
+	if ctx.IsAdmin() {
+		return nil
+	}
+	granterRole, err := h.organizationService.GetUserOrganizationRole(member.OrganizationID, ctx.UserID)
+	if err != nil {
+		return utils.PermissionDeniedError("add members to", "organization")
+	}
+	if !access.IsRoleAtLeast(string(granterRole), string(member.Role)) {
+		return utils.PermissionDeniedError("assign a role higher than your own in", "organization")
+	}
 	return nil
 }
 
@@ -491,7 +491,9 @@ func authorizeMemberWrite(ctx *hooks.HookContext, orgSvc services.OrganizationSe
 		return nil
 	}
 	canManage, err := orgSvc.CanUserManageOrganization(orgID, ctx.UserID)
-	if err != nil {
+	// Nobody manages an organization that does not exist: refusing it like
+	// any other keeps an outsider from probing which ids exist (#722).
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return fmt.Errorf("permission check failed: %w", err)
 	}
 	if !canManage {
