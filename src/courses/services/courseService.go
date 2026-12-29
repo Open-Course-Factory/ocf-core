@@ -368,7 +368,7 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 		return nil, fmt.Errorf("error unmarshaling course JSON: %w", err)
 	}
 
-	discardImportedIdentities(&course)
+	discardServerOwnedFields(&course)
 	course.OwnerIDs = pq.StringArray{ownerId}
 	course.FolderName = courseName
 	course.SourceType = sourceType
@@ -430,16 +430,21 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 	return &course, nil
 }
 
-// discardImportedIdentities clears the ids and owners a course.json may carry: the server
-// mints ids and sets owners, so an import never writes a row the caller does not own (#717).
-func discardImportedIdentities(course *models.Course) {
+// discardServerOwnedFields clears the ids, owners and back-references a course.json may
+// carry: the server mints ids, sets owners and builds the links, so an import never writes
+// or links a row the caller does not own (#717).
+func discardServerOwnedFields(course *models.Course) {
 	course.BaseModel = entityManagementModels.BaseModel{}
+	course.Generations = nil
 	for _, chapter := range course.Chapters {
 		chapter.BaseModel = entityManagementModels.BaseModel{}
+		chapter.Courses = nil
 		for _, section := range chapter.Sections {
 			section.BaseModel = entityManagementModels.BaseModel{}
+			section.Chapters = nil
 			for _, page := range section.Pages {
 				page.BaseModel = entityManagementModels.BaseModel{}
+				page.Sections = nil
 			}
 		}
 	}

@@ -184,19 +184,58 @@ func TestCourseReimport_OnPostgres_ForeignChapterAndSectionIDs_LeaveOtherMembers
 	require.NoError(t, f.db.Preload("Courses").First(&chapterAfter, "id = ?", chapterA.ID).Error)
 	assert.Equal(t, "A chapter", chapterAfter.Title, "A's chapter content must not change")
 	assert.Equal(t, []string{memberA}, []string(chapterAfter.OwnerIDs), "A's chapter owners must not change")
-	require.Len(t, chapterAfter.Courses, 1, "A's chapter must stay linked to A's course only")
-	assert.Equal(t, courseA.ID, chapterAfter.Courses[0].ID)
+	assert.Equal(t, []uuid.UUID{courseA.ID}, courseIDs(chapterAfter.Courses), "A's chapter must stay linked to A's course only")
 
 	var sectionAfter models.Section
 	require.NoError(t, f.db.Preload("Chapters").First(&sectionAfter, "id = ?", sectionA.ID).Error)
 	assert.Equal(t, "A chapter section", sectionAfter.Title, "A's section content must not change")
 	assert.Equal(t, []string{memberA}, []string(sectionAfter.OwnerIDs), "A's section owners must not change")
-	require.Len(t, sectionAfter.Chapters, 1, "A's section must stay linked to A's chapter only")
-	assert.Equal(t, chapterA.ID, sectionAfter.Chapters[0].ID)
+	assert.Equal(t, []uuid.UUID{chapterA.ID}, chapterIDs(sectionAfter.Chapters), "A's section must stay linked to A's chapter only")
 
 	var courseBAfter models.Course
 	require.NoError(t, f.db.Preload("Chapters").First(&courseBAfter, "id = ?", courseB.ID).Error)
 	require.Len(t, courseBAfter.Chapters, 1, "B's re-import still fills B's own course")
 	assert.Equal(t, "B chapter", courseBAfter.Chapters[0].Title)
 	assert.Equal(t, []string{memberB}, []string(courseBAfter.Chapters[0].OwnerIDs))
+}
+
+// The back-references a course.json may carry (a chapter's courses, a section's chapters)
+// must not link the imported rows into another member's course or chapter (#717).
+func TestCourseReimport_OnPostgres_ForeignBackReferences_LinkNothingIntoOtherMembersRows(t *testing.T) {
+	f := newImportFixture(t)
+	memberA, memberB := uuid.NewString(), uuid.NewString()
+	courseA := f.seedCourse(memberA, "course-a", "A chapter")
+	chapterA := courseA.Chapters[0]
+	f.seedCourse(memberB, "course-b", "")
+
+	url := f.publish(importedCourse("course-b", "B chapter",
+		gin.H{"Courses": []gin.H{{"ID": courseA.ID.String()}}},
+		gin.H{"Chapters": []gin.H{{"ID": chapterA.ID.String()}}}))
+	f.importAs(memberB, url)
+
+	var courseAAfter models.Course
+	require.NoError(t, f.db.Preload("Chapters.Sections").First(&courseAAfter, "id = ?", courseA.ID).Error)
+	assert.Equal(t, []uuid.UUID{chapterA.ID}, chapterIDs(courseAAfter.Chapters), "A's course must keep its own chapter only")
+	if assert.Len(t, courseAAfter.Chapters, 1) {
+		assert.Len(t, courseAAfter.Chapters[0].Sections, 1, "A's chapter must keep its own section only")
+	}
+	var courses int64
+	require.NoError(t, f.db.Model(&models.Course{}).Count(&courses).Error)
+	assert.Equal(t, int64(2), courses, "the import must not create courses")
+}
+
+func courseIDs(courses []*models.Course) []uuid.UUID {
+	ids := []uuid.UUID{}
+	for _, course := range courses {
+		ids = append(ids, course.ID)
+	}
+	return ids
+}
+
+func chapterIDs(chapters []*models.Chapter) []uuid.UUID {
+	ids := []uuid.UUID{}
+	for _, chapter := range chapters {
+		ids = append(ids, chapter.ID)
+	}
+	return ids
 }
