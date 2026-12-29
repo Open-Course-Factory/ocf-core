@@ -124,7 +124,7 @@ func (f *importFixture) publish(course map[string]any) string {
 		require.NoError(f.t, err, string(out))
 	}
 	run("init", "-q", "-b", "main")
-	require.NoError(f.t, os.WriteFile(filepath.Join(dir, "s1.md"), []byte("# Page\n\ncontent"), 0o644))
+	require.NoError(f.t, os.WriteFile(filepath.Join(dir, "s1.md"), []byte("---\nlayout: default\n---\n\n# Page\ncontent"), 0o644))
 	raw, err := json.Marshal(course)
 	require.NoError(f.t, err)
 	require.NoError(f.t, os.WriteFile(filepath.Join(dir, "course.json"), raw, 0o644))
@@ -238,4 +238,20 @@ func chapterIDs(chapters []*models.Chapter) []uuid.UUID {
 		ids = append(ids, chapter.ID)
 	}
 	return ids
+}
+
+// A null page in course.json is harmless: the section file rebuilds the pages.
+func TestCourseReimport_OnPostgres_NullPageInCourseJSON_StillImports(t *testing.T) {
+	f := newImportFixture(t)
+	member := uuid.NewString()
+	course := f.seedCourse(member, "course-b", "")
+
+	url := f.publish(importedCourse("course-b", "B chapter", gin.H{}, gin.H{"Pages": []any{nil}}))
+	f.importAs(member, url)
+
+	var after models.Course
+	require.NoError(t, f.db.Preload("Chapters.Sections.Pages").First(&after, "id = ?", course.ID).Error)
+	require.Len(t, after.Chapters, 1)
+	require.Len(t, after.Chapters[0].Sections, 1)
+	assert.NotEmpty(t, after.Chapters[0].Sections[0].Pages, "the pages come from the section file")
 }

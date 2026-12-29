@@ -433,6 +433,10 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 // discardServerOwnedFields clears the ids, owners and back-references a course.json may
 // carry: the server mints ids, sets owners and builds the links, so an import never writes
 // or links a row the caller does not own (#717).
+//
+// ponytail: deny-list of today's relations; a relation added to Course, Chapter or Section
+// becomes importable unless it is cleared here too. Upgrade: decode course.json into a
+// dedicated input type, or a reflection test failing on any association not cleared.
 func discardServerOwnedFields(course *models.Course) {
 	course.BaseModel = entityManagementModels.BaseModel{}
 	course.Generations = nil
@@ -442,10 +446,7 @@ func discardServerOwnedFields(course *models.Course) {
 		for _, section := range chapter.Sections {
 			section.BaseModel = entityManagementModels.BaseModel{}
 			section.Chapters = nil
-			for _, page := range section.Pages {
-				page.BaseModel = entityManagementModels.BaseModel{}
-				page.Sections = nil
-			}
+			section.Pages = nil // fillSection rebuilds them from the section file
 		}
 	}
 }
@@ -462,23 +463,13 @@ func (c courseService) updateCourseWithChapters(course *models.Course) error {
 		// Step 1: Save/update all chapters and their nested sections
 		// This ensures all chapter entities exist in the database before we create associations
 		for _, chapter := range course.Chapters {
-			// Set owner IDs for the chapter
-			if len(chapter.OwnerIDs) == 0 && len(course.OwnerIDs) > 0 {
-				chapter.OwnerIDs = course.OwnerIDs
-			}
-
-			// Save the chapter (creates if new, updates if ID exists)
+			// Creates the chapter: GetCourse discarded every id course.json carried
 			if err := tx.Save(chapter).Error; err != nil {
 				return fmt.Errorf("failed to save chapter %s: %w", chapter.Title, err)
 			}
 
 			// Save all sections for this chapter
 			for _, section := range chapter.Sections {
-				// Set owner IDs for the section
-				if len(section.OwnerIDs) == 0 && len(chapter.OwnerIDs) > 0 {
-					section.OwnerIDs = chapter.OwnerIDs
-				}
-
 				if err := tx.Save(section).Error; err != nil {
 					return fmt.Errorf("failed to save section %s: %w", section.Title, err)
 				}
