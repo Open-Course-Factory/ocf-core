@@ -153,16 +153,7 @@ func (h *OrganizationOwnerSetupHook) Execute(ctx *hooks.HookContext) error {
 			return fmt.Errorf("failed to add owner as member: %w", err)
 		}
 
-		// Grant permissions to the owner (both member and manager permissions)
-		err = h.organizationService.GrantOrganizationPermissions(userID, org.ID)
-		if err != nil {
-			utils.Warn("Failed to grant member permissions to organization owner: %v", err)
-		}
-
-		err = h.organizationService.GrantOrganizationManagerPermissions(userID, org.ID)
-		if err != nil {
-			utils.Warn("Failed to grant manager permissions to organization owner: %v", err)
-		}
+		h.organizationService.GrantMemberRoles(member)
 
 		utils.Info("Organization created: %s (ID: %s) by user %s", org.Name, org.ID, userID)
 	}
@@ -283,16 +274,7 @@ func (h *OrganizationCleanupHook) Execute(ctx *hooks.HookContext) error {
 	if err == nil {
 		for _, member := range members {
 			h.liftOffboardingBlock(org.ID, member.UserID)
-
-			err = h.organizationService.RevokeOrganizationPermissions(member.UserID, org.ID)
-			if err != nil {
-				utils.Warn("Failed to revoke member permissions from user %s: %v", member.UserID, err)
-			}
-
-			err = h.organizationService.RevokeOrganizationManagerPermissions(member.UserID, org.ID)
-			if err != nil {
-				utils.Warn("Failed to revoke manager permissions from user %s: %v", member.UserID, err)
-			}
+			h.organizationService.RevokeMemberRoles(member.UserID, org.ID)
 		}
 	}
 
@@ -689,15 +671,7 @@ func (h *OrganizationMemberPermissionHook) grantForNewMember(ctx *hooks.HookCont
 		return fmt.Errorf("expected *models.OrganizationMember, got %T", ctx.NewEntity)
 	}
 
-	if err := h.organizationService.GrantOrganizationPermissions(member.UserID, member.OrganizationID); err != nil {
-		utils.Warn("Failed to grant organization permissions to user %s: %v", member.UserID, err)
-	}
-
-	if member.IsManager() {
-		if err := h.organizationService.GrantOrganizationManagerPermissions(member.UserID, member.OrganizationID); err != nil {
-			utils.Warn("Failed to grant organization manager permissions to user %s: %v", member.UserID, err)
-		}
-	}
+	h.organizationService.GrantMemberRoles(member)
 
 	if member.IsActive && h.accounts != nil {
 		// A failed unblock rolls the stamps back so a later join can still lift the
@@ -800,16 +774,7 @@ func (h *OrganizationMemberDeletionHook) Execute(ctx *hooks.HookContext) error {
 		return fmt.Errorf("failed to remove the member's organization session block: %w", err)
 	}
 
-	// 4. Revoke permissions from the member
-	err := h.organizationService.RevokeOrganizationPermissions(member.UserID, member.OrganizationID)
-	if err != nil {
-		utils.Warn("Failed to revoke member permissions from user %s: %v", member.UserID, err)
-	}
-
-	err = h.organizationService.RevokeOrganizationManagerPermissions(member.UserID, member.OrganizationID)
-	if err != nil {
-		utils.Warn("Failed to revoke manager permissions from user %s: %v", member.UserID, err)
-	}
+	h.organizationService.RevokeMemberRoles(member.UserID, member.OrganizationID)
 
 	utils.Info("User %s removed from organization %s", member.UserID, member.OrganizationID)
 	return nil

@@ -161,24 +161,12 @@ func (s *memberOffboardingService) Offboard(orgID uuid.UUID, userIDs []string, a
 	for _, userID := range userIDs {
 		if !skip[userID] {
 			s.releaseAssignedLicences(userID, actorID)
-			s.revokeOrganizationGrants(orgID, userID)
+			// After the membership commit, so a rollback never leaves an
+			// active member without its roles.
+			NewOrganizationService(s.db).RevokeMemberRoles(userID, orgID)
 		}
 	}
 	return nil
-}
-
-// revokeOrganizationGrants removes the member's and manager's Casbin roles on
-// the organization, as removing the member does. It runs after the membership
-// commit so a rollback never leaves an active member without them;
-// reactivate grants them back.
-func (s *memberOffboardingService) revokeOrganizationGrants(orgID uuid.UUID, userID string) {
-	organizations := NewOrganizationService(s.db)
-	if err := organizations.RevokeOrganizationPermissions(userID, orgID); err != nil {
-		utils.Warn("Failed to revoke the organization permissions of offboarded member %s: %v", userID, err)
-	}
-	if err := organizations.RevokeOrganizationManagerPermissions(userID, orgID); err != nil {
-		utils.Warn("Failed to revoke the manager permissions of offboarded member %s: %v", userID, err)
-	}
 }
 
 // offboardOne stamps a single membership and terminates the member's running
@@ -267,7 +255,9 @@ func (s *memberOffboardingService) Reinstate(orgID uuid.UUID, userID string, act
 	if err != nil {
 		return err
 	}
-	s.grantOrganizationGrants(reinstated)
+	// Casbin writes through the global enforcer, outside the transaction: grant
+	// only once committed, or a rollback would leave the roles granted.
+	NewOrganizationService(s.db).GrantMemberRoles(reinstated)
 	return nil
 }
 
@@ -285,22 +275,6 @@ func (s *memberOffboardingService) reactivate(tx *gorm.DB, member *organizationM
 		return fmt.Errorf("failed to reinstate member %s: %w", member.UserID, err)
 	}
 	return LiftOffboardingBlock(tx, s.accounts, member.OrganizationID, member.UserID)
-}
-
-// grantOrganizationGrants gives back what revokeOrganizationGrants removed. It
-// runs after the membership commits: Casbin writes through the global enforcer,
-// outside the transaction, so a rollback would leave the roles granted.
-func (s *memberOffboardingService) grantOrganizationGrants(member *organizationModels.OrganizationMember) {
-	organizations := NewOrganizationService(s.db)
-	if err := organizations.GrantOrganizationPermissions(member.UserID, member.OrganizationID); err != nil {
-		utils.Warn("Failed to grant the organization permissions of member %s: %v", member.UserID, err)
-	}
-	if !member.IsManager() {
-		return
-	}
-	if err := organizations.GrantOrganizationManagerPermissions(member.UserID, member.OrganizationID); err != nil {
-		utils.Warn("Failed to grant the manager permissions of member %s: %v", member.UserID, err)
-	}
 }
 
 // LiftOffboardingBlock is called whenever userID becomes an active member of
@@ -381,7 +355,8 @@ func (s *memberOffboardingService) Enrol(orgID uuid.UUID, userID string, account
 		return err
 	}
 	if enrolled != nil {
-		s.grantOrganizationGrants(enrolled)
+		// Once committed, as in Reinstate.
+		NewOrganizationService(s.db).GrantMemberRoles(enrolled)
 	}
 	return nil
 }

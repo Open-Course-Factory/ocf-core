@@ -35,7 +35,6 @@ type OrganizationService interface {
 	GetUserPersonalOrganization(userID string) (*models.Organization, error)
 	GetOrganizationsByOwner(ownerUserID string) (*[]models.Organization, error)
 	UpdateOrganization(orgID uuid.UUID, requestingUserID string, updates map[string]any) (*models.Organization, error)
-	DeleteOrganization(orgID uuid.UUID, requestingUserID string) error
 
 	// Member management
 	AddMemberToOrganization(orgID uuid.UUID, requestingUserID string, userID string, role models.OrganizationMemberRole) error
@@ -59,6 +58,11 @@ type OrganizationService interface {
 	RevokeOrganizationPermissions(userID string, orgID uuid.UUID) error
 	GrantOrganizationManagerPermissions(userID string, orgID uuid.UUID) error
 	RevokeOrganizationManagerPermissions(userID string, orgID uuid.UUID) error
+	// GrantMemberRoles and RevokeMemberRoles are the one pair every way of
+	// joining and leaving goes through: the member role, plus the manager role
+	// for owners and managers. Failures are logged, never returned.
+	GrantMemberRoles(member *models.OrganizationMember)
+	RevokeMemberRoles(userID string, orgID uuid.UUID)
 }
 
 type organizationService struct {
@@ -172,9 +176,7 @@ func (os *organizationService) CreatePersonalOrganization(userID string, userDis
 		return nil, fmt.Errorf("failed to add owner to personal organization: %w", err)
 	}
 
-	// Grant permissions
-	os.GrantOrganizationPermissions(userID, createdOrg.ID)
-	os.GrantOrganizationManagerPermissions(userID, createdOrg.ID)
+	os.GrantMemberRoles(ownerMember)
 
 	utils.Info("Personal organization created for user %s", userID)
 	return createdOrg, nil
@@ -285,35 +287,6 @@ func (os *organizationService) UpdateOrganization(orgID uuid.UUID, requestingUse
 	return updatedOrg, nil
 }
 
-// DeleteOrganization deletes an organization (only owner can delete)
-func (os *organizationService) DeleteOrganization(orgID uuid.UUID, requestingUserID string) error {
-	org, err := os.repository.GetOrganizationByID(orgID, false)
-	if err != nil {
-		return err
-	}
-
-	// Only owner can delete
-	if org.OwnerUserID != requestingUserID {
-		return utils.OwnerOnlyError("organization", "delete")
-	}
-
-	// Cannot delete personal organization
-	if org.IsPersonalOrg() {
-		return fmt.Errorf("cannot delete personal organization")
-	}
-
-	// Revoke all member permissions
-	members, err := os.repository.GetOrganizationMembers(orgID, []string{})
-	if err == nil && members != nil {
-		for _, member := range *members {
-			os.RevokeOrganizationPermissions(member.UserID, orgID)
-			os.RevokeOrganizationManagerPermissions(member.UserID, orgID)
-		}
-	}
-
-	return os.repository.DeleteOrganization(orgID)
-}
-
 // AddMemberToOrganization adds a single member to an organization
 func (os *organizationService) AddMemberToOrganization(orgID uuid.UUID, requestingUserID string, userID string, role models.OrganizationMemberRole) error {
 	return os.AddMembersToOrganization(orgID, requestingUserID, []string{userID}, role)
@@ -365,18 +338,7 @@ func (os *organizationService) AddMembersToOrganization(orgID uuid.UUID, request
 			continue
 		}
 
-		// Grant appropriate permissions based on role
-		err = os.GrantOrganizationPermissions(userID, orgID)
-		if err != nil {
-			utils.Warn("Failed to grant member permissions to user %s: %v", userID, err)
-		}
-
-		if role == models.OrgRoleOwner || role == models.OrgRoleManager {
-			err = os.GrantOrganizationManagerPermissions(userID, orgID)
-			if err != nil {
-				utils.Warn("Failed to grant manager permissions to user %s: %v", userID, err)
-			}
-		}
+		os.GrantMemberRoles(member)
 
 		utils.Info("User %s added to organization %s with role %s", userID, orgID, role)
 	}
@@ -416,9 +378,7 @@ func (os *organizationService) RemoveMemberFromOrganization(orgID uuid.UUID, req
 		return fmt.Errorf("failed to remove the member's organization session block: %w", err)
 	}
 
-	// Revoke permissions
-	os.RevokeOrganizationPermissions(userID, orgID)
-	os.RevokeOrganizationManagerPermissions(userID, orgID)
+	os.RevokeMemberRoles(userID, orgID)
 
 	utils.Info("User %s removed from organization %s", userID, orgID)
 	return nil
@@ -783,3 +743,23 @@ func (os *organizationService) RevokeOrganizationManagerPermissions(userID strin
 	return nil
 }
 
+func (os *organizationService) GrantMemberRoles(member *models.OrganizationMember) {
+	if err := os.GrantOrganizationPermissions(member.UserID, member.OrganizationID); err != nil {
+		utils.Warn("Failed to grant organization permissions to user %s: %v", member.UserID, err)
+	}
+	if !member.IsManager() {
+		return
+	}
+	if err := os.GrantOrganizationManagerPermissions(member.UserID, member.OrganizationID); err != nil {
+		utils.Warn("Failed to grant organization manager permissions to user %s: %v", member.UserID, err)
+	}
+}
+
+func (os *organizationService) RevokeMemberRoles(userID string, orgID uuid.UUID) {
+	if err := os.RevokeOrganizationPermissions(userID, orgID); err != nil {
+		utils.Warn("Failed to revoke organization permissions from user %s: %v", userID, err)
+	}
+	if err := os.RevokeOrganizationManagerPermissions(userID, orgID); err != nil {
+		utils.Warn("Failed to revoke organization manager permissions from user %s: %v", userID, err)
+	}
+}
