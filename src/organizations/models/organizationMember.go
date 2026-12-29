@@ -136,8 +136,10 @@ func (om *OrganizationMember) HasHigherRoleThan(otherRole OrganizationMemberRole
 // MemberRowsReadableBy is which rows of organization_members (under table)
 // userID reads: every row of an organization they manage, former members
 // included (proof of training); the current members of one where they run
-// classes, to name and enrol them; elsewhere only their own row and the
-// people to contact, its active owner and managers. GDPR data minimisation.
+// classes, to name and enrol them; elsewhere only their own row and its
+// current staff (teacher and above): their trainers' names and the people to
+// contact. Other learners and former members stay hidden: GDPR data
+// minimisation.
 // MembershipConfig.MemberRowsReadable of OrganizationMember, and the filter
 // of GET /organizations/:id/members.
 func MemberRowsReadableBy(db *gorm.DB, userID, table string) (string, []any) {
@@ -150,7 +152,7 @@ func MemberRowsReadableBy(db *gorm.DB, userID, table string) (string, []any) {
 		true,
 		userID,
 		access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms),
-		access.RolesAtLeast(access.RoleManager),
+		access.RolesAtLeast(access.RoleMinimumForClassrooms),
 		access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMember),
 	}
 }

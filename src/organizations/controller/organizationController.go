@@ -58,7 +58,7 @@ func NewOrganizationController(
 
 // GetOrganizationMembers godoc
 // @Summary Get organization members
-// @Description The members of an organization the caller reads: every row, former members included, for its owner and managers; the current members for its teachers; for anyone else their own row and the active owner and managers
+// @Description The members of an organization the caller reads: every row, former members included, for its owner and managers; the current members for its teachers; for anyone else their own row and its current staff (teacher and above)
 // @Tags organizations
 // @Accept json
 // @Produce json

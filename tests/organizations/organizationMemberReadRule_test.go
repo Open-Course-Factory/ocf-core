@@ -1,8 +1,9 @@
 package organizations_tests
 
 // Who reads an organization's member rows (GDPR data minimisation): a learner
-// reads their own row and the people to contact (the active owner and
-// managers), a trainer the current members, a manager every row, former
+// reads their own row and the organization's current staff (teacher and
+// above: their trainers and the people to contact), a trainer the current
+// members, a manager every row, former
 // members included. One rule for the list, GET /:id, the Members include and
 // GET /organizations/:id/members.
 
@@ -28,8 +29,8 @@ import (
 	orgServices "soli/formations/src/organizations/services"
 )
 
-// seedMemberReadOrg is an organization with one member per role, a classmate
-// and a former learner, beside another organization where the teacher is a
+// seedMemberReadOrg is an organization with one member per role, a classmate,
+// a former learner and a former teacher, beside another organization where the teacher is a
 // plain learner.
 func seedMemberReadOrg(t *testing.T) (*gorm.DB, uuid.UUID, uuid.UUID) {
 	t.Helper()
@@ -41,8 +42,10 @@ func seedMemberReadOrg(t *testing.T) (*gorm.DB, uuid.UUID, uuid.UUID) {
 		"learner-1":   models.OrgRoleMember,
 		"classmate-1": models.OrgRoleMember,
 		"former-1":    models.OrgRoleMember,
+		"exteacher-1": models.OrganizationMemberRole(access.RoleTeacher),
 	})
 	markOffboarded(t, db, orgID, "former-1")
+	markOffboarded(t, db, orgID, "exteacher-1")
 
 	otherID := uuid.New()
 	other := &models.Organization{Name: "OtherOrg", DisplayName: "Other Org", OwnerUserID: "other-owner", OrganizationType: models.OrgTypeTeam, MaxGroups: 10, MaxMembers: 10, IsActive: true}
@@ -102,12 +105,12 @@ func memberUserIDsOf(t *testing.T, recorder *httptest.ResponseRecorder, orgID uu
 	return userIDs
 }
 
-func TestOrganizationMemberList_Learner_ReadsOwnRowAndContactsOnly(t *testing.T) {
+func TestOrganizationMemberList_Learner_ReadsOwnRowAndCurrentStaffOnly(t *testing.T) {
 	db, orgID, _ := seedMemberReadOrg(t)
 
 	listed := memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "learner-1", "member"), orgID)
 
-	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1"}, listed)
+	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1", "teacher-1"}, listed)
 }
 
 func TestOrganizationMemberList_EachRole_ReadsTheRowsItNeeds(t *testing.T) {
@@ -117,10 +120,10 @@ func TestOrganizationMemberList_EachRole_ReadsTheRowsItNeeds(t *testing.T) {
 	assert.ElementsMatch(t, current, memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "teacher-1", "member"), orgID),
 		"a trainer reads the current members, to name and enrol them, not the former ones")
 	for _, manager := range []string{"manager-1", "owner-1"} {
-		assert.ElementsMatch(t, append(current, "former-1"), memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", manager, "member"), orgID),
+		assert.ElementsMatch(t, append(current, "former-1", "exteacher-1"), memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", manager, "member"), orgID),
 			"%s reads every row, former members included", manager)
 	}
-	assert.ElementsMatch(t, append(current, "former-1"), memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "platform-admin", "administrator"), orgID))
+	assert.ElementsMatch(t, append(current, "former-1", "exteacher-1"), memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "platform-admin", "administrator"), orgID))
 	assert.ElementsMatch(t, []string{"teacher-1", "other-owner"}, memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "teacher-1", "member"), otherID),
 		"a trainer of one organization is a learner in another")
 	assert.Empty(t, memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "former-1", "member"), orgID),
@@ -133,14 +136,14 @@ func TestOrganizationMemberReadByID_Learner_FollowsTheListRule(t *testing.T) {
 		return "/api/v1/organization-members/" + loadMember(t, db, orgID, userID).ID.String()
 	}
 
-	for _, readable := range []string{"learner-1", "owner-1", "manager-1"} {
+	for _, readable := range []string{"learner-1", "owner-1", "manager-1", "teacher-1"} {
 		assert.Equal(t, http.StatusOK, readMembersAs(t, db, rowOf(readable), "learner-1", "member").Code, readable)
 	}
-	for _, hidden := range []string{"classmate-1", "teacher-1", "former-1"} {
+	for _, hidden := range []string{"classmate-1", "former-1", "exteacher-1"} {
 		assert.Equal(t, http.StatusNotFound, readMembersAs(t, db, rowOf(hidden), "learner-1", "member").Code, hidden)
 	}
 	assert.Equal(t, http.StatusOK, readMembersAs(t, db, rowOf("former-1"), "manager-1", "member").Code)
-	assert.Equal(t, http.StatusNotFound, readMembersAs(t, db, rowOf("former-1"), "teacher-1", "member").Code)
+	assert.Equal(t, http.StatusNotFound, readMembersAs(t, db, rowOf("exteacher-1"), "teacher-1", "member").Code)
 }
 
 func TestOrganizationMembersInclude_Learner_FollowsTheListRule(t *testing.T) {
@@ -159,7 +162,7 @@ func TestOrganizationMembersInclude_Learner_FollowsTheListRule(t *testing.T) {
 	for _, member := range org.Members {
 		included = append(included, member.UserID)
 	}
-	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1"}, included)
+	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1", "teacher-1"}, included)
 }
 
 // listOrganizationMembersAs serves GET /organizations/:id/members for caller.
@@ -192,8 +195,8 @@ func TestOrganizationMembersRoute_FollowsTheListRule(t *testing.T) {
 	db, orgID, _ := seedMemberReadOrg(t)
 	current := []string{"owner-1", "manager-1", "teacher-1", "learner-1", "classmate-1"}
 
-	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1"}, listOrganizationMembersAs(t, db, orgID, "learner-1", "member"))
+	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1", "teacher-1"}, listOrganizationMembersAs(t, db, orgID, "learner-1", "member"))
 	assert.ElementsMatch(t, current, listOrganizationMembersAs(t, db, orgID, "teacher-1", "member"))
-	assert.ElementsMatch(t, append(current, "former-1"), listOrganizationMembersAs(t, db, orgID, "manager-1", "member"))
-	assert.ElementsMatch(t, append(current, "former-1"), listOrganizationMembersAs(t, db, orgID, "platform-admin", "administrator"))
+	assert.ElementsMatch(t, append(current, "former-1", "exteacher-1"), listOrganizationMembersAs(t, db, orgID, "manager-1", "member"))
+	assert.ElementsMatch(t, append(current, "former-1", "exteacher-1"), listOrganizationMembersAs(t, db, orgID, "platform-admin", "administrator"))
 }

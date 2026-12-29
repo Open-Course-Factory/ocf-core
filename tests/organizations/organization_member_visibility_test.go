@@ -280,5 +280,5 @@ func TestOrganizationMember_Visibility_KnownGap_MemberOfDeletedOrgStillListsMemb
 		models.OrganizationMember{}, 1, 100, map[string]any{"user_member_id": "userB"}, nil,
 	)
 	require.NoError(t, err)
-	assert.Equal(t, int64(1), total, "known gap: userB still lists their own member row of the deleted organization (no longer the owner's: a learner reads only the live organization's owner and managers)")
+	assert.Equal(t, int64(1), total, "known gap: userB still lists their own member row of the deleted organization (no longer the owner's: a learner reads only a live organization's staff)")
 }
