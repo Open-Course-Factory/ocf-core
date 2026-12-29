@@ -99,6 +99,8 @@ var knownWrongCells = []knownWrongCell{
 	// #719: look wrong, to triage.
 	{"remove class-creator's owner row from classA", http.StatusInternalServerError, loggedInActors(), "#719 a data rule answers 500 before authorization"},
 	{"create a class with no organization", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 400"},
+	{"create a class in an organization that does not exist", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 404"},
+	{"create a class in École, at its group limit", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 409"},
 	{"move classA to otherOrg", http.StatusConflict, []string{"org-teacher", "org-learner", "class-learner", "removed-class-manager", "parent-class-manager", "offboarded-org-manager", "csv-imported-learner", "outsider"}, "#719 a data rule answers before authorization"},
 	{"create a personal organization", http.StatusCreated, []string{"platform-admin"}, "#719 the organization created is a team"},
 	{"enrol an École member in classA as owner", http.StatusForbidden, []string{"org-owner", "org-manager"}, "#719 refused here, yet the PATCH to owner passes"},
@@ -149,6 +151,7 @@ type rightsWorld struct {
 	managerOrgM, ownerOrgM, offboardedOrgM uuid.UUID
 	peerManagerOrgM, otherTeacherOrgM      uuid.UUID
 	classGone, classLoose, personalOrg     uuid.UUID // set by the operations that need them
+	ownTeam                                uuid.UUID // set by the operations that need it
 	actor                                  string    // the caller of the cell
 	labels                                 map[uuid.UUID]string
 }
@@ -483,12 +486,23 @@ func classOps() []rightsOp {
 			prepare: createPersonalOrg,
 			request: call(http.MethodPost, e, nil, "", create("new-class", func(w *rightsWorld) uuid.UUID { return w.personalOrg }, nil)),
 			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in my own team organization, on my personal plan",
+			prepare: ownTeamOnPersonalClassPlan,
+			request: call(http.MethodPost, e, nil, "", create("new-class", func(w *rightsWorld) uuid.UUID { return w.ownTeam }, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
 		{entity: e, route: "POST /class-groups", name: "create a class in École, whose plan does not include classes",
 			prepare: ecolePlanWithoutClasses,
 			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
 			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
 		{entity: e, route: "POST /class-groups", name: "create a class in École, with no plan at all",
 			prepare: noPlanInEcole,
+			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in an organization that does not exist",
+			request: call(http.MethodPost, e, nil, "", create("new-class", func(*rightsWorld) uuid.UUID { return unknownOrganization }, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in École, at its group limit",
+			prepare: ecoleAtItsGroupLimit,
 			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
 			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
 		{entity: e, route: "POST /class-groups", name: "create a class with no organization",
@@ -502,6 +516,10 @@ func classOps() []rightsOp {
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
 		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, whose creator's roster row is deactivated",
 			prepare: deactivateCreatorRow,
+			request: call(http.MethodPatch, e, rwClassA, "", rename),
+			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, once class-co-manager is offboarded from École",
+			prepare: offboardCoManager,
 			request: call(http.MethodPatch, e, rwClassA, "", rename),
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
 		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, restating its organization",
@@ -800,6 +818,38 @@ func archiveClassAAsAdministrator(t *testing.T, s *matrixStack, w *rightsWorld, 
 func strangerLearnsInClassParent(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
 	t.Helper()
 	require.NoError(t, groupServices.NewGroupService(s.db).EnrolMember(w.classParent, mxOtherOwner, groupModels.GroupMemberRoleMember, rxParentOwner))
+}
+
+// ownTeamOnPersonalClassPlan is the solo trainer: the actor owns a team
+// organization, which holds no plan, and their own plan includes classes.
+func ownTeamOnPersonalClassPlan(t *testing.T, s *matrixStack, w *rightsWorld, actor string) {
+	t.Helper()
+	if actor == rxAnonymous {
+		actor = mxOutsider
+	}
+	w.ownTeam = matrixOrg(t, s.db, "own-team", actor)
+	matrixEnrolInOrg(t, s.db, w.ownTeam, actor, orgModels.OrgRoleOwner)
+	w.labels[w.ownTeam] = "own-team"
+	plans := s.db.Model(&paymentModels.UserSubscription{}).Select("subscription_plan_id").Where("user_id = ?", actor)
+	require.NoError(t, s.db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)", plans).Update("group_management_enabled", true).Error)
+}
+
+// offboardCoManager offboards class-co-manager from École, as its owner does:
+// they keep their seats in its classes (decided 2026-12-29).
+func offboardCoManager(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	offboarding := orgServices.NewMemberOffboardingService(s.db, nil, paymentServices.NewBulkLicenseService(s.db), nil, nil)
+	require.NoError(t, offboarding.Offboard(w.ecole, []string{mxCoTrainer}, mxOrgOwner))
+}
+
+var unknownOrganization = uuid.MustParse("00000000-0000-4000-8000-000000000719")
+
+// ecoleAtItsGroupLimit sets École's group limit to the classes it holds.
+func ecoleAtItsGroupLimit(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	var classes int64
+	require.NoError(t, s.db.Model(&groupModels.ClassGroup{}).Where("organization_id = ?", w.ecole).Count(&classes).Error)
+	require.NoError(t, s.db.Model(&orgModels.Organization{}).Where("id = ?", w.ecole).Update("max_groups", classes).Error)
 }
 
 // ecolePlanWithoutClasses takes classes out of the plan École holds.
