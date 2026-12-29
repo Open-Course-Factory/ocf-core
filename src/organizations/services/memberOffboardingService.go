@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"soli/formations/src/auth/casdoor"
 	authModels "soli/formations/src/auth/models"
 	organizationModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
@@ -351,8 +350,7 @@ func findMembership(tx *gorm.DB, orgID uuid.UUID, userID string) (*organizationM
 	return &member, nil
 }
 
-// createMembership inserts a plain member row and grants the organization
-// policy, as the CSV import always did.
+// createMembership inserts a plain member row and grants what any member gets.
 func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreated bool) error {
 	member := organizationModels.OrganizationMember{
 		OrganizationID: orgID,
@@ -366,10 +364,7 @@ func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreate
 	if err := tx.Create(&member).Error; err != nil {
 		return fmt.Errorf("failed to add user to organization: %w", err)
 	}
-	opts := utils.DefaultPermissionOptions()
-	opts.WarnOnError = true
-	utils.AddPolicy(casdoor.Enforcer, userID, fmt.Sprintf("/api/v1/organizations/%s", orgID), "GET|POST|PATCH", opts)
-	return nil
+	return NewOrganizationService(tx).GrantOrganizationPermissions(userID, orgID)
 }
 
 // RemovedMembershipWasCreatedHere reports whether a removed (soft-deleted)

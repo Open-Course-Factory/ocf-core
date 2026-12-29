@@ -60,3 +60,17 @@ func TestOrganizationPatch_Manager_IdentitySettingsPayloadApplied(t *testing.T) 
 	assert.Equal(t, "Renamed", after.DisplayName)
 	assert.Equal(t, "Our school", after.Description)
 }
+
+func TestCsvImportEnrol_GrantsWhatAnOrdinaryMemberGets(t *testing.T) {
+	db := newOffboardingDB(t)
+	enforcer := installMockEnforcer(t)
+	orgID := seedTeamOrg(t, db, "owner-1", nil)
+
+	require.NoError(t, newOffboardingService(db, newFakeIdentity("student-a")).Enrol(orgID, "student-a", true))
+
+	assert.True(t, hasGroupingCall(enforcer.AddGroupingPolicyCalls, "student-a", orgGrouping(orgID)),
+		"an imported member joins the organization's member role, like any member")
+	for _, call := range enforcer.AddPolicyCalls {
+		assert.NotEqual(t, "student-a", call[0], "no policy is granted to the member directly: %v", call)
+	}
+}
