@@ -432,9 +432,9 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 	}
 	member.AccountCreatedByOrganization = created
 
-	if member.InvitedBy == "" {
-		member.InvitedBy = ctx.UserID
-	}
+	// Who added the member is the caller, whatever the body claims; the
+	// authorization above refuses an empty one.
+	member.InvitedBy = ctx.UserID
 
 	if member.JoinedAt.IsZero() {
 		member.JoinedAt = time.Now()
