@@ -23,6 +23,7 @@ import (
 	"soli/formations/src/auth/mocks"
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementController "soli/formations/src/entityManagement/routes"
 	groupModels "soli/formations/src/groups/models"
@@ -618,4 +619,37 @@ func TestClassPath_ALabTakenOffThePathKeepsItsOwnDates(t *testing.T) {
 	removed := f.classAssignments(t)[f.last.ID]
 	w := callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+removed.ID.String(), map[string]any{"deadline": deadline})
 	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}
+
+// refuseAssigning is an assignment hook that refuses one lab, as a real rule
+// would refuse it.
+type refuseAssigning struct {
+	hooks.BaseHook
+	lab uuid.UUID
+}
+
+func (h *refuseAssigning) Execute(ctx *hooks.HookContext) error {
+	if a, ok := ctx.NewEntity.(*models.ScenarioAssignment); ok && a.ScenarioID == h.lab {
+		return entityErrors.NewForbiddenError("this lab may not be assigned here")
+	}
+	return nil
+}
+
+// Assigning a path is all or nothing: a lab refused leaves none of the
+// path's labs assigned and the class's own assignments as they were.
+func TestClassPath_AssigningAPathIsAllOrNothing(t *testing.T) {
+	f := newClassPathFixture(t)
+	third := createTestScenarioForOrg(t, f.db, f.school, "school-lab-three")
+	f.path.ScenarioIDs = []uuid.UUID{f.first.ID, f.last.ID, third.ID}
+	require.NoError(t, f.db.Save(&f.path).Error)
+	r := classPathRouter(t, f.db, "school-teacher")
+	refusal := &refuseAssigning{lab: third.ID, BaseHook: hooks.BaseHook{Name: "test_refuse_lab", EntityName: "ScenarioAssignment",
+		Enabled: true, Priority: 50, HookTypes: []hooks.HookType{hooks.BeforeCreate}}}
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(refusal))
+	t.Cleanup(func() { _ = hooks.GlobalHookRegistry.UnregisterHook("test_refuse_lab") })
+
+	w := f.assignPath(t, r, f.path.ID)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Empty(t, f.classAssignments(t), "nothing of the path is assigned")
 }

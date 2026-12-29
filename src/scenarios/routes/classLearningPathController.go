@@ -136,22 +136,46 @@ func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.C
 	if taken != nil {
 		return taken.Refusal()
 	}
-	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, class.ID, labs)
+	created, err := tc.createMissingAssignments(c, class.ID, labs, dates, backend)
+	if err == nil {
+		err = services.PutClassAssignmentsOnPath(tc.db, class.ID, pathID, labs, dates)
+	}
 	if err != nil {
-		return err
+		// All or nothing: a lab refused leaves none of the path assigned. The
+		// creates go through the assignment hooks, which read outside any
+		// transaction of ours, so the ones made are taken back instead.
+		if undoErr := tc.db.Unscoped().Where("id IN ?", created).Delete(&models.ScenarioAssignment{}).Error; undoErr != nil {
+			slog.Error("failed to take back a refused path's assignments", "group_id", class.ID, "err", undoErr)
+		}
+	}
+	return err
+}
+
+// createMissingAssignments assigns the class the labs it has no assignment
+// of, through the assignment entity so each passes the assignment hooks, and
+// answers those it created.
+func (tc *TeacherController) createMissingAssignments(c *gin.Context, classID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) ([]uuid.UUID, error) {
+	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, classID, labs)
+	if err != nil {
+		return nil, err
 	}
 	assignments := genericServices.NewGenericService(tc.db, nil)
+	var created []uuid.UUID
 	for _, lab := range labs {
 		if assigned[lab] {
 			continue
 		}
-		input := dto.CreateScenarioAssignmentInput{ScenarioID: lab, GroupID: &class.ID, Scope: "group",
+		input := dto.CreateScenarioAssignmentInput{ScenarioID: lab, GroupID: &classID, Scope: "group",
 			StartDate: dates.StartDate, Deadline: dates.Deadline, IsActive: true, Backend: backend}
-		if _, err := assignments.CreateEntityWithUser(input, "ScenarioAssignment", c.GetString("userId"), c.GetStringSlice("userRoles")...); err != nil {
-			return err
+		row, err := assignments.CreateEntityWithUser(input, "ScenarioAssignment", c.GetString("userId"), c.GetStringSlice("userRoles")...)
+		if err != nil {
+			return created, err
+		}
+		if assignment, ok := row.(*models.ScenarioAssignment); ok {
+			created = append(created, assignment.ID)
 		}
 	}
-	return services.PutClassAssignmentsOnPath(tc.db, class.ID, pathID, labs, dates)
+	return created, nil
 }
 
 // classAndPath loads the class of the request and the path, which the caller
