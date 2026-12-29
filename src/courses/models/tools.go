@@ -409,12 +409,9 @@ func copyBillyFSRecursive(fs billy.Filesystem, srcPath string, destPath string) 
 
 // GitCloneWithCache clones a repository with caching support
 func GitCloneWithCache(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, error) {
-	// First, try to get from cache
-	cachedFS, isCached, err := GetCachedRepo(ownerId, repositoryURL, repositoryBranch)
-	if err != nil {
-		return nil, err
-	}
-	if isCached {
+	// A failed cache check falls through to a clone with the caller's own
+	// credentials, so the error does not depend on what is cached.
+	if cachedFS, isCached, err := GetCachedRepo(ownerId, repositoryURL, repositoryBranch); err == nil && isCached {
 		return cachedFS, nil
 	}
 

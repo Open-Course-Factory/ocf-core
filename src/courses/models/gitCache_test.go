@@ -3,6 +3,9 @@
 package models_test
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,6 +71,27 @@ func userWithUnusableKey(t *testing.T) string {
 	return id
 }
 
+// privateRemoteURL serves a repository URL that, like a private repository
+// on a forge, refuses anyone without credentials.
+func privateRemoteURL(t *testing.T) string {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + "/victim/private.git"
+}
+
+// plantCacheEntry writes the cache entry another user's import would leave.
+func plantCacheEntry(t *testing.T, url, branch, commitHash, courseJSON string) {
+	dir := filepath.Join(models.GetCacheDir(), models.GetCacheKey(url, branch))
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "course.json"), []byte(courseJSON), 0o644))
+	info, err := json.Marshal(models.RepoCacheInfo{URL: url, Branch: branch, CommitHash: commitHash})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".cache_info.json"), info, 0o644))
+}
+
 func readCourseJSON(t *testing.T, fs billy.Filesystem) string {
 	content, err := util.ReadFile(fs, "course.json")
 	require.NoError(t, err)
@@ -123,4 +147,23 @@ func TestGitCloneWithCache_NoBranch_ServesNewCommit(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "second", readCourseJSON(t, fs))
+}
+
+// Members cannot hold SSH keys, so the attacker is a keyless member importing
+// a private repository someone else imported. They get an error, none of the
+// cached content, and the same error as for a URL nobody imported: the error
+// text, returned to the client, must not reveal what is cached.
+func TestGitCloneWithCache_KeylessMemberPrivateRemote_SameErrorCachedOrNot(t *testing.T) {
+	setupGitCacheTest(t)
+	url := privateRemoteURL(t)
+	keylessMember := uuid.NewString()
+	_, uncachedErr := models.GitCloneWithCache(keylessMember, url, "main")
+	require.Error(t, uncachedErr)
+	plantCacheEntry(t, url, "main", "0123456789abcdef0123456789abcdef01234567", "victim-private")
+
+	fs, err := models.GitCloneWithCache(keylessMember, url, "main")
+
+	assert.Nil(t, fs, "the keyless member must not receive the cached repository")
+	require.Error(t, err)
+	assert.Equal(t, uncachedErr.Error(), err.Error())
 }
