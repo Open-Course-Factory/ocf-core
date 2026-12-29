@@ -97,6 +97,38 @@ csv-imported-learner    409  not created  | ENT012: a personal organization cann
 outsider                409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
 anonymous               401  not created  | missing Authorization header
 
+## ClassGroup: create a class in École, whose plan does not include classes (POST /class-groups)
+platform-admin          201  created owner=platform-admin org=École parent=none
+org-owner               403  not created  | ENT006: your subscription plan does not allow managing groups
+org-manager             403  not created  | ENT006: your subscription plan does not allow managing groups
+org-teacher             403  not created  | ENT006: your subscription plan does not allow managing groups
+org-learner             403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-creator           403  not created  | ENT006: your subscription plan does not allow managing groups
+class-co-manager        403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-learner           403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+removed-class-manager   403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+parent-class-manager    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+offboarded-org-manager  403  not created  | ENT006: you are not a member of this organization
+csv-imported-learner    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+outsider                403  not created  | ENT006: you are not a member of this organization
+anonymous               401  not created  | missing Authorization header
+
+## ClassGroup: create a class in École, with no plan at all (POST /class-groups)
+platform-admin          201  created owner=platform-admin org=École parent=none
+org-owner               403  not created  | ENT006: no active subscription plan allows managing groups
+org-manager             403  not created  | ENT006: no active subscription plan allows managing groups
+org-teacher             403  not created  | ENT006: no active subscription plan allows managing groups
+org-learner             403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-creator           403  not created  | ENT006: no active subscription plan allows managing groups
+class-co-manager        403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-learner           403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+removed-class-manager   403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+parent-class-manager    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+offboarded-org-manager  403  not created  | ENT006: you are not a member of this organization
+csv-imported-learner    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+outsider                403  not created  | ENT006: you are not a member of this organization
+anonymous               401  not created  | missing Authorization header
+
 ## ClassGroup: create a class with no organization (POST /class-groups)
 platform-admin          500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
 org-owner               500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
@@ -143,6 +175,38 @@ parent-class-manager    403  display_name="Class of mx-teacher-a" org=École par
 offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
 csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
 outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
+
+## ClassGroup: rename classA, whose creator's roster row is deactivated (PATCH /class-groups/:id)
+platform-admin          204  display_name="Renamed" org=École parent=none archived=false
+org-owner               204  display_name="Renamed" org=École parent=none archived=false
+org-manager             204  display_name="Renamed" org=École parent=none archived=false
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-creator           204  display_name="Renamed" org=École parent=none archived=false
+class-co-manager        204  display_name="Renamed" org=École parent=none archived=false
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
+
+## ClassGroup: rename classA, restating its organization (PATCH /class-groups/:id)
+platform-admin          204  display_name="Renamed" org=École parent=none archived=false
+org-owner               204  display_name="Renamed" org=École parent=none archived=false
+org-manager             204  display_name="Renamed" org=École parent=none archived=false
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
+class-creator           204  display_name="Renamed" org=École parent=none archived=false
+class-co-manager        403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: you are not a member of this organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: you are not a member of this organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: move classA to otherOrg (PATCH /class-groups/:id)

@@ -53,6 +53,7 @@ import (
 	groupServices "soli/formations/src/groups/services"
 	orgModels "soli/formations/src/organizations/models"
 	orgServices "soli/formations/src/organizations/services"
+	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/utils"
 )
@@ -482,6 +483,14 @@ func classOps() []rightsOp {
 			prepare: createPersonalOrg,
 			request: call(http.MethodPost, e, nil, "", create("new-class", func(w *rightsWorld) uuid.UUID { return w.personalOrg }, nil)),
 			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in École, whose plan does not include classes",
+			prepare: ecolePlanWithoutClasses,
+			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in École, with no plan at all",
+			prepare: noPlanInEcole,
+			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
 		{entity: e, route: "POST /class-groups", name: "create a class with no organization",
 			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-class", "display_name": "new-class", "max_members": 10})),
 			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
@@ -491,6 +500,15 @@ func classOps() []rightsOp {
 		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA",
 			request: call(http.MethodPatch, e, rwClassA, "", rename),
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, whose creator's roster row is deactivated",
+			prepare: deactivateCreatorRow,
+			request: call(http.MethodPatch, e, rwClassA, "", rename),
+			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, restating its organization",
+			request: call(http.MethodPatch, e, rwClassA, "", func(w *rightsWorld) any {
+				return map[string]any{"display_name": "Renamed", "organization_id": w.ecole}
+			}),
+			state: func(w *rightsWorld) string { return w.classState(w.classA) }},
 		{entity: e, route: "PATCH /class-groups/:id", name: "move classA to otherOrg",
 			request: call(http.MethodPatch, e, rwClassA, "", func(w *rightsWorld) any { return map[string]any{"organization_id": w.otherOrg} }),
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
@@ -782,6 +800,28 @@ func archiveClassAAsAdministrator(t *testing.T, s *matrixStack, w *rightsWorld, 
 func strangerLearnsInClassParent(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
 	t.Helper()
 	require.NoError(t, groupServices.NewGroupService(s.db).EnrolMember(w.classParent, mxOtherOwner, groupModels.GroupMemberRoleMember, rxParentOwner))
+}
+
+// ecolePlanWithoutClasses takes classes out of the plan École holds.
+func ecolePlanWithoutClasses(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	plans := s.db.Model(&paymentModels.OrganizationSubscription{}).Select("subscription_plan_id").Where("organization_id = ?", w.ecole)
+	require.NoError(t, s.db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)", plans).Update("group_management_enabled", false).Error)
+}
+
+// noPlanInEcole ends École's subscription and the actor's own, so the actor
+// holds no plan there.
+func noPlanInEcole(t *testing.T, s *matrixStack, w *rightsWorld, actor string) {
+	t.Helper()
+	require.NoError(t, s.db.Where("organization_id = ?", w.ecole).Delete(&paymentModels.OrganizationSubscription{}).Error)
+	require.NoError(t, s.db.Where("user_id = ?", actor).Delete(&paymentModels.UserSubscription{}).Error)
+}
+
+// deactivateCreatorRow stands class-creator's owner row on classA down: the
+// creator manages the class through its creator field.
+func deactivateCreatorRow(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, s.db.Model(&groupModels.GroupMember{}).Where("id = ?", w.ownerGrpM).Update("is_active", false).Error)
 }
 
 // classWithNoOrganization seeds classLoose, made by class-creator outside any
