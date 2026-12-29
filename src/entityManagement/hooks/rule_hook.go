@@ -72,9 +72,20 @@ func (h *ruleHook) Execute(ctx *HookContext) error {
 		return err
 	}
 	if len(allowed) != 1 || !allowed[0] { // a rule answering for no row refuses
-		return entityErrors.NewForbiddenError(fmt.Sprintf("permission denied on this %s, allowed: %s", h.entityName, rule.Describe().Description))
+		return h.refusal(rule, caller, row)
 	}
 	return nil
+}
+
+// refusal is the rule's own wording when it gives one (access.Refusal), else
+// the generic 403.
+func (h *ruleHook) refusal(rule access.Rule, caller access.Caller, row any) error {
+	if worded, ok := rule.(access.Refusal); ok {
+		if err := worded.RefusalFor(caller, row); err != nil {
+			return err
+		}
+	}
+	return entityErrors.NewForbiddenError(fmt.Sprintf("permission denied on this %s, allowed: %s", h.entityName, rule.Describe().Description))
 }
 
 // ruleCaller is who the rule judges. The system caller is judged as an
