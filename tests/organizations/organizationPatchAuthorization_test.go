@@ -74,3 +74,49 @@ func TestCsvImportEnrol_GrantsWhatAnOrdinaryMemberGets(t *testing.T) {
 		assert.NotEqual(t, "student-a", call[0], "no policy is granted to the member directly: %v", call)
 	}
 }
+
+func TestOffboard_RevokesTheMembersOrganizationGrants(t *testing.T) {
+	db := newOffboardingDB(t)
+	enforcer := installMockEnforcer(t)
+	orgID := seedTeamOrg(t, db, "owner-1", nil)
+	seedMember(t, db, orgID, "manager-a", models.OrgRoleManager)
+
+	require.NoError(t, newOffboardingService(db, newFakeIdentity("manager-a")).Offboard(orgID, []string{"manager-a"}, "owner-1"))
+
+	assert.True(t, hasGroupingCall(enforcer.RemoveGroupingPolicyCalls, "manager-a", orgGrouping(orgID)))
+	assert.True(t, hasGroupingCall(enforcer.RemoveGroupingPolicyCalls, "manager-a", orgManagerGrouping(orgID)))
+}
+
+func TestReinstate_GivesBackTheMembersOrganizationGrants(t *testing.T) {
+	db := newOffboardingDB(t)
+	enforcer := installMockEnforcer(t)
+	orgID := seedTeamOrg(t, db, "owner-1", nil)
+	seedMember(t, db, orgID, "manager-a", models.OrgRoleManager)
+	svc := newOffboardingService(db, newFakeIdentity("manager-a"))
+	require.NoError(t, svc.Offboard(orgID, []string{"manager-a"}, "owner-1"))
+	enforcer.Reset()
+
+	require.NoError(t, svc.Reinstate(orgID, "manager-a", "owner-1"))
+
+	assert.True(t, hasGroupingCall(enforcer.AddGroupingPolicyCalls, "manager-a", orgGrouping(orgID)))
+	assert.True(t, hasGroupingCall(enforcer.AddGroupingPolicyCalls, "manager-a", orgManagerGrouping(orgID)))
+}
+
+func TestReinstate_FailedUnblock_GivesBackNoGrant(t *testing.T) {
+	db := newOffboardingDB(t)
+	enforcer := installMockEnforcer(t)
+	identity := newFakeIdentity("manager-a")
+	orgID := seedTeamOrg(t, db, "owner-1", nil)
+	seedMember(t, db, orgID, "manager-a", models.OrgRoleManager)
+	markCreatedByOrganization(t, db, orgID, "manager-a")
+	svc := newOffboardingService(db, identity)
+	require.NoError(t, svc.Offboard(orgID, []string{"manager-a"}, "owner-1"))
+	require.True(t, identity.forbidden["manager-a"])
+	enforcer.Reset()
+	identity.affected = false
+
+	require.Error(t, svc.Reinstate(orgID, "manager-a", "owner-1"))
+
+	assert.False(t, loadMember(t, db, orgID, "manager-a").IsActive, "the reinstatement rolled back")
+	assert.Empty(t, enforcer.AddGroupingPolicyCalls, "a rolled-back reinstatement gives back no Casbin role")
+}

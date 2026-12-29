@@ -161,9 +161,24 @@ func (s *memberOffboardingService) Offboard(orgID uuid.UUID, userIDs []string, a
 	for _, userID := range userIDs {
 		if !skip[userID] {
 			s.releaseAssignedLicences(userID, actorID)
+			s.revokeOrganizationGrants(orgID, userID)
 		}
 	}
 	return nil
+}
+
+// revokeOrganizationGrants removes the member's and manager's Casbin roles on
+// the organization, as removing the member does. It runs after the membership
+// commit so a rollback never leaves an active member without them;
+// reactivate grants them back.
+func (s *memberOffboardingService) revokeOrganizationGrants(orgID uuid.UUID, userID string) {
+	organizations := NewOrganizationService(s.db)
+	if err := organizations.RevokeOrganizationPermissions(userID, orgID); err != nil {
+		utils.Warn("Failed to revoke the organization permissions of offboarded member %s: %v", userID, err)
+	}
+	if err := organizations.RevokeOrganizationManagerPermissions(userID, orgID); err != nil {
+		utils.Warn("Failed to revoke the manager permissions of offboarded member %s: %v", userID, err)
+	}
 }
 
 // offboardOne stamps a single membership and terminates the member's running
@@ -230,7 +245,8 @@ func (s *memberOffboardingService) Reinstate(orgID uuid.UUID, userID string, act
 	if err := s.db.First(&org, "id = ?", orgID).Error; err != nil {
 		return fmt.Errorf("organization not found: %w", err)
 	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	var reinstated *organizationModels.OrganizationMember
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		checkRank, _, err := newRankOnlyCheck(tx, &org, actorID)
 		if err != nil {
 			return err
@@ -245,8 +261,14 @@ func (s *memberOffboardingService) Reinstate(orgID uuid.UUID, userID string, act
 		if !member.IsOffboarded() {
 			return ErrMemberNotOffboarded
 		}
+		reinstated = member
 		return s.reactivate(tx, member)
 	})
+	if err != nil {
+		return err
+	}
+	s.grantOrganizationGrants(reinstated)
+	return nil
 }
 
 // reactivate is the one place a membership comes back to life: the row is
@@ -263,6 +285,22 @@ func (s *memberOffboardingService) reactivate(tx *gorm.DB, member *organizationM
 		return fmt.Errorf("failed to reinstate member %s: %w", member.UserID, err)
 	}
 	return LiftOffboardingBlock(tx, s.accounts, member.OrganizationID, member.UserID)
+}
+
+// grantOrganizationGrants gives back what revokeOrganizationGrants removed. It
+// runs after the membership commits: Casbin writes through the global enforcer,
+// outside the transaction, so a rollback would leave the roles granted.
+func (s *memberOffboardingService) grantOrganizationGrants(member *organizationModels.OrganizationMember) {
+	organizations := NewOrganizationService(s.db)
+	if err := organizations.GrantOrganizationPermissions(member.UserID, member.OrganizationID); err != nil {
+		utils.Warn("Failed to grant the organization permissions of member %s: %v", member.UserID, err)
+	}
+	if !member.IsManager() {
+		return
+	}
+	if err := organizations.GrantOrganizationManagerPermissions(member.UserID, member.OrganizationID); err != nil {
+		utils.Warn("Failed to grant the manager permissions of member %s: %v", member.UserID, err)
+	}
 }
 
 // LiftOffboardingBlock is called whenever userID becomes an active member of
@@ -323,19 +361,29 @@ func (s *memberOffboardingService) EraseNow(orgID uuid.UUID, userID string, acto
 }
 
 func (s *memberOffboardingService) Enrol(orgID uuid.UUID, userID string, accountCreated bool) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	var enrolled *organizationModels.OrganizationMember
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		member, err := findMembership(tx, orgID, userID)
 		switch {
 		case errors.Is(err, ErrMemberNotFound):
-			return createMembership(tx, orgID, userID, accountCreated)
+			enrolled, err = createMembership(tx, orgID, userID, accountCreated)
+			return err
 		case err != nil:
 			return err
 		case member.IsActive:
 			return nil
 		default:
+			enrolled = member
 			return s.reactivate(tx, member)
 		}
 	})
+	if err != nil {
+		return err
+	}
+	if enrolled != nil {
+		s.grantOrganizationGrants(enrolled)
+	}
+	return nil
 }
 
 func findMembership(tx *gorm.DB, orgID uuid.UUID, userID string) (*organizationModels.OrganizationMember, error) {
@@ -350,8 +398,8 @@ func findMembership(tx *gorm.DB, orgID uuid.UUID, userID string) (*organizationM
 	return &member, nil
 }
 
-// createMembership inserts a plain member row and grants what any member gets.
-func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreated bool) error {
+// createMembership inserts a plain member row; the caller grants its roles once committed.
+func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreated bool) (*organizationModels.OrganizationMember, error) {
 	member := organizationModels.OrganizationMember{
 		OrganizationID: orgID,
 		UserID:         userID,
@@ -362,9 +410,9 @@ func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreate
 		AccountCreatedByOrganization: accountCreated,
 	}
 	if err := tx.Create(&member).Error; err != nil {
-		return fmt.Errorf("failed to add user to organization: %w", err)
+		return nil, fmt.Errorf("failed to add user to organization: %w", err)
 	}
-	return NewOrganizationService(tx).GrantOrganizationPermissions(userID, orgID)
+	return &member, nil
 }
 
 // RemovedMembershipWasCreatedHere reports whether a removed (soft-deleted)

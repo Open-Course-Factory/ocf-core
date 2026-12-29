@@ -95,9 +95,6 @@ var rightsActors = []struct{ label, id string }{
 // and the day the answer changes the cell fails until its entry goes, so the
 // note never outlives the bug.
 var knownWrongCells = []knownWrongCell{
-	// #716: refused, but past Layer 1; only a hook stops them.
-	{"set École's retention_days", http.StatusForbidden, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 refused by a hook, not Layer 1"},
-	{"delete École", http.StatusForbidden, []string{"offboarded-org-manager"}, "#716 refused by a hook, not Layer 1"},
 	// #719: look wrong, to triage.
 	{"remove class-creator's owner row from classA", http.StatusInternalServerError, loggedInActors(), "#719 a data rule answers 500 before authorization"},
 	{"create a class with no organization", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 400"},
