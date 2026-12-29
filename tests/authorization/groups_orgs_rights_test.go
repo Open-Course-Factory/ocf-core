@@ -115,7 +115,6 @@ var knownWrongCells = []knownWrongCell{
 	{"rename classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"archive classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"preview archiving classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
-	{"archive classA again, already archived", http.StatusOK, []string{"class-learner"}, "#719 a no-op answers before authorization"},
 }
 
 type knownWrongCell struct {

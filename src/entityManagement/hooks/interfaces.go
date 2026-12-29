@@ -40,7 +40,9 @@ const (
 
 	// Archive lifecycle, fired by genericService.SetArchived for entities
 	// registered with Archivable: true. NewEntity is the loaded model,
-	// OldEntity is nil. A Before* error aborts the write.
+	// OldEntity is nil. A Before* error aborts the write. Before* hooks also
+	// run when the row is already in the requested state, so they gate the
+	// caller whatever the row's state; After* hooks run only on a real change.
 	BeforeArchive   HookType = "before_archive"
 	AfterArchive    HookType = "after_archive"
 	BeforeUnarchive HookType = "before_unarchive"

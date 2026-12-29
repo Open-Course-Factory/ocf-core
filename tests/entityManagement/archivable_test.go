@@ -412,7 +412,7 @@ func TestArchiveEntity_IsIdempotent(t *testing.T) {
 	assert.Equal(t, http.StatusOK, second.Code, second.Body.String())
 
 	assert.Equal(t, *firstStamp, *env.reload(t, thing.ID).ArchivedAt, "second archive keeps the first stamp")
-	assert.Len(t, before.seen, 1, "cascades must not re-run")
+	assert.Len(t, before.seen, 2, "the Before hooks check the caller on a no-op too")
 	assert.Len(t, after.seen, 1, "cascades must not re-run")
 
 	var out ArchivableThingOutput

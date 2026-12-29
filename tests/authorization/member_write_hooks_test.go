@@ -25,8 +25,9 @@ import (
 )
 
 // bootProductionEntitiesAndHooks registers every entity and hook in the order
-// main.go does, against a throwaway registry restored on cleanup.
-func bootProductionEntitiesAndHooks(t *testing.T) {
+// main.go does, against a throwaway registry restored on cleanup. It returns
+// the empty database the hooks were given.
+func bootProductionEntitiesAndHooks(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -41,6 +42,7 @@ func bootProductionEntitiesAndHooks(t *testing.T) {
 	hooks.GlobalHookRegistry.ClearAllHooks()
 	registerProductionEntities(db)
 	initialization.InitHooks(db, offlineAccounts{})
+	return db
 }
 
 // registerProductionEntities is main.go's list of entity registrations, in

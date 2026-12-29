@@ -277,16 +277,16 @@ anonymous               401  display_name="Class of mx-teacher-a" org=École par
 platform-admin          200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 org-owner               200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 org-manager             200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
-org-teacher             404  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | Entity Not Found
-org-learner             404  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | Entity Not Found
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
 class-creator           200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 class-co-manager        200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
-class-learner           200  display_name="Class of mx-teacher-a" org=École parent=none archived=true  # #719 a no-op answers before authorization
-removed-class-manager   404  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | Entity Not Found
-parent-class-manager    404  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | Entity Not Found
-offboarded-org-manager  404  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | Entity Not Found
-csv-imported-learner    404  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | Entity Not Found
-outsider                404  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | Entity Not Found
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | missing Authorization header
 
 ## ClassGroup: archive classSub (POST /class-groups/:id/archive)

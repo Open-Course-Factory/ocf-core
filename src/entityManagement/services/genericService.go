@@ -326,10 +326,11 @@ func (g *genericService) editEntity(id uuid.UUID, entityName string, entity any,
 // SetArchived stamps (at != nil) or clears (at == nil) archived_at on one row
 // of an archivable entity, running the Before/After Archive or Unarchive hooks
 // around the write. A Before* error aborts and leaves the row untouched. The
-// call is idempotent: a row already in the requested state is returned as is
-// and no hook runs, so cascades never fire twice. changed is false for such a
-// no-op: no hook checked the caller, so the archive handler answers it as
-// GET /:id would.
+// Before* hooks run even when the row is already in the requested state, so a
+// caller they refuse is refused whatever the row's state. Past them the call
+// is idempotent: such a row is returned as is and no After* hook runs, so
+// cascades never fire twice. changed is false for such a no-op, and the
+// archive handler answers it as GET /:id would.
 func (g *genericService) SetArchived(entityName string, id uuid.UUID, at *time.Time, userID string, userRoles []string) (entity any, changed bool, err error) {
 	return g.setArchived(entityName, id, at, userWriter(userID, userRoles))
 }
@@ -353,13 +354,13 @@ func (g *genericService) setArchived(entityName string, id uuid.UUID, at *time.T
 	}
 
 	archive := at != nil
-	if archivable.IsArchived() == archive {
-		return entity, false, nil
-	}
 	before, after := archiveHookTypes(archive)
 
 	if err := hooks.GlobalHookRegistry.ExecuteHooks(newArchiveHookContext(w, before, entityName, id, entity)); err != nil {
 		return nil, false, entityErrors.WrapHookError(string(before), entityName, err)
+	}
+	if archivable.IsArchived() == archive {
+		return entity, false, nil
 	}
 
 	// A fresh model instance, not the loaded one: GORM writes the updated

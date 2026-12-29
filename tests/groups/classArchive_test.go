@@ -648,11 +648,13 @@ func TestClassMigration_LegacyInactiveClassesBecomeArchived(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Archiving a class already in that state runs no hook: the caller must still
-// be someone GET /class-groups/:id would answer.
+// Archiving a class already in that state still runs the authorization hook:
+// the caller must be someone who may archive the class.
 // ---------------------------------------------------------------------------
 
-func TestClassArchive_NoOpByOutsider_NotFoundWithoutTheClass(t *testing.T) {
+// A no-op archive or unarchive by an outsider is refused exactly like a real
+// one, and the refusal names neither the class nor its owner.
+func TestClassArchive_NoOpByOutsider_RefusedWithoutTheClass(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	archived := seedClass(t, env.db, "secret-archived", "teacher-B", nil)
 	seedClassMember(t, env.db, archived.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
@@ -662,18 +664,22 @@ func TestClassArchive_NoOpByOutsider_NotFoundWithoutTheClass(t *testing.T) {
 	env.archive(t, archived.ID)
 
 	env.as("outsider-A")
+	realChange := env.do(http.MethodPost, classGroupsPath+"/"+active.ID.String()+"/archive", nil)
+	require.Equal(t, http.StatusForbidden, realChange.Code, realChange.Body.String())
 	for path, name := range map[string]string{
 		classGroupsPath + "/" + archived.ID.String() + "/archive": "secret-archived",
 		classGroupsPath + "/" + active.ID.String() + "/unarchive": "secret-active",
 	} {
 		rec := env.do(http.MethodPost, path, nil)
-		assert.Equal(t, http.StatusNotFound, rec.Code, path)
+		assert.Equal(t, realChange.Code, rec.Code, path)
 		assert.NotContains(t, rec.Body.String(), name, path)
 		assert.NotContains(t, rec.Body.String(), "teacher-B", path)
 	}
 }
 
-func TestClassArchive_NoOpByMemberWhoMayReadIt_ReturnsTheClass(t *testing.T) {
+// #719 item 10: a learner may read the class but not archive it, so
+// re-archiving an archived class is refused, not answered 200.
+func TestClassArchive_LearnerReArchiving_RefusedLikeAFirstArchive(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	class := seedClass(t, env.db, "my-class", "teacher-B", nil)
 	seedClassMember(t, env.db, class.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
@@ -682,6 +688,19 @@ func TestClassArchive_NoOpByMemberWhoMayReadIt_ReturnsTheClass(t *testing.T) {
 	env.archive(t, class.ID)
 
 	env.as("learner-C")
+	rec := env.do(http.MethodPost, classGroupsPath+"/"+class.ID.String()+"/archive", nil)
+
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "my-class")
+}
+
+func TestClassArchive_NoOpByTeacher_ReturnsTheClass(t *testing.T) {
+	env := setupClassArchiveEnv(t)
+	class := seedClass(t, env.db, "my-class", "teacher-B", nil)
+	seedClassMember(t, env.db, class.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
+	env.as("teacher-B")
+	env.archive(t, class.ID)
+
 	rec := env.do(http.MethodPost, classGroupsPath+"/"+class.ID.String()+"/archive", nil)
 
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
