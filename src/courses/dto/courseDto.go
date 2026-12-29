@@ -107,6 +107,7 @@ func CourseModelToCourseOutputDto(courseModel models.Course) *CourseOutput {
 	res := &CourseOutput{
 		ID:                 courseModel.ID.String(),
 		Name:               courseModel.Name,
+		Category:           courseModel.Category,
 		Version:            courseModel.Version,
 		Title:              courseModel.Title,
 		Subtitle:           courseModel.Subtitle,
