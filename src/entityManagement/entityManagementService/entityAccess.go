@@ -30,6 +30,42 @@ func rolesOrAccess(entityName string, roles entityManagementInterfaces.EntityRol
 	return rolesFromAccess(*declared)
 }
 
+// refuseMembershipReadScopeOnAccess: a declared Access replaces
+// MembershipConfig in the read scope (ReadScopeFor). An Access entity keeping
+// one must say in a Read rule who reads it, and may keep only the fields
+// /users/me/permissions reads (table, columns, FeatureProvider): a field only
+// the read scope reads would stop applying in silence, such as the GDPR
+// narrowing of MemberRowsReadable.
+func refuseMembershipReadScopeOnAccess(entityName string, declared *access.EntityAccess, membership *entityManagementInterfaces.MembershipConfig) {
+	if declared == nil || membership == nil {
+		return
+	}
+	if declared.Read == nil {
+		panic(fmt.Sprintf("entity %q declares Access and a MembershipConfig but no Read rule: Access replaces membership in the read scope, declare who reads in Read", entityName))
+	}
+	if field := membershipReadScopeField(*membership); field != "" {
+		panic(fmt.Sprintf("entity %q declares Access and a MembershipConfig that sets %s: only the membership read scope reads it, and Access replaces that scope, so its Read rule must say it", entityName, field))
+	}
+}
+
+// membershipReadScopeField names a field of membership that only the
+// membership read scope reads, or "" when it sets none.
+func membershipReadScopeField(membership entityManagementInterfaces.MembershipConfig) string {
+	set := map[string]bool{
+		"ReadableAlso":       membership.ReadableAlso != nil,
+		"MemberRowsReadable": membership.MemberRowsReadable != nil,
+		"OrgAccessEnabled":   membership.OrgAccessEnabled,
+		"ManagerRoles":       len(membership.ManagerRoles) > 0,
+		"OrgIDViaParent":     membership.OrgIDViaParent != nil,
+	}
+	for _, field := range slices.Sorted(maps.Keys(set)) {
+		if set[field] {
+			return field
+		}
+	}
+	return ""
+}
+
 // crudMethods is in the order today's Roles strings list them, so derived
 // policies are byte-identical to hand-written ones.
 var crudMethods = []string{"GET", "POST", "PATCH", "DELETE"}

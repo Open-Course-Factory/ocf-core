@@ -59,27 +59,31 @@ func registerRuleNote[O any](t *testing.T, declared access.EntityAccess, toOutpu
 		access.RouteRegistry.Reset()
 	})
 
-	ems.RegisterTypedEntity(ems.GlobalEntityRegistrationService, "ReadRuleNote",
-		entityManagementInterfaces.TypedEntityRegistration[ReadRuleNote, noteInput, noteEdit, O]{
-			Converters: entityManagementInterfaces.TypedEntityConverters[ReadRuleNote, noteInput, noteEdit, O]{
-				ModelToDto: func(e *ReadRuleNote) (O, error) { return toOutput(e), nil },
-				DtoToModel: func(in noteInput) *ReadRuleNote { return &ReadRuleNote{AuthorID: in.AuthorID, Label: in.Label} },
-				DtoToMap: func(in noteEdit) map[string]any {
-					updates := map[string]any{}
-					if in.Label != nil {
-						updates["label"] = *in.Label
-					}
-					return updates
-				},
-			},
-			Access: &declared,
-		})
+	ems.RegisterTypedEntity(ems.GlobalEntityRegistrationService, "ReadRuleNote", ruleNoteRegistration(declared, toOutput))
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&ReadRuleNote{}))
 	ems.RegisterOwnershipHooks(db)
 	return db
+}
+
+// ruleNoteRegistration is ReadRuleNote's registration under declared.
+func ruleNoteRegistration[O any](declared access.EntityAccess, toOutput func(*ReadRuleNote) O) entityManagementInterfaces.TypedEntityRegistration[ReadRuleNote, noteInput, noteEdit, O] {
+	return entityManagementInterfaces.TypedEntityRegistration[ReadRuleNote, noteInput, noteEdit, O]{
+		Converters: entityManagementInterfaces.TypedEntityConverters[ReadRuleNote, noteInput, noteEdit, O]{
+			ModelToDto: func(e *ReadRuleNote) (O, error) { return toOutput(e), nil },
+			DtoToModel: func(in noteInput) *ReadRuleNote { return &ReadRuleNote{AuthorID: in.AuthorID, Label: in.Label} },
+			DtoToMap: func(in noteEdit) map[string]any {
+				updates := map[string]any{}
+				if in.Label != nil {
+					updates["label"] = *in.Label
+				}
+				return updates
+			},
+		},
+		Access: &declared,
+	}
 }
 
 func readRuleNoteOutput(e *ReadRuleNote) readRuleNoteDto {

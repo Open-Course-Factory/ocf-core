@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/access/rules"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
@@ -48,4 +49,45 @@ func TestDeclaredReadRule_WithMembershipConfig_MemberTheRuleRefusesIsNotWidened(
 
 	assert.Empty(t, listReadRuleNoteLabels(t, member))
 	assert.Equal(t, http.StatusNotFound, doArrayGET(member, "/api/v1/read-rule-notes/"+row.ID.String()).Code)
+}
+
+// registerNoteWithMembership registers ReadRuleNote declaring both Access and
+// membership, on a registry of its own.
+func registerNoteWithMembership(t *testing.T, declared access.EntityAccess, membership entityManagementInterfaces.MembershipConfig) {
+	t.Helper()
+	t.Cleanup(access.RouteRegistry.Reset)
+	reg := ruleNoteRegistration(declared, readRuleNoteOutput)
+	reg.MembershipConfig = &membership
+	ems.RegisterTypedEntity(ems.NewEntityRegistrationService(), "ReadRuleNote", reg)
+}
+
+var noteMembers = entityManagementInterfaces.MembershipConfig{MemberTable: "note_members"}
+
+func TestRegisterTypedEntity_AccessAndMembershipConfigWithoutReadRule_RefusesToBoot(t *testing.T) {
+	assert.PanicsWithValue(t,
+		`entity "ReadRuleNote" declares Access and a MembershipConfig but no Read rule: Access replaces membership in the read scope, declare who reads in Read`,
+		func() {
+			registerNoteWithMembership(t, access.EntityAccess{Write: rules.Owner("AuthorID")}, noteMembers)
+		})
+}
+
+func TestRegisterTypedEntity_AccessWithReadRuleAndMembershipConfig_Boots(t *testing.T) {
+	assert.NotPanics(t, func() {
+		registerNoteWithMembership(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("AuthorID")}, noteMembers)
+	})
+}
+
+func TestRegisterTypedEntity_AccessAndAMembershipFieldOnlyReadsUse_RefusesToBoot(t *testing.T) {
+	readsOnly := func(db *gorm.DB, userID, table string) (string, []any) { return "1 = 1", nil }
+	for name, membership := range map[string]entityManagementInterfaces.MembershipConfig{
+		"ReadableAlso":       {MemberTable: "note_members", ReadableAlso: readsOnly},
+		"MemberRowsReadable": {MemberTable: "note_members", MemberRowsReadable: readsOnly},
+		"OrgAccessEnabled":   {MemberTable: "note_members", OrgAccessEnabled: true},
+		"ManagerRoles":       {MemberTable: "note_members", ManagerRoles: []string{"manager"}},
+		"OrgIDViaParent":     {MemberTable: "note_members", OrgIDViaParent: &entityManagementInterfaces.OrgIDViaParent{}},
+	} {
+		assert.PanicsWithValue(t,
+			`entity "ReadRuleNote" declares Access and a MembershipConfig that sets `+name+`: only the membership read scope reads it, and Access replaces that scope, so its Read rule must say it`,
+			func() { registerNoteWithMembership(t, access.EntityAccess{Read: rules.AnyMember()}, membership) }, name)
+	}
 }
