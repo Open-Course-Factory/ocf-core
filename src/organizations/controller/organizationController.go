@@ -111,7 +111,7 @@ func (oc *OrganizationController) GetOrganizationMembers(ctx *gin.Context) {
 
 	// Convert to output DTOs
 	membersOutput := make([]dto.OrganizationMemberOutput, 0, len(*members))
-	viewerIsAdmin := services.IsPlatformAdmin(ctx.GetString("userId"))
+	viewerIsAdmin := access.IsAdmin(caller.Roles)
 	for _, member := range *members {
 		memberOutput := dto.OrganizationMemberOutput{
 			ID:                 member.ID,
