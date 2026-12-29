@@ -40,7 +40,6 @@ const (
 
 const (
 	emptyStringIgnore = "the converter ignores an empty string, kept as is"
-	notCopied         = "suspected omission: the hand converter does not copy it"
 	nullWritten       = "an explicit null is written as NULL, where other entities read it as not sent"
 	labMachineField   = "a machine field: ScenarioMachineTemplateHook moves it onto the lab's main machine template, it is not a scenarios column"
 	templateHookKey   = "not a column: the template hooks take it out of the update"
@@ -90,10 +89,6 @@ var outputContractExceptions = []converterException{
 	{"GroupMember", "*", "*", "the converter calls Casdoor for the user"},
 	{"Organization", "*", "*", "the converter queries the database for counts"},
 	{"Course", "CourseID_str", "*", "the output derives it from ID"},
-	{"UserSubscription", "SubscriptionBatchID", "*", notCopied},
-	{"UserSubscription", "SubscriptionType", "*", notCopied},
-	{"UserSubscription", "ExpiresAt", "*", notCopied},
-	{"UserSubscription", "AssignedByUserID", "*", notCopied},
 }
 
 func isException(list []converterException, entity, field, kase string) bool {
