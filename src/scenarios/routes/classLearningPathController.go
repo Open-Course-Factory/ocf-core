@@ -147,14 +147,15 @@ func parseGroupPathParams(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
 // creates the missing ones through the assignment entity, so each passes the
 // assignment hooks.
 func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.ClassGroup, pathID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) error {
-	taken, err := services.LabInAnotherPathOfClass(tc.db, class.ID, pathID, labs)
+	rows, err := services.ClassAssignmentsOfLabs(tc.db, class.ID, labs) // live rows: the trainer assigns every lab
 	if err != nil {
 		return err
 	}
-	if taken != nil {
-		return taken.Refusal()
+	plan := services.PlanClassLabs(rows, pathID, labs)
+	if plan.Taken != nil {
+		return services.TakenRefusal(tc.db, plan.Taken)
 	}
-	created, err := tc.createMissingAssignments(c, class.ID, labs, dates, backend)
+	created, err := tc.createMissingAssignments(c, class.ID, plan.Missing, dates, backend)
 	if err == nil {
 		err = services.PutClassAssignmentsOnPath(tc.db, class.ID, pathID, labs, dates)
 	}
@@ -169,20 +170,13 @@ func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.C
 	return err
 }
 
-// createMissingAssignments assigns the class the labs it has no assignment
-// of, through the assignment entity so each passes the assignment hooks, and
-// answers those it created.
-func (tc *TeacherController) createMissingAssignments(c *gin.Context, classID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) ([]uuid.UUID, error) {
-	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, classID, labs)
-	if err != nil {
-		return nil, err
-	}
+// createMissingAssignments assigns the class the labs PlanClassLabs found
+// missing, through the assignment entity so each passes the assignment
+// hooks, and answers those it created.
+func (tc *TeacherController) createMissingAssignments(c *gin.Context, classID uuid.UUID, missing []uuid.UUID, dates services.PathDates, backend string) ([]uuid.UUID, error) {
 	assignments := genericServices.NewGenericService(tc.db, nil)
 	var created []uuid.UUID
-	for _, lab := range labs {
-		if assigned[lab] {
-			continue
-		}
+	for _, lab := range missing {
 		input := dto.CreateScenarioAssignmentInput{ScenarioID: lab, GroupID: &classID, Scope: "group",
 			StartDate: dates.StartDate, Deadline: dates.Deadline, IsActive: true, Backend: backend}
 		row, err := assignments.CreateEntityWithUser(input, "ScenarioAssignment", c.GetString("userId"), c.GetStringSlice("userRoles")...)
@@ -205,63 +199,59 @@ func (tc *TeacherController) classAndPath(c *gin.Context, pathID uuid.UUID) (*gr
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid group ID"})
 		return nil, nil, false
 	}
-	class, ok := tc.classWhosePathsCallerSetsUp(c, groupID)
+	class, classPathOrg, ok := tc.classWhosePathsCallerSetsUp(c, groupID)
 	if !ok {
 		return nil, nil, false
 	}
 	var path models.LearningPath
 	err = scenarioHooks.ReadableLearningPaths(tc.db, c.GetString("userId"), c.GetStringSlice("userRoles")).
 		First(&path, "learning_paths.id = ?", pathID).Error
-	if err != nil || !tc.pathBelongsWithClass(&path, class) {
+	if err != nil || !pathBelongsWithClass(&path, classPathOrg) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "learning path not found"})
 		return nil, nil, false
 	}
 	return class, &path, true
 }
 
-// classWhosePathsCallerSetsUp loads the class when the caller may assign it
-// paths: they may write paths in the organization its paths belong to
-// (services.ClassPathOrganization, CanWriteLearningPathsIn, decision 2). On
+// classWhosePathsCallerSetsUp loads the class, and the organization its paths
+// belong to (services.ClassPathOrganization), when the caller may assign it
+// paths: they may write paths there (CanWriteLearningPathsIn, decision 2). On
 // failure it has answered the request. Dating a class's path and taking it
 // off are its manager's, as any edit of its assignments (CanManageAssignment),
 // which the routes' GroupRole rule already holds them to.
-func (tc *TeacherController) classWhosePathsCallerSetsUp(c *gin.Context, groupID uuid.UUID) (*groupModels.ClassGroup, bool) {
+func (tc *TeacherController) classWhosePathsCallerSetsUp(c *gin.Context, groupID uuid.UUID) (*groupModels.ClassGroup, *uuid.UUID, bool) {
 	var class groupModels.ClassGroup
 	if err := tc.db.First(&class, "id = ?", groupID).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "class not found"})
-		return nil, false
-	}
-	if access.IsAdmin(c.GetStringSlice("userRoles")) {
-		return &class, true
+		return nil, nil, false
 	}
 	orgID, err := services.ClassPathOrganization(tc.db, class.ID)
 	if err != nil {
 		respondClassPathError(c, err)
-		return nil, false
+		return nil, nil, false
+	}
+	if access.IsAdmin(c.GetStringSlice("userRoles")) {
+		return &class, orgID, true
 	}
 	writes := false
 	if orgID != nil {
 		if writes, err = scenarioHooks.CanWriteLearningPathsIn(tc.db, c.GetString("userId"), *orgID); err != nil {
 			respondClassPathError(c, err)
-			return nil, false
+			return nil, nil, false
 		}
 	}
 	if !writes {
 		c.JSON(http.StatusForbidden, gin.H{"error": "you may not set up learning paths in this class's organization"})
-		return nil, false
+		return nil, nil, false
 	}
-	return &class, true
+	return &class, orgID, true
 }
 
 // pathBelongsWithClass: a path of an organization goes to the classes whose
-// paths belong there (services.ClassPathOrganization); a platform path goes
-// anywhere.
-func (tc *TeacherController) pathBelongsWithClass(path *models.LearningPath, class *groupModels.ClassGroup) bool {
-	if path.OrganizationID == nil {
-		return true
-	}
-	orgID, err := services.ClassPathOrganization(tc.db, class.ID)
-	return err == nil && orgID != nil && *orgID == *path.OrganizationID
+// paths belong there (classPathOrg, services.ClassPathOrganization); a
+// platform path goes anywhere.
+func pathBelongsWithClass(path *models.LearningPath, classPathOrg *uuid.UUID) bool {
+	return path.OrganizationID == nil || (classPathOrg != nil && *classPathOrg == *path.OrganizationID)
 }
 
 // respondClassPathError answers a class path route: no content on success, a

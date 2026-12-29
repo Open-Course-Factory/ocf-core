@@ -154,18 +154,25 @@ func (r authorsInPathOrganization) Allows(caller access.Caller, rows []any) ([]b
 	return r.AllowsIn(sqldb.DB, caller, rows)
 }
 
+// AllowsIn asks CanWriteLearningPathsIn once per organization of the page, as
+// templatePlan does: a page's rights cost as many queries whatever its size.
 func (authorsInPathOrganization) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
 	allowed := make([]bool, len(rows))
+	writesIn := map[uuid.UUID]bool{}
 	for i, row := range rows {
 		path, ok := row.(*models.LearningPath)
 		if !ok || path.OrganizationID == nil {
 			continue
 		}
-		writes, err := CanWriteLearningPathsIn(db, caller.UserID, *path.OrganizationID)
-		if err != nil {
-			return nil, err
+		orgID := *path.OrganizationID
+		if _, asked := writesIn[orgID]; !asked {
+			writes, err := CanWriteLearningPathsIn(db, caller.UserID, orgID)
+			if err != nil {
+				return nil, err
+			}
+			writesIn[orgID] = writes
 		}
-		allowed[i] = writes
+		allowed[i] = writesIn[orgID]
 	}
 	return allowed, nil
 }

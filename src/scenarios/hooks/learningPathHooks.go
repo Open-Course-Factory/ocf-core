@@ -19,6 +19,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// learningPathSyncPriority runs the sync hook last of a path's Before-update
+// hooks (lowest first): it commits the edit itself, so every check of the
+// edit (the rule hook at 10, learning_path_save at 20) must have passed, and
+// no hook after it may refuse what it already saved. A new Before-update hook
+// on LearningPath goes below it. TestLearningPathHooks_TheSyncRunsLastOfTheBeforeUpdateHooks pins it.
+const learningPathSyncPriority = 30
+
 // NewLearningPathHooks guard writes to the learning paths. Who writes them is
 // the registration's access.
 func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
@@ -28,8 +35,7 @@ func NewLearningPathHooks(db *gorm.DB) []hooks.Hook {
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate},
 		}},
 		&learningPathClassesSyncHook{db: db, BaseHook: hooks.BaseHook{
-			// After learning_path_save (20), which checks the edit.
-			Name: "learning_path_classes_sync", EntityName: "LearningPath", Enabled: true, Priority: 30,
+			Name: "learning_path_classes_sync", EntityName: "LearningPath", Enabled: true, Priority: learningPathSyncPriority,
 			HookTypes: []hooks.HookType{hooks.BeforeUpdate},
 		}},
 		&learningPathAuditHook{db: db, BaseHook: hooks.BaseHook{

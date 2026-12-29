@@ -134,20 +134,39 @@ func LabsFrom(db *gorm.DB, source LabSource) *gorm.DB {
 	return live.Where("scenarios.organization_id = ? OR scenarios.id IN (?)", source.OrganizationID, public)
 }
 
-// ClassesRunningPaths is the one owner of "this class runs this path": the
-// query, on scenario_assignments joined to live class_groups, of the
-// assignments of one of pathIDs the path did not remove (RemovedFromPath).
-// A lab its trainer switched off still belongs to the path there.
-func ClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
+// PathAssignmentsInClasses is the base query of a path's class assignments:
+// on scenario_assignments joined to live class_groups, the assignments of
+// one of pathIDs, those the path removed (RemovedFromPath) included. The sync
+// finds a path's classes by any of them, so a path emptied and refilled gives
+// its classes their labs back.
+func PathAssignmentsInClasses(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
 	return db.Model(&ScenarioAssignment{}).
 		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
-		Where("scenario_assignments.learning_path_id IN ? AND scenario_assignments.removed_from_path = ?", pathIDs, false)
+		Where("scenario_assignments.learning_path_id IN ?", pathIDs)
+}
+
+// StillOnPath keeps, on PathAssignmentsInClasses, the assignments the path did
+// not remove: what "this class runs this path" means. A lab its trainer
+// switched off still belongs to the path there.
+func StillOnPath(q *gorm.DB) *gorm.DB {
+	return q.Where("scenario_assignments.removed_from_path = ?", false)
+}
+
+// ClassesRunningPaths is the one owner of "this class runs this path":
+// PathAssignmentsInClasses, StillOnPath.
+func ClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
+	return PathAssignmentsInClasses(db, pathIDs).Scopes(StillOnPath)
 }
 
 // OpenClassesRunningPaths is ClassesRunningPaths for the open classes
-// (entityManagementModels.NotArchived): those a path's edit reaches.
+// (entityManagementModels.NotArchived): those a path's output lists.
 func OpenClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
-	return ClassesRunningPaths(db, pathIDs).Scopes(entityManagementModels.NotArchived("class_groups"))
+	return ClassesRunningPaths(db, pathIDs).Scopes(OpenClasses)
+}
+
+// OpenClasses keeps, on a query joined to class_groups, the open classes.
+func OpenClasses(q *gorm.DB) *gorm.DB {
+	return q.Scopes(entityManagementModels.NotArchived("class_groups"))
 }
 
 // LabsRunInClasses are the labs of the path the classes still run: a live

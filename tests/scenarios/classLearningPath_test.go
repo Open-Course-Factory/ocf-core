@@ -78,6 +78,7 @@ func classPathRouter(t *testing.T, db *gorm.DB, userID string) *gin.Engine {
 	api.DELETE("/teacher/groups/:groupId/learning-paths/:pathId", ctrl.DetachLearningPath)
 	api.PATCH("/scenario-assignments/:id", entityManagementController.NewGenericController(db, nil).EditEntity)
 	api.GET("/scenario-assignments", entityManagementController.NewGenericController(db, nil).GetEntities)
+	api.POST("/scenario-assignments", entityManagementController.NewGenericController(db, nil).AddEntity)
 	return r
 }
 
@@ -687,4 +688,138 @@ func TestClassPath_AnEditNeverAssignsAnotherOrganizationsLab(t *testing.T) {
 
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	assert.NotContains(t, f.classAssignments(t), theirs.ID, "another organization's lab stays out of the class")
+}
+
+// A path emptied and then given its labs back gives its classes the labs
+// back: the sync finds a path's classes by any assignment of it.
+func TestClassPath_APathEmptiedThenRefilledGivesItsClassesTheLabsBack(t *testing.T) {
+	f := newClassPathFixture(t)
+	putPathOnClass(t, f.db, f.class, f.path)
+	editor := learningPathRouter(t, f.db, "school-teacher", asMember)
+	at := "/learning-paths/" + f.path.ID.String()
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, editor, http.MethodPatch, at, map[string]any{"scenario_ids": []uuid.UUID{}}).Code)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, editor, http.MethodPatch, at,
+		map[string]any{"scenario_ids": []uuid.UUID{f.first.ID, f.last.ID}}).Code)
+
+	back := f.classAssignments(t)[f.first.ID]
+	assert.True(t, back.IsActive)
+	assert.False(t, back.RemovedFromPath)
+}
+
+// An archived lab is still the path's: a rename switches nothing off, not
+// even when every lab of the path is archived.
+func TestClassPath_ARenameLeavesArchivedLabsOn(t *testing.T) {
+	for _, archiveAll := range []bool{false, true} {
+		f := newClassPathFixture(t)
+		putPathOnClass(t, f.db, f.class, f.path)
+		archived := []uuid.UUID{f.last.ID}
+		if archiveAll {
+			archived = append(archived, f.first.ID)
+		}
+		require.NoError(t, f.db.Model(&models.Scenario{}).Where("id IN ?", archived).Update("archived_at", time.Now()).Error)
+
+		w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch,
+			"/learning-paths/"+f.path.ID.String(), map[string]any{"title": "Renamed"})
+
+		require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+		kept := f.classAssignments(t)[f.last.ID]
+		assert.True(t, kept.IsActive, "all archived: %v", archiveAll)
+		assert.False(t, kept.RemovedFromPath, "all archived: %v", archiveAll)
+	}
+}
+
+// Only a deleted assignment of the path blocks the lab: a standalone one the
+// trainer deleted long before does not keep a lab the path gains out.
+func TestClassPath_AnOldDeletedAssignmentDoesNotKeepOutALabThePathGains(t *testing.T) {
+	f := newClassPathFixture(t)
+	putPathOnClass(t, f.db, f.class, f.path)
+	extra := createTestScenarioForOrg(t, f.db, f.school, "extra-lab")
+	old := createScenarioAssignment(t, f.db, extra.ID, &f.class, nil, "group")
+	require.NoError(t, f.db.Delete(old).Error)
+
+	w := callTemplates(t, learningPathRouter(t, f.db, "school-teacher", asMember), http.MethodPatch,
+		"/learning-paths/"+f.path.ID.String(), map[string]any{"scenario_ids": []uuid.UUID{f.first.ID, f.last.ID, extra.ID}})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	assert.Contains(t, f.classAssignments(t), extra.ID)
+}
+
+// A lab another path of the class removed is free: moved from one path to
+// another, it joins the new one, switched on.
+func TestClassPath_ALabMovesFromOnePathToAnotherInTheClass(t *testing.T) {
+	f := newClassPathFixture(t)
+	moved := createTestScenarioForOrg(t, f.db, f.school, "moved-lab")
+	q := seedLearningPath(t, f.db, models.LearningPath{Title: "Q", OrganizationID: &f.school, CreatedByID: "school-teacher",
+		ScenarioIDs: []uuid.UUID{moved.ID}})
+	putPathOnClass(t, f.db, f.class, f.path)
+	putPathOnClass(t, f.db, f.class, q)
+	editor := learningPathRouter(t, f.db, "school-teacher", asMember)
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, editor, http.MethodPatch, "/learning-paths/"+q.ID.String(),
+		map[string]any{"scenario_ids": []uuid.UUID{}}).Code)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, editor, http.MethodPatch, "/learning-paths/"+f.path.ID.String(),
+		map[string]any{"scenario_ids": []uuid.UUID{f.first.ID, f.last.ID, moved.ID}}).Code)
+
+	a := f.classAssignments(t)[moved.ID]
+	require.NotNil(t, a.LearningPathID)
+	assert.Equal(t, f.path.ID, *a.LearningPathID)
+	assert.True(t, a.IsActive)
+	assert.False(t, a.RemovedFromPath)
+}
+
+// A class of no organization takes its owner's personal organization's labs
+// from its path's edits: the organization its paths belong to
+// (ClassPathOrganization).
+func TestClassPath_AnEditAssignsAClassOfNoOrganizationItsOwnersLabs(t *testing.T) {
+	db := freshTestDB(t)
+	personal := createPersonalOrgOf(t, db, "solo-trainer")
+	class := createClassGroup(t, db, "solo-class", "solo-trainer", nil)
+	fileUnderCourse(t, db, class.ID, publicLab(t, db, "solo-lab"), "Linux", "solo-trainer", time.Now())
+	require.NoError(t, services.MigrateCourseNamesToPaths(db))
+	path := pathsOf(t, db)[0]
+	owned := createTestScenarioForOrg(t, db, personal, "personal-lab")
+
+	w := callTemplates(t, learningPathRouter(t, db, "platform-admin", asAdministrator), http.MethodPatch,
+		"/learning-paths/"+path.ID.String(), map[string]any{"scenario_ids": append(path.ScenarioIDs, owned.ID)})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	var count int64
+	require.NoError(t, db.Model(&models.ScenarioAssignment{}).Where("group_id = ? AND scenario_id = ?", class.ID, owned.ID).Count(&count).Error)
+	assert.EqualValues(t, 1, count)
+}
+
+// Assigning a path is the trainer's say: it assigns every lab of the path,
+// one they deleted before included, even after taking the path off.
+func TestClassPath_ReassigningAPathBringsBackALabTheTrainerDeleted(t *testing.T) {
+	f := newClassPathFixture(t)
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+	require.NoError(t, f.db.Where("group_id = ? AND scenario_id = ?", f.class, f.first.ID).Delete(&models.ScenarioAssignment{}).Error)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
+
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+
+	back, assigned := f.classAssignments(t)[f.first.ID]
+	require.True(t, assigned, "the deleted lab is assigned again")
+	require.NotNil(t, back.LearningPathID)
+	assert.Equal(t, f.path.ID, *back.LearningPathID)
+}
+
+// One rule says which labs a class of no organization may run: its owner's
+// personal organization's (ClassPathOrganization). The lab a path's edit
+// gives such a class is one its owner may also assign to it by hand.
+func TestClassPath_AClassOfNoOrganizationTakesItsOwnersLabsByHandToo(t *testing.T) {
+	db := freshTestDB(t)
+	personal := createPersonalOrgOf(t, db, "solo-trainer")
+	class := createClassGroup(t, db, "solo-class", "solo-trainer", nil)
+	addGroupMember(t, db, class.ID, "solo-trainer", "manager")
+	owned := createTestScenarioForOrg(t, db, personal, "personal-lab")
+	require.NoError(t, db.Model(owned).Update("created_by_id", "solo-trainer").Error)
+	r := classPathRouter(t, db, "solo-trainer")
+
+	w := callTemplates(t, r, http.MethodPost, "/scenario-assignments",
+		map[string]any{"scenario_id": owned.ID, "group_id": class.ID, "scope": "group", "is_active": true})
+
+	assert.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 }

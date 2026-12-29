@@ -383,19 +383,23 @@ func teachingOrganizationQueries(db *gorm.DB, userID string) (ranked, managed *g
 }
 
 // refuseCrossOrgAssignment: an org scenario is assignable only to that org's
-// classes (or to the org itself). Platform scenarios go anywhere. Applies to
-// admins too — there is no legitimate cross-org assignment.
+// classes (or to the org itself); a class of no organization takes its
+// owner's personal organization's (scenarioServices.ClassPathOrganization).
+// Platform scenarios go anywhere. Applies to admins too — there is no
+// legitimate cross-org assignment.
 func refuseCrossOrgAssignment(db *gorm.DB, scenario *models.Scenario, assignment *models.ScenarioAssignment) error {
 	if scenario.OrganizationID == nil {
 		return nil
 	}
 	targetOrg := assignment.OrganizationID
 	if assignment.GroupID != nil {
-		var group groupModels.ClassGroup
-		if err := db.Select("organization_id").First(&group, "id = ?", *assignment.GroupID).Error; err != nil {
+		// The organization a class's labs and paths belong to: its own, or its
+		// owner's personal one for a class of none, as the path sync reads it.
+		classOrg, err := scenarioServices.ClassPathOrganization(db, *assignment.GroupID)
+		if err != nil {
 			return fmt.Errorf("load group: %w", err)
 		}
-		targetOrg = group.OrganizationID
+		targetOrg = classOrg
 	}
 	if !models.LabMayGoToOrganization(scenario, targetOrg) {
 		return utils.PermissionDeniedError("assign outside its organisation", "scenario")
