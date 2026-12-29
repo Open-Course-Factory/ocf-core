@@ -339,7 +339,6 @@ casbin user /api/v1/group-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/group-members/:id (GET|POST|PATCH|DELETE)
 hook after_create group_member_auto_license
 hook after_create group_member_permission
-hook before_create group_archived_GroupMember
 hook before_create group_member_validation
 hook before_delete group_member_cleanup
 hook before_update group_member_role_change

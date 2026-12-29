@@ -451,18 +451,18 @@ anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol an École member in classGone, of a deleted organization (POST /group-members)
 platform-admin          409  not enrolled  | ENT012: The entity's current state forbids this operation
-org-owner               409  not enrolled  | ENT012: The entity's current state forbids this operation
-org-manager             409  not enrolled  | ENT012: The entity's current state forbids this operation
-org-teacher             409  not enrolled  | ENT012: The entity's current state forbids this operation
-org-learner             409  not enrolled  | ENT012: The entity's current state forbids this operation
-class-creator           409  not enrolled  | ENT012: The entity's current state forbids this operation
-class-co-manager        409  not enrolled  | ENT012: The entity's current state forbids this operation
-class-learner           409  not enrolled  | ENT012: The entity's current state forbids this operation
-removed-class-manager   409  not enrolled  | ENT012: The entity's current state forbids this operation
-parent-class-manager    409  not enrolled  | ENT012: The entity's current state forbids this operation
-offboarded-org-manager  409  not enrolled  | ENT012: The entity's current state forbids this operation
-csv-imported-learner    409  not enrolled  | ENT012: The entity's current state forbids this operation
-outsider                409  not enrolled  | ENT012: The entity's current state forbids this operation
+org-owner               403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-manager             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-co-manager        403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol class-learner in classA again (POST /group-members)

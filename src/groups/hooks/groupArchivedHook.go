@@ -12,15 +12,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// GroupArchivedHook refuses the writes that would give an archived class a
-// future: enrolling a member (GroupMember.BeforeCreate) and assigning a
-// scenario (ScenarioAssignment.BeforeCreate). Both refusals live here, on the
-// class side, because the rule is the class's — "archived grants nothing" —
-// not the assignment's. Bulk start applies the same rule in
-// TeacherDashboardService.BulkStartScenario, which has no hook point.
-//
-// One hook type, registered once per guarded entity: what differs is only how
-// the target class is read off the entity being created.
+// GroupArchivedHook refuses assigning a scenario to an archived class
+// (ScenarioAssignment.BeforeCreate). The refusal lives here, on the class
+// side, because the rule is the class's — "archived grants nothing" — not the
+// assignment's. Enrolling a member applies the same rule in
+// group_member_validation, after its authorization (#722); bulk start applies
+// it in TeacherDashboardService.BulkStartScenario, which has no hook point.
 type GroupArchivedHook struct {
 	db         *gorm.DB
 	entityName string
@@ -67,8 +64,6 @@ func (h *GroupArchivedHook) Execute(ctx *hooks.HookContext) error {
 // no class (an organization-scoped assignment) and there is nothing to refuse.
 func targetClassOf(entity any) (*uuid.UUID, error) {
 	switch e := entity.(type) {
-	case *models.GroupMember:
-		return &e.GroupID, nil
 	case *scenarioModels.ScenarioAssignment:
 		return e.GroupID, nil
 	default:

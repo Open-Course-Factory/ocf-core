@@ -181,6 +181,10 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return fmt.Errorf("group not found")
 	}
 
+	if group.IsArchived() {
+		// Structured so the generic create route answers 409, not a hook 500.
+		return entityErrors.NewStateConflictError("ClassGroup", models.ErrClassArchived)
+	}
 	if group.IsExpired() {
 		return entityErrors.NewConflictError("group has expired")
 	}
