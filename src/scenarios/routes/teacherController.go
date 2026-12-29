@@ -693,6 +693,7 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 	}
 
 	var result *services.BulkStartResult
+	candidates := []string{req.UserID}
 	if req.UserID == "" {
 		result, err = tc.dashboardService.BulkStartScenario(groupID, scenarioID, provisioning, req.SessionDurationMinutes, trainerID)
 	} else {
@@ -720,6 +721,12 @@ func (tc *TeacherController) BulkStartScenario(c *gin.Context) {
 		return
 	}
 
+	if req.UserID == "" {
+		if candidates, err = services.ClassLearnerIDs(tc.db, groupID); err != nil {
+			slog.Error("failed to read a class's learners for the path audit", "group_id", groupID, "err", err)
+		}
+	}
+	auditStartPastPathLock(tc.db, trainerID, groupID, scenarioID, result.LearnersReached(candidates))
 	c.JSON(http.StatusOK, result)
 }
 

@@ -785,6 +785,79 @@ func (sc *scenarioManagementController) orgScenarioIf(ctx *gin.Context, orgID, s
 	return scenario, true
 }
 
+// OrgLearningPathLabs godoc
+// @Summary List the labs a trainer may put on a learning path
+// @Description The labs the caller may put on a path of the organization (scenarioHooks.AssignablePathLabs): its own live labs and the public catalogue, those the caller may assign. Saving a path checks the same list. For those who may create the organization's paths: who teach there with a plan that runs classrooms.
+// @Tags learning-paths
+// @Produce json
+// @Param id path string true "Organization ID"
+// @Success 200 {array} dto.LearningPathLabOutput
+// @Failure 400 {object} errors.APIError
+// @Failure 403 {object} errors.APIError
+// @Router /organizations/{id}/learning-path-labs [get]
+// @Security BearerAuth
+func (sc *scenarioManagementController) OrgLearningPathLabs(ctx *gin.Context) {
+	orgID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		errors.Respond(ctx, http.StatusBadRequest, "Invalid organization ID")
+		return
+	}
+	if !sc.mayWritePathsIn(ctx, orgID) {
+		return
+	}
+	sc.respondPathLabs(ctx, models.LabSource{OrganizationID: orgID})
+}
+
+// mayWritePathsIn applies CanWriteLearningPathsIn, the rule creating a path
+// checks, to the caller, platform admins excepted. It answers the request
+// itself when it returns false.
+func (sc *scenarioManagementController) mayWritePathsIn(ctx *gin.Context, orgID uuid.UUID) bool {
+	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
+		return true
+	}
+	writes, err := scenarioHooks.CanWriteLearningPathsIn(sc.db, ctx.GetString("userId"), orgID)
+	if err != nil {
+		slog.Error("failed to check whether the caller writes the organization's learning paths", "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check whether you may write this organization's learning paths")
+		return false
+	}
+	if !writes {
+		errors.Respond(ctx, http.StatusForbidden, "You may not write this organization's learning paths")
+		return false
+	}
+	return true
+}
+
+// PlatformLearningPathLabs godoc
+// @Summary List the labs an administrator may put on a public learning path
+// @Description The public catalogue's live labs (scenarioHooks.AssignablePathLabs), which saving a public path checks. Administrators only.
+// @Tags learning-paths
+// @Produce json
+// @Success 200 {array} dto.LearningPathLabOutput
+// @Failure 403 {object} errors.APIError
+// @Router /learning-path-labs [get]
+// @Security BearerAuth
+func (sc *scenarioManagementController) PlatformLearningPathLabs(ctx *gin.Context) {
+	sc.respondPathLabs(ctx, models.LabSource{Public: true})
+}
+
+// respondPathLabs answers the labs the caller may put on a path drawing from
+// source, as both pickers list them.
+func (sc *scenarioManagementController) respondPathLabs(ctx *gin.Context, source models.LabSource) {
+	editor := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
+	labs, err := scenarioHooks.AssignablePathLabs(sc.db, editor, source)
+	if err != nil {
+		slog.Error("failed to list the labs a path may hold", "err", err)
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to list labs")
+		return
+	}
+	out := make([]dto.LearningPathLabOutput, len(labs))
+	for i, lab := range labs {
+		out[i] = dto.LearningPathLabOutput{ID: lab.ID, Title: lab.Title, IsPublic: lab.IsPublic}
+	}
+	ctx.JSON(http.StatusOK, out)
+}
+
 // mayTeachInOrg applies CanTeachInOrg to the caller, platform admins excepted.
 // It gates the copy route rather than an OrgRole rank, which would miss a
 // plain member who manages one of the organisation's classes; CanSeeScenario
@@ -797,7 +870,7 @@ func (sc *scenarioManagementController) mayTeachInOrg(ctx *gin.Context, orgID uu
 	teaches, err := scenarioHooks.CanTeachInOrg(sc.db, orgID, ctx.GetString("userId"))
 	if err != nil {
 		slog.Error("failed to check whether the caller teaches in the organization", "err", err)
-		errors.Respond(ctx, http.StatusInternalServerError, "Failed to duplicate scenario")
+		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check whether you teach in this organization")
 		return false
 	}
 	if !teaches {

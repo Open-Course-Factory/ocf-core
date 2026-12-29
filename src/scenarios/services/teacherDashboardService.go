@@ -396,6 +396,28 @@ type BulkStartResult struct {
 	Errors       []BulkStartError `json:"errors,omitempty"`
 }
 
+// LearnersReached are those of candidates the start reached: not skipped, not
+// left without a key, not failed.
+func (r *BulkStartResult) LearnersReached(candidates []string) []string {
+	missed := map[string]bool{}
+	for _, s := range r.SkippedUsers {
+		missed[s.UserID] = true
+	}
+	for _, k := range r.NoKeyUsers {
+		missed[k.UserID] = true
+	}
+	for _, e := range r.Errors {
+		missed[e.UserID] = true
+	}
+	var reached []string
+	for _, learner := range candidates {
+		if !missed[learner] {
+			reached = append(reached, learner)
+		}
+	}
+	return reached
+}
+
 // SkippedLearner is a learner a class-wide action deliberately left alone.
 type SkippedLearner struct {
 	UserID string `json:"user_id"`

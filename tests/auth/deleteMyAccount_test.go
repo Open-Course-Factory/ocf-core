@@ -125,7 +125,7 @@ func setupDeleteMyAccountDB(t *testing.T) *gorm.DB {
 		&scenarioModels.ScenarioStepProgress{},
 		&scenarioModels.ScenarioFlag{},
 		&scenarioModels.ScenarioAssignment{},
-		&scenarioModels.LearningPathFollow{},
+		&scenarioModels.LearningPathFollow{}, &scenarioModels.LearningPath{},
 		&organizationModels.Organization{},
 		&organizationModels.OrganizationMember{},
 		&groupModels.ClassGroup{},
@@ -556,6 +556,32 @@ func TestDeleteMyAccount_AnonymizesMachineTemplateAuthorship(t *testing.T) {
 	var reloadedRetired scenarioModels.MachineTemplate
 	require.NoError(t, db.Unscoped().First(&reloadedRetired, "id = ?", retired.ID).Error)
 	assert.Equal(t, "", reloadedRetired.CreatedByID, "a soft-deleted template still holds the id until erased")
+}
+
+// A learning path the user wrote survives for its organization, without their
+// id, even a deleted one.
+func TestDeleteMyAccount_AnonymizesLearningPathAuthorship(t *testing.T) {
+	db := setupDeleteMyAccountDB(t)
+	userID := newUserID()
+	labs := []uuid.UUID{uuid.New()}
+	path := scenarioModels.LearningPath{Title: "Networking", CreatedByID: userID, ScenarioIDs: labs, SharedInOrg: true}
+	require.NoError(t, db.Create(&path).Error)
+	retired := scenarioModels.LearningPath{Title: "Retired", CreatedByID: userID}
+	require.NoError(t, db.Create(&retired).Error)
+	require.NoError(t, db.Delete(&retired).Error)
+
+	casdoorMock, helperMock, _ := happyMocks(userID)
+	require.NoError(t, composedUserDeletionService(db, casdoorMock, helperMock).DeleteMyAccount(userID))
+
+	var reloaded scenarioModels.LearningPath
+	require.NoError(t, db.First(&reloaded, "id = ?", path.ID).Error)
+	assert.Equal(t, "", reloaded.CreatedByID, "LearningPath.CreatedByID must be emptied")
+	assert.Equal(t, "Networking", reloaded.Title)
+	assert.Equal(t, labs, reloaded.ScenarioIDs)
+	assert.True(t, reloaded.SharedInOrg)
+	var reloadedRetired scenarioModels.LearningPath
+	require.NoError(t, db.Unscoped().First(&reloadedRetired, "id = ?", retired.ID).Error)
+	assert.Equal(t, "", reloadedRetired.CreatedByID, "a deleted path still holds the id until erased")
 }
 
 // Test 8: owning a non-personal org blocks deletion (409 at handler level).

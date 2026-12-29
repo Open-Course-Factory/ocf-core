@@ -16,6 +16,7 @@ import (
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/dto"
 	scenarioRegistration "soli/formations/src/scenarios/entityRegistration"
+	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
 	"soli/formations/src/scenarios/services"
 
@@ -47,6 +48,12 @@ func (sc *scenarioLaunchController) ClassLaunchCheck(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the class"})
 		return
 	}
+	locks, err := scenarioHooks.ClassPathLocks(sc.db, class.ID, lab.ID, learners)
+	if err != nil {
+		slog.Error("failed to read who a class's path holds", "group_id", class.ID, "err", err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the class"})
+		return
+	}
 	orgID := services.ClassRunOrganization(class.OrganizationID, lab)
 	checks := make([]dto.LaunchCheckOutput, 0, len(learners))
 	for _, learner := range learners {
@@ -60,6 +67,7 @@ func (sc *scenarioLaunchController) ClassLaunchCheck(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check the launch"})
 			return
 		}
+		check.PathLock = pathLockOutput(locks[learner])
 		checks = append(checks, check)
 	}
 	ctx.JSON(http.StatusOK, checks)
@@ -246,7 +254,7 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 		return launchOutcome{status: models.LabPreparationFailed, reason: "scenario_gone"}
 	}
 	plan := sc.learnerPlan(p.UserID, p.OrganizationID)
-	req := launchRequest{UserID: p.UserID, Scenario: &lab, OrgID: p.OrganizationID, Plan: plan, Horizon: launchNow}
+	req := launchRequest{UserID: p.UserID, Scenario: &lab, OrgID: p.OrganizationID, Plan: plan, Horizon: launchNow, ByTrainer: true}
 	placement, refusal, err := sc.judgeLaunch(req)
 	if err == nil && refusal == nil {
 		if !placement.Provisioning.Capabilities().StartsAhead {
@@ -269,6 +277,7 @@ func (sc *scenarioLaunchController) launchPreparation(p models.LabPreparation) l
 	if outcome.sessionID != nil {
 		sc.db.Model(&models.ScenarioSession{}).Where("id = ?", *outcome.sessionID).
 			Updates(map[string]any{"trainer_id": p.RequestedBy, "clock_starts_on_open": true})
+		auditStartPastPathLock(sc.db, p.RequestedBy, p.GroupID, p.ScenarioID, []string{p.UserID})
 	}
 	return outcome
 }
@@ -301,6 +310,10 @@ func preparationRefused(refusal *launchRefusal) launchOutcome {
 	return launchOutcome{status: models.LabPreparationRefused, reason: refusal.Reason, message: refusal.Message}
 }
 
+// launchedByTrainerKey marks, on the context launchAsLearner builds, a launch a
+// trainer made for the learner: a client's request can never set it.
+const launchedByTrainerKey = "launched_by_trainer"
+
 // launchAsLearner runs the learner's own launch (LaunchScenario) for a
 // preparation, as the plan chain would hand it the learner's request, and
 // reads its answer. Going through the handler, rather than a copy of what it
@@ -317,6 +330,7 @@ func launchAsLearner(launch gin.HandlerFunc, p models.LabPreparation, plan *paym
 		ctx.Set("org_context_id", p.OrganizationID.String())
 	}
 	ctx.Set("effective_plan_result", plan)
+	ctx.Set(launchedByTrainerKey, true)
 	launch(ctx)
 	return launchAnswerOutcome(answer)
 }
@@ -342,4 +356,13 @@ func launchAnswerOutcome(answer *httptest.ResponseRecorder) launchOutcome {
 	_ = json.Unmarshal(answer.Body.Bytes(), &refused)
 	return launchOutcome{status: models.LabPreparationFailed, reason: cmp.Or(refused.Reason, "start_failed"),
 		message: cmp.Or(refused.ErrorMessage, refused.Error)}
+}
+
+// auditStartPastPathLock audits a trainer's start of the lab in the class for
+// the learners it reached that its path still holds. A failure is logged: the
+// runs are started already.
+func auditStartPastPathLock(db *gorm.DB, trainerID string, classID, scenarioID uuid.UUID, reached []string) {
+	if err := scenarioHooks.AuditTrainerStartPastPathLock(db, trainerID, classID, scenarioID, reached); err != nil {
+		slog.Error("failed to audit a start past a learning path's order", "group_id", classID, "err", err)
+	}
 }

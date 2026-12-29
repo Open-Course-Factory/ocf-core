@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	auditModels "soli/formations/src/audit/models"
 	paymentModels "soli/formations/src/payment/models"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
@@ -143,6 +144,7 @@ func TestLaunch_LockedPathRefusesTheNextLabUntilThePreviousIsCompleted(t *testin
 	var refusal map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
 	assert.Equal(t, "path_locked", refusal["reason"])
+	assert.Equal(t, "follow", refusal["source"])
 	assert.Equal(t, first.ID.String(), refusal["previous_scenario_id"])
 	assert.Equal(t, path.ID.String(), refusal["learning_path_id"])
 	assert.Equal(t, `This lab opens once you have finished the lab "first-steps", the one before it in your learning path. `+
@@ -187,4 +189,190 @@ func TestPathLock_AnOpenClassAssignmentWinsOverTheFollow(t *testing.T) {
 
 	require.NoError(t, f.db.Model(assignment).Update("deadline", time.Now().Add(-time.Hour)).Error)
 	assert.NotNil(t, f.lockOn(t, f.second), "a closed assignment opens nothing")
+}
+
+// putPathOnClass assigns each lab of the path to the class, in the path.
+func putPathOnClass(t *testing.T, db *gorm.DB, class uuid.UUID, path models.LearningPath) {
+	t.Helper()
+	for _, lab := range path.ScenarioIDs {
+		a := createScenarioAssignment(t, db, lab, &class, nil, "group")
+		require.NoError(t, db.Model(a).Update("learning_path_id", path.ID).Error)
+	}
+}
+
+// A class's locked path holds its learners, who follow nothing and cannot
+// read the path: lab 2 waits for their completed run of lab 1. The class's
+// assignment exempts from follow locks only, never from its own path's.
+func TestPathLock_AClassesLockedPathHoldsItsLearners(t *testing.T) {
+	f := newClassPathFixture(t)
+	require.NoError(t, f.db.Model(&f.path).Update("locked_order", true).Error)
+	f.path.LockedOrder = true
+	putPathOnClass(t, f.db, f.class, f.path)
+	lockOn := func(lab models.Scenario) *scenarioHooks.PathLock {
+		lock, err := scenarioHooks.PathLockOf(f.db, "school-learner", asMember, lab.ID)
+		require.NoError(t, err)
+		return lock
+	}
+
+	assert.Nil(t, lockOn(f.first))
+	lock := lockOn(f.last)
+	require.NotNil(t, lock)
+	assert.Equal(t, f.path.ID, lock.PathID)
+	assert.Equal(t, f.first.ID, lock.PreviousLab.ID)
+
+	seedRunOfLab(t, f.db, f.first.ID, "school-learner", "completed", false)
+	assert.Nil(t, lockOn(f.last))
+}
+
+// The class's launch check says, learner by learner, who the class's locked
+// path still holds and behind which lab; a trainer's start ignores the order
+// (decision 5), so it neither refuses them nor masks another refusal.
+func TestClassLaunchCheck_SaysWhoTheClassPathStillHolds(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	ahead := f.addLearner(t)
+	first := createTestScenarioForOrg(t, f.db, f.orgID, "first-of-path")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
+		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	assignFirstOfPath(t, f.db, first.ID, f.groupID, path.ID)
+	seedRunOfLab(t, f.db, first.ID, ahead, "completed", false)
+
+	code, body := f.call(t, http.MethodGet, "launch-check", f.trainer)
+
+	require.Equal(t, http.StatusOK, code, string(body))
+	var checks []map[string]any
+	require.NoError(t, json.Unmarshal(body, &checks))
+	byLearner := map[string]map[string]any{}
+	for _, check := range checks {
+		byLearner[check["user_id"].(string)] = check
+	}
+	held := byLearner[f.learner]
+	assert.Equal(t, true, held["fits_now"], "the trainer's start ignores the order")
+	require.NotNil(t, held["path_lock"], held)
+	lock := held["path_lock"].(map[string]any)
+	assert.Equal(t, path.ID.String(), lock["learning_path_id"])
+	assert.Equal(t, first.ID.String(), lock["previous_scenario_id"])
+	assert.Equal(t, first.Title, lock["previous_scenario_title"])
+	assert.Nil(t, byLearner[ahead]["path_lock"], "a learner who completed lab 1 is not held")
+}
+
+// A learner held by their class's path is told which lab comes first, not to
+// stop following: they cannot unfollow a class's path.
+func TestLaunch_AClassPathsRefusalSaysItIsTheClasss(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	first := createTestScenarioForOrg(t, f.db, f.orgID, "first-of-path")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
+		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	assignFirstOfPath(t, f.db, first.ID, f.groupID, path.ID)
+
+	w := f.launch(t)
+
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	var refusal map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &refusal))
+	assert.Equal(t, "path_locked", refusal["reason"])
+	assert.Equal(t, "class", refusal["source"])
+	assert.Contains(t, refusal["error_message"], first.Title)
+	assert.NotContains(t, refusal["error_message"], "stop following")
+}
+
+// A trainer preparing a lab for the class ignores the class path's order
+// (decision 5): the learner it still holds gets their run all the same, and
+// the start past the lock leaves one audit row about them, the learner as its
+// target so erasing them clears it. A learner the start did not reach has
+// none.
+func TestPrepareClassLab_StartsPastTheClassPathsLockAndAuditsIt(t *testing.T) {
+	f := newClassPrepareFixture(t)
+	held := f.addLearnerWithID(t, uuid.NewString())
+	unplanned := f.addLearnerWithID(t, uuid.NewString())
+	require.NoError(t, f.db.Where("user_id = ?", unplanned).Delete(&paymentModels.UserSubscription{}).Error)
+	first := createTestScenarioForOrg(t, f.db, f.orgID, "first-of-path")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
+		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	assignFirstOfPath(t, f.db, first.ID, f.groupID, path.ID)
+
+	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
+
+	require.Equal(t, http.StatusAccepted, code, string(body))
+	f.waitForTheQueue(t)
+	assert.Equal(t, models.LabPreparationReady, f.preparations(t)[held].Status, "the trainer's start ignores the order")
+	var rows []auditModels.AuditLog
+	require.NoError(t, f.db.Where("event_type = ?", auditModels.AuditEventLearningPathLockBypassed).Find(&rows).Error)
+	targets := map[string]auditModels.AuditLog{}
+	for _, row := range rows {
+		if row.TargetID != nil {
+			targets[row.TargetID.String()] = row
+		}
+	}
+	require.Contains(t, targets, held)
+	assert.NotContains(t, targets, unplanned, "a learner the start did not reach")
+	row := targets[held]
+	assert.Equal(t, "user", row.TargetType)
+	assert.NotContains(t, row.Metadata, held, "the learner is the target, never in the metadata")
+	details := pathAudit(t, row)
+	require.NotNil(t, details.LearningPathID)
+	assert.Equal(t, path.ID, *details.LearningPathID)
+	require.NotNil(t, details.ScenarioID)
+	assert.Equal(t, f.lab.ID, *details.ScenarioID)
+	assert.Equal(t, []uuid.UUID{f.groupID}, details.ClassIDs)
+}
+
+// Each card of the learner's labs says what the launch would: the lab a
+// locked path still holds them behind, and whether their class or a follow
+// holds them; nothing on a lab nothing holds.
+func TestCatalogue_EachCardSaysWhatHoldsTheLearner(t *testing.T) {
+	db := freshTestDB(t)
+	first, second := newLaunchableScenario(t, db, "class-first"), newLaunchableScenario(t, db, "class-second")
+	class := newGroupWithMember(t, db, "locked-class", "card-learner")
+	classPath := seedLearningPath(t, db, models.LearningPath{Title: "Class path", LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, second.ID}})
+	putPathOnClass(t, db, class.ID, classPath)
+	followedFirst, followedSecond := publicLab(t, db, "followed-first"), publicLab(t, db, "followed-second")
+	followed := seedLearningPath(t, db, models.LearningPath{Title: "Followed", IsPublic: true, LockedOrder: true,
+		ScenarioIDs: []uuid.UUID{followedFirst.ID, followedSecond.ID}})
+	subscribeToPathsPlan(t, db, "card-learner", true)
+	followPath(t, db, "card-learner", followed.ID)
+
+	cards := availableCards(t, db, "card-learner")
+
+	assert.NotContains(t, cards[first.ID.String()], "path_lock")
+	held := cards[second.ID.String()]["path_lock"].(map[string]any)
+	assert.Equal(t, classPath.ID.String(), held["learning_path_id"])
+	assert.Equal(t, first.ID.String(), held["previous_scenario_id"])
+	assert.Equal(t, first.Title, held["previous_scenario_title"])
+	assert.Equal(t, "class", held["source"])
+	byFollow := cards[followedSecond.ID.String()]["path_lock"].(map[string]any)
+	assert.Equal(t, "follow", byFollow["source"])
+	assert.Equal(t, followedFirst.ID.String(), byFollow["previous_scenario_id"])
+}
+
+// A lab the trainer switched off in the class no longer holds the next one:
+// lab 3 waits for lab 1, the nearest earlier lab the class still runs.
+func TestPathLock_ALabSwitchedOffInTheClassHoldsNothingBack(t *testing.T) {
+	f := newClassPathFixture(t)
+	third := *createTestScenarioForOrg(t, f.db, f.school, "school-lab-three")
+	f.path.ScenarioIDs = []uuid.UUID{f.first.ID, f.last.ID, third.ID}
+	f.path.LockedOrder = true
+	require.NoError(t, f.db.Save(&f.path).Error)
+	putPathOnClass(t, f.db, f.class, f.path)
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ? AND scenario_id = ?", f.class, f.last.ID).
+		Update("is_active", false).Error)
+
+	lock, err := scenarioHooks.PathLockOf(f.db, "school-learner", asMember, third.ID)
+	require.NoError(t, err)
+	require.NotNil(t, lock)
+	assert.Equal(t, f.first.ID, lock.PreviousLab.ID)
+	classLocks, err := scenarioHooks.ClassPathLocks(f.db, f.class, third.ID, []string{"school-learner"})
+	require.NoError(t, err)
+	require.Contains(t, classLocks, "school-learner")
+	assert.Equal(t, f.first.ID, classLocks["school-learner"].PreviousLab.ID, "the class's check says the same")
+}
+
+// assignFirstOfPath assigns the path's first lab to the class, in the path:
+// a lab of the path the class does not run orders nothing.
+func assignFirstOfPath(t *testing.T, db *gorm.DB, labID, classID, pathID uuid.UUID) {
+	t.Helper()
+	a := createScenarioAssignment(t, db, labID, &classID, nil, "group")
+	require.NoError(t, db.Model(a).Update("learning_path_id", pathID).Error)
 }

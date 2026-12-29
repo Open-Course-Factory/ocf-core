@@ -83,7 +83,9 @@ func (e *EntityError) Unwrap() error {
 	return e.Err
 }
 
-// WithDetails adds details to the error (chainable).
+// WithDetails adds details to the error (chainable). They reach the client
+// as they are (HandleEntityError's error.details): never put in them what the
+// caller may not see.
 func (e *EntityError) WithDetails(key string, value any) *EntityError {
 	if e.Details == nil {
 		e.Details = make(map[string]any)

@@ -216,6 +216,11 @@ func AutoMigrateAll(db *gorm.DB) {
 	migrate(db, &scenarioModels.ScenarioFlag{})
 	migrate(db, &scenarioModels.ScenarioAssignment{})
 	scenarioModels.DropAssignmentsOfDeletedScenarios(db)
+	// #713: each class course becomes a private learning path, once; after the
+	// learning_paths and scenario_assignments migrations above.
+	if err := scenarioServices.MigrateCourseNamesToPaths(db); err != nil {
+		log.Printf("[LEARNING-PATH-MIGRATION] class courses to paths: %v", err)
+	}
 	migrate(db, &scenarioModels.LabPreparation{})
 	migrate(db, &scenarioModels.ParticipationArchive{})
 	migrate(db, &scenarioModels.ScenarioInstanceType{})

@@ -264,6 +264,21 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 			Description: "Withhold a class's exam grades on a scenario from its learners again",
 		},
 		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/learning-paths", Method: "POST",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Assign a learning path to a class: each of its labs, with the path's dates (manager+)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/learning-paths/:pathId", Method: "PATCH",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Set a class's dates for one of its learning paths, on every lab of the path (manager+)",
+		},
+		access.RoutePermission{
+			Path: "/api/v1/teacher/groups/:groupId/learning-paths/:pathId", Method: "DELETE",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
+			Description: "Take a learning path off a class; its labs stay assigned on their own (manager+)",
+		},
+		access.RoutePermission{
 			Path: "/api/v1/teacher/groups/:groupId/scenarios/:scenarioId/step-gate", Method: "PUT",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.GroupRole, Param: "groupId", MinRole: "manager"},
 			Description: "Lock a class's runs of a scenario at a step, or release them (null)",
@@ -311,6 +326,18 @@ func RegisterScenarioPermissions(enforcer interfaces.EnforcerInterface) {
 		// teachers write the labs their classes run. Replacing and deleting one
 		// scenario stay with its author and the org's managers — the handlers
 		// check CanManageScenario (CanRunScenario for export).
+		access.RoutePermission{
+			Path: "/api/v1/learning-path-labs", Method: "GET",
+			Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly},
+			Description: "List the labs an administrator may put on a public learning path: the public catalogue (admin only)",
+		},
+		access.RoutePermission{
+			// The classroom rank is the role half of CanWriteLearningPathsIn,
+			// which the handler asks whole, as creating a path does.
+			Path: "/api/v1/organizations/:id/learning-path-labs", Method: "GET",
+			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: access.RoleMinimumForClassrooms},
+			Description: "List the labs the caller may put on a learning path of an organization (who may create its paths)",
+		},
 		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/scenarios", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: access.RoleMinimumForClassrooms},

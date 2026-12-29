@@ -25,6 +25,19 @@ type LaunchCheckOutput struct {
 	Needs *LaunchFootprint `json:"needs,omitempty"`
 	// Plan is the learner's plan there; absent without one.
 	Plan *LaunchCheckPlan `json:"plan,omitempty"`
+	// PathLock names the lab a locked learning path still holds the learner
+	// behind; absent when none does. A trainer's start ignores it.
+	PathLock *LaunchCheckPathLock `json:"path_lock,omitempty"`
+}
+
+// LaunchCheckPathLock is the path that holds a learner, and the lab they
+// have to complete first.
+type LaunchCheckPathLock struct {
+	LearningPathID        uuid.UUID `json:"learning_path_id"`
+	PreviousScenarioID    uuid.UUID `json:"previous_scenario_id"`
+	PreviousScenarioTitle string    `json:"previous_scenario_title"`
+	// Source is "class" for a class's path, "follow" for a path followed.
+	Source string `json:"source"`
 }
 
 // LaunchFootprint is what a run's machines reserve together.

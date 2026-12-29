@@ -259,6 +259,12 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 		slog.Warn("could not load exam attempts", "err", lockErr)
 	}
 
+	pathLocks, pathLockErr := scenarioHooks.PathLocksOf(sc.db, userID, ctx.GetStringSlice("userRoles"), scenarioIDs)
+	if pathLockErr != nil {
+		// Not fatal: the card only loses its lock, and the launch still refuses.
+		slog.Warn("could not read the learning paths holding the labs", "err", pathLockErr)
+	}
+
 	manageable, manageErr := sc.scenarioVerdicts(ctx, scenarios, scenarioHooks.CanManageScenarios)
 	if manageErr != nil {
 		// Not fatal: the card only loses its Edit offer, and every edit route
@@ -313,6 +319,7 @@ func (sc *scenarioLaunchController) GetAvailableScenarios(ctx *gin.Context) {
 			MachineCount:         s.MachineCount(),
 			StepCount:            stepCounts[s.ID],
 			Assignments:          cardAssignments[s.ID],
+			PathLock:             pathLockOutput(pathLocks[s.ID]),
 		}
 
 		// A scenario offered in more than one language says so here, so the card
@@ -680,6 +687,7 @@ func (sc *scenarioLaunchController) LaunchScenario(ctx *gin.Context) {
 		UserID: userID, Admin: access.IsAdmin(ctx.GetStringSlice("userRoles")), Scenario: &scenario,
 		OrgID: orgID, Plan: planResult, Backend: input.Backend,
 		LocalUnavailable: input.LocalMachineUnavailable, Horizon: launchNow,
+		ByTrainer: ctx.GetBool(launchedByTrainerKey),
 	})
 	if err != nil {
 		slog.Error("failed to judge a scenario launch", "userID", userID, "scenarioID", scenarioID, "err", err)
@@ -1150,9 +1158,20 @@ func (b *scenarioControllerBase) cardAssignments(userID string, orgID *uuid.UUID
 		classNames[class.ID] = class.DisplayName
 	}
 
+	var pathIDs []uuid.UUID
+	for _, row := range rows {
+		if row.LearningPathID != nil {
+			pathIDs = append(pathIDs, *row.LearningPathID)
+		}
+	}
+	places, err := services.LoadPathPlaces(b.db, pathIDs)
+	if err != nil {
+		return nil, err
+	}
 	byScenario := make(map[uuid.UUID][]dto.CardAssignment, len(rows))
 	for _, row := range rows {
-		card := dto.CardAssignment{GroupID: row.GroupID, CourseName: row.CourseName, Deadline: row.Deadline}
+		card := dto.CardAssignment{GroupID: row.GroupID, CourseName: row.CourseName, Deadline: row.Deadline,
+			PathPlace: places.Of(row.LearningPathID, row.ScenarioID)}
 		if row.GroupID != nil {
 			card.GroupName = classNames[*row.GroupID]
 		}

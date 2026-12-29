@@ -54,6 +54,9 @@ type launchRequest struct {
 	// LocalUnavailable: see dto.LaunchScenarioInput.LocalMachineUnavailable.
 	LocalUnavailable string
 	Horizon          launchHorizon
+	// ByTrainer: a trainer starts or checks the lab for the learner, so a
+	// learning path's order does not hold them (decision 5).
+	ByTrainer bool
 }
 
 // launchPlacement is where and how an accepted launch builds its run.
@@ -142,8 +145,10 @@ func (sc *scenarioLaunchController) learnerRefusal(req launchRequest) (*launchRe
 	if stderrors.Is(err, services.ErrExamAlreadySubmitted) {
 		return refuseWithBody(http.StatusConflict, services.ExamLockReason, examLockedBody()), nil
 	}
-	if err != nil || req.Horizon == launchMovingRun {
-		return nil, err // a run going on elsewhere was launched already
+	// A run going on elsewhere was launched already; a trainer's start
+	// ignores the order, which the launch check reports beside its verdict.
+	if err != nil || req.Horizon == launchMovingRun || req.ByTrainer {
+		return nil, err
 	}
 	return pathLockRefusal(sc.db, req)
 }
@@ -152,11 +157,15 @@ func (sc *scenarioLaunchController) learnerRefusal(req launchRequest) (*launchRe
 // closed until they complete the one before it (scenarioHooks.PathLockOf).
 const refusalPathLocked = "path_locked"
 
-// pathLockedMessage tells the learner the way out as well as the way on. Like
-// every launch refusal it is English: the front words it from the reason.
-func pathLockedMessage(previousLab string) string {
-	return `This lab opens once you have finished the lab "` + previousLab + `", the one before it in your learning path. ` +
-		`To do the labs in the order you choose, stop following this learning path.`
+// pathLockedMessage tells the learner the way on and, for a path they follow,
+// the way out: a class's path cannot be left. Like every launch refusal it is
+// English: the front words it from the reason and the source.
+func pathLockedMessage(lock *scenarioHooks.PathLock) string {
+	message := `This lab opens once you have finished the lab "` + lock.PreviousLab.Title + `", the one before it in your learning path.`
+	if lock.Source == scenarioHooks.PathLockFromFollow {
+		message += ` To do the labs in the order you choose, stop following this learning path.`
+	}
+	return message
 }
 
 // pathLockRefusal names the lab to complete first, so the page can link it.
@@ -171,7 +180,8 @@ func pathLockRefusal(db *gorm.DB, req launchRequest) (*launchRefusal, error) {
 	}
 	return refuseWithBody(http.StatusForbidden, refusalPathLocked, gin.H{
 		"error_code":              http.StatusForbidden,
-		"error_message":           pathLockedMessage(lock.PreviousLab.Title),
+		"error_message":           pathLockedMessage(lock),
+		"source":                  lock.Source,
 		"reason":                  refusalPathLocked,
 		"learning_path_id":        lock.PathID,
 		"previous_scenario_id":    lock.PreviousLab.ID,

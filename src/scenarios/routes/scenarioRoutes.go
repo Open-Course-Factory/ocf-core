@@ -127,6 +127,8 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	groupScenarioRoutes.POST("/upload", middleware.AuthManagement(), managementController.GroupUploadScenario)
 
 	// Organization-level scenario management routes (org managers)
+	router.GET("/organizations/:id/learning-path-labs", middleware.AuthManagement(), managementController.OrgLearningPathLabs)
+	router.GET("/learning-path-labs", middleware.AuthManagement(), managementController.PlatformLearningPathLabs)
 	orgScenarioRoutes := router.Group("/organizations/:id/scenarios")
 	orgScenarioRoutes.GET("", middleware.AuthManagement(), managementController.OrgListScenarios)
 	orgScenarioRoutes.POST("", middleware.AuthManagement(), managementController.OrgCreateScenario)
@@ -190,5 +192,8 @@ func ScenarioRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	teacherRoutes.POST("/groups/:groupId/scenarios/:scenarioId/results/publish", middleware.AuthManagement(), teacherCtrl.PublishScenarioResults)
 	teacherRoutes.DELETE("/groups/:groupId/scenarios/:scenarioId/results/publish", middleware.AuthManagement(), teacherCtrl.UnpublishScenarioResults)
 	teacherRoutes.PUT("/groups/:groupId/scenarios/:scenarioId/step-gate", middleware.AuthManagement(), teacherCtrl.SetStepGate)
+	teacherRoutes.POST("/groups/:groupId/learning-paths", middleware.AuthManagement(), teacherCtrl.AssignLearningPath)
+	teacherRoutes.PATCH("/groups/:groupId/learning-paths/:pathId", middleware.AuthManagement(), teacherCtrl.SetLearningPathDates)
+	teacherRoutes.DELETE("/groups/:groupId/learning-paths/:pathId", middleware.AuthManagement(), teacherCtrl.DetachLearningPath)
 	teacherRoutes.POST("/groups/:groupId/sessions/:sessionId/allow-retake", middleware.AuthManagement(), teacherCtrl.AllowRetake)
 }

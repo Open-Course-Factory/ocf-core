@@ -4,10 +4,15 @@ import (
 	"net/http"
 
 	authModels "soli/formations/src/auth/models"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
+	"soli/formations/src/scenarios/services"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
@@ -31,6 +36,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 						CourseName:     model.CourseName,
 						ResultsPublishedAt: model.ResultsPublishedAt,
 						StepGate:       model.StepGate,
+						RemovedFromPath:    model.RemovedFromPath,
 						CreatedAt:      model.CreatedAt,
 						UpdatedAt:      model.UpdatedAt,
 					}
@@ -60,6 +66,9 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 						output.Scenario = &scenarioOutput
 					}
 
+					if model.LearningPathID != nil {
+						output.PathPlace = &dto.PathPlace{LearningPathID: *model.LearningPathID}
+					}
 					return output, nil
 				},
 				DtoToModel: func(input dto.CreateScenarioAssignmentInput) *models.ScenarioAssignment {
@@ -96,7 +105,7 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 				},
 			},
 			DefaultIncludes: []string{"Scenario", "Scenario.Machines.MachineTemplate"},
-			Computed:        assignmentScenarioTagsComputed,
+			Computed:        assignmentComputed,
 			Roles: entityManagementInterfaces.EntityRoles{
 				Roles: map[string]string{
 					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
@@ -140,4 +149,34 @@ func RegisterScenarioAssignment(service *ems.EntityRegistrationService) {
 		},
 	)
 	service.RegisterListScope("ScenarioAssignment", scenarioAssignmentListScope)
+}
+
+// assignmentComputed fills what a page of assignments needs besides its rows:
+// the labs' tags and each lab's place in its path.
+func assignmentComputed(c *gin.Context, items []*dto.ScenarioAssignmentOutput) error {
+	if err := placeAssignmentsInTheirPaths(items); err != nil {
+		return err
+	}
+	return assignmentScenarioTagsComputed(c, items)
+}
+
+// placeAssignmentsInTheirPaths gives each assignment of a path its place in
+// it, so a co-trainer who may not read a class's private path still sees it.
+func placeAssignmentsInTheirPaths(items []*dto.ScenarioAssignmentOutput) error {
+	var pathIDs []uuid.UUID
+	for _, item := range items {
+		if item.PathPlace != nil {
+			pathIDs = append(pathIDs, item.LearningPathID)
+		}
+	}
+	places, err := services.LoadPathPlaces(sqldb.DB, pathIDs)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if item.PathPlace != nil {
+			item.PathPlace = places.Of(&item.LearningPathID, item.ScenarioID)
+		}
+	}
+	return nil
 }

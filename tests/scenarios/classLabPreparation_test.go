@@ -61,7 +61,12 @@ func newClassPrepareFixture(t *testing.T) classPrepareFixture {
 // of their own that holds the lab.
 func (f classPrepareFixture) addLearner(t *testing.T) string {
 	t.Helper()
-	learner := "lab-learner-" + uuid.NewString()[:8]
+	return f.addLearnerWithID(t, "lab-learner-"+uuid.NewString()[:8])
+}
+
+// addLearnerWithID is addLearner for a learner of the given id.
+func (f classPrepareFixture) addLearnerWithID(t *testing.T, learner string) string {
+	t.Helper()
 	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()}, Name: "Lab plan " + learner,
 		Priority: 10, MaxSessionDurationMinutes: 60, MaxCPU: 8000, MaxMemoryMB: 8192, IsActive: true,
 		BillingInterval: "month", Currency: "eur", NetworkAccessEnabled: true}

@@ -129,6 +129,15 @@ const (
 	AuditEventMachineTemplateLabRepointed      AuditEventType = "machine_template.lab_repointed"
 	AuditEventMachineTemplateLabMachineAdded   AuditEventType = "machine_template.lab_machine_added"
 	AuditEventMachineTemplateLabMachineRemoved AuditEventType = "machine_template.lab_machine_removed"
+
+	// Learning paths: what a class's learners were given to do, in which
+	// order, and who changed it. Each row targets the path; its metadata holds
+	// ids only (labs, classes, learners).
+	AuditEventLearningPathCreated          AuditEventType = "learning_path.created"
+	AuditEventLearningPathUpdated          AuditEventType = "learning_path.updated"
+	AuditEventLearningPathDeleted          AuditEventType = "learning_path.deleted"
+	AuditEventLearningPathAppliedToClasses AuditEventType = "learning_path.applied_to_classes"
+	AuditEventLearningPathLockBypassed     AuditEventType = "learning_path.lock_bypassed_by_trainer"
 )
 
 // AuditSeverity represents the importance level of an audit event
