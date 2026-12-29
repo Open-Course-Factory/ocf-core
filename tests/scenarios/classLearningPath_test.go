@@ -607,3 +607,20 @@ func TestClassPath_ASwitchedOffLabOfAnotherPathIsNotTakenOver(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	assert.Equal(t, other.ID, *f.classAssignments(t)[f.last.ID].LearningPathID)
 }
+
+// A lab taken off the path no longer takes its dates: the path's dates skip
+// it, and its own date edit is accepted again.
+func TestClassPath_ALabTakenOffThePathKeepsItsOwnDates(t *testing.T) {
+	f := newClassPathFixture(t)
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ? AND scenario_id = ?", f.class, f.last.ID).
+		Updates(map[string]any{"is_active": false, "removed_from_path": true}).Error)
+	deadline := time.Now().Add(72 * time.Hour).Truncate(time.Second)
+
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPatch, f.pathURL(), map[string]any{"deadline": deadline}).Code)
+	assert.Nil(t, f.classAssignments(t)[f.last.ID].Deadline, "the path's dates skip a lab it removed")
+	removed := f.classAssignments(t)[f.last.ID]
+	w := callTemplates(t, r, http.MethodPatch, "/scenario-assignments/"+removed.ID.String(), map[string]any{"deadline": deadline})
+	assert.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+}

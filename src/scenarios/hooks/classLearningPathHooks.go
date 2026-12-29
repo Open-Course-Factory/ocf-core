@@ -23,7 +23,7 @@ type pathAssignmentDatesHook struct {
 func (h *pathAssignmentDatesHook) Execute(ctx *hooks.HookContext) error {
 	assignment, ok := ctx.OldEntity.(*models.ScenarioAssignment)
 	updates, isEdit := ctx.NewEntity.(map[string]any)
-	if !ok || !isEdit || assignment.LearningPathID == nil {
+	if !ok || !isEdit || assignment.LearningPathID == nil || assignment.RemovedFromPath {
 		return nil
 	}
 	_, start := updates["start_date"]

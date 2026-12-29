@@ -134,14 +134,20 @@ func LabsFrom(db *gorm.DB, source LabSource) *gorm.DB {
 	return live.Where("scenarios.organization_id = ? OR scenarios.id IN (?)", source.OrganizationID, public)
 }
 
-// OpenClassesRunningPaths is the query, on scenario_assignments joined to
-// class_groups, of the open classes (entityManagementModels.NotArchived) with
-// an assignment of one of pathIDs: those a path's edit reaches.
-func OpenClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
+// ClassesRunningPaths is the one owner of "this class runs this path": the
+// query, on scenario_assignments joined to live class_groups, of the
+// assignments of one of pathIDs the path did not remove (RemovedFromPath).
+// A lab its trainer switched off still belongs to the path there.
+func ClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
 	return db.Model(&ScenarioAssignment{}).
 		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
-		Scopes(entityManagementModels.NotArchived("class_groups")).
-		Where("scenario_assignments.learning_path_id IN ?", pathIDs)
+		Where("scenario_assignments.learning_path_id IN ? AND scenario_assignments.removed_from_path = ?", pathIDs, false)
+}
+
+// OpenClassesRunningPaths is ClassesRunningPaths for the open classes
+// (entityManagementModels.NotArchived): those a path's edit reaches.
+func OpenClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
+	return ClassesRunningPaths(db, pathIDs).Scopes(entityManagementModels.NotArchived("class_groups"))
 }
 
 // LabsRunInClasses are the labs of the path the classes still run: a live
@@ -164,14 +170,12 @@ type ClassUsingPath struct {
 	Archived bool
 }
 
-// ClassesUsingPath are the classes with a live assignment of the path, archived
-// ones included: an archived class's history keeps its path. The path's
-// delete check reads them.
+// ClassesUsingPath are the classes that run the path (ClassesRunningPaths),
+// archived ones included: an archived class's history keeps its path. The
+// path's delete check reads them.
 func ClassesUsingPath(db *gorm.DB, pathID uuid.UUID) ([]ClassUsingPath, error) {
 	var classes []ClassUsingPath
-	err := db.Model(&ScenarioAssignment{}).
-		Joins("JOIN class_groups ON class_groups.id = scenario_assignments.group_id AND class_groups.deleted_at IS NULL").
-		Where("scenario_assignments.learning_path_id = ? AND scenario_assignments.is_active = ?", pathID, true).
+	err := ClassesRunningPaths(db, []uuid.UUID{pathID}).
 		Distinct("class_groups.id", "class_groups.display_name AS name", "class_groups.archived_at IS NOT NULL AS archived").
 		Order("class_groups.display_name").Scan(&classes).Error
 	return classes, err

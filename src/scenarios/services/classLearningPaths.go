@@ -92,7 +92,7 @@ func classPathAssignments(db *gorm.DB, groupID, pathID uuid.UUID) *gorm.DB {
 // SetPathDatesInClass writes the dates on every assignment of the path in the
 // class (decision 7: a path's dates are set once, for all its labs).
 func SetPathDatesInClass(db *gorm.DB, groupID, pathID uuid.UUID, dates PathDates) error {
-	res := classPathAssignments(db, groupID, pathID).
+	res := classPathAssignments(db, groupID, pathID).Where("removed_from_path = ?", false).
 		Updates(map[string]any{"start_date": dates.StartDate, "deadline": dates.Deadline})
 	if res.Error == nil && res.RowsAffected == 0 {
 		return ErrPathNotInClass
