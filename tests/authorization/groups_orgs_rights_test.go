@@ -664,7 +664,7 @@ func organizationMemberOps() []rightsOp {
 	const e = "OrganizationMember"
 	add := func(role string) func(w *rightsWorld) any {
 		return func(w *rightsWorld) any {
-			return map[string]any{"organization_id": w.ecole, "user_id": "rx-fresh-member", "role": role}
+			return map[string]any{"organization_id": w.ecole, "user_email": accountEmail("rx-fresh-member"), "role": role}
 		}
 	}
 	role := func(r string) func(*rightsWorld) any { return fixed(map[string]any{"role": r}) }
@@ -677,14 +677,24 @@ func organizationMemberOps() []rightsOp {
 		{entity: e, route: "GET /organization-members/:id", name: "read class-learner's École membership",
 			request: call(http.MethodGet, e, rwLearnerOrgM, "", nil)},
 		{entity: e, route: "POST /organization-members", name: "add a member to École",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"organization_id": w.ecole, "user_id": "rx-fresh-member", "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
+		{entity: e, route: "POST /organization-members", name: "add a member to École by email",
 			request: call(http.MethodPost, e, nil, "", add("member")),
 			state:   func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
+		{entity: e, route: "POST /organization-members", name: "add an unknown email to École",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"organization_id": w.ecole, "user_email": "nobody@elsewhere.test", "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "nobody") }},
 		{entity: e, route: "POST /organization-members", name: "add an owner to École",
 			request: call(http.MethodPost, e, nil, "", add("owner")),
 			state:   func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
 		{entity: e, route: "POST /organization-members", name: "add the offboarded manager back to École",
 			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
-				return map[string]any{"organization_id": w.ecole, "user_id": rxOffboarded, "role": "member"}
+				return map[string]any{"organization_id": w.ecole, "user_email": accountEmail(rxOffboarded), "role": "member"}
 			}),
 			state: func(w *rightsWorld) string { return w.orgMemberState(w.offboardedOrgM) }},
 		{entity: e, route: "PATCH /organization-members/:id", name: "make class-learner an École teacher",

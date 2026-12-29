@@ -32,6 +32,10 @@ type OrganizationMember struct {
 	JoinedAt       time.Time              `gorm:"not null" json:"joined_at"`
 	IsActive       bool                   `gorm:"default:true" json:"is_active"`
 
+	// UserEmail names the new member when the caller adds them by email (#722):
+	// the validation hook resolves it to UserID. Never stored.
+	UserEmail string `gorm:"-" json:"-"`
+
 	// Offboarding state. A member is *active* (is_active), *removed*
 	// (!is_active, left_at NULL — plain deactivation) or *offboarded*
 	// (left_at set). left_at is evidence, never a gate: every entitlement

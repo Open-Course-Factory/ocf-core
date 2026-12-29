@@ -253,7 +253,7 @@ func organizationRows() []accessRow {
 			allowed: allow(mxOrgOwner, mxOrgManager, mxTeacherA, mxTeacherB, mxCoTrainer, mxLearner, mxAdmin)},
 		{action: "org: add a member", request: send(http.MethodPost, entityPath("OrganizationMember", nil),
 			func(w matrixWorld) any {
-				return map[string]any{"organization_id": w.ecole, "user_id": "mx-fresh-member", "role": "member"}
+				return map[string]any{"organization_id": w.ecole, "user_email": accountEmail("mx-fresh-member"), "role": "member"}
 			}),
 			allowed: allow(mxOrgOwner, mxOrgManager, mxAdmin)},
 		{action: "org: make the learner a teacher", request: send(http.MethodPatch, entityPath("OrganizationMember", learnerOrgM),

@@ -899,8 +899,40 @@ anonymous               401  | missing Authorization header
 
 ## OrganizationMember: add a member to École (POST /organization-members)
 platform-admin          201  member role=member active=true
+org-owner               403  not a member  | ENT006: add this person by their email
+org-manager             403  not a member  | ENT006: add this person by their email
+org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
+class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  not a member  | ENT006: you don't have permission to add members to this organization
+class-learner           403  not a member  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  not a member  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  not a member  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  not a member  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  not a member  | ENT006: you don't have permission to add members to this organization
+outsider                403  not a member  | ENT006: you don't have permission to add members to this organization
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: add a member to École by email (POST /organization-members)
+platform-admin          201  member role=member active=true
 org-owner               201  member role=member active=true
 org-manager             201  member role=member active=true
+org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
+class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  not a member  | ENT006: you don't have permission to add members to this organization
+class-learner           403  not a member  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  not a member  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  not a member  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  not a member  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  not a member  | ENT006: you don't have permission to add members to this organization
+outsider                403  not a member  | ENT006: you don't have permission to add members to this organization
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: add an unknown email to École (POST /organization-members)
+platform-admin          400  not a member  | ENT004: Validation failed
+org-owner               400  not a member  | ENT004: Validation failed
+org-manager             400  not a member  | ENT004: Validation failed
 org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
 org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
 class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization

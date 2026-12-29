@@ -55,6 +55,7 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 					return &models.OrganizationMember{
 						OrganizationID: input.OrganizationID,
 						UserID:         input.UserID,
+						UserEmail:      input.UserEmail,
 						Role:           role,
 						Metadata:       input.Metadata,
 						JoinedAt:       time.Now(),

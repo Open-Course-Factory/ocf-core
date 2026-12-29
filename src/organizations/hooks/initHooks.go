@@ -74,7 +74,7 @@ func InitOrganizationHooks(db *gorm.DB, accounts Accounts) {
 	}
 
 	// Hook for validating organization member addition
-	memberValidationHook := NewOrganizationMemberValidationHook(db)
+	memberValidationHook := NewOrganizationMemberValidationHook(db, accounts)
 	if err := hooks.GlobalHookRegistry.RegisterHook(memberValidationHook); err != nil {
 		log.Printf("❌ Failed to register organization member validation hook: %v", err)
 	} else {

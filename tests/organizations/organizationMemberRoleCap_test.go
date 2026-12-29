@@ -121,14 +121,14 @@ func runRoleCapCase(
 	db := newOrgRoleCapDB(t)
 	orgID := seedOrgWithMembers(t, db, ownerID, seededMembers)
 
-	hook := organizationHooks.NewOrganizationMemberValidationHook(db)
+	hook := organizationHooks.NewOrganizationMemberValidationHook(db, newFakeIdentity(targetID))
 
 	ctx := &hooks.HookContext{
 		EntityName: "OrganizationMember",
 		HookType:   hooks.BeforeCreate,
 		NewEntity: &models.OrganizationMember{
 			OrganizationID: orgID,
-			UserID:         targetID,
+			UserEmail:      targetID + "@example.com",
 			Role:           assignedRole,
 		},
 		UserID:    granterID,

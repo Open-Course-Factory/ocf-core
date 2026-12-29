@@ -53,7 +53,7 @@ func TestOrgMemberAddHook_EmptyActor_Denied(t *testing.T) {
 		ownerID: models.OrgRoleOwner,
 	})
 
-	hook := organizationHooks.NewOrganizationMemberValidationHook(db)
+	hook := organizationHooks.NewOrganizationMemberValidationHook(db, nil)
 
 	ctx := &hooks.HookContext{
 		EntityName: "OrganizationMember",

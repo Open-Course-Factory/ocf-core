@@ -14,6 +14,9 @@ import (
 	"soli/formations/src/utils"
 	"time"
 
+	authServices "soli/formations/src/auth/services"
+	"strings"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -365,13 +368,15 @@ func (h *OrganizationCleanupHook) archiveOrganizationClasses(orgID uuid.UUID) er
 type OrganizationMemberValidationHook struct {
 	db                  *gorm.DB
 	organizationService services.OrganizationService
+	accounts            authServices.AccountsByEmail
 	hooks.BaseHook
 }
 
-func NewOrganizationMemberValidationHook(db *gorm.DB) hooks.Hook {
+func NewOrganizationMemberValidationHook(db *gorm.DB, accounts authServices.AccountsByEmail) hooks.Hook {
 	return &OrganizationMemberValidationHook{
 		db:                  db,
 		organizationService: services.NewOrganizationService(db),
+		accounts:            accounts,
 		BaseHook: hooks.BaseHook{
 			Name:       "organization_member_validation",
 			EntityName: "OrganizationMember",
@@ -408,6 +413,9 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 	}
 	if org.MaxMembers > 0 && len(org.Members) >= org.MaxMembers {
 		return utils.CapacityExceededError("organization", len(org.Members), org.MaxMembers)
+	}
+	if err := h.identifyNewMember(ctx, member); err != nil {
+		return err
 	}
 
 	// An offboarded member still has a row: a BeforeCreate hook cannot turn
@@ -465,6 +473,28 @@ func (h *OrganizationMemberValidationHook) validateAssignedRole(ctx *hooks.HookC
 	}
 	if !access.IsRoleAtLeast(string(granterRole), string(member.Role)) {
 		return utils.PermissionDeniedError("assign a role higher than your own in", "organization")
+	}
+	return nil
+}
+
+// identifyNewMember settles who is added (#722): the account an email names.
+// Nothing legitimate posts a bare id, so it is a platform administrator's
+// only; otherwise "add the stranger to my team organization by id, then enrol
+// them in its class" would stay open.
+func (h *OrganizationMemberValidationHook) identifyNewMember(ctx *hooks.HookContext, member *models.OrganizationMember) error {
+	if strings.TrimSpace(member.UserEmail) != "" {
+		userID, err := authServices.AccountIDForEmail(h.accounts, member.UserEmail)
+		if err != nil {
+			return err
+		}
+		member.UserID = userID
+		return nil
+	}
+	if strings.TrimSpace(member.UserID) == "" {
+		return entityErrors.NewValidationError("user_email", "name the new member by user_email")
+	}
+	if !ctx.IsAdmin() {
+		return entityErrors.NewForbiddenError("add this person by their email")
 	}
 	return nil
 }

@@ -239,7 +239,7 @@ func TestGenericMemberCreate_AdministratorBlock_NotLifted(t *testing.T) {
 	adminSetsForbidden(t, db, identity, "student-1", true)
 	registerOrgHooks(t, db, identity)
 
-	member := &models.OrganizationMember{OrganizationID: orgC, UserID: "student-1", Role: models.OrgRoleMember}
+	member := &models.OrganizationMember{OrganizationID: orgC, UserEmail: "student-1@example.com", Role: models.OrgRoleMember}
 	ctx := &hooks.HookContext{EntityName: "OrganizationMember", HookType: hooks.BeforeCreate, NewEntity: member, UserID: "owner-c", UserRoles: platformMember}
 	require.NoError(t, hooks.GlobalHookRegistry.ExecuteHooks(ctx))
 	require.NoError(t, db.Omit("Metadata").Create(member).Error)
@@ -367,7 +367,7 @@ func TestProvenance_OffboardThenReinstate_StaysMarked(t *testing.T) {
 // real hooks around the insert.
 func genericCreateMember(t *testing.T, db *gorm.DB, orgID uuid.UUID, actor, userID string) *models.OrganizationMember {
 	t.Helper()
-	member := &models.OrganizationMember{OrganizationID: orgID, UserID: userID, Role: models.OrgRoleMember, IsActive: true, JoinedAt: time.Now()}
+	member := &models.OrganizationMember{OrganizationID: orgID, UserEmail: userID + "@example.com", Role: models.OrgRoleMember, IsActive: true, JoinedAt: time.Now()}
 	ctx := &hooks.HookContext{EntityName: "OrganizationMember", HookType: hooks.BeforeCreate, NewEntity: member, UserID: actor, UserRoles: platformMember}
 	require.NoError(t, hooks.GlobalHookRegistry.ExecuteHooks(ctx))
 	require.NoError(t, db.Omit("Metadata").Create(member).Error)
