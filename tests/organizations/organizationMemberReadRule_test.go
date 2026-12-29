@@ -21,6 +21,7 @@ import (
 	"soli/formations/src/auth/access"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
+	sqldb "soli/formations/src/db"
 	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	"soli/formations/src/organizations/models"
 )
@@ -57,6 +58,10 @@ func readMembersAs(t *testing.T, db *gorm.DB, path, caller string, roles ...stri
 	original := ems.GlobalEntityRegistrationService
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	t.Cleanup(func() { ems.GlobalEntityRegistrationService = original })
+	// The organization converter reads its features from the framework's database.
+	previousDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previousDB })
 	orgRegistration.RegisterOrganization(ems.GlobalEntityRegistrationService)
 	orgRegistration.RegisterOrganizationMember(ems.GlobalEntityRegistrationService)
 
@@ -101,4 +106,56 @@ func TestOrganizationMemberList_Learner_ReadsOwnRowAndContactsOnly(t *testing.T)
 	listed := memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "learner-1", "member"), orgID)
 
 	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1"}, listed)
+}
+
+func TestOrganizationMemberList_EachRole_ReadsTheRowsItNeeds(t *testing.T) {
+	db, orgID, otherID := seedMemberReadOrg(t)
+	current := []string{"owner-1", "manager-1", "teacher-1", "learner-1", "classmate-1"}
+
+	assert.ElementsMatch(t, current, memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "teacher-1", "member"), orgID),
+		"a trainer reads the current members, to name and enrol them, not the former ones")
+	for _, manager := range []string{"manager-1", "owner-1"} {
+		assert.ElementsMatch(t, append(current, "former-1"), memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", manager, "member"), orgID),
+			"%s reads every row, former members included", manager)
+	}
+	assert.ElementsMatch(t, append(current, "former-1"), memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "platform-admin", "administrator"), orgID))
+	assert.ElementsMatch(t, []string{"teacher-1", "other-owner"}, memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "teacher-1", "member"), otherID),
+		"a trainer of one organization is a learner in another")
+	assert.Empty(t, memberUserIDsOf(t, readMembersAs(t, db, "/api/v1/organization-members", "former-1", "member"), orgID),
+		"a former member reads no row")
+}
+
+func TestOrganizationMemberReadByID_Learner_FollowsTheListRule(t *testing.T) {
+	db, orgID, _ := seedMemberReadOrg(t)
+	rowOf := func(userID string) string {
+		return "/api/v1/organization-members/" + loadMember(t, db, orgID, userID).ID.String()
+	}
+
+	for _, readable := range []string{"learner-1", "owner-1", "manager-1"} {
+		assert.Equal(t, http.StatusOK, readMembersAs(t, db, rowOf(readable), "learner-1", "member").Code, readable)
+	}
+	for _, hidden := range []string{"classmate-1", "teacher-1", "former-1"} {
+		assert.Equal(t, http.StatusNotFound, readMembersAs(t, db, rowOf(hidden), "learner-1", "member").Code, hidden)
+	}
+	assert.Equal(t, http.StatusOK, readMembersAs(t, db, rowOf("former-1"), "manager-1", "member").Code)
+	assert.Equal(t, http.StatusNotFound, readMembersAs(t, db, rowOf("former-1"), "teacher-1", "member").Code)
+}
+
+func TestOrganizationMembersInclude_Learner_FollowsTheListRule(t *testing.T) {
+	db, orgID, _ := seedMemberReadOrg(t)
+
+	recorder := readMembersAs(t, db, "/api/v1/organizations/"+orgID.String()+"?include=Members", "learner-1", "member")
+
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	var org struct {
+		Members []struct {
+			UserID string `json:"user_id"`
+		} `json:"members"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &org))
+	var included []string
+	for _, member := range org.Members {
+		included = append(included, member.UserID)
+	}
+	assert.ElementsMatch(t, []string{"learner-1", "owner-1", "manager-1"}, included)
 }
