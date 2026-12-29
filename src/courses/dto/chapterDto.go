@@ -70,6 +70,8 @@ func ChapterModelToChapterOutput(chapterModel models.Chapter) *ChapterOutput {
 		Footer:          chapterModel.Footer,
 		Introduction:    chapterModel.Introduction,
 		Sections:        sectionsOutputs,
+		CreatedAt:       chapterModel.CreatedAt.String(),
+		UpdatedAt:       chapterModel.UpdatedAt.String(),
 	}
 }
 

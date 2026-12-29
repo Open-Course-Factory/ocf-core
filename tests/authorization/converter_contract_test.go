@@ -40,7 +40,6 @@ const (
 
 const (
 	emptyStringIgnore = "the converter ignores an empty string, kept as is"
-	timeAsString      = "the output formats the time as a string"
 	notCopied         = "suspected omission: the hand converter does not copy it"
 	nullWritten       = "an explicit null is written as NULL, where other entities read it as not sent"
 	labMachineField   = "a machine field: ScenarioMachineTemplateHook moves it onto the lab's main machine template, it is not a scenarios column"
@@ -90,18 +89,8 @@ var editContractExceptions = []converterException{
 var outputContractExceptions = []converterException{
 	{"GroupMember", "*", "*", "the converter calls Casdoor for the user"},
 	{"Organization", "*", "*", "the converter queries the database for counts"},
-	{"Chapter", "CreatedAt", "*", "suspected omission: the output string is left empty"},
-	{"Chapter", "UpdatedAt", "*", "suspected omission: the output string is left empty"},
 	{"Course", "Category", "*", notCopied},
 	{"Course", "CourseID_str", "*", "the output derives it from ID"},
-	{"Page", "CreatedAt", "*", timeAsString},
-	{"Page", "UpdatedAt", "*", timeAsString},
-	{"Schedule", "CreatedAt", "*", timeAsString},
-	{"Schedule", "UpdatedAt", "*", timeAsString},
-	{"Section", "CreatedAt", "*", timeAsString},
-	{"Section", "UpdatedAt", "*", timeAsString},
-	{"Theme", "CreatedAt", "*", timeAsString},
-	{"Theme", "UpdatedAt", "*", timeAsString},
 	{"Session", "Title", "*", notCopied},
 	{"Terminal", "SubscriptionPlanID", "*", notCopied},
 	{"UserSubscription", "SubscriptionBatchID", "*", notCopied},
@@ -117,6 +106,16 @@ func isException(list []converterException, entity, field, kase string) bool {
 		}
 	}
 	return false
+}
+
+// outputTimesAsString lists the output fields that carry the model time
+// formatted by time.Time.String(), not the time itself.
+var outputTimesAsString = map[string]bool{
+	"Chapter.CreatedAt": true, "Chapter.UpdatedAt": true,
+	"Page.CreatedAt": true, "Page.UpdatedAt": true,
+	"Schedule.CreatedAt": true, "Schedule.UpdatedAt": true,
+	"Section.CreatedAt": true, "Section.UpdatedAt": true,
+	"Theme.CreatedAt": true, "Theme.UpdatedAt": true,
 }
 
 var (
@@ -477,10 +476,17 @@ func TestOutputConverters_EverySameNamedField_CarriesTheModelValue(t *testing.T)
 		output := reflect.Indirect(reflect.ValueOf(out))
 		for _, field := range filled {
 			outField := output.FieldByName(field)
-			if !outField.IsValid() || isException(outputContractExceptions, name, field, "*") {
+			if !outField.IsValid() {
 				continue
 			}
 			modelValue := model.Elem().FieldByName(field).Interface()
+			if outputTimesAsString[name+"."+field] {
+				assert.Equal(t, fmt.Sprint(modelValue), outField.Interface(), "%s.%s: the output formats the time as a string", name, field)
+				continue
+			}
+			if isException(outputContractExceptions, name, field, "*") {
+				continue
+			}
 			assert.True(t, sameJSON(t, modelValue, outField.Interface()),
 				"%s.%s: model holds %s, output holds %s", name, field,
 				fmt.Sprint(modelValue), fmt.Sprint(outField.Interface()))
