@@ -53,10 +53,10 @@ func TestClassGroupRegistration_RegistersLayer1MemberPolicyForArchiveRoutes(t *t
 	}
 }
 
-// Layer 2 carries no gate of its own on these routes, exactly like PATCH on a
-// class: archive/unarchive inherit the entity's Update rule, the preview is
-// declared SelfScoped. The authority is GroupWriteAuthorizationHook
-// (archive/unarchive) and the preview handler's own CanUserManageGroup check.
+// Layer 2 carries no gate of its own on these routes: archive and unarchive
+// follow the Update rule, which the rule hook enforces (so Layer 2 only states
+// it, as Public), and the preview is declared SelfScoped, its handler asking
+// CanUserManageGroup.
 func TestClassGroupRegistration_RegistersLayer2RoutePermissionsLikePatch(t *testing.T) {
 	bootClassGroupRegistration(t)
 
@@ -68,16 +68,17 @@ func TestClassGroupRegistration_RegistersLayer2RoutePermissionsLikePatch(t *test
 	}
 	require.NotEmpty(t, updateRule.Type, "ClassGroup CRUD permissions must be registered")
 
-	expected := map[string]access.AccessRuleType{
-		"/api/v1/class-groups/:id/archive":         updateRule.Type,
-		"/api/v1/class-groups/:id/unarchive":       updateRule.Type,
-		"/api/v1/class-groups/:id/archive-preview": access.SelfScoped,
+	archive := access.AccessRule{Type: access.Public, Description: updateRule.Description}
+	expected := map[string]access.AccessRule{
+		"/api/v1/class-groups/:id/archive":         archive,
+		"/api/v1/class-groups/:id/unarchive":       archive,
+		"/api/v1/class-groups/:id/archive-preview": {Type: access.SelfScoped},
 	}
 	for _, r := range classArchiveActionRoutes {
 		perm, found := access.RouteRegistry.Lookup(r.method, r.path)
 		require.True(t, found, "expected a RoutePermission for %s %s", r.method, r.path)
 		assert.Equal(t, access.RoleMember, perm.Role, r.path)
-		assert.Equal(t, expected[r.path], perm.Access.Type, r.path)
+		assert.Equal(t, expected[r.path], perm.Access, r.path)
 		assert.Equal(t, "ClassGroup", perm.Category, r.path)
 	}
 }

@@ -130,33 +130,15 @@ func TestGroupMemberHooks_DeactivatedManagerChangesRole_Rejected(t *testing.T) {
 		"a deactivated class manager must not change roles in the class")
 }
 
-// The same rule reaches every caller of the membership lookup: editing the
-// class itself and managing its scenario assignments.
-
-func editClassAs(db *gorm.DB, groupID uuid.UUID, userID string) error {
-	return groupHooks.NewGroupWriteAuthorizationHook(db).Execute(&hooks.HookContext{
-		EntityName: "ClassGroup",
-		HookType:   hooks.BeforeUpdate,
-		EntityID:   groupID,
-		UserID:     userID,
-		UserRoles:  platformMember,
-	})
-}
+// The same rule reaches every caller of the membership lookup: managing the
+// class's scenario assignments. Editing the class itself is pinned by the
+// groups and organizations rights matrix (tests/authorization).
 
 func deactivateGroupRow(t *testing.T, db *gorm.DB, groupID uuid.UUID, userID string) {
 	t.Helper()
 	require.NoError(t, db.Model(&groupModels.GroupMember{}).
 		Where("group_id = ? AND user_id = ?", groupID, userID).
 		Update("is_active", false).Error)
-}
-
-func TestGroupWriteAuthorization_DeactivatedManagerEditsClass_Rejected(t *testing.T) {
-	db, groupID := seedManagedClass(t, true)
-	require.NoError(t, editClassAs(db, groupID, inactiveCaseManager), "control: an active manager edits the class")
-
-	deactivateGroupRow(t, db, groupID, inactiveCaseManager)
-	require.Error(t, editClassAs(db, groupID, inactiveCaseManager),
-		"a deactivated class manager must not edit the class")
 }
 
 func TestScenarioAssignmentAuthorization_DeactivatedManager_Rejected(t *testing.T) {
@@ -172,27 +154,6 @@ func TestScenarioAssignmentAuthorization_DeactivatedManager_Rejected(t *testing.
 	ok, err = scenarioHooks.CanManageAssignment(db, svc, assignment, inactiveCaseManager)
 	require.NoError(t, err)
 	require.False(t, ok, "a deactivated class manager must not manage the class's assignments")
-}
-
-func TestGroupWriteAuthorization_CreatorWithDeactivatedRow_StillManages(t *testing.T) {
-	db, groupID := seedManagedClass(t, true)
-	deactivateGroupRow(t, db, groupID, inactiveCaseOwner)
-	require.NoError(t, editClassAs(db, groupID, inactiveCaseOwner),
-		"the class creator manages the class whatever their member row says")
-}
-
-func TestGroupWriteAuthorization_OrgManagerWithoutGroupRow_StillManages(t *testing.T) {
-	orig := casdoor.Enforcer
-	casdoor.Enforcer = authMocks.NewMockEnforcer()
-	t.Cleanup(func() { casdoor.Enforcer = orig })
-
-	db := newGroupRoleCapDB(t)
-	orgID := seedOrgManager(t, db, "org-manager")
-	groupID := seedGroupRoleCap(t, db, inactiveCaseOwner, &orgID, map[string]groupModels.GroupMemberRole{
-		inactiveCaseOwner: groupModels.GroupMemberRoleOwner,
-	})
-	require.NoError(t, editClassAs(db, groupID, "org-manager"),
-		"an organization manager manages the class through the organization")
 }
 
 // A re-added member holds an old deactivated row and a new active one; only

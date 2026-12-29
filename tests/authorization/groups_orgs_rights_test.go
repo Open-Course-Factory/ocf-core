@@ -98,10 +98,9 @@ var rightsActors = []struct{ label, id string }{
 var knownWrongCells = []knownWrongCell{
 	// #719: look wrong, to triage.
 	{"remove class-creator's owner row from classA", http.StatusInternalServerError, loggedInActors(), "#719 a data rule answers 500 before authorization"},
-	{"create a class with no organization", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 400"},
-	{"create a class in an organization that does not exist", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 404"},
-	{"create a class in École, at its group limit", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 409"},
-	{"move classA to otherOrg", http.StatusConflict, []string{"org-teacher", "org-learner", "class-learner", "removed-class-manager", "parent-class-manager", "offboarded-org-manager", "csv-imported-learner", "outsider"}, "#719 a data rule answers before authorization"},
+	{"create a class with no organization", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 400"},
+	{"create a class in an organization that does not exist", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 404"},
+	{"create a class in École, at its group limit", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager", "org-teacher", "class-creator"}, "#719 a bare 500, not a 409"},
 	{"create a personal organization", http.StatusCreated, []string{"platform-admin"}, "#719 the organization created is a team"},
 	{"enrol an École member in classA as owner", http.StatusForbidden, []string{"org-owner", "org-manager"}, "#719 refused here, yet the PATCH to owner passes"},
 	{"list class memberships", http.StatusOK, []string{"class-creator", "class-co-manager", "class-learner"}, "#719 lists the removed manager's inactive row"},

@@ -21,7 +21,7 @@ func NewGroupCourseDaysValidationHook() hooks.Hook {
 			EntityName: "ClassGroup",
 			HookTypes:  []hooks.HookType{hooks.BeforeUpdate},
 			Enabled:    true,
-			Priority:   6, // after GroupWriteAuthorizationHook: tell nothing to who may not write
+			Priority:   6, // after the rule hook (0): tell nothing to who may not write
 		},
 	}
 }

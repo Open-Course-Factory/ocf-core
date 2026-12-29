@@ -155,8 +155,8 @@ swagger POST /chapters bearer
 swagger POST /chapters tags=[chapters] params=[] responses=[201 400 401 403] summary="Créer un chapitre" description="Crée un nouveau chapitre"
 == ClassGroup
 action GET /api/v1/class-groups/:id/archive-preview role=member access={"type":"self_scoped"}
-action POST /api/v1/class-groups/:id/archive role=member access={"type":"public"}
-action POST /api/v1/class-groups/:id/unarchive role=member access={"type":"public"}
+action POST /api/v1/class-groups/:id/archive role=member access={"type":"public","description":"the class's creator, a manager on its roster, or a manager of its organization"}
+action POST /api/v1/class-groups/:id/unarchive role=member access={"type":"public","description":"the class's creator, a manager on its roster, or a manager of its organization"}
 casbin admin /api/v1/class-groups (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/class-groups (GET|POST|PATCH|DELETE)
@@ -181,20 +181,21 @@ casbin user /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
 hook after_archive class_archive_cascade
 hook after_create group_owner_setup
 hook after_unarchive class_archive_cascade
-hook before_archive group_write_authorization
+hook before_archive ClassGroupRuleHook
+hook before_create ClassGroupRuleHook
 hook before_create group_nesting_validation
 hook before_create group_owner_setup
 hook before_create group_placement_validation
+hook before_delete ClassGroupRuleHook
 hook before_delete group_cleanup
 hook before_delete group_nesting_validation
-hook before_delete group_write_authorization
-hook before_unarchive group_write_authorization
+hook before_unarchive ClassGroupRuleHook
+hook before_update ClassGroupRuleHook
 hook before_update group_course_days_validation
 hook before_update group_nesting_validation
 hook before_update group_placement_validation
-hook before_update group_write_authorization
-page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
-read-scope membership
+page create={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"teacher or above in the class's organization, with a plan there that includes classes"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"} delete={"type":"group_role","description":"the class's creator or a manager of its organization"}
+read-scope rule:{"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"}
 redactor none
 route DELETE /class-groups/:id login
 route GET /class-groups login
@@ -207,9 +208,9 @@ route POST /class-groups/:id/unarchive login
 swagger DELETE /class-groups/{id} bearer
 swagger DELETE /class-groups/{id} tags=[class-groups] params=[path:id] responses=[204 401 403 404] summary="Supprimer un groupe" description="Supprime un groupe (les membres sont également retirés)"
 swagger GET /class-groups bearer
-swagger GET /class-groups tags=[class-groups] params=[query:include_archived] responses=[200 401 403] summary="Récupérer tous les groupes" description="Retourne la liste de tous les groupes (classes, équipes, etc.)"
+swagger GET /class-groups tags=[class-groups] params=[query:include_archived query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="Récupérer tous les groupes" description="Retourne la liste de tous les groupes (classes, équipes, etc.)"
 swagger GET /class-groups/{id} bearer
-swagger GET /class-groups/{id} tags=[class-groups] params=[path:id] responses=[200 401 403 404] summary="Récupérer un groupe" description="Retourne les détails complets d'un groupe spécifique"
+swagger GET /class-groups/{id} tags=[class-groups] params=[path:id query:include] responses=[200 401 404] summary="Récupérer un groupe" description="Retourne les détails complets d'un groupe spécifique"
 swagger GET /class-groups/{id}/archive-preview bearer
 swagger GET /class-groups/{id}/archive-preview tags=[class-groups] params=[path:id] responses=[200 401 403] summary="Preview what archiving this class means for its members (group owner, manager or organization manager)" description="Preview what archiving this class means for its members (group owner, manager or organization manager)"
 swagger PATCH /class-groups/{id} bearer

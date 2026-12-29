@@ -18,6 +18,7 @@ import (
 	config "soli/formations/src/configuration"
 	authMocks "soli/formations/src/auth/mocks"
 	"soli/formations/src/cron"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/entityManagement/swagger"
@@ -127,6 +128,11 @@ func setupClassArchiveEnv(t *testing.T) *classArchiveEnv {
 	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioAssignment(ems.GlobalEntityRegistrationService)
 	groupHooks.InitGroupHooks(db, testTools.EmailAccounts{})
+	// The declared rights: rule hooks read the framework's database.
+	previousDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previousDB })
+	ems.RegisterOwnershipHooks(db)
 
 	caller := &identity{userID: "nobody", roles: []string{access.RoleMember}}
 	engine := gin.New()

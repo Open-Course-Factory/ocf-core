@@ -7,6 +7,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/groups/dto"
+	groupHooks "soli/formations/src/groups/hooks"
 	"soli/formations/src/groups/models"
 	groupRoutes "soli/formations/src/groups/routes"
 
@@ -77,35 +78,24 @@ func RegisterGroup(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			// Member gets the full CRUD set: a trainer who creates a class must be
-			// able to rename, deactivate and delete it. PATCH and DELETE were absent,
-			// so those were administrator-only while the UI offered both buttons
-			// (#459).
-			//
-			// The gate on "which group" is GroupWriteAuthorizationHook, not this
-			// policy — Layer 1 only decides which methods a role may use at all.
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-				},
+			// Who may do what with a class. Archive and unarchive follow Update.
+			Access: &access.EntityAccess{
+				Read:   models.ClassReaders,
+				Create: groupHooks.ClassCreators,
+				Update: models.ClassManagers,
+				Delete: models.ClassDeleters,
 			},
+			// Read by /users/me/permissions only: reads follow ClassReaders.
 			MembershipConfig: &entityManagementInterfaces.MembershipConfig{
-				MemberTable:      "group_members",
-				EntityIDColumn:   "group_id",
-				UserIDColumn:     "user_id",
-				RoleColumn:       "role",
-				IsActiveColumn:   "is_active",
-				OrgAccessEnabled: true,
-				ManagerRoles:     []string{"owner", "manager"},
-				ReadableAlso:     models.SubClassOfClassManagedBy,
+				MemberTable:    "group_members",
+				EntityIDColumn: "group_id",
+				UserIDColumn:   "user_id",
+				RoleColumn:     "role",
+				IsActiveColumn: "is_active",
 			},
 			DefaultIncludes: []string{"Members"},
-			// Archiving (#491): the generated archive/unarchive actions derive
-			// their Layer 1/2 rule from PATCH above (SelfScoped), so the real
-			// authority is GroupWriteAuthorizationHook on BeforeArchive /
-			// BeforeUnarchive. archived_at is deliberately absent from
-			// EditGroupInput: the actions are its only writers.
+			// Archiving (#491): archived_at is deliberately absent from
+			// EditGroupInput: the archive actions are its only writers.
 			Archivable: true,
 			Actions: []entityManagementInterfaces.ActionConfig{
 				{

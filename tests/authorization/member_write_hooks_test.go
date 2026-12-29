@@ -15,6 +15,7 @@ import (
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
 	authModels "soli/formations/src/auth/models"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
@@ -32,11 +33,12 @@ func bootProductionEntitiesAndHooks(t *testing.T) *gorm.DB {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 
-	prevEnforcer, prevRegistry := casdoor.Enforcer, ems.GlobalEntityRegistrationService
+	prevEnforcer, prevRegistry, prevDB := casdoor.Enforcer, ems.GlobalEntityRegistrationService, sqldb.DB
 	t.Cleanup(func() {
-		casdoor.Enforcer, ems.GlobalEntityRegistrationService = prevEnforcer, prevRegistry
+		casdoor.Enforcer, ems.GlobalEntityRegistrationService, sqldb.DB = prevEnforcer, prevRegistry, prevDB
 		hooks.GlobalHookRegistry.ClearAllHooks()
 	})
+	sqldb.DB = db // the rule hooks read the framework's database, as in main.go
 	casdoor.Enforcer = mocks.NewMockEnforcer()
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	hooks.GlobalHookRegistry.ClearAllHooks()

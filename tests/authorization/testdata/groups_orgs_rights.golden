@@ -147,18 +147,18 @@ anonymous               401  not created  | missing Authorization header
 
 ## ClassGroup: create a class in an organization that does not exist (POST /class-groups)
 platform-admin          500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-org-owner               500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-org-manager             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-org-teacher             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-org-learner             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-class-creator           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-class-co-manager        500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-class-learner           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-removed-class-manager   500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-parent-class-manager    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-offboarded-org-manager  500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-csv-imported-learner    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
-outsider                500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
+org-owner               403  not created  | ENT006: you are not a member of this organization
+org-manager             403  not created  | ENT006: you are not a member of this organization
+org-teacher             403  not created  | ENT006: you are not a member of this organization
+org-learner             403  not created  | ENT006: you are not a member of this organization
+class-creator           403  not created  | ENT006: you are not a member of this organization
+class-co-manager        403  not created  | ENT006: you are not a member of this organization
+class-learner           403  not created  | ENT006: you are not a member of this organization
+removed-class-manager   403  not created  | ENT006: you are not a member of this organization
+parent-class-manager    403  not created  | ENT006: you are not a member of this organization
+offboarded-org-manager  403  not created  | ENT006: you are not a member of this organization
+csv-imported-learner    403  not created  | ENT006: you are not a member of this organization
+outsider                403  not created  | ENT006: you are not a member of this organization
 anonymous               401  not created  | missing Authorization header
 
 ## ClassGroup: create a class in École, at its group limit (POST /class-groups)
@@ -166,31 +166,31 @@ platform-admin          500  not created  | ENT007: Hook execution failed  # #71
 org-owner               500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
 org-manager             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
 org-teacher             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-org-learner             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
+org-learner             403  not created  | ENT006: only organization teachers and managers can create groups in this organization
 class-creator           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-class-co-manager        500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-class-learner           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-removed-class-manager   500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-parent-class-manager    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-offboarded-org-manager  500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-csv-imported-learner    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
-outsider                500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
+class-co-manager        403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-learner           403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+removed-class-manager   403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+parent-class-manager    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+offboarded-org-manager  403  not created  | ENT006: you are not a member of this organization
+csv-imported-learner    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+outsider                403  not created  | ENT006: you are not a member of this organization
 anonymous               401  not created  | missing Authorization header
 
 ## ClassGroup: create a class with no organization (POST /class-groups)
 platform-admin          500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-org-owner               500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-org-manager             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-org-teacher             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-org-learner             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-class-creator           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-class-co-manager        500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-class-learner           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-removed-class-manager   500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-parent-class-manager    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-offboarded-org-manager  500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-csv-imported-learner    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
-outsider                500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+org-owner               403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+org-manager             403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+org-teacher             403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+org-learner             403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+class-creator           403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+class-co-manager        403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+class-learner           403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+removed-class-manager   403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+parent-class-manager    403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+offboarded-org-manager  403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+csv-imported-learner    403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
+outsider                403  not created  | ENT006: permission denied on this ClassGroup, allowed: teacher or above in the class's organization, with a plan there that includes classes
 anonymous               401  not created  | missing Authorization header
 
 ## ClassGroup: create a group inside classA (POST /class-groups)
@@ -213,80 +213,80 @@ anonymous               401  not created  | missing Authorization header
 platform-admin          204  display_name="Renamed" org=École parent=none archived=false
 org-owner               204  display_name="Renamed" org=École parent=none archived=false
 org-manager             204  display_name="Renamed" org=École parent=none archived=false
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  display_name="Renamed" org=École parent=none archived=false
 class-co-manager        204  display_name="Renamed" org=École parent=none archived=false
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: rename classA, whose creator's roster row is deactivated (PATCH /class-groups/:id)
 platform-admin          204  display_name="Renamed" org=École parent=none archived=false
 org-owner               204  display_name="Renamed" org=École parent=none archived=false
 org-manager             204  display_name="Renamed" org=École parent=none archived=false
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  display_name="Renamed" org=École parent=none archived=false
 class-co-manager        204  display_name="Renamed" org=École parent=none archived=false
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: rename classA, once class-co-manager is offboarded from École (PATCH /class-groups/:id)
 platform-admin          204  display_name="Renamed" org=École parent=none archived=false
 org-owner               204  display_name="Renamed" org=École parent=none archived=false
 org-manager             204  display_name="Renamed" org=École parent=none archived=false
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  display_name="Renamed" org=École parent=none archived=false
 class-co-manager        204  display_name="Renamed" org=École parent=none archived=false
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: rename classA, restating its organization (PATCH /class-groups/:id)
 platform-admin          204  display_name="Renamed" org=École parent=none archived=false
 org-owner               204  display_name="Renamed" org=École parent=none archived=false
 org-manager             204  display_name="Renamed" org=École parent=none archived=false
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  display_name="Renamed" org=École parent=none archived=false
 class-co-manager        403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: you are not a member of this organization
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: only organization teachers and managers can create groups in this organization
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: you are not a member of this organization
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: move classA to otherOrg (PATCH /class-groups/:id)
 platform-admin          409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
 org-owner               409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
 org-manager             409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
-org-teacher             409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
-org-learner             409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
 class-co-manager        409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
-class-learner           409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
-removed-class-manager   409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
-parent-class-manager    409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
-offboarded-org-manager  409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
-csv-imported-learner    409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
-outsider                409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: put classB inside classA (PATCH /class-groups/:id)
@@ -294,175 +294,175 @@ platform-admin          204  display_name="Class of mx-teacher-b" org=École par
 org-owner               204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
 org-manager             204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
 org-teacher             403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: only someone who manages this class can add a group to it
-org-learner             403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-class-creator           403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-class-co-manager        403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-class-learner           403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: rename classSub (PATCH /class-groups/:id)
 platform-admin          204  display_name="Renamed" org=École parent=classParent archived=false
 org-owner               204  display_name="Renamed" org=École parent=classParent archived=false
 org-manager             204  display_name="Renamed" org=École parent=classParent archived=false
-org-teacher             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-class-creator           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-class-co-manager        403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-class-learner           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access  # #719 reads classSub, refused every write
-offboarded-org-manager  403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+org-teacher             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization  # #719 reads classSub, refused every write
+offboarded-org-manager  403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="class-sub" org=École parent=classParent archived=false  | missing Authorization header
 
 ## ClassGroup: rename classGone, of a deleted organization (PATCH /class-groups/:id)
 platform-admin          204  display_name="Renamed" org=gone parent=none archived=true
-org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="class-gone" org=gone parent=none archived=true  | missing Authorization header
 
 ## ClassGroup: rename classLoose, made by class-creator with no organization (PATCH /class-groups/:id)
 platform-admin          204  display_name="Renamed" org=none parent=none archived=false
-org-owner               403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-org-manager             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-org-teacher             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+org-owner               403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-manager             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-teacher             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  display_name="Renamed" org=none parent=none archived=false
-class-co-manager        403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-class-learner           403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+class-co-manager        403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="class-loose" org=none parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="class-loose" org=none parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: delete classA (DELETE /class-groups/:id)
 platform-admin          204  gone
 org-owner               204  gone
 org-manager             204  gone
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
 class-creator           204  gone
-class-co-manager        403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+class-co-manager        403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: delete classGone, of a deleted organization (DELETE /class-groups/:id)
 platform-admin          204  gone
-org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
-outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
+outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator or a manager of its organization
 anonymous               401  display_name="class-gone" org=gone parent=none archived=true  | missing Authorization header
 
 ## ClassGroup: archive classA (POST /class-groups/:id/archive)
 platform-admin          200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 org-owner               200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 org-manager             200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 class-co-manager        200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
 
 ## ClassGroup: archive classA again, already archived (POST /class-groups/:id/archive)
 platform-admin          200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 org-owner               200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 org-manager             200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
 class-co-manager        200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | missing Authorization header
 
 ## ClassGroup: archive classSub (POST /class-groups/:id/archive)
 platform-admin          200  display_name="class-sub" org=École parent=classParent archived=true
 org-owner               200  display_name="class-sub" org=École parent=classParent archived=true
 org-manager             200  display_name="class-sub" org=École parent=classParent archived=true
-org-teacher             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-org-learner             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-class-creator           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-class-co-manager        403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-class-learner           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access  # #719 reads classSub, refused every write
-offboarded-org-manager  403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
-outsider                403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+org-teacher             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization  # #719 reads classSub, refused every write
+offboarded-org-manager  403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="class-sub" org=École parent=classParent archived=false  | missing Authorization header
 
 ## ClassGroup: unarchive classA (POST /class-groups/:id/unarchive)
 platform-admin          200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
 org-owner               200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
 org-manager             200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
-org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
 class-co-manager        200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
-class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
-outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | missing Authorization header
 
 ## ClassGroup: unarchive classGone, of a deleted organization (POST /class-groups/:id/unarchive)
 platform-admin          200  display_name="class-gone" org=gone parent=none archived=false
-org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
-outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: permission denied on this ClassGroup, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  display_name="class-gone" org=gone parent=none archived=true  | missing Authorization header
 
 ## ClassGroup: preview archiving classA (GET /class-groups/:id/archive-preview)

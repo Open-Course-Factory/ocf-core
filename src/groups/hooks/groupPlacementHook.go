@@ -29,10 +29,12 @@ import (
 // group between organizations: validating only creation would leave the same hole
 // one PATCH away.
 //
-// Platform administrators bypass the permission checks (membership, role,
-// entitlement) but NOT the structural ones (the organization must exist, must not
-// be personal, must have room). Those are invariants of the data model rather than
-// privileges — an administrator who needs more groups raises MaxGroups.
+// Whether the caller may run classes there is ClassCreators, the create rule;
+// this hook asks it only of an edit that restates the organization. Platform
+// administrators bypass that check but NOT the structural ones (the
+// organization must exist, must not be personal, must have room). Those are
+// invariants of the data model rather than privileges — an administrator who
+// needs more groups raises MaxGroups.
 type GroupPlacementValidationHook struct {
 	db    *gorm.DB
 	plans paymentServices.EffectivePlanService
@@ -89,11 +91,12 @@ func (h *GroupPlacementValidationHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 
-	if ctx.IsAdmin() {
+	// On create, the rule ClassCreators asks the same of the caller, first.
+	if ctx.IsAdmin() || ctx.HookType == hooks.BeforeCreate {
 		return nil
 	}
-
-	return h.validateCaller(ctx.UserID, org)
+	// An edit that restates the organization is held to it too.
+	return classroomRefusal(h.plans.CanRunClassrooms(ctx.UserID, &org.ID))
 }
 
 // targetOrganization extracts the organization this write places the group in.
@@ -237,35 +240,4 @@ func (h *GroupPlacementValidationHook) countGroups(orgID, excludeGroupID uuid.UU
 		return 0, fmt.Errorf("failed to count groups in organization %s: %w", orgID, err)
 	}
 	return count, nil
-}
-
-// validateCaller enforces what this particular user may do with this organization.
-//
-// One call: CanRunClassrooms owns membership, rank and plan together, resolved in
-// the target organization's context — so a trainer gets the plan he actually holds
-// there (his own, in the team org he created, which owns no plan; the school's,
-// inside a school), and a student in a school is refused on rank even though he
-// inherits a plan that grants classrooms.
-//
-// The hook translates the refusal code into a sentence; it does not re-derive the
-// verdict. A second copy of any of these three checks is how this rule drifted
-// into five disagreeing versions in the first place.
-func (h *GroupPlacementValidationHook) validateCaller(userID string, org *organizationModels.Organization) error {
-	verdict := h.plans.CanRunClassrooms(userID, &org.ID)
-	if verdict.Allowed {
-		return nil
-	}
-
-	switch verdict.Reason {
-	case paymentServices.ClassroomDeniedNotOrgMember:
-		return entityErrors.NewForbiddenError("you are not a member of this organization")
-	case paymentServices.ClassroomDeniedInsufficientOrgRole:
-		return entityErrors.NewForbiddenError("only organization teachers and managers can create groups in this organization")
-	case paymentServices.ClassroomDeniedPersonalOrg:
-		return entityErrors.NewConflictError("a personal organization cannot hold groups — convert it to a team organization first")
-	case paymentServices.ClassroomDeniedNoPlan:
-		return entityErrors.NewForbiddenError("no active subscription plan allows managing groups")
-	default:
-		return entityErrors.NewForbiddenError("your subscription plan does not allow managing groups")
-	}
 }
