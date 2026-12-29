@@ -50,7 +50,7 @@ func (h *ownershipHook) IsEnabled() bool {
 }
 
 func (h *ownershipHook) GetPriority() int {
-	return 10
+	return RightsHookPriority
 }
 
 func (h *ownershipHook) Execute(ctx *HookContext) error {

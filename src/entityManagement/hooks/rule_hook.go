@@ -52,7 +52,7 @@ func (h *ruleHook) GetHookTypes() []HookType {
 
 func (h *ruleHook) IsEnabled() bool { return true }
 
-func (h *ruleHook) GetPriority() int { return 10 }
+func (h *ruleHook) GetPriority() int { return RightsHookPriority }
 
 func (h *ruleHook) Execute(ctx *HookContext) error {
 	rule := h.rules[ctx.HookType]

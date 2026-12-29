@@ -36,7 +36,7 @@ func (p *systemFlagProbe) GetHookTypes() []hooks.HookType {
 	return []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete}
 }
 func (p *systemFlagProbe) IsEnabled() bool  { return true }
-func (p *systemFlagProbe) GetPriority() int { return 1 }
+func (p *systemFlagProbe) GetPriority() int { return hooks.RightsHookPriority - 1 }
 func (p *systemFlagProbe) Execute(ctx *hooks.HookContext) error {
 	p.seen = append(p.seen, ctx.System)
 	return nil

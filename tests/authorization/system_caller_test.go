@@ -3,6 +3,7 @@ package authorization_tests
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -140,4 +141,48 @@ func TestOwnershipHooks_RealRegistry_AdmitTheSystemCallerAndRefuseAnEmptyUser(t 
 		}
 	}
 	assert.NotZero(t, checked, "no ownership hook was found")
+}
+
+// checksBeforeRights are the hand-written Before hooks allowed to run before
+// the rights hooks of their entity. Each writes nothing.
+var checksBeforeRights = map[string]string{
+	"machine_template_authorization": "answers 404 for a template the caller cannot read, and says why a write is refused",
+}
+
+// The generated rights hooks (rule and ownership) run before every other
+// hand-written Before hook of the same entity and type, so no business hook,
+// a cascade above all, acts on a write the rights then refuse. An entity that
+// moves to Access is covered without a test of its own.
+func TestRightsHooks_RealRegistry_RunBeforeEveryHandWrittenBeforeHook(t *testing.T) {
+	bootProductionEntitiesAndHooks(t)
+	service := ems.GlobalEntityRegistrationService
+	guarded := map[string]bool{}
+	for entity := range service.GetAllDeclaredAccess() {
+		guarded[entity] = true
+	}
+	for entity := range service.GetAllOwnershipConfigs() {
+		guarded[entity] = true
+	}
+	checked := 0
+
+	for entity := range guarded {
+		isRightsHook := func(h hooks.Hook) bool {
+			return h.GetName() == hooks.RuleHookName(entity) || h.GetName() == entity+"OwnershipHook"
+		}
+		mayRunFirst := func(h hooks.Hook) bool {
+			_, listed := checksBeforeRights[h.GetName()]
+			return listed || isRightsHook(h)
+		}
+		for hookType := range writeHookTypes {
+			ordered := hooks.GlobalHookRegistry.GetHooks(entity, hookType)
+			for i, hook := range ordered {
+				if isRightsHook(hook) {
+					checked++
+					assert.False(t, slices.ContainsFunc(ordered[:i], func(h hooks.Hook) bool { return !mayRunFirst(h) }),
+						"%s %s: %s runs after a hand-written hook", entity, hookType, hook.GetName())
+				}
+			}
+		}
+	}
+	assert.NotZero(t, checked, "no rights hook was found")
 }
