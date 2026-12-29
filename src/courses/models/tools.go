@@ -236,15 +236,16 @@ func GetRemoteCommitHash(ownerId string, repositoryURL string, repositoryBranch 
 		return "", fmt.Errorf("failed to list remote references: %w", err)
 	}
 
-	// Find the commit hash for the specified branch
-	branchRef := "refs/heads/" + repositoryBranch
+	// The clone options resolve an empty branch to the default one: compare
+	// against the branch the clone fetches.
+	branchRef := gitCloneOption.ReferenceName
 	for _, ref := range refs {
-		if ref.Name().String() == branchRef {
+		if ref.Name() == branchRef {
 			return ref.Hash().String(), nil
 		}
 	}
 
-	return "", fmt.Errorf("branch %s not found in remote repository", repositoryBranch)
+	return "", fmt.Errorf("branch %s not found in remote repository", branchRef.Short())
 }
 
 // GetCacheKey generates a unique cache key for a repository
@@ -306,7 +307,7 @@ func GetCachedRepo(ownerId string, repositoryURL string, repositoryBranch string
 		return fs, true, nil
 	}
 
-	utils.Info("Repository cache is outdated (cached: %s, remote: %s)", cacheInfo.CommitHash[:8], remoteCommitHash[:8])
+	utils.Info("Repository cache is outdated (cached: %s, remote: %s)", cacheInfo.CommitHash, remoteCommitHash)
 	return nil, false, nil
 }
 
@@ -316,22 +317,21 @@ func CacheRepo(ownerId string, repositoryURL string, repositoryBranch string, fs
 	cacheDir := GetCacheDir()
 	repoCacheDir := filepath.Join(cacheDir, cacheKey)
 
+	// Get the current commit hash
+	commitHash, err := GetRemoteCommitHash(ownerId, repositoryURL, repositoryBranch)
+	if err != nil {
+		return fmt.Errorf("failed to get commit hash for caching: %w", err)
+	}
+
 	// Create cache directory
 	if err := os.MkdirAll(repoCacheDir, 0755); err != nil {
 		return fmt.Errorf("failed to create cache directory: %w", err)
 	}
 
 	// Copy files from memory filesystem to cache directory
-	err := copyFilesFromBillyFS(fs, repoCacheDir)
+	err = copyFilesFromBillyFS(fs, repoCacheDir)
 	if err != nil {
 		return fmt.Errorf("failed to copy files to cache: %w", err)
-	}
-
-	// Get the current commit hash
-	commitHash, err := GetRemoteCommitHash(ownerId, repositoryURL, repositoryBranch)
-	if err != nil {
-		utils.Warn("Failed to get commit hash for caching: %v", err)
-		commitHash = "unknown"
 	}
 
 	// Save cache info

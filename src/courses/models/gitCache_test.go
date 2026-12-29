@@ -104,3 +104,20 @@ func TestGitCloneWithCache_FreshCacheAndCallerWithAccess_ServesCache(t *testing.
 	assert.NoError(t, err, "the re-import must use the cache")
 	assert.Equal(t, "A-private", readCourseJSON(t, fs))
 }
+
+// An import without a branch (the /courses/git route's default) checks the
+// cache against the branch it clones, so a new commit is picked up.
+func TestGitCloneWithCache_NoBranch_ServesNewCommit(t *testing.T) {
+	setupGitCacheTest(t)
+	repoDir := t.TempDir()
+	url := commitCourseJSON(t, repoDir, "first")
+	memberA := uuid.NewString()
+	_, err := models.GitCloneWithCache(memberA, url, "")
+	require.NoError(t, err)
+	commitCourseJSON(t, repoDir, "second")
+
+	fs, err := models.GitCloneWithCache(memberA, url, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, "second", readCourseJSON(t, fs))
+}
