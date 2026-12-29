@@ -40,7 +40,9 @@ const (
 
 	// Archive lifecycle, fired by genericService.SetArchived for entities
 	// registered with Archivable: true. NewEntity is the loaded model,
-	// OldEntity is nil. A Before* error aborts the write.
+	// OldEntity is nil. A Before* error aborts the write. Before* hooks also
+	// run when the row is already in the requested state, so they gate the
+	// caller whatever the row's state; After* hooks run only on a real change.
 	BeforeArchive   HookType = "before_archive"
 	AfterArchive    HookType = "after_archive"
 	BeforeUnarchive HookType = "before_unarchive"
@@ -64,6 +66,13 @@ type HookContext struct {
 	UserRoles  []string               `json:"user_roles,omitempty"` // Roles of the user (e.g., "Member", "Administrator")
 	Metadata   map[string]any `json:"metadata,omitempty"`   // Custom metadata shared between hooks
 	Context    context.Context        `json:"-"`                    // Go context for cancellation
+
+	// System marks a write the platform makes itself (a cron, a cascade, a
+	// Stripe sync) through the generic service's AsSystem methods: the rights
+	// hooks let it pass as they let an administrator. Nothing a request carries
+	// sets it, and UserID and UserRoles stay empty, so other hooks see what
+	// they did.
+	System bool `json:"-"`
 }
 
 // IsAdmin checks if the user has administrator privileges.

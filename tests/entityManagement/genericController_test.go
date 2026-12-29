@@ -179,16 +179,24 @@ func setupControllerTestEntityRegistration() {
 
 // Tests des fonctions utilitaires
 func TestGetEntityNameFromPath(t *testing.T) {
+	prev := ems.GlobalEntityRegistrationService
+	t.Cleanup(func() { ems.GlobalEntityRegistrationService = prev })
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	for _, name := range []string{"Course", "Page", "UsageMetrics", "ControllerTestEntity"} {
+		ems.GlobalEntityRegistrationService.RegisterEntityInterface(name, struct{}{})
+	}
+
 	testCases := []struct {
 		path     string
 		expected string
 	}{
 		{"/api/v1/courses/", "Course"},
 		{"/api/v1/courses", "Course"},
-		{"/api/v1/chapters/", "Chapter"},
-		{"/api/v1/sections/123", "Section"},
 		{"/api/v1/pages/123/edit", "Page"},
+		{"/api/v1/usage-metrics/:id", "UsageMetrics"},
 		{"/controller-test-entities/", "ControllerTestEntity"},
+		// No entity is mounted there: no guessed name may match one.
+		{"/api/v1/chapters", "chapters"},
 	}
 
 	for _, tc := range testCases {

@@ -79,6 +79,12 @@ func LearnerRoleScope(alias string) func(*gorm.DB) *gorm.DB {
 //	db.Model(&models.ClassGroup{}).Scopes(models.ManagedByScope(userID)).
 //	    Scopes(entityManagementModels.NotArchived("class_groups")).Pluck("id", &ids)
 func ManagedByScope(callerUserID string) func(*gorm.DB) *gorm.DB {
+	return managedBy(callerUserID)
+}
+
+// managedBy is ManagedByScope for user: a bound user id, or a column
+// (gorm.Expr) to ask it of the user of every row of an outer query.
+func managedBy(callerUserID any) func(*gorm.DB) *gorm.DB {
 	return func(tx *gorm.DB) *gorm.DB {
 		return tx.Where(
 			`(((class_groups.owner_user_id = ? OR EXISTS (
@@ -101,6 +107,50 @@ func ManagedByScope(callerUserID string) func(*gorm.DB) *gorm.DB {
 			callerUserID, true, access.RolesAtLeast(access.RoleManager),
 		)
 	}
+}
+
+// TeachesInOrganization is CanTeachInOrg as SQL, for the organization whose id
+// is in orgColumn: userID holds the classroom rank there
+// (access.RoleMinimumForClassrooms) or manages one of its classes.
+func TeachesInOrganization(db *gorm.DB, userID, orgColumn string) (string, []any) {
+	return "(" + orgColumn + " IN (?) OR EXISTS (?))", []any{
+		access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleMinimumForClassrooms),
+		classOfOrganizationManagedBy(db, userID, orgColumn),
+	}
+}
+
+// MemberRowTeaches is TeachesInOrganization asked of each organization_members
+// row under table: the row's role is the classroom rank or above, or its user
+// manages a class of its organization.
+func MemberRowTeaches(db *gorm.DB, table string) (string, []any) {
+	return "(" + table + ".role IN ? OR EXISTS (?))", []any{
+		access.RolesAtLeast(access.RoleMinimumForClassrooms),
+		classOfOrganizationManagedBy(db, gorm.Expr(table+".user_id"), table+".organization_id"),
+	}
+}
+
+func classOfOrganizationManagedBy(db *gorm.DB, user any, orgColumn string) *gorm.DB {
+	return db.Model(&ClassGroup{}).Select("1").Where("class_groups.organization_id = " + orgColumn).Scopes(managedBy(user))
+}
+
+// SubClassOfClassManagedBy admits a sub-class to whoever manages its parent
+// class, as ManagedByScope decides it. A group holds no groups
+// (services.ValidateParentClass), so the parent is a sub-class's only
+// ancestor. The class's own members gain nothing: managing needs a manager
+// role. MembershipConfig.ReadableAlso of ClassGroup.
+func SubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
+	return table + ".parent_group_id IN (?)", []any{classesManagedBy(db, userID)}
+}
+
+// MemberOfSubClassOfClassManagedBy admits the roster rows of such a
+// sub-class. MembershipConfig.ReadableAlso of GroupMember.
+func MemberOfSubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
+	subClasses := db.Model(&ClassGroup{}).Select("id").Where("parent_group_id IN (?)", classesManagedBy(db, userID))
+	return table + ".group_id IN (?)", []any{subClasses}
+}
+
+func classesManagedBy(db *gorm.DB, userID string) *gorm.DB {
+	return db.Model(&ClassGroup{}).Select("class_groups.id").Scopes(ManagedByScope(userID))
 }
 
 // OrgLearnerRoleScope is LearnerRoleScope for a query reading

@@ -86,18 +86,20 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 				IsActiveColumn:   "is_active",
 				OrgAccessEnabled: false,
 				ManagerRoles:     []string{"owner", "manager"},
+				// A learner reads no list of the organization's learners.
+				MemberRowsReadable: models.MemberRowsReadableBy,
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "organization-members",
 				EntityName: "OrganizationMember",
 				GetAll: &entityManagementInterfaces.SwaggerOperation{
 					Summary:     "List all organization members",
-					Description: "Retrieve all members of organizations (system admin only) or members of organizations the user belongs to",
+					Description: "Retrieve the members of the organizations the user belongs to: every row, former members included, where they are owner or manager; the current members where they are teacher; elsewhere their own row and its current staff (teacher and above) (all rows for a system admin)",
 					Security:    true,
 				},
 				GetOne: &entityManagementInterfaces.SwaggerOperation{
 					Summary:     "Get organization member details",
-					Description: "Retrieve a specific organization member by ID",
+					Description: "Retrieve a specific organization member by ID, under the same rule as the list",
 					Security:    true,
 				},
 				Create: &entityManagementInterfaces.SwaggerOperation{

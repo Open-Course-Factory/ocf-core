@@ -2,6 +2,7 @@ package authorization_tests
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -14,22 +15,19 @@ import (
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
 	authModels "soli/formations/src/auth/models"
-	courseHooks "soli/formations/src/courses/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
-	groupHooks "soli/formations/src/groups/hooks"
 	"soli/formations/src/initialization"
-	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/payment"
-	scenarioHooks "soli/formations/src/scenarios/hooks"
-	terminalHooks "soli/formations/src/terminalTrainer/hooks"
+	testTools "soli/formations/tests/testTools"
 )
 
 // bootProductionEntitiesAndHooks registers every entity and hook in the order
-// main.go does, against a throwaway registry restored on cleanup.
-func bootProductionEntitiesAndHooks(t *testing.T) {
+// main.go does, against a throwaway registry restored on cleanup. It returns
+// the empty database the hooks were given.
+func bootProductionEntitiesAndHooks(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -42,16 +40,24 @@ func bootProductionEntitiesAndHooks(t *testing.T) {
 	casdoor.Enforcer = mocks.NewMockEnforcer()
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	hooks.GlobalHookRegistry.ClearAllHooks()
+	registerProductionEntities(db)
+	initialization.InitHooks(db, offlineAccounts{})
+	return db
+}
 
+// registerProductionEntities is main.go's list of entity registrations, in
+// its order, wired to db. main.go then registers the permissions and the
+// Layer 2 enforcers, and calls initialization.InitHooks.
+func registerProductionEntities(db *gorm.DB) {
 	initialization.RegisterEntities()
 	payment.InitPaymentEntities(db)
-	courseHooks.InitCourseHooks(db)
-	groupHooks.InitGroupHooks(db)
-	organizationHooks.InitOrganizationHooks(db, nil)
-	terminalHooks.InitTerminalHooks(db)
-	scenarioHooks.InitScenarioHooks(db)
-	ems.RegisterOwnershipHooks(db)
 }
+
+// offlineAccounts stands in for the Casdoor account client main.go gives
+// InitHooks: forbidding or allowing an account succeeds and changes nothing.
+type offlineAccounts struct{}
+
+func (offlineAccounts) SetForbidden(string, bool) error { return nil }
 
 // TestMemberWritesWithoutBeforeHook_RealRegistry_ReportsNone asserts that
 // every generic write a member may call runs at least one Before hook. Layer 2
@@ -101,7 +107,7 @@ func bootCreatorGrantThing(t *testing.T, memberMethods string, mountCreate bool,
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	hooks.GlobalHookRegistry.ClearAllHooks()
 
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig("CreatorGrantThing", "creator-grant-things")
+	swaggerCfg := testTools.CRUDSwaggerConfig("creator-grant-things")
 	if !mountCreate {
 		swaggerCfg.Create = nil
 	}
@@ -171,4 +177,26 @@ func TestTemplateBuildRoutes_RealRegistry_AdministratorsOnly(t *testing.T) {
 	}
 	require.NotEmpty(t, roles, "the registry grants the template-build routes")
 	assert.NotContains(t, roles, string(authModels.Member), "a Member gets 403 on every template-build route")
+}
+
+// Switching a hook off at runtime turned off whatever it guarded: a rule hook,
+// an ownership hook or a hand-written one such as group_member_role_change,
+// opening that write to every member past Casbin (#699). Nothing used the
+// toggle, nor the listing, which was hardcoded, so the generic hooks routes are
+// gone; only the payment module's Stripe sync toggle remains.
+func TestProductionPermissions_GenericHooksRoutes_AreNotDeclared(t *testing.T) {
+	access.RouteRegistry.Reset()
+	t.Cleanup(access.RouteRegistry.Reset)
+	registerAllProductionPermissions()
+
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/hooks"},
+		{http.MethodPost, "/api/v1/hooks/:hook_name/enable"},
+		{http.MethodPost, "/api/v1/hooks/:hook_name/disable"},
+	} {
+		_, declared := access.RouteRegistry.Lookup(route.method, route.path)
+		assert.False(t, declared, route.method+" "+route.path)
+	}
+	_, declared := access.RouteRegistry.Lookup(http.MethodPost, "/api/v1/hooks/stripe/toggle")
+	assert.True(t, declared, "the Stripe sync toggle stays")
 }

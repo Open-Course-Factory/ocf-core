@@ -42,13 +42,9 @@ const (
 	MaxCursorLimit     = 100 // Maximum limit for cursor-based pagination
 )
 
-// GetEntities handles GET requests for entity lists with pagination and selective preloading
-//
-//	@Param	page	query	int		false	"Page number (offset pagination, default: 1)"
-//	@Param	size	query	int		false	"Page size (offset pagination, default: 20, max: 100)"
-//	@Param	cursor	query	string	false	"Cursor for cursor-based pagination (use empty string for first page)"
-//	@Param	limit	query	int		false	"Limit for cursor pagination (default: 20, max: 100)"
-//	@Param	include	query	string	false	"Comma-separated list of relations to preload (case-insensitive, e.g., 'chapters' or 'Chapters', nested: 'chapters.sections')"
+// GetEntities handles GET requests for entity lists with pagination and selective
+// preloading. Its query parameters are documented per entity by the swagger
+// package (withDeclaredListParameters).
 func (genericController genericController) GetEntities(ctx *gin.Context) {
 	// Check if cursor-based pagination is requested
 	cursor := ctx.Query("cursor")
@@ -85,56 +81,19 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 		}
 	}
 
-	// NEW: Generic membership-based filtering
-	// Apply automatic user-based filtering for any entity with membership configuration
 	entityName := GetEntityNameFromPath(ctx.FullPath())
 	ClaimRegisteredFilters(ctx, entityName, filters)
-	if ems.GlobalEntityRegistrationService.HasMembershipConfig(entityName) {
-		userID := ctx.GetString("userId")
-		if userID != "" {
-			// Check if user is a system admin
-			isAdmin := access.IsAdmin(ctx.GetStringSlice("userRoles"))
-
-			// Non-admin users only see entities they have access to via membership
-			if !isAdmin {
-				filters["user_member_id"] = userID
-			}
-		}
-	} else if config := ownerReadScope(ctx, entityName); config != nil {
-		// Owner read-scope: a non-admin caller sees only rows they own. The
-		// filter resolves OwnerField to its column through the model schema,
-		// and hides every row if it cannot.
-		userID := ctx.GetString("userId")
-		if userID == "" {
-			// Fail-closed: an unknown actor (no authenticated userId) on a
-			// read-scoped entity must see nothing, never the global unscoped
-			// set. Mirrors the get-by-id path, which already denies. Returning
-			// an empty page here is safer than skipping the owner filter.
-			respondEmptyPage(ctx)
-			return
-		}
-		if config.ArrayOwner {
-			// Array-owner scope: OwnerField names an array column (owner_ids). A
-			// sentinel filter key routes to ownerArrayFilter, which emits the
-			// CONTAINS predicate. The double-underscore prefix can never collide
-			// with a real entity field name, so it is safe to inject here.
-			filters["__owner_ids_contains"] = userID
-		} else {
-			filters[filterStrategies.OwnerFieldScopeKey] = filterStrategies.FieldScope{Field: config.OwnerField, Value: userID}
-		}
+	if scope := ReadScopeFor(callerOf(ctx), entityName); scope != nil {
+		filters[filterStrategies.ReadScopeKey] = scope
 	}
 
 	// Visibility scope: a non-admin caller sees only rows whose boolean flag is
 	// true. Independent of owner scope and of the caller's identity — an
 	// unauthenticated caller still gets the visible rows (e.g. the public
 	// pricing catalog), so this deliberately does NOT fail closed on a missing
-	// userId the way owner scope does above.
+	// userId the way the read rule does above.
 	if vis := visibilityScope(ctx, entityName); vis != nil {
 		filters[filterStrategies.VisibilityFieldScopeKey] = filterStrategies.FieldScope{Field: vis.Field, Value: true}
-	}
-
-	if scope := declaredReadScope(ctx, entityName); scope != nil {
-		filters[filterStrategies.ReadScopeKey] = scope
 	}
 
 	// Archive scope: list only. An archivable entity hides its archived rows
@@ -298,7 +257,7 @@ func (genericController genericController) getEntities(ctx *gin.Context, page in
 
 func (genericController genericController) getEntitiesFromName(entityName string, caller access.Caller, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, bool) {
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
-	allEntitiesPages, total, err := genericController.genericService.GetEntities(entityModelInterface, page, pageSize, filters, includes)
+	allEntitiesPages, total, err := genericController.genericService.NarrowingIncludes(IncludeReadScopes(caller)).GetEntities(entityModelInterface, page, pageSize, filters, includes)
 
 	if err != nil {
 		utils.Error("%s", err.Error())
@@ -334,7 +293,7 @@ func (genericController genericController) getEntitiesCursor(ctx *gin.Context, c
 // getEntitiesCursorFromName retrieves entities by name using cursor-based pagination
 func (genericController genericController) getEntitiesCursorFromName(entityName string, caller access.Caller, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, bool) {
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
-	allEntitiesPages, nextCursor, hasMore, total, err := genericController.genericService.GetEntitiesCursor(entityModelInterface, cursor, limit, filters, includes)
+	allEntitiesPages, nextCursor, hasMore, total, err := genericController.genericService.NarrowingIncludes(IncludeReadScopes(caller)).GetEntitiesCursor(entityModelInterface, cursor, limit, filters, includes)
 
 	if err != nil {
 		utils.Error("%s", err.Error())

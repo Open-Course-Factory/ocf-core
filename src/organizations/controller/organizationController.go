@@ -11,6 +11,7 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
 	authServices "soli/formations/src/auth/services"
+	emRoutes "soli/formations/src/entityManagement/routes"
 	groupDto "soli/formations/src/groups/dto"
 	groupServices "soli/formations/src/groups/services"
 	"soli/formations/src/organizations/dto"
@@ -58,7 +59,7 @@ func NewOrganizationController(
 
 // GetOrganizationMembers godoc
 // @Summary Get organization members
-// @Description Get all members of a specific organization
+// @Description The members of an organization the caller reads: every row, former members included, for its owner and managers; the current members for its teachers; for anyone else their own row and its current staff (teacher and above)
 // @Tags organizations
 // @Accept json
 // @Produce json
@@ -97,8 +98,9 @@ func (oc *OrganizationController) GetOrganizationMembers(ctx *gin.Context) {
 		}
 	}
 
-	// Get members from service (only with database relationships)
-	members, err := oc.service.GetOrganizationMembers(orgID, includes)
+	// The members the caller reads (only with database relationships)
+	caller := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
+	members, err := oc.service.GetOrganizationMembers(orgID, includes, caller)
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}
@@ -110,7 +112,7 @@ func (oc *OrganizationController) GetOrganizationMembers(ctx *gin.Context) {
 
 	// Convert to output DTOs
 	membersOutput := make([]dto.OrganizationMemberOutput, 0, len(*members))
-	viewerIsAdmin := services.IsPlatformAdmin(ctx.GetString("userId"))
+	viewerIsAdmin := access.IsAdmin(caller.Roles)
 	for _, member := range *members {
 		memberOutput := dto.OrganizationMemberOutput{
 			ID:                 member.ID,
@@ -182,7 +184,7 @@ func (oc *OrganizationController) GetOrganizationMembers(ctx *gin.Context) {
 
 // GetOrganizationGroups godoc
 // @Summary Get organization groups
-// @Description Get all groups belonging to a specific organization
+// @Description The classes of an organization the caller reads, as GET /class-groups decides it, with their active members under the roster read rule
 // @Tags organizations
 // @Accept json
 // @Produce json
@@ -230,8 +232,9 @@ func (oc *OrganizationController) GetOrganizationGroups(ctx *gin.Context) {
 		}
 	}
 
-	// Get groups from service
-	groups, err := oc.groupService.GetGroupsByOrganization(orgID, includes)
+	// The classes and relations the caller reads, under the generic read rules.
+	caller := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
+	groups, err := oc.groupService.GetGroupsByOrganization(orgID, includes, emRoutes.ReadScopeFor(caller, "ClassGroup"), emRoutes.IncludeReadScopes(caller))
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}

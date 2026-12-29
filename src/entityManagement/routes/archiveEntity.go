@@ -47,7 +47,8 @@ func ArchiveActionFactory(entityName string, archive bool) entityManagementInter
 				return
 			}
 			if !changed {
-				// A no-op runs no hook, so nothing checked the caller: answer
+				// The Before hooks admitted the caller, but an entity whose
+				// update rule admits every member has none that refuse: answer
 				// exactly as GET /:id does.
 				reader.respondWithReadableEntity(ctx, entityName, id, genericService.GetEntityModelInterface(entityName), entity)
 				return

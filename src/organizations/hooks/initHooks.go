@@ -35,6 +35,13 @@ func InitOrganizationHooks(db *gorm.DB, accounts services.AccountForbidder) {
 		log.Println("✅ Organization retention authorization hook registered")
 	}
 
+	updateAuthHook := NewOrganizationUpdateAuthorizationHook(db)
+	if err := hooks.GlobalHookRegistry.RegisterHook(updateAuthHook); err != nil {
+		log.Printf("❌ Failed to register organization update authorization hook: %v", err)
+	} else {
+		log.Println("✅ Organization update authorization hook registered")
+	}
+
 	// Hook for setting up organization owner and creating owner member
 	ownerSetupHook := NewOrganizationOwnerSetupHook(db)
 	if err := hooks.GlobalHookRegistry.RegisterHook(ownerSetupHook); err != nil {

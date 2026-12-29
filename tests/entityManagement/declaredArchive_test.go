@@ -129,10 +129,11 @@ func TestDeclaredArchive_CustomUpdateRule_NonOwnerCannotArchive(t *testing.T) {
 	assert.True(t, isArchived(t, db, theirs))
 }
 
-// Archiving a row already archived changes nothing and runs no hook; it must
-// still not hand the row to a caller outside the read rule.
+// Archiving a row already archived changes nothing. When no Before hook
+// refuses the caller (here every member may update), it must still not hand
+// the row to a caller outside the read rule.
 func TestDeclaredArchive_RowOutsideTheReadRule_Returns404(t *testing.T) {
-	db, base := registerArchivableRuleNote(t, access.EntityAccess{Read: rules.Owner("AuthorID"), Write: rules.Owner("AuthorID")})
+	db, base := registerArchivableRuleNote(t, access.EntityAccess{Read: rules.Owner("AuthorID"), Update: rules.AnyMember(), Delete: rules.Owner("AuthorID")})
 	theirs := seedArchivableRuleNote(t, db, "user-B")
 	require.Equal(t, http.StatusOK, sendRuleNote(archiveEngine(db, "user-B", "member"), "POST", base+"/"+theirs.ID.String()+"/archive", "").Code)
 

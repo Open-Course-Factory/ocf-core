@@ -49,7 +49,6 @@ type TerminalOutput struct {
 	MachineSize     string     `json:"machine_size"` // XS, S, M, L, XL
 	Backend            string     `json:"backend,omitempty"`
 	OrganizationID     *uuid.UUID `json:"organization_id,omitempty"`
-	SubscriptionPlanID *uuid.UUID `json:"subscription_plan_id,omitempty"`
 	// ComposedFeatures is the raw composed-session feature JSON (e.g.
 	// `{"network":true}`) passed through verbatim: whether the session was
 	// composed with internet access. Whether that access is cut right now is

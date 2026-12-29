@@ -60,7 +60,7 @@ func createBillingAddressViaService(t *testing.T, body map[string]any) uuid.UUID
 	require.NoError(t, json.Unmarshal(raw, &input))
 
 	svc := entityServices.NewGenericService(sharedTestDB, nil)
-	created, err := svc.CreateEntity(input, "BillingAddress")
+	created, err := svc.CreateEntityAsSystem(input, "BillingAddress")
 	require.NoError(t, err, "generic create should persist a billing address")
 
 	ops, ok := ems.GlobalEntityRegistrationService.GetEntityOps("BillingAddress")
@@ -143,7 +143,7 @@ func TestBillingAddress_UpdateB2BFields_Persisted(t *testing.T) {
 	const newSiret = "98765432109876"
 
 	svc := entityServices.NewGenericService(sharedTestDB, nil)
-	err := svc.EditEntity(id, "BillingAddress", &models.BillingAddress{}, map[string]any{
+	err := svc.EditEntityAsSystem(id, "BillingAddress", &models.BillingAddress{}, map[string]any{
 		"siret": newSiret,
 	})
 	require.NoError(t, err, "generic update should persist the siret patch")
@@ -321,7 +321,7 @@ func TestBillingAddress_InvalidSiret_UpdateRejected(t *testing.T) {
 	})
 
 	svc := entityServices.NewGenericService(sharedTestDB, nil)
-	err := svc.EditEntity(id, "BillingAddress", &models.BillingAddress{}, map[string]any{
+	err := svc.EditEntityAsSystem(id, "BillingAddress", &models.BillingAddress{}, map[string]any{
 		"siret": "1234567890123", // 13 digits
 	})
 	require.Error(t, err, "a 13-digit siret patch must be rejected on update")

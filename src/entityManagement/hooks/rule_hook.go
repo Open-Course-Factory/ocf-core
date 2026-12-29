@@ -52,14 +52,14 @@ func (h *ruleHook) GetHookTypes() []HookType {
 
 func (h *ruleHook) IsEnabled() bool { return true }
 
-func (h *ruleHook) GetPriority() int { return 10 }
+func (h *ruleHook) GetPriority() int { return RightsHookPriority }
 
 func (h *ruleHook) Execute(ctx *HookContext) error {
 	rule := h.rules[ctx.HookType]
 	if rule == nil {
 		return nil
 	}
-	caller := access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles}
+	caller := ruleCaller(ctx)
 	row := ctx.NewEntity
 	if ctx.HookType == BeforeUpdate {
 		row = ctx.OldEntity // NewEntity is the patch
@@ -75,4 +75,15 @@ func (h *ruleHook) Execute(ctx *HookContext) error {
 		return entityErrors.NewForbiddenError(fmt.Sprintf("permission denied on this %s, allowed: %s", h.entityName, rule.Describe().Description))
 	}
 	return nil
+}
+
+// ruleCaller is who the rule judges. The system caller is judged as an
+// administrator with no user id: it passes every rule but a closed
+// AdministratorGate, and a create keeps the owner it names. The role is set
+// here only, never on the HookContext other hooks read.
+func ruleCaller(ctx *HookContext) access.Caller {
+	if ctx.System {
+		return access.Caller{Roles: []string{access.RoleAdministrator}}
+	}
+	return access.Caller{UserID: ctx.UserID, Roles: ctx.UserRoles}
 }

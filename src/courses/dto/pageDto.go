@@ -29,11 +29,10 @@ type PageOutput struct {
 }
 
 type EditPageInput struct {
-	Order              *int     `json:"order,omitempty" mapstructure:"order"`
-	ParentSectionTitle *string  `json:"parentSectionTitle,omitempty" mapstructure:"parentSectionTitle"`
-	Toc                []string `json:"toc,omitempty" mapstructure:"toc"`
-	Content            []string `json:"content,omitempty" mapstructure:"content"`
-	Hide               *bool    `json:"hide,omitempty" mapstructure:"hide"`
+	Order   *int     `json:"order,omitempty" mapstructure:"order"`
+	Toc     []string `json:"toc,omitempty" mapstructure:"toc"`
+	Content []string `json:"content,omitempty" mapstructure:"content"`
+	Hide    *bool    `json:"hide,omitempty" mapstructure:"hide"`
 }
 
 func PageModelToPageInput(pageModel models.Page) *PageInput {

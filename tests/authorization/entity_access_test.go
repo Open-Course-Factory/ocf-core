@@ -14,7 +14,6 @@ import (
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
-	"soli/formations/src/entityManagement/swagger"
 )
 
 type AccessThing struct {
@@ -158,13 +157,9 @@ func TestGenerateOpenAPISpec_Access_DocumentsMountedOperationsAndTheirLogin(t *t
 		SwaggerConfig: openSwaggerConfig(),
 	})
 
-	paths := swagger.NewDocumentationGenerator().GenerateOpenAPISpec()["paths"].(map[string]any)
 	documented := map[string]bool{}
-	for path, item := range paths {
-		for method, op := range item.(map[string]any) {
-			_, bearer := op.(map[string]any)["security"]
-			documented[method+" "+path] = bearer
-		}
+	for key, op := range documentedOperations() {
+		_, documented[key] = op["security"]
 	}
 	assert.Equal(t, map[string]bool{
 		"get /access-things":      false,
@@ -294,6 +289,23 @@ func TestRegisterOwnershipHooks_RuleHookRegistrationFails_RefusesToBoot(t *testi
 	hooks.GlobalHookRegistry.ClearAllHooks()
 	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
 	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(squattingRuleHook{}))
+
+	assert.Panics(t, func() { ems.RegisterOwnershipHooks(nil) })
+}
+
+type squattingOwnershipHook struct{ accessThingBusinessHook }
+
+func (squattingOwnershipHook) GetName() string { return "AccessThingOwnershipHook" }
+
+// The same holds for an ownership hook: without it, any member writes any row.
+func TestRegisterOwnershipHooks_OwnershipHookRegistrationFails_RefusesToBoot(t *testing.T) {
+	registerAccessThing(t, accessThingRegistration{
+		Roles:           entityManagementInterfaces.EntityRoles{Roles: map[string]string{access.RoleMember: "(GET|POST|PATCH|DELETE)"}},
+		OwnershipConfig: &access.OwnershipConfig{OwnerField: "Name", Operations: []string{"create", "update", "delete"}},
+	})
+	hooks.GlobalHookRegistry.ClearAllHooks()
+	t.Cleanup(hooks.GlobalHookRegistry.ClearAllHooks)
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(squattingOwnershipHook{}))
 
 	assert.Panics(t, func() { ems.RegisterOwnershipHooks(nil) })
 }

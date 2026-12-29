@@ -18,6 +18,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/entityManagement/swagger"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -257,7 +258,7 @@ func TestGenerateOpenAPISpec_IncludesActionPaths(t *testing.T) {
 	stubGlobalEnforcer(t)
 
 	entityName := "ActionSpecWidget"
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig(entityName, "action-spec-widgets")
+	swaggerCfg := testTools.CRUDSwaggerConfig("action-spec-widgets")
 	ems.RegisterTypedEntity(
 		ems.GlobalEntityRegistrationService,
 		entityName,
@@ -489,7 +490,7 @@ func TestGenerateOpenAPISpec_IncludesCollectionActionPath(t *testing.T) {
 	stubGlobalEnforcer(t)
 
 	entityName := "ActionCollectionSpecWidget"
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig(entityName, "action-collection-spec-widgets")
+	swaggerCfg := testTools.CRUDSwaggerConfig("action-collection-spec-widgets")
 	ems.RegisterTypedEntity(
 		ems.GlobalEntityRegistrationService,
 		entityName,

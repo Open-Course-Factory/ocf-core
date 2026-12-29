@@ -16,6 +16,7 @@ import (
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	"soli/formations/src/entityManagement/swagger"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -59,7 +60,7 @@ func setupComputedEnv(t *testing.T, edit func(*entityManagementInterfaces.TypedE
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&ComputedThing{}))
 
-	swaggerCfg := entityManagementInterfaces.NewEntitySwaggerConfig(computedEntityName, "computed-things")
+	swaggerCfg := testTools.CRUDSwaggerConfig("computed-things")
 	reg := entityManagementInterfaces.TypedEntityRegistration[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]{
 		Converters: entityManagementInterfaces.TypedEntityConverters[ComputedThing, ComputedThingInput, ComputedThingInput, ComputedThingOutput]{
 			ModelToDto: func(e *ComputedThing) (ComputedThingOutput, error) {

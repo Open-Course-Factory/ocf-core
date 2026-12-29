@@ -22,6 +22,8 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/entityManagement/repositories"
+	groupModels "soli/formations/src/groups/models"
+	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	"soli/formations/src/organizations/models"
 	"reflect"
 
@@ -271,12 +273,9 @@ func TestOrganizationMember_Visibility_KnownGap_MemberOfDeletedOrgStillListsMemb
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	defer func() { ems.GlobalEntityRegistrationService = original }()
 
-	ems.GlobalEntityRegistrationService.RegisterMembershipConfig("OrganizationMember",
-		&entityManagementInterfaces.MembershipConfig{
-			MemberTable: "organization_members", EntityIDColumn: "organization_id", UserIDColumn: "user_id",
-			RoleColumn: "role", IsActiveColumn: "is_active", ManagerRoles: []string{"owner", "manager"},
-		},
-	)
+	orgRegistration.RegisterOrganizationMember(ems.GlobalEntityRegistrationService)
+	// The read rule asks who manages a class of the organization.
+	require.NoError(t, db.AutoMigrate(&groupModels.ClassGroup{}, &groupModels.GroupMember{}))
 	orgID := seedMemberVisibilityData(t, db)
 	require.NoError(t, db.Delete(&models.Organization{}, "id = ?", orgID).Error)
 
@@ -284,5 +283,5 @@ func TestOrganizationMember_Visibility_KnownGap_MemberOfDeletedOrgStillListsMemb
 		models.OrganizationMember{}, 1, 100, map[string]any{"user_member_id": "userB"}, nil,
 	)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), total, "known gap: userB still lists both member rows (userA owner, userB member) of the deleted organization")
+	assert.Equal(t, int64(1), total, "known gap: userB still lists their own member row of the deleted organization (no longer the owner's: a learner reads only a live organization's staff)")
 }

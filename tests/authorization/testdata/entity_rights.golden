@@ -33,10 +33,15 @@ route GET /billing-addresses/:id login
 route PATCH /billing-addresses/:id login
 route POST /billing-addresses login
 swagger DELETE /billing-addresses/{id} bearer
+swagger DELETE /billing-addresses/{id} tags=[billing-addresses] params=[path:id] responses=[204 401 403 404] summary="Delete a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may call: The row's owner."
 swagger GET /billing-addresses bearer
+swagger GET /billing-addresses tags=[billing-addresses] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List billing addresses" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may read a row: The row's owner."
 swagger GET /billing-addresses/{id} bearer
+swagger GET /billing-addresses/{id} tags=[billing-addresses] params=[path:id query:include] responses=[200 401 404] summary="Get a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may read a row: The row's owner."
 swagger PATCH /billing-addresses/{id} bearer
+swagger PATCH /billing-addresses/{id} tags=[billing-addresses] params=[path:id] responses=[204 400 401 403 404] summary="Edit a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may call: The row's owner."
 swagger POST /billing-addresses bearer
+swagger POST /billing-addresses tags=[billing-addresses] params=[] responses=[201 400 401 403] summary="Create a billing address" description="A billing address of a user, with the company name, SIRET and VAT number its invoices carry.\n\nWho may call: Any logged-in user, recorded as the row's owner."
 == Challenge
 action GET /api/v1/challenges/:id/weekly-mail-preview role=administrator access={"type":"admin_only"}
 action POST /api/v1/challenges/:id/weekly-mail-test role=administrator access={"type":"admin_only"}
@@ -59,12 +64,19 @@ route PATCH /challenges/:id login
 route POST /challenges login
 route POST /challenges/:id/weekly-mail-test login
 swagger DELETE /challenges/{id} bearer
+swagger DELETE /challenges/{id} tags=[challenges] params=[path:id] responses=[204 401 403 404] summary="Delete a challenge" description="Delete a public challenge (admin only)"
 swagger GET /challenges bearer
+swagger GET /challenges tags=[challenges] params=[] responses=[200 401 403] summary="List all challenges" description="Every challenge, published or not (admin only)"
 swagger GET /challenges/{id} bearer
+swagger GET /challenges/{id} tags=[challenges] params=[path:id] responses=[200 401 403 404] summary="Get a challenge" description="A challenge by ID (admin only)"
 swagger GET /challenges/{id}/weekly-mail-preview bearer
+swagger GET /challenges/{id}/weekly-mail-preview tags=[challenges] params=[path:id] responses=[200 401 403] summary="Preview this challenge's weekly mail in ?lang=fr|en, its personal links carrying a placeholder (admin only)" description="Preview this challenge's weekly mail in ?lang=fr|en, its personal links carrying a placeholder (admin only)"
 swagger PATCH /challenges/{id} bearer
+swagger PATCH /challenges/{id} tags=[challenges] params=[path:id] responses=[204 400 401 403 404] summary="Update a challenge" description="Update a public challenge (admin only)"
 swagger POST /challenges bearer
+swagger POST /challenges tags=[challenges] params=[] responses=[201 400 401 403] summary="Create a challenge" description="Schedule a public challenge (admin only)"
 swagger POST /challenges/{id}/weekly-mail-test bearer
+swagger POST /challenges/{id}/weekly-mail-test tags=[challenges] params=[path:id] responses=[200 401 403] summary="Mail this challenge's weekly mail to the calling administrator's own address; nothing is recorded (admin only)" description="Mail this challenge's weekly mail to the calling administrator's own address; nothing is recorded (admin only)"
 == ChallengeEvent
 casbin admin /api/v1/challenge-events (GET)
 casbin admin /api/v1/challenge-events/:id (GET)
@@ -76,7 +88,9 @@ redactor none
 route GET /challenge-events login
 route GET /challenge-events/:id login
 swagger GET /challenge-events bearer
+swagger GET /challenge-events tags=[challenge-events] params=[] responses=[200 401 403] summary="List all challenge events" description="Every anonymous count of the public challenges (admin only)"
 swagger GET /challenge-events/{id} bearer
+swagger GET /challenge-events/{id} tags=[challenge-events] params=[path:id] responses=[200 401 403 404] summary="Get a challenge event" description="An anonymous count by ID (admin only)"
 == ChallengeMailing
 casbin admin /api/v1/challenge-mailings (GET)
 casbin admin /api/v1/challenge-mailings/:id (GET)
@@ -88,7 +102,9 @@ redactor none
 route GET /challenge-mailings login
 route GET /challenge-mailings/:id login
 swagger GET /challenge-mailings bearer
+swagger GET /challenge-mailings tags=[challenge-subscribers] params=[] responses=[200 401 403] summary="List the challenges' weekly mails" description="Per challenge: when its weekly mail first and last left, how many addresses got it, how many sends failed (admin only)"
 swagger GET /challenge-mailings/{id} bearer
+swagger GET /challenge-mailings/{id} tags=[challenge-subscribers] params=[path:id] responses=[200 401 403 404] summary="Get a challenge's weekly mail" description="A challenge's weekly mail counts, by ID (admin only)"
 == ChallengeSubscriber
 casbin admin /api/v1/challenge-subscribers (GET)
 casbin admin /api/v1/challenge-subscribers/:id (GET)
@@ -100,7 +116,9 @@ redactor none
 route GET /challenge-subscribers login
 route GET /challenge-subscribers/:id login
 swagger GET /challenge-subscribers bearer
+swagger GET /challenge-subscribers tags=[challenge-subscribers] params=[] responses=[200 401 403] summary="List the challenge mailing list" description="Every address of the public challenges' mailing list, without its tokens (admin only)"
 swagger GET /challenge-subscribers/{id} bearer
+swagger GET /challenge-subscribers/{id} tags=[challenge-subscribers] params=[path:id] responses=[200 401 403 404] summary="Get a challenge mailing-list address" description="An address of the mailing list by ID, without its tokens (admin only)"
 == ChallengeSubscriberResult
 casbin admin /api/v1/challenge-subscriber-results (GET)
 casbin admin /api/v1/challenge-subscriber-results/:id (GET)
@@ -112,7 +130,9 @@ redactor none
 route GET /challenge-subscriber-results login
 route GET /challenge-subscriber-results/:id login
 swagger GET /challenge-subscriber-results bearer
+swagger GET /challenge-subscriber-results tags=[challenge-subscribers] params=[] responses=[200 401 403] summary="List the times the mailing list kept" description="Every challenge time kept by a mailing-list address (admin only)"
 swagger GET /challenge-subscriber-results/{id} bearer
+swagger GET /challenge-subscriber-results/{id} tags=[challenge-subscribers] params=[path:id] responses=[200 401 403 404] summary="Get a kept challenge time" description="A challenge time kept by a mailing-list address, by ID (admin only)"
 == Chapter
 hook before_delete chapter_cascade_delete
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
@@ -124,10 +144,15 @@ route GET /chapters/:id login
 route PATCH /chapters/:id login
 route POST /chapters login
 swagger DELETE /chapters/{id} bearer
+swagger DELETE /chapters/{id} tags=[chapters] params=[path:id] responses=[204 401 403 404] summary="Supprimer un chapitre" description="Supprime un chapitre"
 swagger GET /chapters bearer
+swagger GET /chapters tags=[chapters] params=[] responses=[200 401 403] summary="Récupérer tous les chapitres" description="Retourne la liste de tous les chapitres disponibles"
 swagger GET /chapters/{id} bearer
+swagger GET /chapters/{id} tags=[chapters] params=[path:id] responses=[200 401 403 404] summary="Récupérer un chapitre" description="Retourne les détails complets d'un chapitre spécifique"
 swagger PATCH /chapters/{id} bearer
+swagger PATCH /chapters/{id} tags=[chapters] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour un chapitre" description="Modifie un chapitre existant"
 swagger POST /chapters bearer
+swagger POST /chapters tags=[chapters] params=[] responses=[201 400 401 403] summary="Créer un chapitre" description="Crée un nouveau chapitre"
 == ClassGroup
 action GET /api/v1/class-groups/:id/archive-preview role=member access={"type":"self_scoped"}
 action POST /api/v1/class-groups/:id/archive role=member access={"type":"public"}
@@ -180,13 +205,21 @@ route POST /class-groups login
 route POST /class-groups/:id/archive login
 route POST /class-groups/:id/unarchive login
 swagger DELETE /class-groups/{id} bearer
+swagger DELETE /class-groups/{id} tags=[class-groups] params=[path:id] responses=[204 401 403 404] summary="Supprimer un groupe" description="Supprime un groupe (les membres sont également retirés)"
 swagger GET /class-groups bearer
+swagger GET /class-groups tags=[class-groups] params=[query:include_archived] responses=[200 401 403] summary="Récupérer tous les groupes" description="Retourne la liste de tous les groupes (classes, équipes, etc.)"
 swagger GET /class-groups/{id} bearer
+swagger GET /class-groups/{id} tags=[class-groups] params=[path:id] responses=[200 401 403 404] summary="Récupérer un groupe" description="Retourne les détails complets d'un groupe spécifique"
 swagger GET /class-groups/{id}/archive-preview bearer
+swagger GET /class-groups/{id}/archive-preview tags=[class-groups] params=[path:id] responses=[200 401 403] summary="Preview what archiving this class means for its members (group owner, manager or organization manager)" description="Preview what archiving this class means for its members (group owner, manager or organization manager)"
 swagger PATCH /class-groups/{id} bearer
+swagger PATCH /class-groups/{id} tags=[class-groups] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour un groupe" description="Met à jour les informations d'un groupe"
 swagger POST /class-groups bearer
+swagger POST /class-groups tags=[class-groups] params=[] responses=[201 400 401 403] summary="Créer un groupe" description="Crée un nouveau groupe (classe, équipe, etc.)"
 swagger POST /class-groups/{id}/archive bearer
+swagger POST /class-groups/{id}/archive tags=[class-groups] params=[path:id] responses=[200 401 403] summary="Archive the ClassGroup: it stays readable by id but leaves the default list" description="Archive the ClassGroup: it stays readable by id but leaves the default list"
 swagger POST /class-groups/{id}/unarchive bearer
+swagger POST /class-groups/{id}/unarchive tags=[class-groups] params=[path:id] responses=[200 401 403] summary="Put an archived ClassGroup back in service" description="Put an archived ClassGroup back in service"
 == Course
 hook before_delete course_cascade_delete
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
@@ -198,10 +231,15 @@ route GET /courses/:id login
 route PATCH /courses/:id login
 route POST /courses login
 swagger DELETE /courses/{id} bearer
+swagger DELETE /courses/{id} tags=[courses] params=[path:id] responses=[204 401 403 404] summary="Supprimer un cours" description="Supprime un cours"
 swagger GET /courses bearer
+swagger GET /courses tags=[courses] params=[] responses=[200 401 403] summary="Récupérer tous les cours" description="Retourne la liste de tous les cours disponibles"
 swagger GET /courses/{id} bearer
+swagger GET /courses/{id} tags=[courses] params=[path:id] responses=[200 401 403 404] summary="Récupérer un cours" description="Retourne les détails complets d'un cours spécifique"
 swagger PATCH /courses/{id} bearer
+swagger PATCH /courses/{id} tags=[courses] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour un cours" description="Modifie un cours existant"
 swagger POST /courses bearer
+swagger POST /courses tags=[courses] params=[] responses=[201 400 401 403] summary="Créer un cours" description="Crée un nouveau cours"
 == EmailTemplate
 action POST /api/v1/email-templates/:id/test role=administrator access={"type":"admin_only"}
 casbin admin /api/v1/email-templates (GET|POST|PATCH|DELETE)
@@ -222,11 +260,17 @@ route PATCH /email-templates/:id login
 route POST /email-templates login
 route POST /email-templates/:id/test login
 swagger DELETE /email-templates/{id} bearer
+swagger DELETE /email-templates/{id} tags=[email-templates] params=[path:id] responses=[204 401 403 404] summary="Delete an email template" description="Deletes an email template; a system template is refused with 409"
 swagger GET /email-templates bearer
+swagger GET /email-templates tags=[email-templates] params=[] responses=[200 401 403] summary="Get all email templates" description="Returns the list of all email templates"
 swagger GET /email-templates/{id} bearer
+swagger GET /email-templates/{id} tags=[email-templates] params=[path:id] responses=[200 401 403 404] summary="Get an email template" description="Returns the details of a specific email template"
 swagger PATCH /email-templates/{id} bearer
+swagger PATCH /email-templates/{id} tags=[email-templates] params=[path:id] responses=[204 400 401 403 404] summary="Update an email template" description="Modifies an existing email template; an unparsable subject or body is refused with 400"
 swagger POST /email-templates bearer
+swagger POST /email-templates tags=[email-templates] params=[] responses=[201 400 401 403] summary="Create an email template" description="Creates a new email template; an unparsable subject or body is refused with 400"
 swagger POST /email-templates/{id}/test bearer
+swagger POST /email-templates/{id}/test tags=[email-templates] params=[path:id] responses=[200 401 403] summary="Send a test email using this template (admin only)" description="Send a test email using this template (admin only)"
 == Feature
 casbin admin /api/v1/features (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/features/:id (GET|POST|PATCH|DELETE)
@@ -260,10 +304,15 @@ route GET /features/:id identify
 route PATCH /features/:id login
 route POST /features login
 swagger DELETE /features/{id} bearer
+swagger DELETE /features/{id} tags=[features] params=[path:id] responses=[204 401 403 404] summary="Delete a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may call: Platform administrators only."
 swagger GET /features open
+swagger GET /features tags=[features] params=[query:include query:page query:size query:cursor query:limit] responses=[200] summary="List features" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may read a row: Anyone, without logging in."
 swagger GET /features/{id} open
+swagger GET /features/{id} tags=[features] params=[path:id query:include] responses=[200 404] summary="Get a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may read a row: Anyone, without logging in."
 swagger PATCH /features/{id} bearer
+swagger PATCH /features/{id} tags=[features] params=[path:id] responses=[204 400 401 403 404] summary="Edit a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may call: Platform administrators only."
 swagger POST /features bearer
+swagger POST /features tags=[features] params=[] responses=[201 400 401 403] summary="Create a feature" description="A feature flag: a part of the platform, such as course_conception, labs or terminals, switched on or off.\n\nWho may call: Platform administrators only."
 == Generation
 hook before_create generation_course_required
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
@@ -290,23 +339,27 @@ casbin user /api/v1/group-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/group-members/:id (GET|POST|PATCH|DELETE)
 hook after_create group_member_auto_license
 hook after_create group_member_permission
-hook before_create group_archived_GroupMember
 hook before_create group_member_validation
 hook before_delete group_member_cleanup
 hook before_update group_member_role_change
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope membership
-redactor none
+redactor soli/formations/src/groups/entityRegistration.rosterEmailRedactor
 route DELETE /group-members/:id login
 route GET /group-members login
 route GET /group-members/:id login
 route PATCH /group-members/:id login
 route POST /group-members login
 swagger DELETE /group-members/{id} bearer
+swagger DELETE /group-members/{id} tags=[group-members] params=[path:id] responses=[204 401 403 404] summary="Retirer un membre d'un groupe" description="Retire un membre d'un groupe"
 swagger GET /group-members bearer
+swagger GET /group-members tags=[group-members] params=[] responses=[200 401 403] summary="Récupérer tous les membres de groupe" description="Retourne la liste de tous les membres de groupes"
 swagger GET /group-members/{id} bearer
+swagger GET /group-members/{id} tags=[group-members] params=[path:id] responses=[200 401 403 404] summary="Récupérer un membre de groupe" description="Retourne les détails d'un membre de groupe spécifique"
 swagger PATCH /group-members/{id} bearer
+swagger PATCH /group-members/{id} tags=[group-members] params=[path:id] responses=[204 400 401 403 404] summary="Changer le rôle d'un membre de groupe" description="Change le rôle d'un membre (gestionnaires de la classe ou de son organisation)"
 swagger POST /group-members bearer
+swagger POST /group-members tags=[group-members] params=[] responses=[201 400 401 403] summary="Ajouter un membre à un groupe" description="Ajoute un utilisateur à un groupe avec un rôle spécifique"
 == Invoice
 casbin admin /api/v1/invoices (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/invoices/:id (GET|POST|DELETE|PATCH)
@@ -332,7 +385,9 @@ redactor none
 route GET /invoices login
 route GET /invoices/:id login
 swagger GET /invoices bearer
+swagger GET /invoices tags=[invoices] params=[] responses=[200 401 403] summary="Récupérer toutes les factures" description="Retourne la liste de toutes les factures disponibles"
 swagger GET /invoices/{id} bearer
+swagger GET /invoices/{id} tags=[invoices] params=[path:id] responses=[200 401 403 404] summary="Récupérer une facture" description="Retourne les détails complets d'une facture spécifique"
 == LabPreparation
 casbin admin /api/v1/lab-preparations (GET)
 casbin admin /api/v1/lab-preparations/:id (GET)
@@ -344,7 +399,9 @@ redactor none
 route GET /lab-preparations login
 route GET /lab-preparations/:id login
 swagger GET /lab-preparations bearer
+swagger GET /lab-preparations tags=[lab-preparations] params=[] responses=[200 401 403] summary="List all lab preparations" description="Every class's lab preparations (admin only)"
 swagger GET /lab-preparations/{id} bearer
+swagger GET /lab-preparations/{id} tags=[lab-preparations] params=[path:id] responses=[200 401 403 404] summary="Get a lab preparation" description="A learner's preparation by ID (admin only)"
 == LabTag
 casbin admin /api/v1/lab-tags (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/lab-tags/:id (GET|POST|PATCH|DELETE)
@@ -381,10 +438,15 @@ route GET /lab-tags/:id login
 route PATCH /lab-tags/:id login
 route POST /lab-tags login
 swagger DELETE /lab-tags/{id} bearer
+swagger DELETE /lab-tags/{id} tags=[lab-tags] params=[path:id] responses=[204 401 403 404] summary="Delete a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may call: Platform administrators only.\n\nRefused while a lab carries it."
 swagger GET /lab-tags bearer
+swagger GET /lab-tags tags=[lab-tags] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List lab tags" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may read a row: Any logged-in user."
 swagger GET /lab-tags/{id} bearer
+swagger GET /lab-tags/{id} tags=[lab-tags] params=[path:id query:include] responses=[200 401 404] summary="Get a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may read a row: Any logged-in user."
 swagger PATCH /lab-tags/{id} bearer
+swagger PATCH /lab-tags/{id} tags=[lab-tags] params=[path:id] responses=[204 400 401 403 404] summary="Edit a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may call: Platform administrators only.\n\nIts key never changes."
 swagger POST /lab-tags bearer
+swagger POST /lab-tags tags=[lab-tags] params=[] responses=[201 400 401 403] summary="Create a lab tag" description="The tags a lab may carry, with their French and English names and their colour.\n\nWho may call: Platform administrators only.\n\nA slug key, French and English names, a colour of the palette (green, blue, violet, teal, yellow, rose, magenta, navy)."
 == LearningPath
 casbin admin /api/v1/learning-paths (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/learning-paths/:id (GET|POST|PATCH|DELETE)
@@ -425,10 +487,15 @@ route GET /learning-paths/:id login
 route PATCH /learning-paths/:id login
 route POST /learning-paths login
 swagger DELETE /learning-paths/{id} bearer
+swagger DELETE /learning-paths/{id} tags=[learning-paths] params=[path:id] responses=[204 401 403 404] summary="Delete a learning path" description="Its author while they teach in its organization, or a manager of it; administrators"
 swagger GET /learning-paths bearer
+swagger GET /learning-paths tags=[learning-paths] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List learning paths" description="The public paths, for a member whose plan follows paths; an organization's shared paths, for those who teach there, and all its paths, for its managers; the caller's own, while they teach in its organization. scenario_ids holds only the labs that still resolve; permissions tells whether the caller may edit and delete each path"
 swagger GET /learning-paths/{id} bearer
+swagger GET /learning-paths/{id} tags=[learning-paths] params=[path:id query:include] responses=[200 401 404] summary="Get a learning path" description="Who may read a row: Any logged-in user, and ((Rows whose IsPublic is set, and with a plan that follows learning paths) or (Rows whose SharedInOrg is set, and who teaches in the row's organization) or manager or above in the row's organization or (The row's owner, and who teaches in the row's organization))."
 swagger PATCH /learning-paths/{id} bearer
+swagger PATCH /learning-paths/{id} tags=[learning-paths] params=[path:id] responses=[204 400 401 403 404] summary="Edit a learning path" description="Its author while they teach in its organization, or a manager of it; administrators. scenario_ids, when sent, replaces the labs and is checked as on create"
 swagger POST /learning-paths bearer
+swagger POST /learning-paths tags=[learning-paths] params=[] responses=[201 400 401 403] summary="Create a learning path" description="A path of an organization where the caller teaches, with a plan that runs classrooms; a public or platform path, administrators only. The caller is its author. scenario_ids is the ordered list of labs, each once, that the caller may assign: the organization's own and the public catalogue's (GET /organizations/{id}/learning-path-labs); a public path holds public catalogue labs only. Title up to 200 characters, description up to 2000"
 == LearningPathFollow
 casbin admin /api/v1/learning-path-follows (GET|POST|DELETE)
 casbin admin /api/v1/learning-path-follows/:id (GET|POST|DELETE)
@@ -459,9 +526,13 @@ route GET /learning-path-follows login
 route GET /learning-path-follows/:id login
 route POST /learning-path-follows login
 swagger DELETE /learning-path-follows/{id} bearer
+swagger DELETE /learning-path-follows/{id} tags=[learning-path-follows] params=[path:id] responses=[204 401 403 404] summary="Unfollow a learning path" description="Lifts the path's order from the caller's launches"
 swagger GET /learning-path-follows bearer
+swagger GET /learning-path-follows tags=[learning-path-follows] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List the paths I follow" description="Who may read a row: The row's owner."
 swagger GET /learning-path-follows/{id} bearer
+swagger GET /learning-path-follows/{id} tags=[learning-path-follows] params=[path:id query:include] responses=[200 401 404] summary="Get one of my follows" description="Who may read a row: The row's owner."
 swagger POST /learning-path-follows bearer
+swagger POST /learning-path-follows tags=[learning-path-follows] params=[] responses=[201 400 401 403] summary="Follow a learning path" description="A path the caller may read, once (409 when already followed). On a locked path, each of its labs then waits for the caller to complete the one before"
 == LocalMachineRelay
 casbin admin /api/v1/local-machine-relays (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/local-machine-relays/:id (GET|POST|PATCH|DELETE)
@@ -490,10 +561,15 @@ route GET /local-machine-relays/:id login
 route PATCH /local-machine-relays/:id login
 route POST /local-machine-relays login
 swagger DELETE /local-machine-relays/{id} bearer
+swagger DELETE /local-machine-relays/{id} tags=[local-machine-relays] params=[path:id] responses=[204 401 403 404] summary="Delete a local machine relay" description="Delete a local machine relay (platform operators only)"
 swagger GET /local-machine-relays bearer
+swagger GET /local-machine-relays tags=[local-machine-relays] params=[] responses=[200 401 403] summary="List local machine relays" description="List local machine relays (platform operators only)"
 swagger GET /local-machine-relays/{id} bearer
+swagger GET /local-machine-relays/{id} tags=[local-machine-relays] params=[path:id] responses=[200 401 403 404] summary="Get a local machine relay" description="Get a local machine relay (platform operators only)"
 swagger PATCH /local-machine-relays/{id} bearer
+swagger PATCH /local-machine-relays/{id} tags=[local-machine-relays] params=[path:id] responses=[204 400 401 403 404] summary="Update a local machine relay" description="Update a local machine relay (platform operators only)"
 swagger POST /local-machine-relays bearer
+swagger POST /local-machine-relays tags=[local-machine-relays] params=[] responses=[201 400 401 403] summary="Create a local machine relay" description="Create a local machine relay (platform operators only)"
 == LocalMachineRelayConnection
 casbin admin /api/v1/local-machine-relay-connections (GET)
 casbin admin /api/v1/local-machine-relay-connections/:id (GET)
@@ -519,7 +595,9 @@ redactor none
 route GET /local-machine-relay-connections login
 route GET /local-machine-relay-connections/:id login
 swagger GET /local-machine-relay-connections bearer
+swagger GET /local-machine-relay-connections tags=[local-machine-relay-connections] params=[] responses=[200 401 403] summary="List relay connection records" description="The connections relays carried or refused for machines in learners' browsers (platform operators only)"
 swagger GET /local-machine-relay-connections/{id} bearer
+swagger GET /local-machine-relay-connections/{id} tags=[local-machine-relay-connections] params=[path:id] responses=[200 401 403 404] summary="Get a relay connection record" description="One connection a relay carried or refused (platform operators only)"
 == LocalMachineRelayPool
 casbin admin /api/v1/local-machine-relay-pools (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/local-machine-relay-pools/:id (GET|POST|PATCH|DELETE)
@@ -548,10 +626,15 @@ route GET /local-machine-relay-pools/:id login
 route PATCH /local-machine-relay-pools/:id login
 route POST /local-machine-relay-pools login
 swagger DELETE /local-machine-relay-pools/{id} bearer
+swagger DELETE /local-machine-relay-pools/{id} tags=[local-machine-relay-pools] params=[path:id] responses=[204 401 403 404] summary="Delete a local machine relay pool" description="Delete a local machine relay pool (platform operators only)"
 swagger GET /local-machine-relay-pools bearer
+swagger GET /local-machine-relay-pools tags=[local-machine-relay-pools] params=[] responses=[200 401 403] summary="List local machine relay pools" description="List local machine relay pools (platform operators only)"
 swagger GET /local-machine-relay-pools/{id} bearer
+swagger GET /local-machine-relay-pools/{id} tags=[local-machine-relay-pools] params=[path:id] responses=[200 401 403 404] summary="Get a local machine relay pool" description="Get a local machine relay pool (platform operators only)"
 swagger PATCH /local-machine-relay-pools/{id} bearer
+swagger PATCH /local-machine-relay-pools/{id} tags=[local-machine-relay-pools] params=[path:id] responses=[204 400 401 403 404] summary="Update a local machine relay pool" description="Update a local machine relay pool (platform operators only)"
 swagger POST /local-machine-relay-pools bearer
+swagger POST /local-machine-relay-pools tags=[local-machine-relay-pools] params=[] responses=[201 400 401 403] summary="Create a local machine relay pool" description="Create a local machine relay pool (platform operators only)"
 == MachineTemplate
 casbin admin /api/v1/machine-templates (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/machine-templates/:id (GET|POST|PATCH|DELETE)
@@ -600,10 +683,15 @@ route GET /machine-templates/:id login
 route PATCH /machine-templates/:id login
 route POST /machine-templates login
 swagger DELETE /machine-templates/{id} bearer
+swagger DELETE /machine-templates/{id} tags=[machine-templates] params=[path:id] responses=[204 401 403 404] summary="Delete a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may call: ((not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on)), and for a lab's own template, one who may edit its labs), and (not (Rows whose LabOwned is set) or manager or above in the row's organization).\n\nRefused while a lab runs on it."
 swagger GET /machine-templates bearer
+swagger GET /machine-templates tags=[machine-templates] params=[query:include query:page query:size query:cursor query:limit query:for_lab query:unused] responses=[200 401] summary="List machine templates" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may read a row: Any logged-in user, and (Rows whose IsPublic is set or teacher or above in the row's organization).\n\nA reader who authors no labs in the template's organization (any organization, for a public one) gets it without setup_script and builds."
 swagger GET /machine-templates/{id} bearer
+swagger GET /machine-templates/{id} tags=[machine-templates] params=[path:id query:include] responses=[200 401 404] summary="Get a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may read a row: Any logged-in user, and (Rows whose IsPublic is set or teacher or above in the row's organization).\n\nA reader who authors no labs in the template's organization (any organization, for a public one) gets it without setup_script and builds."
 swagger PATCH /machine-templates/{id} bearer
+swagger PATCH /machine-templates/{id} tags=[machine-templates] params=[path:id] responses=[204 400 401 403 404] summary="Edit a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may call: (not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on)), and for a lab's own template, one who may edit its labs.\n\nA template labs run on needs mode freeze or all in the body (409 with error.details {labs, other_count} otherwise), unless the edit changes nothing. Mode all, which changes the machine under every one of those labs, takes a manager or owner of the organization, or an administrator, except on a lab's own template (lab_owned), which runs under that lab only (403 otherwise; can_apply_to_all on the template says it). A frozen template is never edited: copy it with POST /organizations/{id}/machine-templates and copy_of. compatible_instance_types, when sent, replaces the images."
 swagger POST /machine-templates bearer
+swagger POST /machine-templates tags=[machine-templates] params=[] responses=[201 400 401 403] summary="Create a machine template" description="A machine a lab runs on: image, size, features and setup script.\n\nWho may call: not (Rows whose IsPublic is set), and (teacher or above in the row's organization, and with a plan there that includes machine templates, while they are switched on).\n\nPOST /organizations/{id}/machine-templates does the same, with the organization from its path."
 == MachineTemplateBoot
 casbin admin /api/v1/machine-template-boots (GET)
 casbin admin /api/v1/machine-template-boots/:id (GET)
@@ -615,7 +703,9 @@ redactor none
 route GET /machine-template-boots login
 route GET /machine-template-boots/:id login
 swagger GET /machine-template-boots bearer
+swagger GET /machine-template-boots tags=[machine-template-boots] params=[] responses=[200 401 403] summary="List machine template boots" description="Every test boot's and template session's setup (administrators only)"
 swagger GET /machine-template-boots/{id} bearer
+swagger GET /machine-template-boots/{id} tags=[machine-template-boots] params=[path:id] responses=[200 401 403 404] summary="Get a machine template boot" description="One test boot's or template session's setup (administrators only)"
 == MachineTemplateCategory
 casbin admin /api/v1/machine-template-categories (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/machine-template-categories/:id (GET|POST|PATCH|DELETE)
@@ -652,10 +742,15 @@ route GET /machine-template-categories/:id login
 route PATCH /machine-template-categories/:id login
 route POST /machine-template-categories login
 swagger DELETE /machine-template-categories/{id} bearer
+swagger DELETE /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id] responses=[204 401 403 404] summary="Delete a machine template category" description="The categories the template library is filed under.\n\nWho may call: Platform administrators only.\n\nIts templates keep no category."
 swagger GET /machine-template-categories bearer
+swagger GET /machine-template-categories tags=[machine-template-categories] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List machine template categories" description="The categories the template library is filed under.\n\nWho may read a row: Any logged-in user."
 swagger GET /machine-template-categories/{id} bearer
+swagger GET /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id query:include] responses=[200 401 404] summary="Get a machine template category" description="The categories the template library is filed under.\n\nWho may read a row: Any logged-in user."
 swagger PATCH /machine-template-categories/{id} bearer
+swagger PATCH /machine-template-categories/{id} tags=[machine-template-categories] params=[path:id] responses=[204 400 401 403 404] summary="Edit a machine template category" description="The categories the template library is filed under.\n\nWho may call: Platform administrators only."
 swagger POST /machine-template-categories bearer
+swagger POST /machine-template-categories tags=[machine-template-categories] params=[] responses=[201 400 401 403] summary="Create a machine template category" description="The categories the template library is filed under.\n\nWho may call: Platform administrators only.\n\nName required, at most 40 characters."
 == Organization
 casbin admin /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
@@ -683,6 +778,7 @@ hook before_delete organization_cleanup
 hook before_delete organization_delete_authorization
 hook before_update organization_admin_only_fields
 hook before_update organization_retention_authorization
+hook before_update organization_update_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope membership
 redactor none
@@ -692,10 +788,15 @@ route GET /organizations/:id login
 route PATCH /organizations/:id login
 route POST /organizations login
 swagger DELETE /organizations/{id} bearer
+swagger DELETE /organizations/{id} tags=[] params=[path:id] responses=[204 401 403 404] summary="Delete an organization" description="Delete an organization (owner only, cannot delete personal organizations)"
 swagger GET /organizations bearer
+swagger GET /organizations tags=[] params=[] responses=[200 401 403] summary="List all organizations" description="Retrieve all organizations (system admin only) or organizations the user is a member of"
 swagger GET /organizations/{id} bearer
+swagger GET /organizations/{id} tags=[] params=[path:id] responses=[200 401 403 404] summary="Get organization details" description="Retrieve a specific organization by ID"
 swagger PATCH /organizations/{id} bearer
+swagger PATCH /organizations/{id} tags=[] params=[path:id] responses=[204 400 401 403 404] summary="Update an organization" description="Update organization details (owner or manager only)"
 swagger POST /organizations bearer
+swagger POST /organizations tags=[] params=[] responses=[201 400 401 403] summary="Create a new organization" description="Create a new organization. The creator becomes the organization owner."
 == OrganizationMember
 casbin admin /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
@@ -724,7 +825,7 @@ hook before_create organization_member_validation
 hook before_delete organization_member_deletion
 hook before_update organization_member_update_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
-read-scope membership
+read-scope membership(member-rows-narrowed)
 redactor none
 route DELETE /organization-members/:id login
 route GET /organization-members login
@@ -732,10 +833,15 @@ route GET /organization-members/:id login
 route PATCH /organization-members/:id login
 route POST /organization-members login
 swagger DELETE /organization-members/{id} bearer
+swagger DELETE /organization-members/{id} tags=[] params=[path:id] responses=[204 401 403 404] summary="Remove a member from an organization" description="Remove a member from an organization (owner or manager only, on a member they outrank; cannot remove the owner or an offboarded member)"
 swagger GET /organization-members bearer
+swagger GET /organization-members tags=[] params=[] responses=[200 401 403] summary="List all organization members" description="Retrieve the members of the organizations the user belongs to: every row, former members included, where they are owner or manager; the current members where they are teacher; elsewhere their own row and its current staff (teacher and above) (all rows for a system admin)"
 swagger GET /organization-members/{id} bearer
+swagger GET /organization-members/{id} tags=[] params=[path:id] responses=[200 401 403 404] summary="Get organization member details" description="Retrieve a specific organization member by ID, under the same rule as the list"
 swagger PATCH /organization-members/{id} bearer
+swagger PATCH /organization-members/{id} tags=[] params=[path:id] responses=[204 400 401 403 404] summary="Update organization member" description="Update a member's role or metadata in an organization (owner or manager only, on a member they outrank)"
 swagger POST /organization-members bearer
+swagger POST /organization-members tags=[] params=[] responses=[201 400 401 403] summary="Add a member to an organization" description="Add a new member to an organization (owner or manager only)"
 == OrganizationRolePlan
 casbin admin /api/v1/organization-role-plans (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organization-role-plans/:id (GET|POST|PATCH|DELETE)
@@ -760,6 +866,7 @@ hook after_delete terminal_key_budget_sync_OrganizationRolePlan
 hook after_update terminal_key_budget_sync_OrganizationRolePlan
 hook before_create organization_role_plan_validation
 hook before_update organization_role_plan_validation
+include-read-whole SubscriptionPlan
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
 redactor none
@@ -769,10 +876,15 @@ route GET /organization-role-plans/:id login
 route PATCH /organization-role-plans/:id login
 route POST /organization-role-plans login
 swagger DELETE /organization-role-plans/{id} bearer
+swagger DELETE /organization-role-plans/{id} tags=[organization-role-plans] params=[path:id] responses=[204 401 403 404] summary="Delete an organization role plan" description="Removes a role→plan entitlement mapping (Administrators only)"
 swagger GET /organization-role-plans bearer
+swagger GET /organization-role-plans tags=[organization-role-plans] params=[] responses=[200 401 403] summary="Get all organization role plans" description="Returns the list of all organization role→plan entitlement mappings (Administrators only)"
 swagger GET /organization-role-plans/{id} bearer
+swagger GET /organization-role-plans/{id} tags=[organization-role-plans] params=[path:id] responses=[200 401 403 404] summary="Get an organization role plan" description="Returns the details of a specific organization role→plan mapping (Administrators only)"
 swagger PATCH /organization-role-plans/{id} bearer
+swagger PATCH /organization-role-plans/{id} tags=[organization-role-plans] params=[path:id] responses=[204 400 401 403 404] summary="Update an organization role plan" description="Modifies an existing role→plan entitlement mapping (Administrators only)"
 swagger POST /organization-role-plans bearer
+swagger POST /organization-role-plans tags=[organization-role-plans] params=[] responses=[201 400 401 403] summary="Create an organization role plan" description="Creates a new role→plan entitlement mapping for an organization (Administrators only)"
 == Page
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
@@ -783,10 +895,15 @@ route GET /pages/:id login
 route PATCH /pages/:id login
 route POST /pages login
 swagger DELETE /pages/{id} bearer
+swagger DELETE /pages/{id} tags=[pages] params=[path:id] responses=[204 401 403 404] summary="Supprimer une page" description="Supprime une page"
 swagger GET /pages bearer
+swagger GET /pages tags=[pages] params=[] responses=[200 401 403] summary="Récupérer toutes les pages" description="Retourne la liste de toutes les pages disponibles"
 swagger GET /pages/{id} bearer
+swagger GET /pages/{id} tags=[pages] params=[path:id] responses=[200 401 403 404] summary="Récupérer une page" description="Retourne les détails complets d'une page spécifique"
 swagger PATCH /pages/{id} bearer
+swagger PATCH /pages/{id} tags=[pages] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour une page" description="Modifie une page existante"
 swagger POST /pages bearer
+swagger POST /pages tags=[pages] params=[] responses=[201 400 401 403] summary="Créer une page" description="Crée une nouvelle page"
 == PaymentMethod
 casbin admin /api/v1/payment-methods (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/payment-methods/:id (GET|POST|DELETE|PATCH)
@@ -815,8 +932,11 @@ route DELETE /payment-methods/:id login
 route GET /payment-methods login
 route GET /payment-methods/:id login
 swagger DELETE /payment-methods/{id} bearer
+swagger DELETE /payment-methods/{id} tags=[payment-methods] params=[path:id] responses=[204 401 403 404] summary="Supprimer un moyen de paiement" description="Supprime un moyen de paiement"
 swagger GET /payment-methods bearer
+swagger GET /payment-methods tags=[payment-methods] params=[] responses=[200 401 403] summary="Récupérer tous les moyens de paiement" description="Retourne la liste de tous les moyens de paiement disponibles"
 swagger GET /payment-methods/{id} bearer
+swagger GET /payment-methods/{id} tags=[payment-methods] params=[path:id] responses=[200 401 403 404] summary="Récupérer un moyen de paiement" description="Retourne les détails complets d'un moyen de paiement spécifique"
 == ProjectFile
 casbin admin /api/v1/project-files (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/project-files/:id (GET|POST|PATCH|DELETE)
@@ -831,10 +951,15 @@ route GET /project-files/:id login
 route PATCH /project-files/:id login
 route POST /project-files login
 swagger DELETE /project-files/{id} bearer
+swagger DELETE /project-files/{id} tags=[project-files] params=[path:id] responses=[204 401 403 404] summary="Delete a project file" description="Delete a project file"
 swagger GET /project-files bearer
+swagger GET /project-files tags=[project-files] params=[] responses=[200 401 403] summary="List all project files" description="Retrieve all project files"
 swagger GET /project-files/{id} bearer
+swagger GET /project-files/{id} tags=[project-files] params=[path:id] responses=[200 401 403 404] summary="Get a project file" description="Retrieve a specific project file by ID"
 swagger PATCH /project-files/{id} bearer
+swagger PATCH /project-files/{id} tags=[project-files] params=[path:id] responses=[204 400 401 403 404] summary="Update a project file" description="Update an existing project file"
 swagger POST /project-files bearer
+swagger POST /project-files tags=[project-files] params=[] responses=[201 400 401 403] summary="Create a project file" description="Create a new project file"
 == Scenario
 action POST /api/v1/scenarios/:id/archive role=member access={"type":"public"}
 action POST /api/v1/scenarios/:id/unarchive role=member access={"type":"public"}
@@ -872,6 +997,9 @@ hook before_update scenario_authorization
 hook before_update scenario_machine
 hook before_update scenario_machine_template
 hook before_update scenario_tags
+include-read-whole Cables
+include-read-whole Machines
+include-read-whole Switches
 page create={"type":"admin_only"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope
 redactor soli/formations/src/scenarios/entityRegistration.scenarioRedactor
@@ -883,12 +1011,19 @@ route POST /scenarios login
 route POST /scenarios/:id/archive login
 route POST /scenarios/:id/unarchive login
 swagger DELETE /scenarios/{id} bearer
+swagger DELETE /scenarios/{id} tags=[scenarios] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario" description="Delete a scenario and all its steps"
 swagger GET /scenarios bearer
+swagger GET /scenarios tags=[scenarios] params=[query:include_archived] responses=[200 401 403] summary="List all scenarios" description="Retrieve all available scenarios"
 swagger GET /scenarios/{id} bearer
+swagger GET /scenarios/{id} tags=[scenarios] params=[path:id] responses=[200 401 403 404] summary="Get a scenario" description="Retrieve a specific scenario by ID"
 swagger PATCH /scenarios/{id} bearer
+swagger PATCH /scenarios/{id} tags=[scenarios] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario" description="Update an existing scenario"
 swagger POST /scenarios bearer
+swagger POST /scenarios tags=[scenarios] params=[] responses=[201 400 401 403] summary="Create a scenario" description="Create a new interactive lab scenario"
 swagger POST /scenarios/{id}/archive bearer
+swagger POST /scenarios/{id}/archive tags=[scenarios] params=[path:id] responses=[200 401 403] summary="Archive the Scenario: it stays readable by id but leaves the default list" description="Archive the Scenario: it stays readable by id but leaves the default list"
 swagger POST /scenarios/{id}/unarchive bearer
+swagger POST /scenarios/{id}/unarchive tags=[scenarios] params=[path:id] responses=[200 401 403] summary="Put an archived Scenario back in service" description="Put an archived Scenario back in service"
 == ScenarioAssignment
 casbin admin /api/v1/scenario-assignments (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-assignments/:id (GET|POST|PATCH|DELETE)
@@ -929,10 +1064,15 @@ route GET /scenario-assignments/:id login
 route PATCH /scenario-assignments/:id login
 route POST /scenario-assignments login
 swagger DELETE /scenario-assignments/{id} bearer
+swagger DELETE /scenario-assignments/{id} tags=[scenario-assignments] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario assignment" description="Delete a scenario assignment"
 swagger GET /scenario-assignments bearer
+swagger GET /scenario-assignments tags=[scenario-assignments] params=[] responses=[200 401 403] summary="List all scenario assignments" description="Retrieve all scenario assignments"
 swagger GET /scenario-assignments/{id} bearer
+swagger GET /scenario-assignments/{id} tags=[scenario-assignments] params=[path:id] responses=[200 401 403 404] summary="Get a scenario assignment" description="Retrieve a specific scenario assignment by ID"
 swagger PATCH /scenario-assignments/{id} bearer
+swagger PATCH /scenario-assignments/{id} tags=[scenario-assignments] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario assignment" description="Update an existing scenario assignment"
 swagger POST /scenario-assignments bearer
+swagger POST /scenario-assignments tags=[scenario-assignments] params=[] responses=[201 400 401 403] summary="Create a scenario assignment" description="Assign a scenario to a group or organization"
 == ScenarioCable
 casbin admin /api/v1/scenario-cables (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-cables/:id (GET|POST|PATCH|DELETE)
@@ -964,10 +1104,15 @@ route GET /scenario-cables/:id login
 route PATCH /scenario-cables/:id login
 route POST /scenario-cables login
 swagger DELETE /scenario-cables/{id} bearer
+swagger DELETE /scenario-cables/{id} tags=[scenario-cables] params=[path:id] responses=[204 401 403 404] summary="Remove a cable from a lab" description="Remove a cable from a lab"
 swagger GET /scenario-cables bearer
+swagger GET /scenario-cables tags=[scenario-cables] params=[] responses=[200 401 403] summary="List lab cables" description="List lab cables"
 swagger GET /scenario-cables/{id} bearer
+swagger GET /scenario-cables/{id} tags=[scenario-cables] params=[path:id] responses=[200 401 403 404] summary="Get a lab cable" description="Get a lab cable"
 swagger PATCH /scenario-cables/{id} bearer
+swagger PATCH /scenario-cables/{id} tags=[scenario-cables] params=[path:id] responses=[204 400 401 403 404] summary="Update a lab cable" description="Update a lab cable"
 swagger POST /scenario-cables bearer
+swagger POST /scenario-cables tags=[scenario-cables] params=[] responses=[201 400 401 403] summary="Add a cable to a lab" description="Add a cable to a lab"
 == ScenarioFlag
 casbin admin /api/v1/scenario-flags (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-flags/:id (GET|POST|PATCH|DELETE)
@@ -982,10 +1127,15 @@ route GET /scenario-flags/:id login
 route PATCH /scenario-flags/:id login
 route POST /scenario-flags login
 swagger DELETE /scenario-flags/{id} bearer
+swagger DELETE /scenario-flags/{id} tags=[scenario-flags] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario flag" description="Delete a flag entry (admin only)"
 swagger GET /scenario-flags bearer
+swagger GET /scenario-flags tags=[scenario-flags] params=[] responses=[200 401 403] summary="List all scenario flags" description="Retrieve all flag entries for scenario sessions"
 swagger GET /scenario-flags/{id} bearer
+swagger GET /scenario-flags/{id} tags=[scenario-flags] params=[path:id] responses=[200 401 403 404] summary="Get a scenario flag" description="Retrieve a specific flag entry by ID"
 swagger PATCH /scenario-flags/{id} bearer
+swagger PATCH /scenario-flags/{id} tags=[scenario-flags] params=[path:id] responses=[204 400 401 403 404] summary="Submit a flag answer" description="Submit or update a flag answer for a session step"
 swagger POST /scenario-flags bearer
+swagger POST /scenario-flags tags=[scenario-flags] params=[] responses=[201 400 401 403] summary="Create a scenario flag" description="Create a new flag entry for a session step"
 == ScenarioInstanceType
 casbin admin /api/v1/scenario-instance-types (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-instance-types/:id (GET|POST|PATCH|DELETE)
@@ -1017,10 +1167,15 @@ route GET /scenario-instance-types/:id login
 route PATCH /scenario-instance-types/:id login
 route POST /scenario-instance-types login
 swagger DELETE /scenario-instance-types/{id} bearer
+swagger DELETE /scenario-instance-types/{id} tags=[scenario-instance-types] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario instance type" description="Delete a scenario instance type"
 swagger GET /scenario-instance-types bearer
+swagger GET /scenario-instance-types tags=[scenario-instance-types] params=[] responses=[200 401 403] summary="List all scenario instance types" description="Retrieve all compatible instance types for scenarios"
 swagger GET /scenario-instance-types/{id} bearer
+swagger GET /scenario-instance-types/{id} tags=[scenario-instance-types] params=[path:id] responses=[200 401 403 404] summary="Get a scenario instance type" description="Retrieve a specific scenario instance type by ID"
 swagger PATCH /scenario-instance-types/{id} bearer
+swagger PATCH /scenario-instance-types/{id} tags=[scenario-instance-types] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario instance type" description="Update an existing scenario instance type"
 swagger POST /scenario-instance-types bearer
+swagger POST /scenario-instance-types tags=[scenario-instance-types] params=[] responses=[201 400 401 403] summary="Create a scenario instance type" description="Add a new compatible instance type to a scenario"
 == ScenarioMachine
 casbin admin /api/v1/scenario-machines (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-machines/:id (GET|POST|PATCH|DELETE)
@@ -1046,6 +1201,7 @@ hook after_update lab_machine_audit
 hook before_create lab_machine_write
 hook before_delete lab_machine_write
 hook before_update lab_machine_write
+include-read-whole MachineTemplate
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope list-scope+item-scope
 redactor soli/formations/src/scenarios/entityRegistration.labMachineRedactor
@@ -1055,10 +1211,15 @@ route GET /scenario-machines/:id login
 route PATCH /scenario-machines/:id login
 route POST /scenario-machines login
 swagger DELETE /scenario-machines/{id} bearer
+swagger DELETE /scenario-machines/{id} tags=[scenario-machines] params=[path:id] responses=[204 401 403 404] summary="Remove a machine from a lab" description="Remove a machine from a lab"
 swagger GET /scenario-machines bearer
+swagger GET /scenario-machines tags=[scenario-machines] params=[] responses=[200 401 403] summary="List lab machines" description="List lab machines"
 swagger GET /scenario-machines/{id} bearer
+swagger GET /scenario-machines/{id} tags=[scenario-machines] params=[path:id] responses=[200 401 403 404] summary="Get a lab machine" description="Get a lab machine"
 swagger PATCH /scenario-machines/{id} bearer
+swagger PATCH /scenario-machines/{id} tags=[scenario-machines] params=[path:id] responses=[204 400 401 403 404] summary="Update a lab machine" description="Update a lab machine"
 swagger POST /scenario-machines bearer
+swagger POST /scenario-machines tags=[scenario-machines] params=[] responses=[201 400 401 403] summary="Add a machine to a lab" description="Add a machine to a lab"
 == ScenarioSession
 casbin admin /api/v1/scenario-sessions (GET|PATCH|DELETE)
 casbin admin /api/v1/scenario-sessions/:id (GET|PATCH|DELETE)
@@ -1087,9 +1248,13 @@ route GET /scenario-sessions login
 route GET /scenario-sessions/:id login
 route PATCH /scenario-sessions/:id login
 swagger DELETE /scenario-sessions/{id} bearer
+swagger DELETE /scenario-sessions/{id} tags=[scenario-sessions] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario session" description="Delete a scenario session (admin only)"
 swagger GET /scenario-sessions bearer
+swagger GET /scenario-sessions tags=[scenario-sessions] params=[] responses=[200 401 403] summary="List all scenario sessions" description="Retrieve all scenario sessions"
 swagger GET /scenario-sessions/{id} bearer
+swagger GET /scenario-sessions/{id} tags=[scenario-sessions] params=[path:id] responses=[200 401 403 404] summary="Get a scenario session" description="Retrieve a specific scenario session by ID"
 swagger PATCH /scenario-sessions/{id} bearer
+swagger PATCH /scenario-sessions/{id} tags=[scenario-sessions] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario session" description="Update scenario session progress"
 == ScenarioStep
 casbin admin /api/v1/scenario-steps (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-steps/:id (GET|POST|PATCH|DELETE)
@@ -1127,10 +1292,15 @@ route GET /scenario-steps/:id login
 route PATCH /scenario-steps/:id login
 route POST /scenario-steps login
 swagger DELETE /scenario-steps/{id} bearer
+swagger DELETE /scenario-steps/{id} tags=[scenario-steps] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario step" description="Delete a scenario step"
 swagger GET /scenario-steps bearer
+swagger GET /scenario-steps tags=[scenario-steps] params=[] responses=[200 401 403] summary="List all scenario steps" description="Retrieve all steps for scenarios"
 swagger GET /scenario-steps/{id} bearer
+swagger GET /scenario-steps/{id} tags=[scenario-steps] params=[path:id] responses=[200 401 403 404] summary="Get a scenario step" description="Retrieve a specific scenario step by ID"
 swagger PATCH /scenario-steps/{id} bearer
+swagger PATCH /scenario-steps/{id} tags=[scenario-steps] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario step" description="Update an existing scenario step"
 swagger POST /scenario-steps bearer
+swagger POST /scenario-steps tags=[scenario-steps] params=[] responses=[201 400 401 403] summary="Create a scenario step" description="Create a new step within a scenario"
 == ScenarioStepHint
 casbin admin /api/v1/scenario-step-hints (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-step-hints/:id (GET|POST|PATCH|DELETE)
@@ -1145,10 +1315,15 @@ route GET /scenario-step-hints/:id login
 route PATCH /scenario-step-hints/:id login
 route POST /scenario-step-hints login
 swagger DELETE /scenario-step-hints/{id} bearer
+swagger DELETE /scenario-step-hints/{id} tags=[scenario-step-hints] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario step hint" description="Delete a scenario step hint (admin only)"
 swagger GET /scenario-step-hints bearer
+swagger GET /scenario-step-hints tags=[scenario-step-hints] params=[] responses=[200 401 403] summary="List all scenario step hints" description="Retrieve all progressive hints for scenario steps"
 swagger GET /scenario-step-hints/{id} bearer
+swagger GET /scenario-step-hints/{id} tags=[scenario-step-hints] params=[path:id] responses=[200 401 403 404] summary="Get a scenario step hint" description="Retrieve a specific scenario step hint by ID"
 swagger PATCH /scenario-step-hints/{id} bearer
+swagger PATCH /scenario-step-hints/{id} tags=[scenario-step-hints] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario step hint" description="Update an existing scenario step hint"
 swagger POST /scenario-step-hints bearer
+swagger POST /scenario-step-hints tags=[scenario-step-hints] params=[] responses=[201 400 401 403] summary="Create a scenario step hint" description="Create a new progressive hint for a scenario step"
 == ScenarioStepProgress
 casbin admin /api/v1/scenario-step-progresses (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-step-progresses/:id (GET|POST|PATCH|DELETE)
@@ -1163,10 +1338,15 @@ route GET /scenario-step-progresses/:id login
 route PATCH /scenario-step-progresses/:id login
 route POST /scenario-step-progresses login
 swagger DELETE /scenario-step-progresses/{id} bearer
+swagger DELETE /scenario-step-progresses/{id} tags=[scenario-step-progress] params=[path:id] responses=[204 401 403 404] summary="Delete step progress" description="Delete a step progress entry (admin only)"
 swagger GET /scenario-step-progresses bearer
+swagger GET /scenario-step-progresses tags=[scenario-step-progress] params=[] responses=[200 401 403] summary="List all step progress records" description="Retrieve all scenario step progress entries"
 swagger GET /scenario-step-progresses/{id} bearer
+swagger GET /scenario-step-progresses/{id} tags=[scenario-step-progress] params=[path:id] responses=[200 401 403 404] summary="Get step progress" description="Retrieve a specific step progress entry by ID"
 swagger PATCH /scenario-step-progresses/{id} bearer
+swagger PATCH /scenario-step-progresses/{id} tags=[scenario-step-progress] params=[path:id] responses=[204 400 401 403 404] summary="Update step progress" description="Update step progress (status, attempts, time spent)"
 swagger POST /scenario-step-progresses bearer
+swagger POST /scenario-step-progresses tags=[scenario-step-progress] params=[] responses=[201 400 401 403] summary="Create step progress" description="Create a new step progress entry for a session"
 == ScenarioStepQuestion
 casbin admin /api/v1/scenario-step-questions (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-step-questions/:id (GET|POST|PATCH|DELETE)
@@ -1199,10 +1379,15 @@ route GET /scenario-step-questions/:id login
 route PATCH /scenario-step-questions/:id login
 route POST /scenario-step-questions login
 swagger DELETE /scenario-step-questions/{id} bearer
+swagger DELETE /scenario-step-questions/{id} tags=[scenario-step-questions] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario step question" description="Delete a scenario step question (admin only)"
 swagger GET /scenario-step-questions bearer
+swagger GET /scenario-step-questions tags=[scenario-step-questions] params=[] responses=[200 401 403] summary="List all scenario step questions" description="Retrieve all quiz questions for scenario steps"
 swagger GET /scenario-step-questions/{id} bearer
+swagger GET /scenario-step-questions/{id} tags=[scenario-step-questions] params=[path:id] responses=[200 401 403 404] summary="Get a scenario step question" description="Retrieve a specific scenario step question by ID"
 swagger PATCH /scenario-step-questions/{id} bearer
+swagger PATCH /scenario-step-questions/{id} tags=[scenario-step-questions] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario step question" description="Update an existing scenario step question"
 swagger POST /scenario-step-questions bearer
+swagger POST /scenario-step-questions tags=[scenario-step-questions] params=[] responses=[201 400 401 403] summary="Create a scenario step question" description="Create a new quiz question for a scenario step"
 == ScenarioStepTranslation
 casbin admin /api/v1/scenario-step-translations (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-step-translations/:id (GET|POST|PATCH|DELETE)
@@ -1237,10 +1422,15 @@ route GET /scenario-step-translations/:id login
 route PATCH /scenario-step-translations/:id login
 route POST /scenario-step-translations login
 swagger DELETE /scenario-step-translations/{id} bearer
+swagger DELETE /scenario-step-translations/{id} tags=[scenario-step-translations] params=[path:id] responses=[204 401 403 404] summary="Delete a step translation" description="Remove a locale's version of a step"
 swagger GET /scenario-step-translations bearer
+swagger GET /scenario-step-translations tags=[scenario-step-translations] params=[] responses=[200 401 403] summary="List step translations" description="Retrieve translated step content"
 swagger GET /scenario-step-translations/{id} bearer
+swagger GET /scenario-step-translations/{id} tags=[scenario-step-translations] params=[path:id] responses=[200 401 403 404] summary="Get a step translation" description="Retrieve one translated step"
 swagger PATCH /scenario-step-translations/{id} bearer
+swagger PATCH /scenario-step-translations/{id} tags=[scenario-step-translations] params=[path:id] responses=[204 400 401 403 404] summary="Update a step translation" description="Revise translated step content"
 swagger POST /scenario-step-translations bearer
+swagger POST /scenario-step-translations tags=[scenario-step-translations] params=[] responses=[201 400 401 403] summary="Translate a step" description="Write a step's content in one locale"
 == ScenarioSwitch
 casbin admin /api/v1/scenario-switches (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-switches/:id (GET|POST|PATCH|DELETE)
@@ -1272,10 +1462,15 @@ route GET /scenario-switches/:id login
 route PATCH /scenario-switches/:id login
 route POST /scenario-switches login
 swagger DELETE /scenario-switches/{id} bearer
+swagger DELETE /scenario-switches/{id} tags=[scenario-switches] params=[path:id] responses=[204 401 403 404] summary="Remove a switch from a lab" description="Remove a switch from a lab"
 swagger GET /scenario-switches bearer
+swagger GET /scenario-switches tags=[scenario-switches] params=[] responses=[200 401 403] summary="List lab switchs" description="List lab switchs"
 swagger GET /scenario-switches/{id} bearer
+swagger GET /scenario-switches/{id} tags=[scenario-switches] params=[path:id] responses=[200 401 403 404] summary="Get a lab switch" description="Get a lab switch"
 swagger PATCH /scenario-switches/{id} bearer
+swagger PATCH /scenario-switches/{id} tags=[scenario-switches] params=[path:id] responses=[204 400 401 403 404] summary="Update a lab switch" description="Update a lab switch"
 swagger POST /scenario-switches bearer
+swagger POST /scenario-switches tags=[scenario-switches] params=[] responses=[201 400 401 403] summary="Add a switch to a lab" description="Add a switch to a lab"
 == ScenarioTranslation
 casbin admin /api/v1/scenario-translations (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/scenario-translations/:id (GET|POST|PATCH|DELETE)
@@ -1307,10 +1502,15 @@ route GET /scenario-translations/:id login
 route PATCH /scenario-translations/:id login
 route POST /scenario-translations login
 swagger DELETE /scenario-translations/{id} bearer
+swagger DELETE /scenario-translations/{id} tags=[scenario-translations] params=[path:id] responses=[204 401 403 404] summary="Delete a scenario translation" description="Remove a locale's version of a scenario"
 swagger GET /scenario-translations bearer
+swagger GET /scenario-translations tags=[scenario-translations] params=[] responses=[200 401 403] summary="List scenario translations" description="Retrieve translated scenario fields"
 swagger GET /scenario-translations/{id} bearer
+swagger GET /scenario-translations/{id} tags=[scenario-translations] params=[path:id] responses=[200 401 403 404] summary="Get a scenario translation" description="Retrieve one translated scenario"
 swagger PATCH /scenario-translations/{id} bearer
+swagger PATCH /scenario-translations/{id} tags=[scenario-translations] params=[path:id] responses=[204 400 401 403 404] summary="Update a scenario translation" description="Revise translated scenario fields"
 swagger POST /scenario-translations bearer
+swagger POST /scenario-translations tags=[scenario-translations] params=[] responses=[201 400 401 403] summary="Translate a scenario" description="Write a scenario's fields in one locale"
 == Schedule
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
@@ -1321,10 +1521,15 @@ route GET /schedules/:id login
 route PATCH /schedules/:id login
 route POST /schedules login
 swagger DELETE /schedules/{id} bearer
+swagger DELETE /schedules/{id} tags=[schedules] params=[path:id] responses=[204 401 403 404] summary="Supprimer un emploi du temps" description="Supprime un emploi du temps"
 swagger GET /schedules bearer
+swagger GET /schedules tags=[schedules] params=[] responses=[200 401 403] summary="Récupérer tous les emploi du temps" description="Retourne la liste de tous les emploi du temps disponibles"
 swagger GET /schedules/{id} bearer
+swagger GET /schedules/{id} tags=[schedules] params=[path:id] responses=[200 401 403 404] summary="Récupérer un emploi du temps" description="Retourne les détails complets d'un emploi du temps spécifique"
 swagger PATCH /schedules/{id} bearer
+swagger PATCH /schedules/{id} tags=[schedules] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour un emploi du temps" description="Modifie un emploi du temps existant"
 swagger POST /schedules bearer
+swagger POST /schedules tags=[schedules] params=[] responses=[201 400 401 403] summary="Créer un emploi du temps" description="Crée un nouvel emploi du temps"
 == Section
 hook before_delete section_cascade_delete
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
@@ -1336,10 +1541,15 @@ route GET /sections/:id login
 route PATCH /sections/:id login
 route POST /sections login
 swagger DELETE /sections/{id} bearer
+swagger DELETE /sections/{id} tags=[sections] params=[path:id] responses=[204 401 403 404] summary="Supprimer une section" description="Supprime une section"
 swagger GET /sections bearer
+swagger GET /sections tags=[sections] params=[] responses=[200 401 403] summary="Récupérer toutes les sections" description="Retourne la liste de toutes les sections disponibles"
 swagger GET /sections/{id} bearer
+swagger GET /sections/{id} tags=[sections] params=[path:id] responses=[200 401 403 404] summary="Récupérer une section" description="Retourne les détails complets d'une section spécifique"
 swagger PATCH /sections/{id} bearer
+swagger PATCH /sections/{id} tags=[sections] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour une section" description="Modifie une section existante"
 swagger POST /sections bearer
+swagger POST /sections tags=[sections] params=[] responses=[201 400 401 403] summary="Créer une section" description="Crée une nouvelle section"
 == Session
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
@@ -1350,10 +1560,15 @@ route GET /sessions/:id login
 route PATCH /sessions/:id login
 route POST /sessions login
 swagger DELETE /sessions/{id} bearer
+swagger DELETE /sessions/{id} tags=[sessions] params=[path:id] responses=[204 401 403 404] summary="Supprimer une session" description="Supprime une session"
 swagger GET /sessions bearer
+swagger GET /sessions tags=[sessions] params=[] responses=[200 401 403] summary="Récupérer toutes les sessions" description="Retourne la liste de toutes les sessions disponibles"
 swagger GET /sessions/{id} bearer
+swagger GET /sessions/{id} tags=[sessions] params=[path:id] responses=[200 401 403 404] summary="Récupérer une session" description="Retourne les détails complets d'une session spécifique"
 swagger PATCH /sessions/{id} bearer
+swagger PATCH /sessions/{id} tags=[sessions] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour une session" description="Modifie une session existante"
 swagger POST /sessions bearer
+swagger POST /sessions tags=[sessions] params=[] responses=[201 400 401 403] summary="Créer une session" description="Crée une nouvelle session"
 == SshKey
 casbin admin /api/v1/ssh-keys (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/ssh-keys/:id (GET|POST|PATCH|DELETE)
@@ -1387,9 +1602,15 @@ route GET /ssh-keys/:id login
 route PATCH /ssh-keys/:id login
 route POST /ssh-keys login
 swagger DELETE /ssh-keys/{id} bearer
+swagger DELETE /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 401 403 404] summary="Delete an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may call: Platform administrators only."
 swagger GET /ssh-keys bearer
+swagger GET /ssh-keys tags=[ssh-keys] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List SSH keys" description="A named SSH private key, stored encrypted.\n\nWho may read a row: The row's owner."
+swagger GET /ssh-keys/{id} bearer
+swagger GET /ssh-keys/{id} tags=[ssh-keys] params=[path:id query:include] responses=[200 401 404] summary="Get an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may read a row: The row's owner."
 swagger PATCH /ssh-keys/{id} bearer
+swagger PATCH /ssh-keys/{id} tags=[ssh-keys] params=[path:id] responses=[204 400 401 403 404] summary="Edit an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may call: Platform administrators only."
 swagger POST /ssh-keys bearer
+swagger POST /ssh-keys tags=[ssh-keys] params=[] responses=[201 400 401 403] summary="Create an SSH key" description="A named SSH private key, stored encrypted.\n\nWho may call: Platform administrators only."
 == SubscriptionPlan
 casbin admin /api/v1/subscription-plans (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/subscription-plans/:id (GET|POST|DELETE|PATCH)
@@ -1423,10 +1644,15 @@ route GET /subscription-plans/:id identify
 route PATCH /subscription-plans/:id login
 route POST /subscription-plans login
 swagger DELETE /subscription-plans/{id} bearer
+swagger DELETE /subscription-plans/{id} tags=[subscription-plans] params=[path:id] responses=[204 401 403 404] summary="Désactiver un plan d'abonnement" description="Désactive un plan d'abonnement (les abonnements existants continuent mais plus de nouveaux abonnements possibles)"
 swagger GET /subscription-plans open
+swagger GET /subscription-plans tags=[subscription-plans] params=[] responses=[200 401 403] summary="Récupérer tous les plans d'abonnement" description="Retourne la liste de tous les plans d'abonnement disponibles avec leurs tarifs, fonctionnalités et limites d'usage"
 swagger GET /subscription-plans/{id} open
+swagger GET /subscription-plans/{id} tags=[subscription-plans] params=[path:id] responses=[200 401 403 404] summary="Récupérer un plan d'abonnement" description="Retourne les détails complets d'un plan d'abonnement spécifique, incluant les prix Stripe et les fonctionnalités"
 swagger PATCH /subscription-plans/{id} bearer
+swagger PATCH /subscription-plans/{id} tags=[subscription-plans] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour un plan d'abonnement" description="Modifie un plan d'abonnement existant et synchronise les changements avec Stripe (Administrateurs seulement)"
 swagger POST /subscription-plans bearer
+swagger POST /subscription-plans tags=[subscription-plans] params=[] responses=[201 400 401 403] summary="Créer un plan d'abonnement" description="Crée un nouveau plan d'abonnement et génère automatiquement les produits et prix associés dans Stripe (Administrateurs seulement)"
 == TemplateBuild
 casbin admin /api/v1/template-builds (GET)
 casbin admin /api/v1/template-builds/:id (GET)
@@ -1438,7 +1664,9 @@ redactor none
 route GET /template-builds login
 route GET /template-builds/:id login
 swagger GET /template-builds bearer
+swagger GET /template-builds tags=[template-builds] params=[] responses=[200 401 403] summary="List template builds" description="Every backend's build of every recipe (administrators only)"
 swagger GET /template-builds/{id} bearer
+swagger GET /template-builds/{id} tags=[template-builds] params=[path:id] responses=[200 401 403 404] summary="Get a template build" description="One backend's build of a recipe (administrators only)"
 == Terminal
 action POST /api/v1/terminals/:id/stop role=member access={"type":"self_scoped"}
 casbin admin /api/v1/terminals (GET|POST|DELETE|PATCH)
@@ -1473,9 +1701,13 @@ route GET /terminals/:id login
 route PATCH /terminals/:id login
 route POST /terminals/:id/stop login
 swagger GET /terminals bearer
+swagger GET /terminals tags=[terminals] params=[] responses=[200 401 403] summary="Récupérer tous les terminaux" description="Retourne la liste de tous les terminaux disponibles"
 swagger GET /terminals/{id} bearer
+swagger GET /terminals/{id} tags=[terminals] params=[path:id] responses=[200 401 403 404] summary="Récupérer un terminal" description="Retourne les détails complets d'un terminal spécifique"
 swagger PATCH /terminals/{id} bearer
+swagger PATCH /terminals/{id} tags=[terminals] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour un terminal" description="Met à jour les informations d'un terminal (nom, statut, etc.)"
 swagger POST /terminals/{id}/stop bearer
+swagger POST /terminals/{id}/stop tags=[terminals] params=[path:id] responses=[200 401 403] summary="Stop a running terminal session (controller-enforced ownership)" description="Stop a running terminal session (controller-enforced ownership)"
 == Theme
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
@@ -1486,10 +1718,15 @@ route GET /themes/:id login
 route PATCH /themes/:id login
 route POST /themes login
 swagger DELETE /themes/{id} bearer
+swagger DELETE /themes/{id} tags=[themes] params=[path:id] responses=[204 401 403 404] summary="Supprimer un theme" description="Supprime un theme"
 swagger GET /themes bearer
+swagger GET /themes tags=[themes] params=[] responses=[200 401 403] summary="Récupérer tous les themes" description="Retourne la liste de tous les themes disponibles"
 swagger GET /themes/{id} bearer
+swagger GET /themes/{id} tags=[themes] params=[path:id] responses=[200 401 403 404] summary="Récupérer un theme" description="Retourne les détails complets d'un theme spécifique"
 swagger PATCH /themes/{id} bearer
+swagger PATCH /themes/{id} tags=[themes] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour un theme" description="Modifie un theme existant"
 swagger POST /themes bearer
+swagger POST /themes tags=[themes] params=[] responses=[201 400 401 403] summary="Créer un theme" description="Crée un nouveau theme"
 == UsageMetrics
 casbin admin /api/v1/usage-metrics (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/usage-metrics/:id (GET|POST|DELETE|PATCH)
@@ -1514,10 +1751,10 @@ read-scope none
 redactor none
 route GET /usage-metrics login
 route GET /usage-metrics/:id login
-route PATCH /usage-metrics/:id login
 swagger GET /usage-metrics bearer
+swagger GET /usage-metrics tags=[usage-metrics] params=[] responses=[200 401 403] summary="Récupérer toutes les métriques d'utilisation" description="Retourne la liste de toutes les métriques d'utilisation disponibles"
 swagger GET /usage-metrics/{id} bearer
-swagger PATCH /usage-metrics/{id} bearer
+swagger GET /usage-metrics/{id} tags=[usage-metrics] params=[path:id] responses=[200 401 403 404] summary="Récupérer une métrique d'utilisation" description="Retourne les détails complets d'une métrique d'utilisation spécifique"
 == UserSetting
 casbin admin /api/v1/user-settings (GET|PATCH|DELETE)
 casbin admin /api/v1/user-settings/:id (GET|PATCH|DELETE)
@@ -1546,9 +1783,13 @@ route GET /user-settings login
 route GET /user-settings/:id login
 route PATCH /user-settings/:id login
 swagger DELETE /user-settings/{id} bearer
+swagger DELETE /user-settings/{id} tags=[user-settings] params=[path:id] responses=[204 401 403 404] summary="Delete user settings" description="Deletes user settings (admin only)"
 swagger GET /user-settings bearer
+swagger GET /user-settings tags=[user-settings] params=[] responses=[200 401 403] summary="Get all user settings" description="Returns all user settings (admin only)"
 swagger GET /user-settings/{id} bearer
+swagger GET /user-settings/{id} tags=[user-settings] params=[path:id] responses=[200 401 403 404] summary="Get user settings" description="Returns settings for a specific user"
 swagger PATCH /user-settings/{id} bearer
+swagger PATCH /user-settings/{id} tags=[user-settings] params=[path:id] responses=[204 400 401 403 404] summary="Update user settings" description="Updates user preferences and settings"
 == UserSubscription
 casbin admin /api/v1/user-subscriptions (GET|POST|DELETE|PATCH)
 casbin admin /api/v1/user-subscriptions/:id (GET|POST|DELETE|PATCH)
@@ -1560,6 +1801,7 @@ hook after_update terminal_key_budget_sync_UserSubscription
 hook before_create UserSubscriptionOwnershipHook
 hook before_delete UserSubscriptionOwnershipHook
 hook before_update UserSubscriptionOwnershipHook
+include-read-whole SubscriptionPlan
 page create={"type":"admin_only"} read={"type":"admin_only"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope none
 redactor none
@@ -1587,3 +1829,4 @@ read-scope owner:UserID(array=false)
 redactor none
 route DELETE /user-terminal-keys/:id login
 swagger DELETE /user-terminal-keys/{id} bearer
+swagger DELETE /user-terminal-keys/{id} tags=[user-terminal-keys] params=[path:id] responses=[204 401 403 404] summary="Supprimer une clé" description="Supprime une clé"

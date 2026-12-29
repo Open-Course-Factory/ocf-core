@@ -645,10 +645,10 @@ func TestDeleteScenario_ViaGenericRoute_DeniedLeavesRunsAndAssignments(t *testin
 	require.NoError(t, db.First(&models.Scenario{}, "id = ?", scenario.ID).Error, "scenario must still exist")
 }
 
-// Archiving a scenario already archived runs no hook. The outsider must get
-// what GET /scenarios/:id gives them: the redacted scenario, never its setup
-// script or steps.
-func TestArchiveScenario_NoOpByOutsider_AnswersAsGet(t *testing.T) {
+// Archiving a scenario already archived is refused to an outsider exactly like
+// unarchiving it, a real change, and the refusal carries neither its setup
+// script nor its steps.
+func TestArchiveScenario_NoOpByOutsider_RefusedLikeARealChange(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	scenario := createTestScenarioForOrg(t, db, orgID, "archive-noop")
@@ -658,19 +658,19 @@ func TestArchiveScenario_NoOpByOutsider_AnswersAsGet(t *testing.T) {
 
 	router := setupArchiveRouter(t, db, "outsider", []string{"member"})
 	noop := postArchive(t, router, scenario.ID, "archive")
-	get := httptest.NewRecorder()
-	router.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/v1/scenarios/"+scenario.ID.String(), nil))
+	realChange := postArchive(t, router, scenario.ID, "unarchive")
 
-	assert.Equal(t, get.Code, noop.Code)
+	assert.Equal(t, http.StatusForbidden, realChange.Code, realChange.Body.String())
+	assert.Equal(t, realChange.Code, noop.Code)
 	assert.NotContains(t, noop.Body.String(), "secret-setup")
 	assert.NotContains(t, noop.Body.String(), "Do step 1")
-	assert.JSONEq(t, get.Body.String(), noop.Body.String())
 }
 
-// Unarchiving an ACTIVE lab, its normal state, is a no-op that runs no hook.
-// It used to return the full scenario, every question's answer and
-// explanation included (#293), to any member who knew the lab's ID.
-func TestUnarchiveScenario_NoOpOnActiveLab_AnswersAsGet(t *testing.T) {
+// Unarchiving an ACTIVE lab, its normal state, is a no-op. It used to return
+// the full scenario, every question's answer and explanation included (#293),
+// to any member who knew the lab's ID. A caller who may not archive the lab
+// is refused it exactly like archiving it.
+func TestUnarchiveScenario_NoOpOnActiveLab_RefusedLikeARealChange(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "org-owner")
 	addOrgMember(t, db, orgID, "org-member", orgModels.OrgRoleMember)
@@ -685,11 +685,10 @@ func TestUnarchiveScenario_NoOpOnActiveLab_AnswersAsGet(t *testing.T) {
 	for _, caller := range []string{"org-member", "outsider"} {
 		router := setupArchiveRouter(t, db, caller, []string{"member"})
 		noop := postArchive(t, router, scenario.ID, "unarchive")
-		get := httptest.NewRecorder()
-		router.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/v1/scenarios/"+scenario.ID.String(), nil))
+		realChange := postArchive(t, router, scenario.ID, "archive")
 
-		assert.Equal(t, get.Code, noop.Code, caller)
-		assert.Equal(t, get.Body.String(), noop.Body.String(), caller)
+		assert.Equal(t, http.StatusForbidden, realChange.Code, caller)
+		assert.Equal(t, realChange.Code, noop.Code, caller)
 		for _, secret := range []string{"secret-answer", "secret-explanation", "secret-setup"} {
 			assert.NotContains(t, noop.Body.String(), secret, caller)
 		}

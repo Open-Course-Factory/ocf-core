@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"soli/formations/src/auth/casdoor"
 	authModels "soli/formations/src/auth/models"
 	organizationModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
@@ -162,6 +161,9 @@ func (s *memberOffboardingService) Offboard(orgID uuid.UUID, userIDs []string, a
 	for _, userID := range userIDs {
 		if !skip[userID] {
 			s.releaseAssignedLicences(userID, actorID)
+			// After the membership commit, so a rollback never leaves an
+			// active member without its roles.
+			NewOrganizationService(s.db).RevokeMemberRoles(userID, orgID)
 		}
 	}
 	return nil
@@ -231,7 +233,8 @@ func (s *memberOffboardingService) Reinstate(orgID uuid.UUID, userID string, act
 	if err := s.db.First(&org, "id = ?", orgID).Error; err != nil {
 		return fmt.Errorf("organization not found: %w", err)
 	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	var reinstated *organizationModels.OrganizationMember
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		checkRank, _, err := newRankOnlyCheck(tx, &org, actorID)
 		if err != nil {
 			return err
@@ -246,8 +249,16 @@ func (s *memberOffboardingService) Reinstate(orgID uuid.UUID, userID string, act
 		if !member.IsOffboarded() {
 			return ErrMemberNotOffboarded
 		}
+		reinstated = member
 		return s.reactivate(tx, member)
 	})
+	if err != nil {
+		return err
+	}
+	// Casbin writes through the global enforcer, outside the transaction: grant
+	// only once committed, or a rollback would leave the roles granted.
+	NewOrganizationService(s.db).GrantMemberRoles(reinstated)
+	return nil
 }
 
 // reactivate is the one place a membership comes back to life: the row is
@@ -324,19 +335,30 @@ func (s *memberOffboardingService) EraseNow(orgID uuid.UUID, userID string, acto
 }
 
 func (s *memberOffboardingService) Enrol(orgID uuid.UUID, userID string, accountCreated bool) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	var enrolled *organizationModels.OrganizationMember
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		member, err := findMembership(tx, orgID, userID)
 		switch {
 		case errors.Is(err, ErrMemberNotFound):
-			return createMembership(tx, orgID, userID, accountCreated)
+			enrolled, err = createMembership(tx, orgID, userID, accountCreated)
+			return err
 		case err != nil:
 			return err
 		case member.IsActive:
 			return nil
 		default:
+			enrolled = member
 			return s.reactivate(tx, member)
 		}
 	})
+	if err != nil {
+		return err
+	}
+	if enrolled != nil {
+		// Once committed, as in Reinstate.
+		NewOrganizationService(s.db).GrantMemberRoles(enrolled)
+	}
+	return nil
 }
 
 func findMembership(tx *gorm.DB, orgID uuid.UUID, userID string) (*organizationModels.OrganizationMember, error) {
@@ -351,9 +373,8 @@ func findMembership(tx *gorm.DB, orgID uuid.UUID, userID string) (*organizationM
 	return &member, nil
 }
 
-// createMembership inserts a plain member row and grants the organization
-// policy, as the CSV import always did.
-func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreated bool) error {
+// createMembership inserts a plain member row; the caller grants its roles once committed.
+func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreated bool) (*organizationModels.OrganizationMember, error) {
 	member := organizationModels.OrganizationMember{
 		OrganizationID: orgID,
 		UserID:         userID,
@@ -364,12 +385,9 @@ func createMembership(tx *gorm.DB, orgID uuid.UUID, userID string, accountCreate
 		AccountCreatedByOrganization: accountCreated,
 	}
 	if err := tx.Create(&member).Error; err != nil {
-		return fmt.Errorf("failed to add user to organization: %w", err)
+		return nil, fmt.Errorf("failed to add user to organization: %w", err)
 	}
-	opts := utils.DefaultPermissionOptions()
-	opts.WarnOnError = true
-	utils.AddPolicy(casdoor.Enforcer, userID, fmt.Sprintf("/api/v1/organizations/%s", orgID), "GET|POST|PATCH", opts)
-	return nil
+	return &member, nil
 }
 
 // RemovedMembershipWasCreatedHere reports whether a removed (soft-deleted)

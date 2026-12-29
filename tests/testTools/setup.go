@@ -327,7 +327,7 @@ func DeleteAllObjects() {
 			Name: courseDto.Name,
 		}
 
-		gs.DeleteEntity(id, courseToDelete, true)
+		_ = gs.DeleteEntityAsSystem(id, courseToDelete, true) // best-effort test cleanup
 	}
 
 }

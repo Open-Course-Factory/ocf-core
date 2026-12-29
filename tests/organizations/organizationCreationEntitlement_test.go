@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
 	entityErrors "soli/formations/src/entityManagement/errors"
@@ -270,4 +271,110 @@ func TestOrganizationCreationEntitlement_PersonalWorkspaceBootstrapIsUntouched(t
 		Where("organization_id = ? AND user_id = ?", org.ID, newUserID).
 		Count(&memberCount).Error)
 	assert.EqualValues(t, 1, memberCount, "the new user must own their personal workspace")
+}
+
+// seedSchool creates a team organization whose plan grants classrooms, with
+// one member per role given — the shape in which every member inherits the
+// school's plan and only the role separates staff from learners (#721).
+func seedSchool(t *testing.T, db *gorm.DB, members map[string]organizationModels.OrganizationMemberRole) uuid.UUID {
+	t.Helper()
+
+	plan := paymentModels.SubscriptionPlan{
+		BaseModel:              entityManagementModels.BaseModel{ID: uuid.New()},
+		Name:                   "School",
+		Priority:               50,
+		IsActive:               true,
+		GroupManagementEnabled: true,
+	}
+	require.NoError(t, db.Create(&plan).Error)
+
+	school := organizationModels.Organization{
+		BaseModel:        entityManagementModels.BaseModel{ID: uuid.New()},
+		Name:             "school",
+		DisplayName:      "School",
+		OwnerUserID:      "school-owner",
+		OrganizationType: organizationModels.OrgTypeTeam,
+		IsActive:         true,
+	}
+	require.NoError(t, db.Create(&school).Error)
+
+	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{
+		BaseModel:          entityManagementModels.BaseModel{ID: uuid.New()},
+		OrganizationID:     school.ID,
+		SubscriptionPlanID: plan.ID,
+		StripeCustomerID:   "cus_school",
+		Status:             "active",
+		CurrentPeriodStart: time.Now().Add(-time.Hour),
+		CurrentPeriodEnd:   time.Now().Add(24 * time.Hour),
+	}).Error)
+
+	for userID, role := range members {
+		require.NoError(t, db.Create(&organizationModels.OrganizationMember{
+			BaseModel:      entityManagementModels.BaseModel{ID: uuid.New()},
+			OrganizationID: school.ID,
+			UserID:         userID,
+			Role:           role,
+			JoinedAt:       time.Now(),
+			IsActive:       true,
+		}).Error)
+	}
+	return school.ID
+}
+
+func TestOrganizationCreationEntitlement_RefusesSchoolLearnerOnInheritedPlan(t *testing.T) {
+	db := orgGateDB(t)
+	seedSchool(t, db, map[string]organizationModels.OrganizationMemberRole{
+		"school-learner": organizationModels.OrgRoleMember,
+	})
+
+	err := runOrgCreate(t, db, "school-learner", organizationModels.OrgTypeTeam)
+
+	requireRefusedWith(t, err, paymentServices.ClassroomDeniedNoPlan)
+}
+
+// A teacher runs classes on the school's plan inside the school, but that plan
+// does not follow them into an organization of their own: there the fallback is
+// their own plan only (#461). Admitting them would create an organization they
+// cannot use, which is what this gate exists to prevent (#476).
+func TestOrganizationCreationEntitlement_RefusesSchoolTeacherWithoutOwnPlan(t *testing.T) {
+	db := orgGateDB(t)
+	seedSchool(t, db, map[string]organizationModels.OrganizationMemberRole{
+		"school-teacher": organizationModels.OrganizationMemberRole(access.RoleTeacher),
+	})
+
+	err := runOrgCreate(t, db, "school-teacher", organizationModels.OrgTypeTeam)
+
+	requireRefusedWith(t, err, paymentServices.ClassroomDeniedNoPlan)
+}
+
+// What a school learner could do in an organization they created before #721
+// was closed: own it, but run no class in it. The school's plan does not follow
+// them there — resolveForOrg falls back only to a plan they hold (#461).
+func TestOrganizationCreationEntitlement_LearnerOwnedOrgRunsNoClassOnSchoolPlan(t *testing.T) {
+	db := orgGateDB(t)
+	seedSchool(t, db, map[string]organizationModels.OrganizationMemberRole{
+		"school-learner": organizationModels.OrgRoleMember,
+	})
+	ownOrg := organizationModels.Organization{
+		BaseModel:        entityManagementModels.BaseModel{ID: uuid.New()},
+		Name:             "learner-org",
+		DisplayName:      "Learner Org",
+		OwnerUserID:      "school-learner",
+		OrganizationType: organizationModels.OrgTypeTeam,
+		IsActive:         true,
+	}
+	require.NoError(t, db.Create(&ownOrg).Error)
+	require.NoError(t, db.Create(&organizationModels.OrganizationMember{
+		BaseModel:      entityManagementModels.BaseModel{ID: uuid.New()},
+		OrganizationID: ownOrg.ID,
+		UserID:         "school-learner",
+		Role:           organizationModels.OrgRoleOwner,
+		JoinedAt:       time.Now(),
+		IsActive:       true,
+	}).Error)
+
+	verdict := paymentServices.NewEffectivePlanService(db).CanRunClassrooms("school-learner", &ownOrg.ID)
+
+	assert.False(t, verdict.Allowed)
+	assert.Equal(t, paymentServices.ClassroomDeniedNoPlan, verdict.Reason)
 }

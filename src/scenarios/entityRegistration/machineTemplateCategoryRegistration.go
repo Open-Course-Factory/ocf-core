@@ -23,14 +23,10 @@ func RegisterMachineTemplateCategory(service *ems.EntityRegistrationService) {
 				Read:  rules.AnyMember(),
 				Write: rules.AdminOnly(),
 			},
-			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
-				Tag:        "machine-template-categories",
-				EntityName: "MachineTemplateCategory",
-				GetAll:     &entityManagementInterfaces.SwaggerOperation{Summary: "List machine template categories", Description: "The categories the template library is filed under", Tags: []string{"machine-template-categories"}, Security: true},
-				GetOne:     &entityManagementInterfaces.SwaggerOperation{Summary: "Get a machine template category", Tags: []string{"machine-template-categories"}, Security: true},
-				Create:     &entityManagementInterfaces.SwaggerOperation{Summary: "Create a machine template category", Description: "Name required, at most 40 characters", Tags: []string{"machine-template-categories"}, Security: true},
-				Update:     &entityManagementInterfaces.SwaggerOperation{Summary: "Edit a machine template category", Tags: []string{"machine-template-categories"}, Security: true},
-				Delete:     &entityManagementInterfaces.SwaggerOperation{Summary: "Delete a machine template category", Description: "Its templates keep no category", Tags: []string{"machine-template-categories"}, Security: true},
+			Doc: "The categories the template library is filed under.",
+			Notes: entityManagementInterfaces.OperationNotes{
+				Create: "Name required, at most 40 characters.",
+				Delete: "Its templates keep no category.",
 			},
 		},
 	)

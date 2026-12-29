@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"soli/formations/src/auth/access"
+
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
 	groupRegistration "soli/formations/src/groups/entityRegistration"
@@ -28,8 +30,10 @@ func readByIDAs(t *testing.T, db *gorm.DB, path, userID string, roles ...string)
 		c.Set("userId", userID)
 		c.Set("userRoles", roles)
 	})
+	router.GET("/api/v1/group-members", generic.GetEntities)
 	router.GET("/api/v1/group-members/:id", generic.GetEntity)
 	router.GET("/api/v1/class-groups/:id", generic.GetEntity)
+	router.GET("/api/v1/class-groups", generic.GetEntities)
 	recorder := httptest.NewRecorder()
 	request, err := http.NewRequest(http.MethodGet, path, nil)
 	require.NoError(t, err)
@@ -37,7 +41,10 @@ func readByIDAs(t *testing.T, db *gorm.DB, path, userID string, roles ...string)
 	return recorder
 }
 
-func TestClassAndMember_ReadByID_FollowTheListRule(t *testing.T) {
+// registerClassEntities swaps in a registry holding the class and member
+// registrations only, restored on cleanup.
+func registerClassEntities(t *testing.T) {
+	t.Helper()
 	// The member converter looks the user up; unreachable just leaves the name out.
 	casdoorsdk.InitConfig("http://localhost:0", "dummy", "dummy", "dummy", "dummy", "dummy")
 	original := ems.GlobalEntityRegistrationService
@@ -45,6 +52,10 @@ func TestClassAndMember_ReadByID_FollowTheListRule(t *testing.T) {
 	t.Cleanup(func() { ems.GlobalEntityRegistrationService = original })
 	groupRegistration.RegisterGroup(ems.GlobalEntityRegistrationService)
 	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
+}
+
+func TestClassAndMember_ReadByID_FollowTheListRule(t *testing.T) {
+	registerClassEntities(t)
 
 	db := setupGroupMemberVisibilityDB(t)
 	orgOne, orgOther, groupID := seedFixture(t, db)
@@ -71,4 +82,37 @@ func TestClassAndMember_ReadByID_FollowTheListRule(t *testing.T) {
 	}
 
 	assert.Equal(t, http.StatusNotFound, readByIDAs(t, db, "/api/v1/group-members/"+uuid.NewString(), "userStudent1", "member").Code)
+}
+
+// One read rule for the list and GET /:id: a caller with no user id reads no
+// class, in the list as by id.
+func TestClassList_CallerWithoutUserID_ReadsNoClass(t *testing.T) {
+	registerClassEntities(t)
+	db := setupGroupMemberVisibilityDB(t)
+	_, _, groupID := seedFixture(t, db)
+
+	assert.Equal(t, http.StatusNotFound, readByIDAs(t, db, "/api/v1/class-groups/"+groupID.String(), "", "member").Code)
+	for _, path := range []string{"/api/v1/class-groups", "/api/v1/class-groups?cursor="} {
+		assert.NotContains(t, readByIDAs(t, db, path, "", "member").Body.String(), "GroupG", path)
+	}
+}
+
+// readScopeFor requires every rule an entity declares: with membership and an
+// owner read scope both on the class, only a caller who is a member and the
+// owner reads it, by id as in the list.
+func TestClassRead_MembershipAndOwnerRule_BothRequired(t *testing.T) {
+	registerClassEntities(t)
+	ems.GlobalEntityRegistrationService.RegisterOwnershipConfig("ClassGroup", &access.OwnershipConfig{OwnerField: "OwnerUserID", Operations: []string{"read"}, AdminBypass: true})
+	db := setupGroupMemberVisibilityDB(t)
+	_, _, groupID := seedFixture(t, db)
+	class := "/api/v1/class-groups/" + groupID.String()
+
+	for _, caller := range []string{"userStudent1", "userTeacher"} { // a member who does not own it, the owner who is not a member
+		assert.Equal(t, http.StatusNotFound, readByIDAs(t, db, class, caller, "member").Code, caller)
+		assert.NotContains(t, readByIDAs(t, db, "/api/v1/class-groups", caller, "member").Body.String(), "GroupG", caller)
+	}
+
+	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", groupID).Update("owner_user_id", "userStudent1").Error)
+	assert.Equal(t, http.StatusOK, readByIDAs(t, db, class, "userStudent1", "member").Code)
+	assert.Contains(t, readByIDAs(t, db, "/api/v1/class-groups", "userStudent1", "member").Body.String(), "GroupG")
 }

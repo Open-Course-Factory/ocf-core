@@ -18,12 +18,14 @@ import (
 	"soli/formations/src/courses/models"
 	repositories "soli/formations/src/courses/repositories"
 	sqldb "soli/formations/src/db"
+	entityManagementModels "soli/formations/src/entityManagement/models"
 	genericService "soli/formations/src/entityManagement/services"
 	workerServices "soli/formations/src/worker/services"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 	"github.com/go-git/go-billy/v5"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -366,7 +368,8 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 		return nil, fmt.Errorf("error unmarshaling course JSON: %w", err)
 	}
 
-	course.OwnerIDs = append(course.OwnerIDs, ownerId)
+	discardServerOwnedFields(&course)
+	course.OwnerIDs = pq.StringArray{ownerId}
 	course.FolderName = courseName
 	course.SourceType = sourceType
 
@@ -412,7 +415,7 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 		utils.Info("Creating new course '%s' v%s...", course.Name, course.Version)
 
 		courseInputDto := dto.CourseModelToCourseInputDto(course)
-		savedEntity, errorSaving := genericService.CreateEntity(courseInputDto, reflect.TypeFor[models.Course]().Name())
+		savedEntity, errorSaving := genericService.CreateEntityWithUser(courseInputDto, reflect.TypeFor[models.Course]().Name(), ownerId)
 
 		if errorSaving != nil {
 			utils.Error("%s", errorSaving.Error())
@@ -427,6 +430,27 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 	return &course, nil
 }
 
+// discardServerOwnedFields clears the ids, owners and back-references a course.json may
+// carry: the server mints ids, sets owners and builds the links, so an import never writes
+// or links a row the caller does not own (#717).
+//
+// ponytail: deny-list of today's relations; a relation added to Course, Chapter or Section
+// becomes importable unless it is cleared here too. Upgrade: decode course.json into a
+// dedicated input type, or a reflection test failing on any association not cleared.
+func discardServerOwnedFields(course *models.Course) {
+	course.BaseModel = entityManagementModels.BaseModel{}
+	course.Generations = nil
+	for _, chapter := range course.Chapters {
+		chapter.BaseModel = entityManagementModels.BaseModel{}
+		chapter.Courses = nil
+		for _, section := range chapter.Sections {
+			section.BaseModel = entityManagementModels.BaseModel{}
+			section.Chapters = nil
+			section.Pages = nil // fillSection rebuilds them from the section file
+		}
+	}
+}
+
 // GetGitCourse loads a course from a git repository (backwards compatibility wrapper)
 func (c courseService) GetGitCourse(ownerId string, courseName string, courseURL string, courseBranch string, courseJsonFilename string) (*models.Course, error) {
 	return c.GetCourse(ownerId, courseName, "git", courseURL, courseBranch, courseJsonFilename)
@@ -439,23 +463,13 @@ func (c courseService) updateCourseWithChapters(course *models.Course) error {
 		// Step 1: Save/update all chapters and their nested sections
 		// This ensures all chapter entities exist in the database before we create associations
 		for _, chapter := range course.Chapters {
-			// Set owner IDs for the chapter
-			if len(chapter.OwnerIDs) == 0 && len(course.OwnerIDs) > 0 {
-				chapter.OwnerIDs = course.OwnerIDs
-			}
-
-			// Save the chapter (creates if new, updates if ID exists)
+			// Creates the chapter: GetCourse discarded every id course.json carried
 			if err := tx.Save(chapter).Error; err != nil {
 				return fmt.Errorf("failed to save chapter %s: %w", chapter.Title, err)
 			}
 
 			// Save all sections for this chapter
 			for _, section := range chapter.Sections {
-				// Set owner IDs for the section
-				if len(section.OwnerIDs) == 0 && len(chapter.OwnerIDs) > 0 {
-					section.OwnerIDs = chapter.OwnerIDs
-				}
-
 				if err := tx.Save(section).Error; err != nil {
 					return fmt.Errorf("failed to save section %s: %w", section.Title, err)
 				}

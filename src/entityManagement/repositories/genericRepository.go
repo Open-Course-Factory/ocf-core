@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
+	"gorm.io/gorm/schema"
 )
 
 type GenericRepository interface {
@@ -24,12 +24,25 @@ type GenericRepository interface {
 	GetAllEntities(data any, page int, pageSize int, filters map[string]any, includes []string) ([]any, int64, error)
 	GetAllEntitiesCursor(data any, cursor string, limit int, filters map[string]any, includes []string) ([]any, string, bool, int64, error)
 	EditEntity(id uuid.UUID, entityName string, entity any, data any) error
-	SetArchivedAt(id uuid.UUID, entityName string, model any, at *time.Time) error
+	SetArchivedAt(id uuid.UUID, model any, at *time.Time) (changed bool, err error)
 	DeleteEntity(id uuid.UUID, entity any, scoped bool) error
+	NarrowingIncludes(scopes IncludeScopes) GenericRepository
 }
 
+// IncludeScopes returns the read scope a preloaded relation is held to, or
+// nil to preload it unnarrowed.
+type IncludeScopes func(relation *schema.Relationship) filters.ReadScope
+
 type genericRepository struct {
-	db *gorm.DB
+	db            *gorm.DB
+	includeScopes IncludeScopes
+}
+
+// NarrowingIncludes returns a repository whose ?include= preloads keep only
+// the related rows scopes admits, at every level of a nested path.
+func (o genericRepository) NarrowingIncludes(scopes IncludeScopes) GenericRepository {
+	o.includeScopes = scopes
+	return &o
 }
 
 func NewGenericRepository(db *gorm.DB) GenericRepository {
@@ -115,16 +128,19 @@ func (r genericRepository) EditEntity(id uuid.UUID, entityName string, entity an
 
 // SetArchivedAt writes archived_at by explicit column rather than through the
 // loaded struct, so a nil value clears the column instead of being skipped as a
-// zero value.
-func (r genericRepository) SetArchivedAt(id uuid.UUID, entityName string, model any, at *time.Time) error {
-	result := r.db.Model(model).Where("id = ?", id).Update("archived_at", at)
+// zero value. The write is guarded on the prior state, so of two concurrent
+// calls only one changes the row; changed is false for the other, and for a
+// row that no longer exists.
+func (r genericRepository) SetArchivedAt(id uuid.UUID, model any, at *time.Time) (changed bool, err error) {
+	priorState := "archived_at IS NOT NULL"
+	if at != nil {
+		priorState = "archived_at IS NULL"
+	}
+	result := r.db.Model(model).Where("id = ?", id).Where(priorState).Update("archived_at", at)
 	if result.Error != nil {
-		return entityErrors.WrapDatabaseError(result.Error, "set archived_at")
+		return false, entityErrors.WrapDatabaseError(result.Error, "set archived_at")
 	}
-	if result.RowsAffected == 0 {
-		return entityErrors.NewEntityNotFound(entityName, id)
-	}
-	return nil
+	return result.RowsAffected == 1, nil
 }
 
 // GetEntity retrieves a single entity by ID with optional relationship preloading.
@@ -159,15 +175,12 @@ func (o *genericRepository) GetEntity(id uuid.UUID, data any, entityName string,
 	// callers can extend, never silently shrink, the preload set. This
 	// matches GetAllEntities's behavior — keep both paths consistent.
 	merged := o.mergeDefaultIncludes(entityName, includes)
-	if len(merged) > 0 {
-		query = applyIncludes(query, merged)
-	} else {
+	if len(merged) == 0 {
 		queryPreloadString := ""
 		getPreloadString(entityName, &queryPreloadString, true)
-		if queryPreloadString != "" {
-			query = query.Preload(queryPreloadString)
-		}
+		merged = []string{queryPreloadString}
 	}
+	query = applyIncludes(query, merged, o.includeScopes)
 
 	result := query.Find(model, id)
 
@@ -276,7 +289,7 @@ func (o *genericRepository) GetAllEntities(data any, page int, pageSize int, fil
 	includes = o.mergeDefaultIncludes(entityName, includes)
 
 	// Apply selective preloading
-	query = applyIncludes(query, includes)
+	query = applyIncludes(query, includes, o.includeScopes)
 
 	result := query.Find(&pageSlice)
 
@@ -378,7 +391,7 @@ func (o *genericRepository) GetAllEntitiesCursor(data any, cursor string, limit 
 	includes = o.mergeDefaultIncludes(entityName, includes)
 
 	// Apply selective preloading
-	query = applyIncludes(query, includes)
+	query = applyIncludes(query, includes, o.includeScopes)
 
 	result := query.Find(&pageSlice)
 	if result.Error != nil {
@@ -469,36 +482,6 @@ func isConstraintViolation(errMsg string) bool {
 		strings.Contains(errMsg, "foreign key constraint")
 }
 
-// applyIncludes applies selective preloading to a GORM query based on the includes parameter.
-//
-// This is a generic helper function that works for all entities.
-//
-// Parameters:
-//   - query: The GORM query to apply preloads to
-//   - includes: Slice of relation names to preload
-//
-// Supported formats:
-//   - nil or empty slice: No preloading
-//   - ["*"]: Load all associations (using clause.Associations)
-//   - ["Relation1", "Relation2"]: Load specific top-level relations
-//   - ["Relation1.Nested"]: Load nested relations (dot notation)
-//   - ["Relation1.Nested.Deep"]: Multi-level nesting supported
-//
-// Examples:
-//
-//	// No preloading
-//	query = applyIncludes(query, nil)
-//	query = applyIncludes(query, []string{})
-//
-//	// All associations (backward compatible)
-//	query = applyIncludes(query, []string{"*"})
-//
-//	// Specific relations
-//	query = applyIncludes(query, []string{"Chapters", "Authors"})
-//
-//	// Nested relations
-//	query = applyIncludes(query, []string{"Chapters.Sections", "Chapters.Sections.Pages"})
-//
 // mergeDefaultIncludes merges default includes with requested includes
 // Default includes are always added unless explicitly excluded or already requested
 func (o *genericRepository) mergeDefaultIncludes(entityName string, requestedIncludes []string) []string {
@@ -539,39 +522,80 @@ func (o *genericRepository) mergeDefaultIncludes(entityName string, requestedInc
 	return merged
 }
 
-// Technical notes:
-//   - Relation names must match the struct field names exactly (case-sensitive)
-//   - GORM will automatically handle the join logic
-//   - Nested relations use dot notation (e.g., "Chapters.Sections")
-//   - Invalid relation names are silently ignored by GORM
-func applyIncludes(query *gorm.DB, includes []string) *gorm.DB {
-	// No includes specified - return query without preloading
-	if includes == nil || len(includes) == 0 {
+// applyIncludes preloads the relations named by includes: "Relation",
+// "Relation.Nested" (any depth, struct field names) or "*" for every relation
+// of the model, plus the dotted paths named alongside it.
+//
+// Every level of every path is preloaded on its own, so each carries the read
+// scope of the entity it loads (GORM conditions only the last segment of a
+// dotted Preload); nil scopes load every level whole. A segment that names no
+// relation is refused, GORM's own wildcard constant clause.Associations
+// included, so no path loads an association around its scope.
+// PreloadIncludes is applyIncludes for a repository outside the framework, so
+// its relations are held to the same read scopes as the generic routes'.
+func PreloadIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
+	return applyIncludes(query, includes, scopes)
+}
+
+func applyIncludes(query *gorm.DB, includes []string, scopes IncludeScopes) *gorm.DB {
+	if len(includes) == 0 {
 		return query
 	}
-
-	// Wildcard: every direct association, plus the nested relations named
-	// alongside it (the registration's defaults among them), which
-	// clause.Associations does not reach.
-	if slices.Contains(includes, "*") {
-		query = query.Preload(clause.Associations)
-		for _, include := range includes {
-			if strings.Contains(include, ".") {
-				query = query.Preload(strings.TrimSpace(include))
-			}
+	statement := &gorm.Statement{DB: query}
+	if err := statement.Parse(query.Statement.Model); err != nil {
+		_ = query.AddError(err)
+		return query
+	}
+	for _, path := range expandWildcard(statement.Schema, includes) {
+		if strings.TrimSpace(path) == "" {
+			continue
 		}
-		return query
+		query = preloadEachLevel(query, statement.Schema, path, scopes)
 	}
+	return query
+}
 
-	// Apply selective preloading for each specified relation
+func expandWildcard(root *schema.Schema, includes []string) []string {
+	if !slices.Contains(includes, "*") {
+		return includes
+	}
+	var paths []string
+	for name, relation := range root.Relationships.Relations {
+		// GORM also files here the relations other models hold toward this
+		// one; clause.Associations skips them, so does this.
+		if relation.Schema == root {
+			paths = append(paths, name)
+		}
+	}
 	for _, include := range includes {
-		// Trim whitespace
-		include = strings.TrimSpace(include)
-		if include != "" {
-			// GORM's Preload handles both top-level and nested relations with dot notation
-			query = query.Preload(include)
+		if strings.Contains(include, ".") {
+			paths = append(paths, include)
 		}
 	}
+	return paths
+}
 
+func preloadEachLevel(query *gorm.DB, root *schema.Schema, path string, scopes IncludeScopes) *gorm.DB {
+	segments := strings.Split(strings.TrimSpace(path), ".")
+	current := root
+	for i, segment := range segments {
+		rel := current.Relationships.Relations[segment]
+		if rel == nil {
+			_ = query.AddError(fmt.Errorf("include %q: %s: %w", path, segment, gorm.ErrUnsupportedRelation))
+			return query
+		}
+		prefix := strings.Join(segments[:i+1], ".")
+		var scope filters.ReadScope
+		if scopes != nil {
+			scope = scopes(rel)
+		}
+		if scope != nil {
+			// GORM only runs a condition of this exact func type.
+			query = query.Preload(prefix, (func(*gorm.DB) *gorm.DB)(scope))
+		} else {
+			query = query.Preload(prefix)
+		}
+		current = rel.FieldSchema
+	}
 	return query
 }

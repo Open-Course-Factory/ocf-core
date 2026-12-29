@@ -41,15 +41,14 @@ func InitGroupHooks(db *gorm.DB) {
 		log.Println("✅ Group write authorization hook registered")
 	}
 
-	// Hooks refusing a new member or a new scenario assignment on an
-	// archived class (#491). The assignment one is registered here, on the
-	// class side, because the rule is the class's.
-	for _, entityName := range []string{"GroupMember", "ScenarioAssignment"} {
-		if err := hooks.GlobalHookRegistry.RegisterHook(NewGroupArchivedHook(db, entityName)); err != nil {
-			log.Printf("❌ Failed to register archived class hook for %s: %v", entityName, err)
-		} else {
-			log.Printf("✅ Archived class hook registered for %s", entityName)
-		}
+	// Hook refusing a new scenario assignment on an archived class (#491),
+	// registered here, on the class side, because the rule is the class's.
+	// A new member is refused by group_member_validation, after it has
+	// checked the caller may manage the class (#722).
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewGroupArchivedHook(db, "ScenarioAssignment")); err != nil {
+		log.Printf("❌ Failed to register archived class hook for ScenarioAssignment: %v", err)
+	} else {
+		log.Println("✅ Archived class hook registered for ScenarioAssignment")
 	}
 
 	// Hook for setting up group owner and creating owner member

@@ -53,8 +53,8 @@ func (hr *hookRegistry) RegisterHook(hook Hook) error {
 	}
 	hr.byEntity[entityName] = append(hr.byEntity[entityName], hook)
 
-	// Trier par priorité
-	sort.Slice(hr.byEntity[entityName], func(i, j int) bool {
+	// Stable: hooks of equal priority run in registration order.
+	sort.SliceStable(hr.byEntity[entityName], func(i, j int) bool {
 		return hr.byEntity[entityName][i].GetPriority() < hr.byEntity[entityName][j].GetPriority()
 	})
 

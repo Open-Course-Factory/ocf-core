@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
@@ -43,6 +44,7 @@ type ListScope func(c *gin.Context, db *gorm.DB) ([]string, error)
 
 type EntityRegistrationService struct {
 	registry            map[string]any
+	entityByBasePath    map[string]string
 	subEntities         map[string][]any
 	swaggerConfigs      map[string]*entityManagementInterfaces.EntitySwaggerConfig
 	relationshipFilters map[string][]entityManagementInterfaces.RelationshipFilter
@@ -65,6 +67,7 @@ type EntityRegistrationService struct {
 func NewEntityRegistrationService() *EntityRegistrationService {
 	return &EntityRegistrationService{
 		registry:            make(map[string]any),
+		entityByBasePath:    make(map[string]string),
 		subEntities:         make(map[string][]any),
 		swaggerConfigs:      make(map[string]*entityManagementInterfaces.EntitySwaggerConfig),
 		relationshipFilters: make(map[string][]entityManagementInterfaces.RelationshipFilter),
@@ -89,6 +92,7 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 // This is primarily used for testing to ensure clean state between test runs
 func (s *EntityRegistrationService) Reset() {
 	s.registry = make(map[string]any)
+	s.entityByBasePath = make(map[string]string)
 	s.subEntities = make(map[string][]any)
 	s.swaggerConfigs = make(map[string]*entityManagementInterfaces.EntitySwaggerConfig)
 	s.relationshipFilters = make(map[string][]entityManagementInterfaces.RelationshipFilter)
@@ -112,6 +116,7 @@ func (s *EntityRegistrationService) Reset() {
 // This is primarily used for testing to clean up after individual tests
 func (s *EntityRegistrationService) UnregisterEntity(name string) {
 	delete(s.registry, name)
+	delete(s.entityByBasePath, ResourceBasePath(name))
 	delete(s.subEntities, name)
 	delete(s.swaggerConfigs, name)
 	delete(s.relationshipFilters, name)
@@ -132,14 +137,26 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 }
 
 func (s *EntityRegistrationService) RegisterEntityInterface(name string, entityType any) {
+	basePath := ResourceBasePath(name)
+	if other, taken := s.entityByBasePath[basePath]; taken && other != name {
+		panic(fmt.Sprintf("entity %q: base path %s is already registered as %q", name, basePath, other))
+	}
 	s.registry[name] = entityType
+	s.entityByBasePath[basePath] = name
+}
+
+// EntityNameByBasePath is the inverse of ResourceBasePath over the registered
+// entities, e.g. "/usage-metrics" → "UsageMetrics".
+func (s *EntityRegistrationService) EntityNameByBasePath(basePath string) (string, bool) {
+	name, ok := s.entityByBasePath[basePath]
+	return name, ok
 }
 
 func (s *EntityRegistrationService) RegisterSubEntites(name string, subEntities []any) {
 	s.subEntities[name] = subEntities
 }
 
-func (s *EntityRegistrationService) RegisterSwaggerConfig(name string, config *entityManagementInterfaces.EntitySwaggerConfig) {
+func (s *EntityRegistrationService) registerSwaggerConfig(name string, config *entityManagementInterfaces.EntitySwaggerConfig) {
 	s.swaggerConfigs[name] = config
 	appUtils.Debug("Swagger config registered for entity: %s (tag: %s)", name, config.Tag)
 }
@@ -158,6 +175,20 @@ func (s *EntityRegistrationService) GetAllSwaggerConfigs() map[string]*entityMan
 func (s *EntityRegistrationService) GetEntityInterface(name string) (any, bool) {
 	entityType, exists := s.registry[name]
 	return entityType, exists
+}
+
+// EntityNameOfModel returns the name modelType is registered under, which
+// need not be its Go type name (UserSettings is "UserSetting").
+//
+// ponytail: a scan of the registry per call, fine for the few dozen entities;
+// keep a type index beside the registry if a profile ever shows it.
+func (s *EntityRegistrationService) EntityNameOfModel(modelType reflect.Type) (string, bool) {
+	for name, model := range s.registry {
+		if reflect.Indirect(reflect.ValueOf(model)).Type() == modelType {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // EntityModels returns the model of every registered entity.
@@ -609,8 +640,12 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	ops := entityManagementInterfaces.NewTypedEntityOps[M, C, E, O](reg.Converters)
 	service.typedOps[name] = ops
 
-	// Populate registry with a zero-value model instance
-	service.registry[name] = *new(M)
+	// Populate registry with a zero-value model instance. One model type names
+	// one entity: includes find their entity through it (EntityNameOfModel).
+	if other, taken := service.EntityNameOfModel(reflect.TypeFor[M]()); taken && other != name {
+		panic(fmt.Sprintf("entity %q: model %s is already registered as %q", name, reflect.TypeFor[M](), other))
+	}
+	service.RegisterEntityInterface(name, *new(M))
 
 	// Register optional configs
 	service.RegisterSubEntites(name, reg.SubEntities)
@@ -621,21 +656,21 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	service.RegisterDefaultIncludes(name, reg.DefaultIncludes)
 	registerPageExtensions(service, name, reg)
 
+	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
+	checkRulesAgainstModel(name, reg.Access, *new(M))
+	if reg.Access != nil {
+		service.declaredAccess[name] = reg.Access
+		reg.SwaggerConfig = documentDeclaredAccess(name, reg.SwaggerConfig, *reg.Access, reg.Doc, reg.Notes)
+	}
+
 	// Swagger config
 	if reg.SwaggerConfig != nil {
 		if reg.SwaggerConfig.EntityName == "" {
 			reg.SwaggerConfig.EntityName = name
 		}
-		service.RegisterSwaggerConfig(name, reg.SwaggerConfig)
+		service.registerSwaggerConfig(name, reg.SwaggerConfig)
 	} else {
 		appUtils.Debug("Entity %s registered without Swagger documentation", name)
-	}
-
-	reg.Roles = rolesOrAccess(name, reg.Roles, reg.Access)
-	checkRulesAgainstModel(name, reg.Access, *new(M))
-	if reg.Access != nil {
-		service.declaredAccess[name] = reg.Access
-		documentDeclaredAccess(reg.SwaggerConfig, *reg.Access)
 	}
 
 	// Store entity roles for security admin panel

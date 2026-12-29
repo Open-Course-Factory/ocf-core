@@ -6,6 +6,7 @@ import (
 	"log"
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 
 	"soli/formations/src/auth/casdoor"
@@ -265,7 +266,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[basePath] == nil {
 				paths[basePath] = make(map[string]any)
 			}
-			paths[basePath].(map[string]any)["get"] = dg.generateGetAllOperationSpec(config.GetAll, entityName)
+			paths[basePath].(map[string]any)["get"] = withDeclaredListParameters(withDeclaredInclude(withRuleRefusals(dg.generateGetAllOperationSpec(config.GetAll, entityName), entityName, "GET"), entityName), entityName)
 		}
 
 		// POST /entities (Create) avec requestBody
@@ -273,7 +274,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[basePath] == nil {
 				paths[basePath] = make(map[string]any)
 			}
-			paths[basePath].(map[string]any)["post"] = dg.generateCreateOperationSpec(config.Create, entityName)
+			paths[basePath].(map[string]any)["post"] = withRuleRefusals(dg.generateCreateOperationSpec(config.Create, entityName), entityName, "POST")
 		}
 
 		// GET /entities/{id} (Get One)
@@ -282,7 +283,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[pathWithId] == nil {
 				paths[pathWithId] = make(map[string]any)
 			}
-			paths[pathWithId].(map[string]any)["get"] = dg.generateGetOneOperationSpec(config.GetOne, entityName)
+			paths[pathWithId].(map[string]any)["get"] = withDeclaredInclude(withRuleRefusals(dg.generateGetOneOperationSpec(config.GetOne, entityName), entityName, "GET"), entityName)
 		}
 
 		// PATCH /entities/{id} (Update) avec requestBody
@@ -290,7 +291,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[pathWithId] == nil {
 				paths[pathWithId] = make(map[string]any)
 			}
-			paths[pathWithId].(map[string]any)["patch"] = dg.generateUpdateOperationSpec(config.Update, entityName)
+			paths[pathWithId].(map[string]any)["patch"] = withRuleRefusals(dg.generateUpdateOperationSpec(config.Update, entityName), entityName, "PATCH")
 		}
 
 		// DELETE /entities/{id} (Delete)
@@ -298,7 +299,7 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 			if paths[pathWithId] == nil {
 				paths[pathWithId] = make(map[string]any)
 			}
-			paths[pathWithId].(map[string]any)["delete"] = dg.generateDeleteOperationSpec(config.Delete, entityName)
+			paths[pathWithId].(map[string]any)["delete"] = withRuleRefusals(dg.generateDeleteOperationSpec(config.Delete, entityName), entityName, "DELETE")
 		}
 	}
 
@@ -323,6 +324,65 @@ func (dg *DocumentationGenerator) GenerateOpenAPISpec() map[string]any {
 	}
 
 	return spec
+}
+
+// withRuleRefusals keeps, for an entity that declares Access, only the
+// refusals its rule can give: 401 unless anonymous callers pass, and 403
+// unless the operation is a read members may call: a read rule that narrows
+// filters the list and answers 404 on GET /:id. A write keeps 403 even when
+// every member passes its rule, since its business Before hook may refuse.
+func withRuleRefusals(spec map[string]any, entityName, method string) map[string]any {
+	declared := ems.GlobalEntityRegistrationService.GetDeclaredAccess(entityName)
+	if declared == nil {
+		return spec
+	}
+	rule := declared.RuleFor(method)
+	responses := spec["responses"].(map[string]any)
+	if rule.AdmitsAnonymous() {
+		delete(responses, "401")
+	}
+	if method == "GET" && rule.AdmitsMembers() {
+		delete(responses, "403")
+	}
+	return spec
+}
+
+// withDeclaredListParameters documents, for an entity that declares Access,
+// the generic list's pagination and the entity's filters, by name.
+func withDeclaredListParameters(spec map[string]any, entityName string) map[string]any {
+	service := ems.GlobalEntityRegistrationService
+	if service.GetDeclaredAccess(entityName) == nil {
+		return spec
+	}
+	params, _ := spec["parameters"].([]map[string]any)
+	params = append(params,
+		queryParameter("page", "integer", "Page number (offset pagination, default: 1)"),
+		queryParameter("size", "integer", fmt.Sprintf("Page size (offset pagination, default: %d, max: %d)", controller.DefaultPageSize, controller.MaxPageSize)),
+		queryParameter("cursor", "string", "Cursor for cursor-based pagination (use empty string for first page)"),
+		queryParameter("limit", "integer", fmt.Sprintf("Limit for cursor pagination (default: %d, max: %d)", controller.DefaultCursorLimit, controller.MaxCursorLimit)),
+	)
+	filters := service.GetFilters(entityName)
+	for _, name := range slices.Sorted(maps.Keys(filters)) {
+		params = append(params, queryParameter(name, "string", filters[name].Doc))
+	}
+	spec["parameters"] = params
+	return spec
+}
+
+// withDeclaredInclude documents, for an entity that declares Access, the
+// include parameter both generic reads take.
+func withDeclaredInclude(spec map[string]any, entityName string) map[string]any {
+	if ems.GlobalEntityRegistrationService.GetDeclaredAccess(entityName) == nil {
+		return spec
+	}
+	params, _ := spec["parameters"].([]map[string]any)
+	spec["parameters"] = append(params, queryParameter("include", "string",
+		"Comma-separated list of relations to preload (case-insensitive, e.g., 'chapters' or 'Chapters', nested: 'chapters.sections')"))
+	return spec
+}
+
+func queryParameter(name, schemaType, description string) map[string]any {
+	return map[string]any{"name": name, "in": "query", "required": false, "description": description, "schema": map[string]any{"type": schemaType}}
 }
 
 // Générer les schémas à partir des DTOs enregistrés

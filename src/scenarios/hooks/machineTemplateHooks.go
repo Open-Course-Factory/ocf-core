@@ -25,7 +25,7 @@ import (
 func NewMachineTemplateHooks(db *gorm.DB) []hooks.Hook {
 	return []hooks.Hook{
 		&machineTemplateAuthorizationHook{db: db, BaseHook: hooks.BaseHook{
-			Name: "machine_template_authorization", EntityName: "MachineTemplate", Enabled: true, Priority: 5, // before the rule hook: it answers 404 and says why
+			Name: "machine_template_authorization", EntityName: "MachineTemplate", Enabled: true, Priority: hooks.RightsHookPriority - 1, // before the rule hook: it answers 404 and says why, and writes nothing
 			HookTypes: []hooks.HookType{hooks.BeforeCreate, hooks.BeforeUpdate, hooks.BeforeDelete},
 		}},
 		&machineTemplateCategoryRefHook{db: db, BaseHook: hooks.BaseHook{

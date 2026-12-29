@@ -37,23 +37,15 @@ userController "soli/formations/src/auth/routes/usersRoutes"
 	authServices "soli/formations/src/auth/services"
 	emailServices "soli/formations/src/email/services"
 	"soli/formations/src/feedback"
-	courseHooks "soli/formations/src/courses/hooks"
-	emailHooks "soli/formations/src/email/hooks"
 	courseController "soli/formations/src/courses/routes/courseRoutes"
 	generationController "soli/formations/src/courses/routes/generationRoutes"
-	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
-	genericController "soli/formations/src/entityManagement/routes"
 	swaggerGenerator "soli/formations/src/entityManagement/swagger"
 	paymentMiddleware "soli/formations/src/payment/middleware"
 	paymentController "soli/formations/src/payment/routes"
-	groupHooks "soli/formations/src/groups/hooks"
-	organizationHooks "soli/formations/src/organizations/hooks"
 	organizationController "soli/formations/src/organizations/routes"
 	terminalController "soli/formations/src/terminalTrainer/routes"
-	terminalHooks "soli/formations/src/terminalTrainer/hooks"
 	terminalServices "soli/formations/src/terminalTrainer/services"
-	scenarioHooks "soli/formations/src/scenarios/hooks"
 	scenarioController "soli/formations/src/scenarios/routes"
 	scenarioServices "soli/formations/src/scenarios/services"
 	versionController "soli/formations/src/version"
@@ -148,21 +140,9 @@ func main() {
 	access.RegisterBuiltinEnforcers(entityLoader, memberChecker)
 	log.Println("✅ Layer 2 enforcement handlers registered")
 
-	// Initialize remaining hooks
-	courseHooks.InitCourseHooks(sqldb.DB)
-	emailHooks.InitEmailHooks(sqldb.DB)
-	groupHooks.InitGroupHooks(sqldb.DB)
-	organizationHooks.InitOrganizationHooks(sqldb.DB, authServices.NewCasdoorUserClient()) // Phase 1: Organization hooks
-	terminalHooks.InitTerminalHooks(sqldb.DB)         // Terminal permission hooks
-	scenarioHooks.InitScenarioHooks(sqldb.DB)         // Scenario assignment authorization hooks
-
-	// Auto-register the write-side ownership hooks from every entity's declared
-	// OwnershipConfig. Runs after all entities are registered (configs stored)
-	// and the DB is ready. This replaces the per-module manual NewOwnershipHook
-	// registrations that used to live in the Init*Hooks funcs above.
-	ems.RegisterOwnershipHooks(sqldb.DB)
-	ems.GlobalEntityRegistrationService.WarnArchivableEntitiesWithoutBeforeArchiveHook()
-	ems.GlobalEntityRegistrationService.WarnMemberWritesWithoutBeforeHook()
+	// Initialize remaining hooks, then the ownership hooks declared by each
+	// entity's OwnershipConfig (entities are registered and the DB is ready).
+	initialization.InitHooks(sqldb.DB, authServices.NewCasdoorUserClient())
 
 	// Register module features
 	initialization.RegisterModuleFeatures(sqldb.DB)
@@ -270,7 +250,6 @@ func main() {
 	authController.AuthRoutes(apiGroup, sqldb.DB)
 	passwordResetController.PasswordResetRoutes(apiGroup.Group("/auth"), sqldb.DB) // Public password reset routes
 	emailVerificationController.EmailVerificationRoutes(apiGroup.Group("/auth"), sqldb.DB) // Public email verification routes
-	genericController.HooksRoutes(apiGroup, sqldb.DB)
 
 userController.UsersRoutes(apiGroup, sqldb.DB)
 	// NOTE: Commented out legacy Casdoor group routes - replaced by new class-groups system

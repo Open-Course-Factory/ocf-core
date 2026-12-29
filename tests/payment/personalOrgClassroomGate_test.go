@@ -237,3 +237,21 @@ func TestPersonalOrgVerdict_EndpointAndCanRunClassroomsAgree(t *testing.T) {
 		})
 	}
 }
+
+// A school's learner inherits the school's plan, which grants classrooms, yet may
+// run classes nowhere: the org-less verdict must not advertise them (#721). It is
+// the question behind organization creation, and the two must agree.
+func TestUsersMeFeatures_WithoutOrgContext_SchoolLearnerIsNotOfferedClassrooms(t *testing.T) {
+	db := freshTestDB(t)
+
+	const learnerID = "school-learner-721"
+	schoolPlan := seedPlan(t, db, models.SubscriptionPlan{Name: "Ecole / OF", Priority: 30, IsCatalog: true, GroupManagementEnabled: true})
+	school, _ := createOrgWithSubscriptionAndType(t, db, "school-721", "school-owner-721", schoolPlan, organizationModels.OrgTypeTeam)
+	addOrgMemberWithRole(t, db, school.ID, learnerID, organizationModels.OrgRoleMember)
+
+	verdict := decodeClassroomVerdict(t, getFeatures(t, db, learnerID, ""))
+
+	assert.False(t, verdict.CanRunClassrooms,
+		"a plan inherited as a learner lets the learner run classes nowhere")
+	assert.Equal(t, services.NewEffectivePlanService(db).CanRunClassrooms(learnerID, nil).Reason, verdict.DeniedReason)
+}

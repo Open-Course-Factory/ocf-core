@@ -4,10 +4,8 @@ import (
 	authInterfaces "soli/formations/src/auth/interfaces"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/services"
-	"soli/formations/src/entityManagement/utils"
 	"strings"
 
-	"github.com/gertd/go-pluralize"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -40,23 +38,22 @@ func NewGenericController(db *gorm.DB, enforcer authInterfaces.EnforcerInterface
 	return controller
 }
 
+// GetEntityNameFromPath resolves the registered entity mounted under the path.
+// An unregistered path returns its segment as is, which names no entity: a
+// guessed singular could name the wrong one ("usage-metrics" is not
+// "UsageMetric").
 func GetEntityNameFromPath(path string) string {
-
 	segment := prepareEntityName(path)
-
-	client := pluralize.NewClient()
-	singular := client.Singular(segment)
-	return utils.KebabToPascal(singular)
+	if name, ok := ems.GlobalEntityRegistrationService.EntityNameByBasePath("/" + segment); ok {
+		return name
+	}
+	return segment
 }
 
+// GetResourceNameFromPath is the base path, without its slash, of the entity
+// mounted under the path: the one its Casbin policies are written for.
 func GetResourceNameFromPath(path string) string {
-
-	segment := prepareEntityName(path)
-
-	client := pluralize.NewClient()
-	singular := client.Plural(segment)
-	res := strings.ToLower(singular)
-	return res
+	return strings.TrimPrefix(ems.ResourceBasePath(GetEntityNameFromPath(path)), "/")
 }
 
 func prepareEntityName(path string) string {

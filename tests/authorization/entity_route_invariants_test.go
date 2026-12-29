@@ -14,6 +14,7 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
+	controller "soli/formations/src/entityManagement/routes"
 )
 
 // Every generic route the real registry mounts follows its entity's
@@ -49,6 +50,20 @@ func TestEntityRoutes_RealRegistry_FollowTheirDeclaration(t *testing.T) {
 		op := swaggerOperation(service.GetSwaggerConfig(entity), method, path == base)
 		if assert.NotNil(t, op, "%s: %s is mounted without a SwaggerOperation", entity, route) {
 			assert.Equal(t, op.Security, guard == "login", "%s: %s login does not match Security: %v", entity, route, op.Security)
+		}
+	}
+}
+
+// The generic handlers find their entity from the request path. Singularizing
+// the path broke every entity whose name is plural (UsageMetrics → 500).
+func TestEntityRoutes_RealRegistry_PathResolvesToItsEntity(t *testing.T) {
+	bootProductionEntitiesAndHooks(t)
+	entityOf := entityByPath()
+
+	for route := range mountedEntityRoutes(t) {
+		_, path, _ := strings.Cut(route, " ")
+		if entity := entityOf(path); entity != "" {
+			assert.Equal(t, entity, controller.GetEntityNameFromPath("/api/v1"+path), route)
 		}
 	}
 }

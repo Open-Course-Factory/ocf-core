@@ -63,12 +63,6 @@ func RegisterUsageMetrics(service *ems.EntityRegistrationService) {
 					Tags:        []string{"usage-metrics"},
 					Security:    true,
 				},
-				Update: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Mettre à jour une métrique d'utilisation",
-					Description: "Modifie une métrique d'utilisation existante",
-					Tags:        []string{"usage-metrics"},
-					Security:    true,
-				},
 			},
 		},
 	)

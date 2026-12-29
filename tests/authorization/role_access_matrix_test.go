@@ -18,13 +18,16 @@ package authorization_tests
 // green, and it FAILS the day the gap closes, so the marker cannot outlive the
 // bug.
 //
-// Every cell runs on a freshly seeded world (seedMatrixWorld), so a write in
-// one cell never leaks into the next.
+// Every cell runs on a freshly seeded world (seedMatrixWorld), or on one no
+// earlier cell has written to (reusedWorld), so a write in one cell never
+// leaks into the next.
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -58,6 +61,7 @@ import (
 	groupHooks "soli/formations/src/groups/hooks"
 	groupModels "soli/formations/src/groups/models"
 	groupServices "soli/formations/src/groups/services"
+	"soli/formations/src/initialization"
 	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	orgHooks "soli/formations/src/organizations/hooks"
 	orgModels "soli/formations/src/organizations/models"
@@ -482,7 +486,8 @@ func platformRows() []accessRow {
 }
 
 func TestRoleAccessMatrix(t *testing.T) {
-	stack := newMatrixStack(t)
+	stack := newProductionMatrixStack(t)
+	worlds := newReusedWorld(stack, stack.freshWorld)
 
 	groups := []struct {
 		name string
@@ -505,7 +510,7 @@ func TestRoleAccessMatrix(t *testing.T) {
 					}
 					for _, actor := range judged {
 						t.Run(actor, func(t *testing.T) {
-							stack.runCell(t, row, actor)
+							stack.runCell(t, worlds, row, actor)
 						})
 					}
 				})
@@ -514,10 +519,11 @@ func TestRoleAccessMatrix(t *testing.T) {
 	}
 }
 
-func (s *matrixStack) runCell(t *testing.T, row accessRow, actor string) {
-	world := s.freshWorld(t)
+func (s *matrixStack) runCell(t *testing.T, worlds *reusedWorld[matrixWorld], row accessRow, actor string) {
+	world := worlds.next(t)
 	req := row.request(world)
 	code, body := s.do(t, actor, req)
+	defer worlds.settle(t)
 
 	verdict := row.verdict
 	if verdict == nil {
@@ -556,6 +562,51 @@ func (s *matrixStack) freshWorld(t *testing.T) matrixWorld {
 	return seedMatrixWorld(t, s.db)
 }
 
+// reusedWorld hands every cell the same seeded world, and seeds a new one only
+// after a cell wrote to it: seeding is most of a matrix's run time, and most
+// cells are refusals that write nothing.
+type reusedWorld[W any] struct {
+	stack  *matrixStack
+	seed   func(t *testing.T) W
+	world  W
+	seeded bool
+	writes int64
+}
+
+func newReusedWorld[W any](stack *matrixStack, seed func(t *testing.T) W) *reusedWorld[W] {
+	return &reusedWorld[W]{stack: stack, seed: seed}
+}
+
+func (r *reusedWorld[W]) next(t *testing.T) W {
+	t.Helper()
+	if !r.seeded {
+		r.world, r.seeded = r.seed(t), true
+		r.writes = r.stack.rowsWritten(t)
+	}
+	return r.world
+}
+
+// settle drops the world when the last cell wrote any row.
+func (r *reusedWorld[W]) settle(t *testing.T) {
+	t.Helper()
+	if r.stack.rowsWritten(t) != r.writes {
+		r.seeded = false
+	}
+}
+
+// rowsWritten counts the rows written so far to the data and Casbin
+// databases, leaving out the audit log: every refusal adds a row to it, and no
+// rule reads it. SQLite's total_changes() counts per connection, and both
+// databases hold a single one (matrixDB).
+func (s *matrixStack) rowsWritten(t *testing.T) int64 {
+	t.Helper()
+	var data, audits, casbin int64
+	require.NoError(t, s.db.Raw("SELECT total_changes()").Scan(&data).Error)
+	require.NoError(t, s.db.Raw("SELECT COUNT(*) FROM audit_logs").Scan(&audits).Error)
+	require.NoError(t, s.casbinDB.Raw("SELECT total_changes()").Scan(&casbin).Error)
+	return data - audits + casbin
+}
+
 // gateOnlyRoutes call Stripe or tt-backend (and check a plan) before their
 // own authorization, so their handler cannot run here. A sentinel stands in
 // behind the real Layer 2 and Layer 1, which is where their authorization
@@ -567,34 +618,32 @@ var gateOnlyRoutes = []struct{ method, path string }{
 
 func newMatrixStack(t *testing.T) *matrixStack {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
-
 	db := matrixDB(t, "role_matrix_data")
 	migrateMatrixDB(t, db)
-	casbinDB := matrixDB(t, "role_matrix_casbin")
+	return buildMatrixStack(t, db, registerMatrixEntities)
+}
 
-	prevEnforcer, prevParser, prevDB, prevRegistry := casdoor.Enforcer, casdoor.JwtTokenParser, sqldb.DB, ems.GlobalEntityRegistrationService
-	t.Cleanup(func() {
-		casdoor.Enforcer, casdoor.JwtTokenParser, sqldb.DB, ems.GlobalEntityRegistrationService = prevEnforcer, prevParser, prevDB, prevRegistry
-		access.RouteRegistry.Reset()
-		access.ResetEnforcers()
-		hooks.GlobalHookRegistry.ClearAllHooks()
+// newProductionMatrixStack boots what main.go boots, with its migrations. It
+// costs about a second more than newMatrixStack: matrices that run once use it.
+func newProductionMatrixStack(t *testing.T) *matrixStack {
+	t.Helper()
+	db := matrixDB(t, "role_matrix_data")
+	initCasdoorSDKOffline()
+	prevLog := log.Writer()
+	log.SetOutput(io.Discard)
+	initialization.AutoMigrateAll(db)
+	log.SetOutput(prevLog)
+	return buildMatrixStack(t, db, func(db *gorm.DB) {
+		registerProductionEntities(db)
+		initialization.RegisterPermissions(casdoor.Enforcer)
+		access.RegisterBuiltinEnforcers(access.NewGormEntityLoader(db), access.NewGormMembershipChecker(db))
+		initialization.InitHooks(db, offlineAccounts{})
 	})
+}
 
-	casdoor.InitCasdoorEnforcer(casbinDB, basePath())
-	require.NoError(t, casdoor.Enforcer.LoadPolicy())
-	// Dashboards resolve learner names through the Casdoor SDK; an unreachable
-	// endpoint makes the lookups fail soft instead of dereferencing a nil client.
-	casdoorsdk.InitConfig("http://localhost:0", "dummy", "dummy", "dummy", "dummy", "dummy")
-	casdoor.JwtTokenParser = func(token string) (*casdoorsdk.Claims, error) {
-		return &casdoorsdk.Claims{User: casdoorsdk.User{Id: token}}, nil
-	}
-	sqldb.DB = db
-	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
-	access.RouteRegistry.Reset()
-	access.ResetEnforcers()
-	hooks.GlobalHookRegistry.ClearAllHooks()
-
+// registerMatrixEntities registers the entities, permissions and hooks the
+// role matrix's world uses.
+func registerMatrixEntities(db *gorm.DB) {
 	registry := ems.GlobalEntityRegistrationService
 	groupRegistration.RegisterGroup(registry)
 	groupRegistration.RegisterGroupMember(registry)
@@ -624,6 +673,45 @@ func newMatrixStack(t *testing.T) *matrixStack {
 	orgHooks.InitOrganizationHooks(db, nil)
 	scenarioHooks.InitScenarioHooks(db)
 	ems.RegisterOwnershipHooks(db)
+
+}
+
+// initCasdoorSDKOffline points the Casdoor SDK at an unreachable endpoint:
+// dashboards resolve learner names through it, and the lookups then fail soft
+// instead of dereferencing a nil client.
+func initCasdoorSDKOffline() {
+	casdoorsdk.InitConfig("http://localhost:0", "dummy", "dummy", "dummy", "dummy", "dummy")
+}
+
+// buildMatrixStack wires the production chain over db, the data database,
+// with register's entities; Casbin's policies live in their own in-memory
+// SQLite.
+func buildMatrixStack(t *testing.T, db *gorm.DB, register func(db *gorm.DB)) *matrixStack {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	initCasdoorSDKOffline()
+	casbinDB := matrixDB(t, "role_matrix_casbin")
+
+	prevEnforcer, prevParser, prevDB, prevRegistry := casdoor.Enforcer, casdoor.JwtTokenParser, sqldb.DB, ems.GlobalEntityRegistrationService
+	t.Cleanup(func() {
+		casdoor.Enforcer, casdoor.JwtTokenParser, sqldb.DB, ems.GlobalEntityRegistrationService = prevEnforcer, prevParser, prevDB, prevRegistry
+		access.RouteRegistry.Reset()
+		access.ResetEnforcers()
+		hooks.GlobalHookRegistry.ClearAllHooks()
+	})
+
+	casdoor.InitCasdoorEnforcer(casbinDB, basePath())
+	require.NoError(t, casdoor.Enforcer.LoadPolicy())
+	casdoor.JwtTokenParser = func(token string) (*casdoorsdk.Claims, error) {
+		return &casdoorsdk.Claims{User: casdoorsdk.User{Id: token}}, nil
+	}
+	sqldb.DB = db
+	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
+	access.RouteRegistry.Reset()
+	access.ResetEnforcers()
+	hooks.GlobalHookRegistry.ClearAllHooks()
+
+	register(db)
 
 	// The startup role sync gives every user member; operators hold
 	// administrator on top of it.
@@ -684,7 +772,9 @@ func (s *matrixStack) do(t *testing.T, actor string, req matrixRequest) (int, st
 		require.NoError(t, err)
 	}
 	httpReq := httptest.NewRequest(req.method, req.path, bytes.NewReader(payload))
-	httpReq.Header.Set("Authorization", "Bearer "+actor)
+	if actor != "" { // no token: an anonymous caller
+		httpReq.Header.Set("Authorization", "Bearer "+actor)
+	}
 	if payload != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
@@ -702,7 +792,7 @@ var matrixTables = []string{
 	"challenge_events", "challenge_mailings", "challenge_subscriber_results", "challenge_subscribers", "email_templates", "challenges", "scenario_step_progress", "scenario_flags", "scenario_sessions", "scenario_assignments",
 	"scenario_instance_types", "scenario_step_questions", "scenario_step_hints", "scenario_lexicon_names",
 	"scenario_lexicon_entries", "scenario_step_translations", "scenario_translations", "scenario_steps",
-	"scenarios", "project_files", "group_members", "class_groups", "organization_members", "organizations",
+	"scenario_machines", "scenarios", "machine_templates", "project_files", "group_members", "class_groups", "organization_members", "organizations",
 	"terminals", "user_terminal_keys", "user_subscriptions", "organization_subscriptions",
 	"organization_role_plans", "subscription_plans", "usage_metrics", "features", "audit_logs",
 }
@@ -732,31 +822,21 @@ func seedMatrixWorld(t *testing.T, db *gorm.DB) matrixWorld {
 		require.NoError(t, db.Exec("DELETE FROM "+table).Error)
 	}
 
-	orgSvc := orgServices.NewOrganizationService(db)
 	groupSvc := groupServices.NewGroupService(db)
 	var w matrixWorld
 
 	w.ecole = matrixOrg(t, db, "ecole", mxOrgOwner)
 	matrixOrgPlan(t, db, w.ecole)
 	w.otherOrg = matrixOrg(t, db, "autre", mxOtherOwner)
-	enrol := func(org uuid.UUID, user string, role orgModels.OrganizationMemberRole) uuid.UUID {
-		m := orgModels.OrganizationMember{OrganizationID: org, UserID: user, Role: role, InvitedBy: user, JoinedAt: time.Now(), IsActive: true}
-		require.NoError(t, db.Omit("Metadata").Create(&m).Error)
-		require.NoError(t, orgSvc.GrantOrganizationPermissions(user, org))
-		if m.IsManager() {
-			require.NoError(t, orgSvc.GrantOrganizationManagerPermissions(user, org))
-		}
-		return m.ID
-	}
-	enrol(w.ecole, mxOrgOwner, orgModels.OrgRoleOwner)
-	enrol(w.ecole, mxOrgManager, orgModels.OrgRoleManager)
-	enrol(w.ecole, mxTeacherA, orgModels.OrganizationMemberRole(access.RoleTeacher))
-	enrol(w.ecole, mxTeacherB, orgModels.OrganizationMemberRole(access.RoleTeacher))
-	enrol(w.ecole, mxCoTrainer, orgModels.OrgRoleMember)
-	w.learnerOrgMembership = enrol(w.ecole, mxLearner, orgModels.OrgRoleMember)
-	enrol(w.ecole, mxPeer, orgModels.OrgRoleMember)
-	enrol(w.ecole, mxNewcomer, orgModels.OrgRoleMember)
-	enrol(w.otherOrg, mxOtherOwner, orgModels.OrgRoleOwner)
+	matrixEnrolInOrg(t, db, w.ecole, mxOrgOwner, orgModels.OrgRoleOwner)
+	matrixEnrolInOrg(t, db, w.ecole, mxOrgManager, orgModels.OrgRoleManager)
+	matrixEnrolInOrg(t, db, w.ecole, mxTeacherA, orgModels.OrganizationMemberRole(access.RoleTeacher))
+	matrixEnrolInOrg(t, db, w.ecole, mxTeacherB, orgModels.OrganizationMemberRole(access.RoleTeacher))
+	matrixEnrolInOrg(t, db, w.ecole, mxCoTrainer, orgModels.OrgRoleMember)
+	w.learnerOrgMembership = matrixEnrolInOrg(t, db, w.ecole, mxLearner, orgModels.OrgRoleMember)
+	matrixEnrolInOrg(t, db, w.ecole, mxPeer, orgModels.OrgRoleMember)
+	matrixEnrolInOrg(t, db, w.ecole, mxNewcomer, orgModels.OrgRoleMember)
+	matrixEnrolInOrg(t, db, w.otherOrg, mxOtherOwner, orgModels.OrgRoleOwner)
 	for _, user := range append(matrixActors, mxPeer) {
 		matrixPersonalPlan(t, db, user)
 	}
@@ -810,6 +890,20 @@ func seedMatrixWorld(t *testing.T, db *gorm.DB) matrixWorld {
 	w.learnerSession = run(mxLearner, "completed")
 	w.peerSession = run(mxPeer, "active")
 	return w
+}
+
+// matrixEnrolInOrg adds user to org with role and the Casbin grants an
+// enrolment by a manager gives.
+func matrixEnrolInOrg(t *testing.T, db *gorm.DB, org uuid.UUID, user string, role orgModels.OrganizationMemberRole) uuid.UUID {
+	t.Helper()
+	orgSvc := orgServices.NewOrganizationService(db)
+	m := orgModels.OrganizationMember{OrganizationID: org, UserID: user, Role: role, InvitedBy: user, JoinedAt: time.Now(), IsActive: true}
+	require.NoError(t, db.Omit("Metadata").Create(&m).Error)
+	require.NoError(t, orgSvc.GrantOrganizationPermissions(user, org))
+	if m.IsManager() {
+		require.NoError(t, orgSvc.GrantOrganizationManagerPermissions(user, org))
+	}
+	return m.ID
 }
 
 func matrixOrg(t *testing.T, db *gorm.DB, name, owner string) uuid.UUID {

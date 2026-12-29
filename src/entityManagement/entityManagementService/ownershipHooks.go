@@ -29,7 +29,8 @@ func RegisterOwnershipHooks(db *gorm.DB) {
 
 	for entityName, config := range GlobalEntityRegistrationService.GetAllOwnershipConfigs() {
 		if err := registerWriteHook(hooks.NewOwnershipHook(db, entityName, *config)); err != nil {
-			appUtils.Error("❌ %v", err)
+			// Without its ownership hook, any member writes any row of the entity.
+			panic(err)
 		}
 	}
 	for entityName, declared := range GlobalEntityRegistrationService.GetAllDeclaredAccess() {

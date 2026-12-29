@@ -98,6 +98,7 @@ func RegisterGroup(service *ems.EntityRegistrationService) {
 				IsActiveColumn:   "is_active",
 				OrgAccessEnabled: true,
 				ManagerRoles:     []string{"owner", "manager"},
+				ReadableAlso:     models.SubClassOfClassManagedBy,
 			},
 			DefaultIncludes: []string{"Members"},
 			// Archiving (#491): the generated archive/unarchive actions derive

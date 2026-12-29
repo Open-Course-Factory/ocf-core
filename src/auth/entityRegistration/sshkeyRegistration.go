@@ -30,29 +30,14 @@ func RegisterSshKey(service *ems.EntityRegistrationService) {
 				Read:  rules.Owner("OwnerIDs"),
 				Write: rules.AdminOnly(),
 			},
+			Doc: "A named SSH private key, stored encrypted.",
+			// The generated summaries would write "a ssh key".
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
-				Tag:        "ssh-keys",
-				EntityName: "SshKey",
-				GetAll: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Get SSH Keys",
-					Description: "Retrieves all available SSH keys",
-					Security:    true,
-				},
-				Create: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Create SSH Key",
-					Description: "Adds a new SSH key to the database",
-					Security:    true,
-				},
-				Update: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Update SSH Key",
-					Description: "Updates an SSH key in the database",
-					Security:    true,
-				},
-				Delete: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Delete SSH Key",
-					Description: "Deletes an SSH key from the database",
-					Security:    true,
-				},
+				GetAll: &entityManagementInterfaces.SwaggerOperation{Summary: "List SSH keys"},
+				GetOne: &entityManagementInterfaces.SwaggerOperation{Summary: "Get an SSH key"},
+				Create: &entityManagementInterfaces.SwaggerOperation{Summary: "Create an SSH key"},
+				Update: &entityManagementInterfaces.SwaggerOperation{Summary: "Edit an SSH key"},
+				Delete: &entityManagementInterfaces.SwaggerOperation{Summary: "Delete an SSH key"},
 			},
 		},
 	)

@@ -1,0 +1,1074 @@
+# Who may read and write classes and organizations today (see groups_orgs_rights_test.go).
+# actor | status | what is there afterwards, or the list's items | refusal
+
+## ClassGroup: list classes (GET /class-groups)
+platform-admin          200  [classA classB classParent classSub]
+org-owner               200  [classA classB classParent classSub]
+org-manager             200  [classA classB classParent classSub]
+org-teacher             200  [classB]
+org-learner             200  []
+class-creator           200  [classA]
+class-co-manager        200  [classA]
+class-learner           200  [classA]
+removed-class-manager   200  []
+parent-class-manager    200  [classParent classSub]
+offboarded-org-manager  200  []
+csv-imported-learner    200  []
+outsider                200  []
+anonymous               401  | missing Authorization header
+
+## ClassGroup: read classA (GET /class-groups/:id)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             404  | Entity Not Found
+org-learner             404  | Entity Not Found
+class-creator           200
+class-co-manager        200
+class-learner           200
+removed-class-manager   404  | Entity Not Found
+parent-class-manager    404  | Entity Not Found
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    404  | Entity Not Found
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## ClassGroup: read classSub (GET /class-groups/:id)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             404  | Entity Not Found
+org-learner             404  | Entity Not Found
+class-creator           404  | Entity Not Found
+class-co-manager        404  | Entity Not Found
+class-learner           404  | Entity Not Found
+removed-class-manager   404  | Entity Not Found
+parent-class-manager    200
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    404  | Entity Not Found
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## ClassGroup: create a class in École (POST /class-groups)
+platform-admin          201  created owner=platform-admin org=École parent=none
+org-owner               201  created owner=org-owner org=École parent=none
+org-manager             201  created owner=org-manager org=École parent=none
+org-teacher             201  created owner=org-teacher org=École parent=none
+org-learner             403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-creator           201  created owner=class-creator org=École parent=none
+class-co-manager        403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-learner           403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+removed-class-manager   403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+parent-class-manager    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+offboarded-org-manager  403  not created  | ENT006: you are not a member of this organization
+csv-imported-learner    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+outsider                403  not created  | ENT006: you are not a member of this organization
+anonymous               401  not created  | missing Authorization header
+
+## ClassGroup: create a class in otherOrg (POST /class-groups)
+platform-admin          201  created owner=platform-admin org=otherOrg parent=none
+org-owner               403  not created  | ENT006: you are not a member of this organization
+org-manager             403  not created  | ENT006: you are not a member of this organization
+org-teacher             403  not created  | ENT006: you are not a member of this organization
+org-learner             403  not created  | ENT006: you are not a member of this organization
+class-creator           403  not created  | ENT006: you are not a member of this organization
+class-co-manager        403  not created  | ENT006: you are not a member of this organization
+class-learner           403  not created  | ENT006: you are not a member of this organization
+removed-class-manager   403  not created  | ENT006: you are not a member of this organization
+parent-class-manager    403  not created  | ENT006: you are not a member of this organization
+offboarded-org-manager  403  not created  | ENT006: you are not a member of this organization
+csv-imported-learner    403  not created  | ENT006: you are not a member of this organization
+outsider                403  not created  | ENT006: you are not a member of this organization
+anonymous               401  not created  | missing Authorization header
+
+## ClassGroup: create a class in my personal organization (POST /class-groups)
+platform-admin          409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+org-owner               409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+org-manager             409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+org-teacher             409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+org-learner             409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+class-creator           409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+class-co-manager        409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+class-learner           409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+removed-class-manager   409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+parent-class-manager    409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+offboarded-org-manager  409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+csv-imported-learner    409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+outsider                409  not created  | ENT012: a personal organization cannot hold groups — convert it to a team organization first
+anonymous               401  not created  | missing Authorization header
+
+## ClassGroup: create a class with no organization (POST /class-groups)
+platform-admin          500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+org-owner               500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+org-manager             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+org-teacher             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+org-learner             500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+class-creator           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+class-co-manager        500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+class-learner           500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+removed-class-manager   500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+parent-class-manager    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+offboarded-org-manager  500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+csv-imported-learner    500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+outsider                500  not created  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+anonymous               401  not created  | missing Authorization header
+
+## ClassGroup: create a group inside classA (POST /class-groups)
+platform-admin          201  created owner=platform-admin org=École parent=classA
+org-owner               201  created owner=org-owner org=École parent=classA
+org-manager             201  created owner=org-manager org=École parent=classA
+org-teacher             403  not created  | ENT006: only someone who manages this class can add a group to it
+org-learner             403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-creator           201  created owner=class-creator org=École parent=classA
+class-co-manager        403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+class-learner           403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+removed-class-manager   403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+parent-class-manager    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+offboarded-org-manager  403  not created  | ENT006: you are not a member of this organization
+csv-imported-learner    403  not created  | ENT006: only organization teachers and managers can create groups in this organization
+outsider                403  not created  | ENT006: you are not a member of this organization
+anonymous               401  not created  | missing Authorization header
+
+## ClassGroup: rename classA (PATCH /class-groups/:id)
+platform-admin          204  display_name="Renamed" org=École parent=none archived=false
+org-owner               204  display_name="Renamed" org=École parent=none archived=false
+org-manager             204  display_name="Renamed" org=École parent=none archived=false
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-creator           204  display_name="Renamed" org=École parent=none archived=false
+class-co-manager        204  display_name="Renamed" org=École parent=none archived=false
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
+
+## ClassGroup: move classA to otherOrg (PATCH /class-groups/:id)
+platform-admin          409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
+org-owner               409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
+org-manager             409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
+org-teacher             409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+org-learner             409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+class-creator           409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
+class-co-manager        409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in
+class-learner           409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+removed-class-manager   409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+parent-class-manager    409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+offboarded-org-manager  409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+csv-imported-learner    409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+outsider                409  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT012: a class stays in the organization it was created in  # #719 a data rule answers before authorization
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
+
+## ClassGroup: put classB inside classA (PATCH /class-groups/:id)
+platform-admin          204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
+org-owner               204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
+org-manager             204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
+org-teacher             403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: only someone who manages this class can add a group to it
+org-learner             403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-creator           403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-co-manager        403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+outsider                403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | missing Authorization header
+
+## ClassGroup: rename classSub (PATCH /class-groups/:id)
+platform-admin          204  display_name="Renamed" org=École parent=classParent archived=false
+org-owner               204  display_name="Renamed" org=École parent=classParent archived=false
+org-manager             204  display_name="Renamed" org=École parent=classParent archived=false
+org-teacher             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+class-creator           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+class-co-manager        403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access  # #719 reads classSub, refused every write
+offboarded-org-manager  403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+outsider                403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="class-sub" org=École parent=classParent archived=false  | missing Authorization header
+
+## ClassGroup: rename classGone, of a deleted organization (PATCH /class-groups/:id)
+platform-admin          204  display_name="Renamed" org=gone parent=none archived=true
+org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+anonymous               401  display_name="class-gone" org=gone parent=none archived=true  | missing Authorization header
+
+## ClassGroup: rename classLoose, made by class-creator with no organization (PATCH /class-groups/:id)
+platform-admin          204  display_name="Renamed" org=none parent=none archived=false
+org-owner               403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+org-manager             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+org-teacher             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+class-creator           204  display_name="Renamed" org=none parent=none archived=false
+class-co-manager        403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+outsider                403  display_name="class-loose" org=none parent=none archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="class-loose" org=none parent=none archived=false  | missing Authorization header
+
+## ClassGroup: delete classA (DELETE /class-groups/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             204  gone
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+class-creator           204  gone
+class-co-manager        403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Only the class's creator or its organization's managers may delete it
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
+
+## ClassGroup: delete classGone, of a deleted organization (DELETE /class-groups/:id)
+platform-admin          204  gone
+org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Only the class's creator or its organization's managers may delete it
+anonymous               401  display_name="class-gone" org=gone parent=none archived=true  | missing Authorization header
+
+## ClassGroup: archive classA (POST /class-groups/:id/archive)
+platform-admin          200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+org-owner               200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+org-manager             200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+class-creator           200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+class-co-manager        200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=false  | missing Authorization header
+
+## ClassGroup: archive classA again, already archived (POST /class-groups/:id/archive)
+platform-admin          200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+org-owner               200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+org-manager             200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+class-creator           200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+class-co-manager        200  display_name="Class of mx-teacher-a" org=École parent=none archived=true
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | missing Authorization header
+
+## ClassGroup: archive classSub (POST /class-groups/:id/archive)
+platform-admin          200  display_name="class-sub" org=École parent=classParent archived=true
+org-owner               200  display_name="class-sub" org=École parent=classParent archived=true
+org-manager             200  display_name="class-sub" org=École parent=classParent archived=true
+org-teacher             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+org-learner             403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+class-creator           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+class-co-manager        403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+class-learner           403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access  # #719 reads classSub, refused every write
+offboarded-org-manager  403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+outsider                403  display_name="class-sub" org=École parent=classParent archived=false  | ENT006: Unauthorized access
+anonymous               401  display_name="class-sub" org=École parent=classParent archived=false  | missing Authorization header
+
+## ClassGroup: unarchive classA (POST /class-groups/:id/unarchive)
+platform-admin          200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
+org-owner               200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
+org-manager             200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
+org-teacher             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+org-learner             403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+class-creator           200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
+class-co-manager        200  display_name="Class of mx-teacher-a" org=École parent=none archived=false
+class-learner           403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+outsider                403  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | ENT006: Unauthorized access
+anonymous               401  display_name="Class of mx-teacher-a" org=École parent=none archived=true  | missing Authorization header
+
+## ClassGroup: unarchive classGone, of a deleted organization (POST /class-groups/:id/unarchive)
+platform-admin          200  display_name="class-gone" org=gone parent=none archived=false
+org-owner               403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-manager             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-teacher             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+org-learner             403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+class-creator           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+class-co-manager        403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+class-learner           403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+removed-class-manager   403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+parent-class-manager    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+offboarded-org-manager  403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+csv-imported-learner    403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+outsider                403  display_name="class-gone" org=gone parent=none archived=true  | ENT006: Unauthorized access
+anonymous               401  display_name="class-gone" org=gone parent=none archived=true  | missing Authorization header
+
+## ClassGroup: preview archiving classA (GET /class-groups/:id/archive-preview)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             403  | you may not archive this class
+org-learner             403  | you may not archive this class
+class-creator           200
+class-co-manager        200
+class-learner           403  | you may not archive this class
+removed-class-manager   403  | you may not archive this class
+parent-class-manager    403  | you may not archive this class
+offboarded-org-manager  403  | you may not archive this class
+csv-imported-learner    403  | you may not archive this class
+outsider                403  | you may not archive this class
+anonymous               401  | missing Authorization header
+
+## ClassGroup: preview archiving classSub (GET /class-groups/:id/archive-preview)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             403  | you may not archive this class
+org-learner             403  | you may not archive this class
+class-creator           403  | you may not archive this class
+class-co-manager        403  | you may not archive this class
+class-learner           403  | you may not archive this class
+removed-class-manager   403  | you may not archive this class
+parent-class-manager    403  | you may not archive this class  # #719 reads classSub, refused every write
+offboarded-org-manager  403  | you may not archive this class
+csv-imported-learner    403  | you may not archive this class
+outsider                403  | you may not archive this class
+anonymous               401  | missing Authorization header
+
+## GroupMember: list class memberships (GET /group-members)
+platform-admin          200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager classB/org-teacher classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+org-owner               200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager classB/org-teacher classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+org-manager             200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager classB/org-teacher classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+org-teacher             200  [classB/org-teacher]
+org-learner             200  []
+class-creator           200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager]  # #719 lists the removed manager's inactive row
+class-co-manager        200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager]  # #719 lists the removed manager's inactive row
+class-learner           200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager]  # #719 lists the removed manager's inactive row
+removed-class-manager   200  []
+parent-class-manager    200  [classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+offboarded-org-manager  200  []
+csv-imported-learner    200  []
+outsider                200  []
+anonymous               401  | missing Authorization header
+
+## GroupMember: read class-learner's classA membership (GET /group-members/:id)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             404  | Entity Not Found
+org-learner             404  | Entity Not Found
+class-creator           200
+class-co-manager        200
+class-learner           200
+removed-class-manager   404  | Entity Not Found
+parent-class-manager    404  | Entity Not Found
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    404  | Entity Not Found
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## GroupMember: read the classSub learner's membership (GET /group-members/:id)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             404  | Entity Not Found
+org-learner             404  | Entity Not Found
+class-creator           404  | Entity Not Found
+class-co-manager        404  | Entity Not Found
+class-learner           404  | Entity Not Found
+removed-class-manager   404  | Entity Not Found
+parent-class-manager    200
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    404  | Entity Not Found
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## GroupMember: enrol an École member in classA (POST /group-members)
+platform-admin          201  enrolled role=member active=true
+org-owner               201  enrolled role=member active=true
+org-manager             201  enrolled role=member active=true
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           201  enrolled role=member active=true
+class-co-manager        201  enrolled role=member active=true
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol an École member in classA as owner (POST /group-members)
+platform-admin          201  enrolled role=owner active=true
+org-owner               403  not enrolled  | ENT006: you don't have permission to assign a role higher than your own in this group  # #719 refused here, yet the PATCH to owner passes
+org-manager             403  not enrolled  | ENT006: you don't have permission to assign a role higher than your own in this group  # #719 refused here, yet the PATCH to owner passes
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           201  enrolled role=owner active=true
+class-co-manager        403  not enrolled  | ENT006: you don't have permission to assign a role higher than your own in this group
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol an École member in classGone, of a deleted organization (POST /group-members)
+platform-admin          409  not enrolled  | ENT012: The entity's current state forbids this operation
+org-owner               403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-manager             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-creator           403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-co-manager        403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
+outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol class-learner in classA again (POST /group-members)
+platform-admin          409  role=member active=true  | ENT012: user is already a member of this group
+org-owner               409  role=member active=true  | ENT012: user is already a member of this group
+org-manager             409  role=member active=true  | ENT012: user is already a member of this group
+org-teacher             403  role=member active=true  | ENT006: you don't have permission to add members to this group
+org-learner             403  role=member active=true  | ENT006: you don't have permission to add members to this group
+class-creator           409  role=member active=true  | ENT012: user is already a member of this group
+class-co-manager        409  role=member active=true  | ENT012: user is already a member of this group
+class-learner           403  role=member active=true  | ENT006: you don't have permission to add members to this group
+removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to add members to this group
+parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to add members to this group
+offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to add members to this group
+csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to add members to this group
+outsider                403  role=member active=true  | ENT006: you don't have permission to add members to this group
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: make class-learner a classA manager (PATCH /group-members/:id)
+platform-admin          204  role=manager active=true
+org-owner               204  role=manager active=true
+org-manager             204  role=manager active=true
+org-teacher             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+org-learner             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+class-creator           204  role=manager active=true
+class-co-manager        204  role=manager active=true
+class-learner           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+outsider                403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: make class-learner a classA owner (PATCH /group-members/:id)
+platform-admin          204  role=owner active=true
+org-owner               204  role=owner active=true
+org-manager             204  role=owner active=true
+org-teacher             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+org-learner             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+class-creator           204  role=owner active=true
+class-co-manager        403  role=member active=true  | ENT006: you don't have permission to assign a role higher than your own in this group
+class-learner           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+outsider                403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: make the classSub learner a classSub manager (PATCH /group-members/:id)
+platform-admin          204  role=manager active=true
+org-owner               204  role=manager active=true
+org-manager             204  role=manager active=true
+org-teacher             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+org-learner             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+class-creator           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+class-co-manager        403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+class-learner           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+outsider                403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: make myself classA owner (PATCH /group-members/:id)
+platform-admin          404  not enrolled  | ENT001: Entity not found
+org-owner               404  not enrolled  | ENT001: Entity not found
+org-manager             404  not enrolled  | ENT001: Entity not found
+org-teacher             404  not enrolled  | ENT001: Entity not found
+org-learner             404  not enrolled  | ENT001: Entity not found
+class-creator           204  enrolled role=owner active=true
+class-co-manager        403  enrolled role=manager active=true  | ENT006: you don't have permission to assign a role higher than your own in this group
+class-learner           403  enrolled role=member active=true  | ENT006: you don't have permission to update roles in this group
+removed-class-manager   403  enrolled role=manager active=false  | ENT006: you don't have permission to update roles in this group
+parent-class-manager    404  not enrolled  | ENT001: Entity not found
+offboarded-org-manager  404  not enrolled  | ENT001: Entity not found
+csv-imported-learner    404  not enrolled  | ENT001: Entity not found
+outsider                404  not enrolled  | ENT001: Entity not found
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: remove class-learner from classA (DELETE /group-members/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             204  gone
+org-teacher             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+org-learner             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+class-creator           204  gone
+class-co-manager        204  gone
+class-learner           403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+outsider                403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: remove class-creator's owner row from classA (DELETE /group-members/:id)
+platform-admin          500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+org-owner               500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+org-manager             500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+org-teacher             500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+org-learner             500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+class-creator           500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+class-co-manager        500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+class-learner           500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+removed-class-manager   500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+parent-class-manager    500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+offboarded-org-manager  500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+csv-imported-learner    500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+outsider                500  role=owner active=true  | ENT007: Hook execution failed  # #719 a data rule answers 500 before authorization
+anonymous               401  role=owner active=true  | missing Authorization header
+
+## GroupMember: remove the classSub learner from classSub (DELETE /group-members/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             204  gone
+org-teacher             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+org-learner             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+class-creator           403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+class-co-manager        403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+class-learner           403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+outsider                403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+anonymous               401  role=member active=true  | missing Authorization header
+
+## Organization: list organizations (GET /organizations)
+platform-admin          200  [otherOrg École]
+org-owner               200  [École]
+org-manager             200  [École]
+org-teacher             200  [École]
+org-learner             200  [École]
+class-creator           200  [École]
+class-co-manager        200  [École]
+class-learner           200  [École]
+removed-class-manager   200  [École]
+parent-class-manager    200  [École]
+offboarded-org-manager  200  []
+csv-imported-learner    200  [École]
+outsider                200  []
+anonymous               401  | missing Authorization header
+
+## Organization: read École (GET /organizations/:id)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             200
+org-learner             200
+class-creator           200
+class-co-manager        200
+class-learner           200
+removed-class-manager   200
+parent-class-manager    200
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    200
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## Organization: read otherOrg (GET /organizations/:id)
+platform-admin          200
+org-owner               404  | Entity Not Found
+org-manager             404  | Entity Not Found
+org-teacher             404  | Entity Not Found
+org-learner             404  | Entity Not Found
+class-creator           404  | Entity Not Found
+class-co-manager        404  | Entity Not Found
+class-learner           404  | Entity Not Found
+removed-class-manager   404  | Entity Not Found
+parent-class-manager    404  | Entity Not Found
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    404  | Entity Not Found
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## Organization: create a team organization (POST /organizations)
+platform-admin          201  created owner=platform-admin type=team
+org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations
+removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations
+parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations
+offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations
+csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations
+outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations
+anonymous               401  not created  | missing Authorization header
+
+## Organization: create a personal organization (POST /organizations)
+platform-admin          201  created owner=platform-admin type=team  # #719 the organization created is a team
+org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations
+class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations
+removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations
+parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations
+offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations
+csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations
+outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations
+anonymous               401  not created  | missing Authorization header
+
+## Organization: rename École (PATCH /organizations/:id)
+platform-admin          204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
+org-owner               204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
+org-manager             204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## Organization: set École's retention_days (PATCH /organizations/:id)
+platform-admin          204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
+org-owner               204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
+org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to change the retention period of this organization
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## Organization: set École's max_members (platform field) (PATCH /organizations/:id)
+platform-admin          204  display_name="ecole" retention_days=default max_members=9999 require_server_runs=false
+org-owner               204  display_name="ecole" retention_days=default max_members=100 require_server_runs=false
+org-manager             204  display_name="ecole" retention_days=default max_members=100 require_server_runs=false
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## Organization: make École's learners run on the servers (PATCH /organizations/:id)
+platform-admin          204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true
+org-owner               204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true
+org-manager             204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## Organization: delete École (DELETE /organizations/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to delete this organization
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## OrganizationMember: list organization memberships (GET /organization-members)
+platform-admin          200  [otherOrg/mx-other-org-owner École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-owner               200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-manager             200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-teacher             200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-learner             200  [École/class-co-manager École/class-creator École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+class-creator           200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+class-co-manager        200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+class-learner           200  [École/class-co-manager École/class-creator École/class-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+removed-class-manager   200  [École/class-co-manager École/class-creator École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+parent-class-manager    200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+offboarded-org-manager  200  []
+csv-imported-learner    200  [École/class-co-manager École/class-creator École/csv-imported-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+outsider                200  []
+anonymous               401  | missing Authorization header
+
+## OrganizationMember: read class-learner's École membership (GET /organization-members/:id)
+platform-admin          200
+org-owner               200
+org-manager             200
+org-teacher             200
+org-learner             404  | Entity Not Found
+class-creator           200
+class-co-manager        200
+class-learner           200
+removed-class-manager   404  | Entity Not Found
+parent-class-manager    200
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    404  | Entity Not Found
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## OrganizationMember: add a member to École (POST /organization-members)
+platform-admin          201  member role=member active=true
+org-owner               201  member role=member active=true
+org-manager             201  member role=member active=true
+org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
+class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  not a member  | ENT006: you don't have permission to add members to this organization
+class-learner           403  not a member  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  not a member  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  not a member  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  not a member  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  not a member  | ENT006: you don't have permission to add members to this organization
+outsider                403  not a member  | ENT006: you don't have permission to add members to this organization
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: add an owner to École (POST /organization-members)
+platform-admin          201  member role=owner active=true
+org-owner               201  member role=owner active=true
+org-manager             403  not a member  | ENT006: you don't have permission to assign a role higher than your own in this organization
+org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
+class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  not a member  | ENT006: you don't have permission to add members to this organization
+class-learner           403  not a member  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  not a member  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  not a member  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  not a member  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  not a member  | ENT006: you don't have permission to add members to this organization
+outsider                403  not a member  | ENT006: you don't have permission to add members to this organization
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: add the offboarded manager back to École (POST /organization-members)
+platform-admin          500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
+org-owner               500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
+org-manager             500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
+org-teacher             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+org-learner             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+class-creator           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+class-learner           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+outsider                403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
+anonymous               401  role=manager active=false offboarded=true  | missing Authorization header
+
+## OrganizationMember: make class-learner an École teacher (PATCH /organization-members/:id)
+platform-admin          204  role=teacher active=true offboarded=false
+org-owner               204  role=teacher active=true offboarded=false
+org-manager             204  role=teacher active=true offboarded=false
+org-teacher             403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=member active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: make class-learner an École owner (PATCH /organization-members/:id)
+platform-admin          204  role=owner active=true offboarded=false
+org-owner               204  role=owner active=true offboarded=false
+org-manager             403  role=member active=true offboarded=false  | ENT006: you don't have permission to assign a role higher than your own in this organization
+org-teacher             403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=member active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: demote org-manager to member (PATCH /organization-members/:id)
+platform-admin          204  role=member active=true offboarded=false
+org-owner               204  role=member active=true offboarded=false
+org-manager             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-teacher             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=manager active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: demote another École manager to member (PATCH /organization-members/:id)
+platform-admin          204  role=member active=true offboarded=false
+org-owner               204  role=member active=true offboarded=false
+org-manager             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-teacher             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=manager active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=manager active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: demote another École teacher to member (PATCH /organization-members/:id)
+platform-admin          204  role=member active=true offboarded=false
+org-owner               204  role=member active=true offboarded=false
+org-manager             204  role=member active=true offboarded=false
+org-teacher             403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=teacher active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: demote org-owner to member (PATCH /organization-members/:id)
+platform-admin          403  role=owner active=true offboarded=false  | ENT006: you don't have permission to change the role of the owner of this organization
+org-owner               403  role=owner active=true offboarded=false  | ENT006: you don't have permission to change the role of the owner of this organization
+org-manager             403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-teacher             403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=owner active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=owner active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: change the offboarded manager's role (PATCH /organization-members/:id)
+platform-admin          409  role=manager active=false offboarded=true  | ENT012: an offboarded member is reinstated or erased, not changed or removed
+org-owner               409  role=manager active=false offboarded=true  | ENT012: an offboarded member is reinstated or erased, not changed or removed
+org-manager             409  role=manager active=false offboarded=true  | ENT012: an offboarded member is reinstated or erased, not changed or removed
+org-teacher             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=manager active=false offboarded=true  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=manager active=false offboarded=true  | missing Authorization header
+
+## OrganizationMember: deactivate class-learner's École membership (PATCH /organization-members/:id)
+platform-admin          204  role=member active=true offboarded=false
+org-owner               204  role=member active=true offboarded=false
+org-manager             204  role=member active=true offboarded=false
+org-teacher             403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+org-learner             403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-creator           403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+class-learner           403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+outsider                403  role=member active=true offboarded=false  | ENT006: you don't have permission to update members of this organization
+anonymous               401  role=member active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: make myself École owner (PATCH /organization-members/:id)
+platform-admin          404  not a member  | ENT001: Entity not found
+org-owner               403  member role=owner active=true  | ENT006: you don't have permission to change the role of the owner of this organization
+org-manager             403  member role=manager active=true  | ENT006: you don't have permission to update members of this organization
+org-teacher             403  member role=teacher active=true  | ENT006: you don't have permission to update members of this organization
+org-learner             403  member role=member active=true  | ENT006: you don't have permission to update members of this organization
+class-creator           403  member role=teacher active=true  | ENT006: you don't have permission to update members of this organization
+class-co-manager        403  member role=member active=true  | ENT006: you don't have permission to update members of this organization
+class-learner           403  member role=member active=true  | ENT006: you don't have permission to update members of this organization
+removed-class-manager   403  member role=member active=true  | ENT006: you don't have permission to update members of this organization
+parent-class-manager    403  member role=member active=true  | ENT006: you don't have permission to update members of this organization
+offboarded-org-manager  403  member role=manager active=false  | ENT006: you don't have permission to update members of this organization
+csv-imported-learner    403  member role=member active=true  | ENT006: you don't have permission to update members of this organization
+outsider                404  not a member  | ENT001: Entity not found
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: remove class-learner from École (DELETE /organization-members/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             204  gone
+org-teacher             403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+org-learner             403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-creator           403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-co-manager        403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-learner           403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+removed-class-manager   403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+parent-class-manager    403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+offboarded-org-manager  403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+csv-imported-learner    403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+outsider                403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+anonymous               401  role=member active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: remove org-manager from École (DELETE /organization-members/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+org-teacher             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+org-learner             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-creator           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-co-manager        403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-learner           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+removed-class-manager   403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+parent-class-manager    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+offboarded-org-manager  403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+csv-imported-learner    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+outsider                403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+anonymous               401  role=manager active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: remove another École manager (DELETE /organization-members/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+org-teacher             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+org-learner             403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-creator           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-co-manager        403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-learner           403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+removed-class-manager   403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+parent-class-manager    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+offboarded-org-manager  403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+csv-imported-learner    403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+outsider                403  role=manager active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+anonymous               401  role=manager active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: remove another École teacher (DELETE /organization-members/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             204  gone
+org-teacher             403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+org-learner             403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-creator           403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-co-manager        403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-learner           403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+removed-class-manager   403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+parent-class-manager    403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+offboarded-org-manager  403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+csv-imported-learner    403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+outsider                403  role=teacher active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+anonymous               401  role=teacher active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: remove myself from École (DELETE /organization-members/:id)
+platform-admin          404  not a member  | ENT001: Entity not found
+org-owner               500  member role=owner active=true  | ENT007: Hook execution failed
+org-manager             403  member role=manager active=true  | ENT006: you don't have permission to remove members from this organization
+org-teacher             403  member role=teacher active=true  | ENT006: you don't have permission to remove members from this organization
+org-learner             403  member role=member active=true  | ENT006: you don't have permission to remove members from this organization
+class-creator           403  member role=teacher active=true  | ENT006: you don't have permission to remove members from this organization
+class-co-manager        403  member role=member active=true  | ENT006: you don't have permission to remove members from this organization
+class-learner           403  member role=member active=true  | ENT006: you don't have permission to remove members from this organization
+removed-class-manager   403  member role=member active=true  | ENT006: you don't have permission to remove members from this organization
+parent-class-manager    403  member role=member active=true  | ENT006: you don't have permission to remove members from this organization
+offboarded-org-manager  403  member role=manager active=false  | ENT006: you don't have permission to remove members from this organization
+csv-imported-learner    403  member role=member active=true  | ENT006: you don't have permission to remove members from this organization
+outsider                404  not a member  | ENT001: Entity not found
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: remove the offboarded manager's row (DELETE /organization-members/:id)
+platform-admin          409  role=manager active=false offboarded=true  | ENT012: an offboarded member is reinstated or erased, not changed or removed
+org-owner               409  role=manager active=false offboarded=true  | ENT012: an offboarded member is reinstated or erased, not changed or removed
+org-manager             409  role=manager active=false offboarded=true  | ENT012: an offboarded member is reinstated or erased, not changed or removed
+org-teacher             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+org-learner             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+class-creator           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+class-co-manager        403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+class-learner           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+removed-class-manager   403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+parent-class-manager    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+offboarded-org-manager  403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+csv-imported-learner    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+outsider                403  role=manager active=false offboarded=true  | ENT006: you don't have permission to remove members from this organization
+anonymous               401  role=manager active=false offboarded=true  | missing Authorization header

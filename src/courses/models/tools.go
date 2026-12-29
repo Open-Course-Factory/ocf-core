@@ -129,21 +129,35 @@ func DetectURLFormat(url string) URLFormat {
 	return UNKNOWN
 }
 
+// defaultGitBranch is the branch an import without a branch clones.
+const defaultGitBranch = "main"
+
 func GitClone(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, error) {
+	fs, _, err := cloneWithCommitHash(ownerId, repositoryURL, repositoryBranch)
+	return fs, err
+}
+
+// cloneWithCommitHash clones the branch and returns the commit it checked out,
+// so the cache records the hash of the files it stores.
+func cloneWithCommitHash(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, string, error) {
 	gitCloneOption, err := prepareGitCloneOptions(ownerId, repositoryURL, repositoryBranch)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	fs := memfs.New()
 
-	_, errClone := git.Clone(memory.NewStorage(), fs, gitCloneOption)
+	repo, errClone := git.Clone(memory.NewStorage(), fs, gitCloneOption)
 
 	if errClone != nil {
 		utils.Error("cloning repository")
-		return nil, errClone
+		return nil, "", errClone
 	}
-	return fs, nil
+	head, err := repo.Head()
+	if err != nil {
+		return nil, "", err
+	}
+	return fs, head.Hash().String(), nil
 }
 
 func prepareGitCloneOptions(userId string, courseURL string, branchName ...string) (*git.CloneOptions, error) {
@@ -151,7 +165,7 @@ func prepareGitCloneOptions(userId string, courseURL string, branchName ...strin
 	var gitCloneOption *git.CloneOptions
 
 	if branchName[0] == "" {
-		branchName[0] = "main"
+		branchName[0] = defaultGitBranch
 	}
 
 	sks := authServices.NewSshKeyService(sqldb.DB)
@@ -236,15 +250,16 @@ func GetRemoteCommitHash(ownerId string, repositoryURL string, repositoryBranch 
 		return "", fmt.Errorf("failed to list remote references: %w", err)
 	}
 
-	// Find the commit hash for the specified branch
-	branchRef := "refs/heads/" + repositoryBranch
+	// The clone options resolve an empty branch to the default one: compare
+	// against the branch the clone fetches.
+	branchRef := gitCloneOption.ReferenceName
 	for _, ref := range refs {
-		if ref.Name().String() == branchRef {
+		if ref.Name() == branchRef {
 			return ref.Hash().String(), nil
 		}
 	}
 
-	return "", fmt.Errorf("branch %s not found in remote repository", repositoryBranch)
+	return "", fmt.Errorf("branch %s not found in remote repository", branchRef.Short())
 }
 
 // GetCacheKey generates a unique cache key for a repository
@@ -292,12 +307,11 @@ func GetCachedRepo(ownerId string, repositoryURL string, repositoryBranch string
 	}
 
 	// Get remote commit hash
+	// The cache is shared by every user: only a caller whose own remote check
+	// succeeds may read it, so a failed check is an error, never the cached copy.
 	remoteCommitHash, err := GetRemoteCommitHash(ownerId, repositoryURL, repositoryBranch)
 	if err != nil {
-		utils.Warn("Failed to get remote commit hash, using cached version: %v", err)
-		// If we can't check remote, use cached version (might be offline)
-		fs := osfs.New(repoCacheDir)
-		return fs, true, nil
+		return nil, false, err
 	}
 
 	// Compare commit hashes
@@ -307,40 +321,51 @@ func GetCachedRepo(ownerId string, repositoryURL string, repositoryBranch string
 		return fs, true, nil
 	}
 
-	utils.Info("Repository cache is outdated (cached: %s, remote: %s)", cacheInfo.CommitHash[:8], remoteCommitHash[:8])
+	utils.Info("Repository cache is outdated (cached: %s, remote: %s)", cacheInfo.CommitHash, remoteCommitHash)
 	return nil, false, nil
 }
 
-// CacheRepo saves a repository to the cache
-func CacheRepo(ownerId string, repositoryURL string, repositoryBranch string, fs billy.Filesystem) error {
-	cacheKey := GetCacheKey(repositoryURL, repositoryBranch)
+// CacheRepo saves a repository to the cache. The entry is built beside the
+// old one and swapped in, so files deleted upstream are not served any more
+// and a concurrent import never reads a half-written entry.
+func CacheRepo(repositoryURL string, repositoryBranch string, commitHash string, fs billy.Filesystem) error {
 	cacheDir := GetCacheDir()
+	cacheKey := GetCacheKey(repositoryURL, repositoryBranch)
 	repoCacheDir := filepath.Join(cacheDir, cacheKey)
 
-	// Create cache directory
-	if err := os.MkdirAll(repoCacheDir, 0755); err != nil {
+	if err := os.MkdirAll(cacheDir, 0755); err != nil {
 		return fmt.Errorf("failed to create cache directory: %w", err)
 	}
-
-	// Copy files from memory filesystem to cache directory
-	err := copyFilesFromBillyFS(fs, repoCacheDir)
+	stagingDir, err := os.MkdirTemp(cacheDir, cacheKey+".tmp-")
 	if err != nil {
-		return fmt.Errorf("failed to copy files to cache: %w", err)
+		return fmt.Errorf("failed to create cache directory: %w", err)
 	}
+	defer func() { _ = os.RemoveAll(stagingDir) }() // no-op once renamed into place
 
-	// Get the current commit hash
-	commitHash, err := GetRemoteCommitHash(ownerId, repositoryURL, repositoryBranch)
-	if err != nil {
-		utils.Warn("Failed to get commit hash for caching: %v", err)
-		commitHash = "unknown"
-	}
-
-	// Save cache info
 	cacheInfo := RepoCacheInfo{
 		URL:        repositoryURL,
 		Branch:     repositoryBranch,
 		CommitHash: commitHash,
 		CachedAt:   time.Now(),
+	}
+	if err := writeCacheEntry(stagingDir, cacheInfo, fs); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(repoCacheDir); err != nil {
+		return fmt.Errorf("failed to remove the outdated cache: %w", err)
+	}
+	if err := os.Rename(stagingDir, repoCacheDir); err != nil {
+		return fmt.Errorf("failed to move the cache into place: %w", err)
+	}
+
+	utils.Info("Repository cached successfully at %s", repoCacheDir)
+	return nil
+}
+
+// writeCacheEntry writes the repository files and their cache info into dir.
+func writeCacheEntry(dir string, cacheInfo RepoCacheInfo, fs billy.Filesystem) error {
+	if err := copyFilesFromBillyFS(fs, dir); err != nil {
+		return fmt.Errorf("failed to copy files to cache: %w", err)
 	}
 
 	cacheInfoBytes, err := json.MarshalIndent(cacheInfo, "", "  ")
@@ -348,12 +373,10 @@ func CacheRepo(ownerId string, repositoryURL string, repositoryBranch string, fs
 		return fmt.Errorf("failed to marshal cache info: %w", err)
 	}
 
-	cacheInfoFile := filepath.Join(repoCacheDir, ".cache_info.json")
+	cacheInfoFile := filepath.Join(dir, ".cache_info.json")
 	if err := os.WriteFile(cacheInfoFile, cacheInfoBytes, 0644); err != nil {
 		return fmt.Errorf("failed to write cache info: %w", err)
 	}
-
-	utils.Info("Repository cached successfully at %s", repoCacheDir)
 	return nil
 }
 
@@ -410,20 +433,26 @@ func copyBillyFSRecursive(fs billy.Filesystem, srcPath string, destPath string) 
 
 // GitCloneWithCache clones a repository with caching support
 func GitCloneWithCache(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, error) {
-	// First, try to get from cache
+	// One cache entry per repository branch: the key, the check and the clone
+	// must name the same branch.
+	if repositoryBranch == "" {
+		repositoryBranch = defaultGitBranch
+	}
+	// A failed cache check falls through to a clone with the caller's own
+	// credentials, so the error does not depend on what is cached.
 	if cachedFS, isCached, err := GetCachedRepo(ownerId, repositoryURL, repositoryBranch); err == nil && isCached {
 		return cachedFS, nil
 	}
 
 	// If not cached or outdated, clone normally
 	utils.Info("Cloning repository: %s (branch: %s)", repositoryURL, repositoryBranch)
-	fs, err := GitClone(ownerId, repositoryURL, repositoryBranch)
+	fs, commitHash, err := cloneWithCommitHash(ownerId, repositoryURL, repositoryBranch)
 	if err != nil {
 		return nil, err
 	}
 
 	// Cache the repository for future use
-	if err := CacheRepo(ownerId, repositoryURL, repositoryBranch, fs); err != nil {
+	if err := CacheRepo(repositoryURL, repositoryBranch, commitHash, fs); err != nil {
 		utils.Warn("Failed to cache repository: %v", err)
 		// Continue with the cloned repository even if caching fails
 	}

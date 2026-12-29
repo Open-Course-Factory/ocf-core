@@ -61,11 +61,11 @@ func ChallengeDevice(device string) string {
 }
 
 // RecordChallengeEvent counts one event through the ChallengeEvent entity's
-// generic service, with no user: an anonymous count has no owner. A count
+// generic service, as the system: an anonymous count has no owner. A count
 // never fails what it counts: an error is logged and dropped.
 func RecordChallengeEvent(db *gorm.DB, number int, event, detail, device, level string) {
 	input := dto.CreateChallengeEventInput{ChallengeNumber: number, Event: event, Detail: detail, Device: device, Level: level}
-	if _, err := genericServices.NewGenericService(db, nil).CreateEntity(input, "ChallengeEvent"); err != nil {
+	if _, err := genericServices.NewGenericService(db, nil).CreateEntityAsSystem(input, "ChallengeEvent"); err != nil {
 		slog.Error("could not count a challenge event", "number", number, "event", event, "err", err)
 	}
 }

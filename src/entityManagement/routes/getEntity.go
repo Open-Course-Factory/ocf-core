@@ -43,7 +43,7 @@ func (genericController genericController) GetEntity(ctx *gin.Context) {
 
 	entityName := GetEntityNameFromPath(ctx.FullPath())
 	entityModelInterface := genericController.genericService.GetEntityModelInterface(entityName)
-	entity, entityError := genericController.genericService.GetEntity(id, entityModelInterface, entityName, includes)
+	entity, entityError := genericController.genericService.NarrowingIncludes(IncludeReadScopes(callerOf(ctx))).GetEntity(id, entityModelInterface, entityName, includes)
 	if errors.HandleError(http.StatusNotFound, entityError, ctx) {
 		return
 	}
@@ -55,24 +55,7 @@ func (genericController genericController) GetEntity(ctx *gin.Context) {
 // unless the caller may read it, then its output DTO through the entity's
 // redactor. The archive no-op path answers through it too.
 func (genericController genericController) respondWithReadableEntity(ctx *gin.Context, entityName string, id uuid.UUID, entityModelInterface any, entity any) {
-	// Owner read-scope: a non-admin caller fetching another user's row gets the
-	// same 404 as a missing row, so ownership is not disclosed and no owner-only
-	// fields leak. Admins bypass per the entity's OwnershipConfig.
-	if config := ownerReadScope(ctx, entityName); config != nil {
-		userID := ctx.GetString("userId")
-		owned := ownerMatchesCaller(entity, config.OwnerField, userID)
-		if config.ArrayOwner {
-			owned = ownerArrayContainsCaller(entity, config.OwnerField, userID)
-		}
-		if !owned {
-			errors.HandleError(http.StatusNotFound, &errors.APIError{ErrorMessage: "Entity Not Found"}, ctx)
-			return
-		}
-	}
-
-	// Visibility scope: a non-admin caller fetching a flagged-off row gets the
-	// same 404 as a missing row, so a hidden row's existence — and its fields —
-	// are never disclosed. Admins bypass (visibilityScope returns nil for them).
+	// Visibility scope: a non-admin caller gets the 404 of a missing row for a row whose flag is off.
 	if vis := visibilityScope(ctx, entityName); vis != nil {
 		if !entityBoolFieldIsTrue(entity, vis.Field) {
 			errors.HandleError(http.StatusNotFound, &errors.APIError{ErrorMessage: "Entity Not Found"}, ctx)
@@ -80,7 +63,7 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		}
 	}
 
-	readable, err := genericController.declaredReadAdmits(ctx, entityName, id, entity)
+	readable, err := genericController.scopeAdmitsRow(ReadScopeFor(callerOf(ctx), entityName), id, entity)
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}
@@ -89,7 +72,7 @@ func (genericController genericController) respondWithReadableEntity(ctx *gin.Co
 		return
 	}
 
-	allowed, err := genericController.mayReadItem(ctx, entityName, id, entity)
+	allowed, err := genericController.mayReadItem(ctx, entityName, id)
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}

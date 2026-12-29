@@ -53,40 +53,7 @@ func RegisterBillingAddress(service *ems.EntityRegistrationService) {
 				Read:  rules.Owner("UserID"),
 				Write: rules.Owner("UserID"),
 			},
-			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
-				Tag:        "billing-addresses",
-				EntityName: "BillingAddress",
-				GetAll: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Récupérer les adresses de facturation",
-					Description: "Retourne les adresses de facturation de l'utilisateur connecté, ou toutes les adresses pour un administrateur",
-					Tags:        []string{"billing-addresses"},
-					Security:    true,
-				},
-				GetOne: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Récupérer une adresse de facturation",
-					Description: "Retourne les détails complets d'une adresse de facturation spécifique",
-					Tags:        []string{"billing-addresses"},
-					Security:    true,
-				},
-				Create: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Créer une adresse de facturation",
-					Description: "Crée une nouvelle adresse de facturation",
-					Tags:        []string{"billing-addresses"},
-					Security:    true,
-				},
-				Update: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Mettre à jour une adresse de facturation",
-					Description: "Modifie une adresse de facturation existante",
-					Tags:        []string{"billing-addresses"},
-					Security:    true,
-				},
-				Delete: &entityManagementInterfaces.SwaggerOperation{
-					Summary:     "Supprimer une adresse de facturation",
-					Description: "Supprime une adresse de facturation",
-					Tags:        []string{"billing-addresses"},
-					Security:    true,
-				},
-			},
+			Doc: "A billing address of a user, with the company name, SIRET and VAT number its invoices carry.",
 		},
 	)
 }

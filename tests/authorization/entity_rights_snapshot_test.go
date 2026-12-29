@@ -3,6 +3,7 @@ package authorization_tests
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,9 +23,9 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
-	emailHooks "soli/formations/src/email/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
+	controller "soli/formations/src/entityManagement/routes"
 	"soli/formations/src/entityManagement/swagger"
 )
 
@@ -57,7 +58,6 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 	access.RouteRegistry.Reset()
 	t.Cleanup(access.RouteRegistry.Reset)
 	bootProductionEntitiesAndHooks(t)
-	emailHooks.InitEmailHooks(nil) // main.go wires it; the shared boot does not
 	enforcer := casdoor.Enforcer.(*mocks.MockEnforcer)
 
 	lines := map[string][]string{}
@@ -100,9 +100,14 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 				security = "bearer"
 			}
 			add(entity, fmt.Sprintf("swagger %s %s %s", strings.ToUpper(method), path, security))
+			add(entity, "swagger "+strings.ToUpper(method)+" "+path+" "+describeSwaggerOperation(op.(map[string]any)))
 		}
 	}
 
+	for relation := range controller.IncludesReadWhole {
+		model, field, _ := strings.Cut(relation, ".")
+		add(model, "include-read-whole "+field)
+	}
 	for entity := range ems.GlobalEntityRegistrationService.GetAllEntityRoles() {
 		add(entity, "read-scope "+readScopeMechanism(entity))
 		add(entity, "redactor "+dtoRedactorName(entity))
@@ -140,8 +145,13 @@ var allHookTypes = []hooks.HookType{
 func readScopeMechanism(entity string) string {
 	service := ems.GlobalEntityRegistrationService
 	var mechanisms []string
-	if service.HasMembershipConfig(entity) {
-		mechanisms = append(mechanisms, "membership")
+	if config := service.GetMembershipConfig(entity); config != nil {
+		membership := "membership"
+		if config.MemberRowsReadable != nil {
+			// It narrows which member rows a member reads (GDPR).
+			membership += "(member-rows-narrowed)"
+		}
+		mechanisms = append(mechanisms, membership)
 	}
 	if config := service.GetOwnershipConfig(entity); config != nil && slices.Contains(config.Operations, "read") {
 		mechanisms = append(mechanisms, fmt.Sprintf("owner:%s(array=%v)", config.OwnerField, config.ArrayOwner))
@@ -225,6 +235,23 @@ func mountedEntityRoutes(t *testing.T) map[string]string {
 	}
 	require.Len(t, guards, len(engine.Routes()))
 	return guards
+}
+
+// describeSwaggerOperation renders what a reader of the spec learns about an
+// operation: its texts, tags, parameters and the answers it may give.
+func describeSwaggerOperation(op map[string]any) string {
+	var params []string
+	if list, ok := op["parameters"].([]map[string]any); ok {
+		for _, p := range list {
+			params = append(params, fmt.Sprintf("%v:%v", p["in"], p["name"]))
+		}
+	}
+	var codes []string
+	if responses, ok := op["responses"].(map[string]any); ok {
+		codes = slices.Sorted(maps.Keys(responses))
+	}
+	return fmt.Sprintf("tags=%v params=%v responses=%v summary=%q description=%q",
+		op["tags"], params, codes, op["summary"], op["description"])
 }
 
 // describeRule renders the whole rule, so a field added to AccessRule shows up
