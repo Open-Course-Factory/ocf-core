@@ -68,7 +68,6 @@ var editContractExceptions = []converterException{
 	{"Page", "Content", caseZero, "the converter drops an empty list"},
 	{"Chapter", "Sections", "*", "nested rows, not a column of Chapter"},
 	{"Section", "Pages", "*", "nested rows, not a column of Section"},
-	{"Section", "HiddenPages", caseZero, "suspected bug: the converter drops an empty list, so a PATCH cannot show every page again"},
 	{"Terminal", "State", "*", "only the name is editable: state is synced from tt-backend"},
 	{"Terminal", "PersistenceMode", "*", "only the name is editable: persistence mode is fixed at launch"},
 	{"Scenario", "InstanceType", "*", labMachineField},

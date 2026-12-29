@@ -254,3 +254,16 @@ func TestCoursePost_CourseModalBody_StoresSubtitleAndObjectives(t *testing.T) {
 	assert.Equal(t, "S", got.Subtitle)
 	assert.Equal(t, "O", got.LearningObjectives)
 }
+
+func TestSectionPatch_EmptyHiddenPages_ShowsEveryPageAgain(t *testing.T) {
+	db := newEditPatchDB(t, &models.Page{}, &models.Section{})
+	section := models.Section{Title: "intro", HiddenPages: []int{3}}
+	require.NoError(t, db.Create(&section).Error)
+
+	w := patchThroughGenericHandler(t, db, registration.RegisterSection, "sections", section.ID.String(), `{"hiddenPages":[]}`)
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+
+	var got models.Section
+	require.NoError(t, db.First(&got, "id = ?", section.ID).Error)
+	assert.Empty(t, got.HiddenPages)
+}

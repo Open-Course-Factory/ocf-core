@@ -42,7 +42,8 @@ func RegisterSection(service *ems.EntityRegistrationService) {
 					if len(input.Pages) > 0 {
 						updates["pages"] = input.Pages
 					}
-					if len(input.HiddenPages) > 0 {
+					// An empty list is sent on purpose: it shows every page again.
+					if input.HiddenPages != nil {
 						updates["hidden_pages"] = input.HiddenPages
 					}
 					return updates
