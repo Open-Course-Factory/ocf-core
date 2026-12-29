@@ -44,7 +44,12 @@ func bootProductionEntitiesAndHooks(t *testing.T) {
 	casdoor.Enforcer = mocks.NewMockEnforcer()
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	hooks.GlobalHookRegistry.ClearAllHooks()
+	registerProductionEntitiesAndHooks(db)
+}
 
+// registerProductionEntitiesAndHooks is main.go's list of entity
+// registrations and hook initialisers, in its order, wired to db.
+func registerProductionEntitiesAndHooks(db *gorm.DB) {
 	initialization.RegisterEntities()
 	payment.InitPaymentEntities(db)
 	courseHooks.InitCourseHooks(db)
