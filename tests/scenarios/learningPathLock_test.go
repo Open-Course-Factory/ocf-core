@@ -6,9 +6,11 @@ package scenarios_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +20,7 @@ import (
 	paymentModels "soli/formations/src/payment/models"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	"soli/formations/src/scenarios/models"
+	scenarioController "soli/formations/src/scenarios/routes"
 )
 
 // seedRunOfLab gives userID a run of the lab in status, a preview or not.
@@ -375,4 +378,42 @@ func assignFirstOfPath(t *testing.T, db *gorm.DB, labID, classID, pathID uuid.UU
 	t.Helper()
 	a := createScenarioAssignment(t, db, labID, &classID, nil, "group")
 	require.NoError(t, db.Model(a).Update("learning_path_id", pathID).Error)
+}
+
+// checkLaunchOf asks, as caller, whether learner can launch lab.
+func (f launchCheckFixture) checkLaunchOf(t *testing.T, caller, learner string, labID uuid.UUID) (int, map[string]any) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userId", caller); c.Set("userRoles", []string{"member"}); c.Next() })
+	router.GET("/api/v1/scenarios/:id/launch-check", scenarioController.NewScenarioLaunchController(f.db).LaunchCheck)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenarios/"+labID.String()+"/launch-check?user_id="+learner, nil))
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body), w.Body.String())
+	return w.Code, body
+}
+
+// The trainer of the learner's class checks a lab their class runs, one they
+// do not manage included, and sees what holds the learner; the trainer of
+// another class does not.
+func TestLaunchCheck_TheLearnersClassTrainerChecksALabTheyDoNotManage(t *testing.T) {
+	f := newLaunchCheckFixture(t)
+	catalogueLab := publicLab(t, f.db, "catalogue-lab")
+	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
+		LockedOrder: true, ScenarioIDs: []uuid.UUID{f.lab.ID, catalogueLab.ID}})
+	putPathOnClass(t, f.db, f.groupID, models.LearningPath{BaseModel: path.BaseModel, ScenarioIDs: []uuid.UUID{catalogueLab.ID}})
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	otherTrainer := "other-trainer-" + uuid.NewString()[:8]
+	addOrgMember(t, f.db, f.orgID, otherTrainer, "teacher")
+	createTestGroupInOrg(t, f.db, f.orgID, otherTrainer)
+
+	code, body := f.checkLaunchOf(t, f.trainer, f.learner, catalogueLab.ID)
+	require.Equal(t, http.StatusOK, code, body)
+	lock, held := body["path_lock"].(map[string]any)
+	require.True(t, held, body)
+	assert.Equal(t, f.lab.ID.String(), lock["previous_scenario_id"])
+
+	code, body = f.checkLaunchOf(t, otherTrainer, f.learner, catalogueLab.ID)
+	assert.Equal(t, http.StatusForbidden, code, body)
 }
