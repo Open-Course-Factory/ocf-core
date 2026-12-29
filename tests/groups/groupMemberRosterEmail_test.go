@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -33,6 +35,9 @@ func serveRosterUsers(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	casdoorsdk.InitConfig(server.URL, "dummy", "dummy", "dummy", "dummy", "dummy")
+	// Back to registerClassEntities' unreachable directory. The package's
+	// user cache keeps these users for its 30s TTL: it has no reset.
+	t.Cleanup(func() { casdoorsdk.InitConfig("http://localhost:0", "dummy", "dummy", "dummy", "dummy", "dummy") })
 }
 
 func TestRosterEmail_ShownOnlyToTheUserAndTheClassManagers(t *testing.T) {
@@ -74,5 +79,38 @@ func TestRosterEmail_ShownOnlyToTheUserAndTheClassManagers(t *testing.T) {
 			require.Equal(t, http.StatusOK, response.Code, "%s reading %s", caller[0], path)
 			assert.Contains(t, response.Body.String(), student2Email, "%s reading %s", caller[0], path)
 		}
+	}
+}
+
+// A caller who learns in one class and manages another sees a shared
+// classmate's email on the managed class's row only, even when one request
+// returns both rows.
+func TestRosterEmail_LearnerInOneClassManagerOfAnother_EmailOnTheManagedRowOnly(t *testing.T) {
+	registerClassEntities(t)
+	serveRosterUsers(t)
+	db := setupGroupMemberVisibilityDB(t)
+	orgOne, _, learnedClass := seedFixture(t, db)
+
+	managedClass := &groupModels.ClassGroup{Name: "GroupH", DisplayName: "Group H", OwnerUserID: "userTeacher", OrganizationID: &orgOne, MaxMembers: 50}
+	managedClass.ID = uuid.New()
+	require.NoError(t, db.Omit("Metadata", "Members", "SubGroups", "ParentGroup").Create(managedClass).Error)
+	for userID, role := range map[string]groupModels.GroupMemberRole{"userStudent1": groupModels.GroupMemberRoleManager, "userStudent2": groupModels.GroupMemberRoleMember} {
+		require.NoError(t, db.Omit("Metadata").Create(&groupModels.GroupMember{
+			GroupID: managedClass.ID, UserID: userID, Role: role, JoinedAt: time.Now(), IsActive: true,
+		}).Error)
+	}
+
+	for _, path := range []string{"/api/v1/group-members", "/api/v1/group-members?cursor="} {
+		response := readByIDAs(t, db, path, "userStudent1", "member")
+		require.Equal(t, http.StatusOK, response.Code, path)
+		require.Contains(t, response.Body.String(), managedClass.ID.String(), path)
+		assert.Equal(t, 1, strings.Count(response.Body.String(), student2Email), "only the managed class's row carries it: %s", path)
+	}
+
+	for class, wantEmail := range map[uuid.UUID]bool{learnedClass: false, managedClass.ID: true} {
+		var row groupModels.GroupMember
+		require.NoError(t, db.First(&row, "group_id = ? AND user_id = ?", class, "userStudent2").Error)
+		body := readByIDAs(t, db, "/api/v1/group-members/"+row.ID.String(), "userStudent1", "member").Body.String()
+		assert.Equal(t, wantEmail, strings.Contains(body, student2Email), "class %s", class)
 	}
 }

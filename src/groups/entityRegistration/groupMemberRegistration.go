@@ -127,7 +127,7 @@ func rosterEmailRedactor(c *gin.Context, dtoPtr any, db *gorm.DB) error {
 }
 
 // callerManagesClass memoizes the answer per class on the request: a roster
-// list asks it once per row, always about the same class.
+// list asks it once per row, and an unfiltered list spans several classes.
 func callerManagesClass(c *gin.Context, db *gorm.DB, groupID uuid.UUID) bool {
 	callerID := c.GetString("userId")
 	if callerID == "" || db == nil {
