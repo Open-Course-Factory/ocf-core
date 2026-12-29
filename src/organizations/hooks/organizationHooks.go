@@ -213,6 +213,35 @@ func (h *OrganizationDeleteAuthorizationHook) Execute(ctx *hooks.HookContext) er
 	return utils.PermissionDeniedError("delete", "organization")
 }
 
+// OrganizationUpdateAuthorizationHook keeps PATCH /organizations/:id to the
+// owner, an active manager and platform administrators, whatever Casbin grants
+// (the CSV import used to grant members PATCH, #716).
+type OrganizationUpdateAuthorizationHook struct {
+	organizationService services.OrganizationService
+	hooks.BaseHook
+}
+
+func NewOrganizationUpdateAuthorizationHook(db *gorm.DB) hooks.Hook {
+	return &OrganizationUpdateAuthorizationHook{
+		organizationService: services.NewOrganizationService(db),
+		BaseHook: hooks.BaseHook{
+			Name:       "organization_update_authorization",
+			EntityName: "Organization",
+			HookTypes:  []hooks.HookType{hooks.BeforeUpdate},
+			Enabled:    true,
+			Priority:   1, // Refuse before any other hook reshapes the patch
+		},
+	}
+}
+
+func (h *OrganizationUpdateAuthorizationHook) Execute(ctx *hooks.HookContext) error {
+	org, ok := ctx.OldEntity.(*models.Organization)
+	if !ok {
+		return fmt.Errorf("expected *models.Organization as OldEntity, got %T", ctx.OldEntity)
+	}
+	return authorizeMemberWrite(ctx, h.organizationService, org.ID, "update")
+}
+
 // OrganizationCleanupHook revokes permissions when an organization is deleted
 // and lifts the offboarding blocks it set (accounts nil: no lift).
 type OrganizationCleanupHook struct {
@@ -466,11 +495,12 @@ func (h *OrganizationMemberValidationHook) isOffboardedMember(orgID uuid.UUID, u
 	return offboarded > 0, err
 }
 
-// authorizeMemberWrite is the manage check the three member hooks (add, update,
-// remove) share: the caller manages the organization, or is a platform
-// administrator, who holds no membership in it. Fail-closed: an unknown actor
-// (empty UserID) reaching these externally-triggered hooks is denied, never
-// skipped. The role validation, role cap and owner protection stay with each hook.
+// authorizeMemberWrite is the manage check the organization update hook and the
+// three member hooks (add, update, remove) share: the caller manages the
+// organization, or is a platform administrator, who holds no membership in it.
+// Fail-closed: an unknown actor (empty UserID) reaching these
+// externally-triggered hooks is denied, never skipped. The role validation,
+// role cap and owner protection stay with each hook.
 func authorizeMemberWrite(ctx *hooks.HookContext, orgSvc services.OrganizationService, orgID uuid.UUID, action string) error {
 	if ctx.UserID == "" {
 		return utils.PermissionDeniedError(action, "organization")

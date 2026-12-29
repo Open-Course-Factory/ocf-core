@@ -684,8 +684,8 @@ class-co-manager        403  display_name="ecole" retention_days=default max_mem
 class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false  # #716 wrong today
-csv-imported-learner    204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false  # #716 wrong today
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization
 outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
@@ -700,8 +700,8 @@ class-co-manager        403  display_name="ecole" retention_days=default max_mem
 class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to change the retention period of this organization  # #716 refused by a hook, not Layer 1
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to change the retention period of this organization  # #716 refused by a hook, not Layer 1
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization  # #716 refused by a hook, not Layer 1
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization  # #716 refused by a hook, not Layer 1
 outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
@@ -716,8 +716,8 @@ class-co-manager        403  display_name="ecole" retention_days=default max_mem
 class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  204  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  # #716 wrong today
-csv-imported-learner    204  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  # #716 wrong today
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization
 outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
@@ -732,8 +732,8 @@ class-co-manager        403  display_name="ecole" retention_days=default max_mem
 class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true  # #716 wrong today
-csv-imported-learner    204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true  # #716 wrong today
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to update this organization
 outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 

@@ -693,6 +693,7 @@ hook before_delete organization_cleanup
 hook before_delete organization_delete_authorization
 hook before_update organization_admin_only_fields
 hook before_update organization_retention_authorization
+hook before_update organization_update_authorization
 page create={"type":"public"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
 read-scope membership
 redactor none

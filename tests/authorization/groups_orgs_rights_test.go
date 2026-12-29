@@ -95,11 +95,6 @@ var rightsActors = []struct{ label, id string }{
 // and the day the answer changes the cell fails until its entry goes, so the
 // note never outlives the bug.
 var knownWrongCells = []knownWrongCell{
-	// #716: wrong today, fixed by !921. The CSV import grants PATCH on the
-	// organization, and offboarding keeps it.
-	{"rename École", http.StatusNoContent, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 wrong today"},
-	{"set École's max_members (platform field)", http.StatusNoContent, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 wrong today"},
-	{"make École's learners run on the servers", http.StatusNoContent, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 wrong today"},
 	// #716: refused, but past Layer 1; only a hook stops them.
 	{"set École's retention_days", http.StatusForbidden, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 refused by a hook, not Layer 1"},
 	{"delete École", http.StatusForbidden, []string{"offboarded-org-manager"}, "#716 refused by a hook, not Layer 1"},
