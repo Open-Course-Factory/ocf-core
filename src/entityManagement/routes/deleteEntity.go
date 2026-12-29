@@ -61,12 +61,13 @@ func (genericController genericController) DeleteEntity(ctx *gin.Context, scoped
 }
 
 // respondDeleteRefusalWithDetails answers a refused delete as HandleError
-// does, with the refusal's details beside it (a reason code and what the
-// client words from it, such as the classes that run a learning path).
+// does (error_code, error_message), with the refusal also in the shape
+// HandleEntityError gives the other routes (error.code, error.message,
+// error.details): a client reads one shape for every refusal.
 func respondDeleteRefusalWithDetails(ctx *gin.Context, entityErr *entityErrors.EntityError) {
 	ctx.AbortWithStatusJSON(entityErr.HTTPStatus, gin.H{
 		"error_code":    entityErr.HTTPStatus,
 		"error_message": entityErr.Error(),
-		"details":       entityErr.Details,
+		"error":         gin.H{"code": entityErr.Code, "message": entityErr.Message, "details": entityErr.Details},
 	})
 }

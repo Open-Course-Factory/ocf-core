@@ -7,6 +7,7 @@ import (
 	"time"
 
 	groupModels "soli/formations/src/groups/models"
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -51,15 +52,18 @@ func PutClassAssignmentsOnPath(db *gorm.DB, groupID, pathID uuid.UUID, labIDs []
 	}).Error
 }
 
-// LabInAnotherPath names a lab that a class runs in another of its paths: the
-// refusal to assign a second path holding it.
+// LabInAnotherPath names a lab that a class runs in another of its paths.
 type LabInAnotherPath struct {
 	LabTitle  string
 	PathTitle string
 }
 
-func (e *LabInAnotherPath) Error() string {
-	return fmt.Sprintf("the lab %q is already in the path %q of this class", e.LabTitle, e.PathTitle)
+// Refusal is the conflict a second path holding the lab meets: reason
+// lab_in_other_path, the lab's and the other path's titles, for the front to
+// word.
+func (e *LabInAnotherPath) Refusal() error {
+	return entityErrors.NewConflictError(fmt.Sprintf("the lab %q is already in the path %q of this class", e.LabTitle, e.PathTitle)).
+		WithDetails("reason", "lab_in_other_path").WithDetails("scenario_title", e.LabTitle).WithDetails("learning_path_title", e.PathTitle)
 }
 
 // LabInAnotherPathOfClass finds one of labIDs that an assignment of the class

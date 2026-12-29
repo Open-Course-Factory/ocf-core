@@ -8,6 +8,7 @@ import (
 
 	"soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
+	genericController "soli/formations/src/entityManagement/routes"
 	genericServices "soli/formations/src/entityManagement/services"
 	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/scenarios/dto"
@@ -133,7 +134,7 @@ func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.C
 		return err
 	}
 	if taken != nil {
-		return taken
+		return taken.Refusal()
 	}
 	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, class.ID, labs)
 	if err != nil {
@@ -221,20 +222,16 @@ func (tc *TeacherController) pathBelongsWithClass(path *models.LearningPath, cla
 	return err == nil && orgID != nil && *orgID == *path.OrganizationID
 }
 
-// respondClassPathError answers a class path route: no content on success,
-// an assignment hook's refusal with its own status.
+// respondClassPathError answers a class path route: no content on success, a
+// refusal as the generic routes answer one (HandleEntityError), with its
+// status and details.
 func respondClassPathError(c *gin.Context, err error) {
 	if err == nil {
 		c.Status(http.StatusNoContent)
 		return
 	}
-	if taken, ok := stderrors.AsType[*services.LabInAnotherPath](err); ok {
-		c.JSON(http.StatusConflict, gin.H{"error": taken.Error(), "reason": "lab_in_other_path",
-			"scenario_title": taken.LabTitle, "learning_path_title": taken.PathTitle})
-		return
-	}
-	if entityErr, ok := stderrors.AsType[*entityErrors.EntityError](err); ok {
-		c.JSON(entityErr.HTTPStatus, gin.H{"error": entityErr.Message, "details": entityErr.Details})
+	if _, ok := stderrors.AsType[*entityErrors.EntityError](err); ok {
+		genericController.HandleEntityError(c, err)
 		return
 	}
 	if stderrors.Is(err, gorm.ErrRecordNotFound) || stderrors.Is(err, services.ErrPathNotInClass) {
