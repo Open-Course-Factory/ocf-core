@@ -2,11 +2,11 @@ package access
 
 import "github.com/gin-gonic/gin"
 
-// CanSeeContactDetails is the one rule for who may read an account's email:
-// the account itself and platform administrators. Every read that returns a
-// user's email goes through it (/users/:id, /users/batch, class rosters), so
-// none of them becomes the way around another. A roster also shows it to the
-// class's managers (groupRegistration.rosterEmailRedactor).
+// CanSeeContactDetails decides who may read an account's email on a lookup by
+// user id (/users/:id, /users/batch) and on a class roster: the account itself
+// and platform administrators. Sharing it keeps one lookup from becoming the
+// way around another. A roster also shows it to the class's managers
+// (groupRegistration.rosterEmailRedactor).
 func CanSeeContactDetails(c *gin.Context, userID string) bool {
 	return userID == c.GetString("userId") || IsAdmin(c.GetStringSlice("userRoles"))
 }

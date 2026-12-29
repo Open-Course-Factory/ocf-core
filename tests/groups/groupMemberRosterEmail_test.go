@@ -50,11 +50,13 @@ func TestRosterEmail_ShownOnlyToTheUserAndTheClassManagers(t *testing.T) {
 	list := "/api/v1/group-members?group_id=" + groupID.String()
 	byID := "/api/v1/group-members/" + student2.ID.String()
 
-	learnerList := readByIDAs(t, db, list, "userStudent1", "member")
-	require.Equal(t, http.StatusOK, learnerList.Code)
-	assert.Contains(t, learnerList.Body.String(), "student2", "a learner still sees a classmate's name")
-	assert.NotContains(t, learnerList.Body.String(), student2Email, "a learner must not see a classmate's email")
-	assert.Contains(t, learnerList.Body.String(), student1Email, "a learner sees their own email")
+	for _, path := range []string{list, list + "&cursor="} {
+		learnerList := readByIDAs(t, db, path, "userStudent1", "member")
+		require.Equal(t, http.StatusOK, learnerList.Code, path)
+		assert.Contains(t, learnerList.Body.String(), "student2", "a learner still sees a classmate's name: %s", path)
+		assert.NotContains(t, learnerList.Body.String(), student2Email, "a learner must not see a classmate's email: %s", path)
+		assert.Contains(t, learnerList.Body.String(), student1Email, "a learner sees their own email: %s", path)
+	}
 
 	learnerByID := readByIDAs(t, db, byID, "userStudent1", "member")
 	require.Equal(t, http.StatusOK, learnerByID.Code)
@@ -67,7 +69,7 @@ func TestRosterEmail_ShownOnlyToTheUserAndTheClassManagers(t *testing.T) {
 	assert.NotContains(t, learnerInclude.Body.String(), student2Email)
 
 	for _, caller := range [][]string{{"classManager", "member"}, {"orgManager", "member"}, {"platform-admin", "administrator"}} {
-		for _, path := range []string{list, byID} {
+		for _, path := range []string{list, list + "&cursor=", byID} {
 			response := readByIDAs(t, db, path, caller[0], caller[1])
 			require.Equal(t, http.StatusOK, response.Code, "%s reading %s", caller[0], path)
 			assert.Contains(t, response.Body.String(), student2Email, "%s reading %s", caller[0], path)
