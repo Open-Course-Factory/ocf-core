@@ -15,17 +15,12 @@ import (
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
 	authModels "soli/formations/src/auth/models"
-	courseHooks "soli/formations/src/courses/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	entityManagementModels "soli/formations/src/entityManagement/models"
-	groupHooks "soli/formations/src/groups/hooks"
 	"soli/formations/src/initialization"
-	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/payment"
-	scenarioHooks "soli/formations/src/scenarios/hooks"
-	terminalHooks "soli/formations/src/terminalTrainer/hooks"
 	testTools "soli/formations/tests/testTools"
 )
 
@@ -44,21 +39,23 @@ func bootProductionEntitiesAndHooks(t *testing.T) {
 	casdoor.Enforcer = mocks.NewMockEnforcer()
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	hooks.GlobalHookRegistry.ClearAllHooks()
-	registerProductionEntitiesAndHooks(db)
+	registerProductionEntities(db)
+	initialization.InitHooks(db, offlineAccounts{})
 }
 
-// registerProductionEntitiesAndHooks is main.go's list of entity
-// registrations and hook initialisers, in its order, wired to db.
-func registerProductionEntitiesAndHooks(db *gorm.DB) {
+// registerProductionEntities is main.go's list of entity registrations, in
+// its order, wired to db. main.go then registers the permissions and the
+// Layer 2 enforcers, and calls initialization.InitHooks.
+func registerProductionEntities(db *gorm.DB) {
 	initialization.RegisterEntities()
 	payment.InitPaymentEntities(db)
-	courseHooks.InitCourseHooks(db)
-	groupHooks.InitGroupHooks(db)
-	organizationHooks.InitOrganizationHooks(db, nil)
-	terminalHooks.InitTerminalHooks(db)
-	scenarioHooks.InitScenarioHooks(db)
-	ems.RegisterOwnershipHooks(db)
 }
+
+// offlineAccounts stands in for the Casdoor account client main.go gives
+// InitHooks: forbidding or allowing an account succeeds and changes nothing.
+type offlineAccounts struct{}
+
+func (offlineAccounts) SetForbidden(string, bool) error { return nil }
 
 // TestMemberWritesWithoutBeforeHook_RealRegistry_ReportsNone asserts that
 // every generic write a member may call runs at least one Before hook. Layer 2

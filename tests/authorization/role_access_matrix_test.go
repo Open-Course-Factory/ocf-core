@@ -638,9 +638,10 @@ func newProductionMatrixStack(t *testing.T, db *gorm.DB) *matrixStack {
 	initialization.AutoMigrateAll(db)
 	log.SetOutput(prevLog)
 	return buildMatrixStack(t, db, func(db *gorm.DB) {
-		registerProductionEntitiesAndHooks(db)
+		registerProductionEntities(db)
 		initialization.RegisterPermissions(casdoor.Enforcer)
 		access.RegisterBuiltinEnforcers(access.NewGormEntityLoader(db), access.NewGormMembershipChecker(db))
+		initialization.InitHooks(db, offlineAccounts{})
 	})
 }
 

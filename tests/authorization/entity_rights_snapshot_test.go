@@ -23,7 +23,6 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
-	emailHooks "soli/formations/src/email/hooks"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	controller "soli/formations/src/entityManagement/routes"
@@ -59,7 +58,6 @@ func renderEntityRightsSnapshot(t *testing.T) string {
 	access.RouteRegistry.Reset()
 	t.Cleanup(access.RouteRegistry.Reset)
 	bootProductionEntitiesAndHooks(t)
-	emailHooks.InitEmailHooks(nil) // main.go wires it; the shared boot does not
 	enforcer := casdoor.Enforcer.(*mocks.MockEnforcer)
 
 	lines := map[string][]string{}
