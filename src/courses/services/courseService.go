@@ -18,12 +18,14 @@ import (
 	"soli/formations/src/courses/models"
 	repositories "soli/formations/src/courses/repositories"
 	sqldb "soli/formations/src/db"
+	entityManagementModels "soli/formations/src/entityManagement/models"
 	genericService "soli/formations/src/entityManagement/services"
 	workerServices "soli/formations/src/worker/services"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 	"github.com/go-git/go-billy/v5"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -366,7 +368,8 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 		return nil, fmt.Errorf("error unmarshaling course JSON: %w", err)
 	}
 
-	course.OwnerIDs = append(course.OwnerIDs, ownerId)
+	discardImportedIdentities(&course)
+	course.OwnerIDs = pq.StringArray{ownerId}
 	course.FolderName = courseName
 	course.SourceType = sourceType
 
@@ -425,6 +428,21 @@ func (c courseService) GetCourse(ownerId string, courseName string, sourceType s
 	}
 
 	return &course, nil
+}
+
+// discardImportedIdentities clears the ids and owners a course.json may carry: the server
+// mints ids and sets owners, so an import never writes a row the caller does not own (#717).
+func discardImportedIdentities(course *models.Course) {
+	course.BaseModel = entityManagementModels.BaseModel{}
+	for _, chapter := range course.Chapters {
+		chapter.BaseModel = entityManagementModels.BaseModel{}
+		for _, section := range chapter.Sections {
+			section.BaseModel = entityManagementModels.BaseModel{}
+			for _, page := range section.Pages {
+				page.BaseModel = entityManagementModels.BaseModel{}
+			}
+		}
+	}
 }
 
 // GetGitCourse loads a course from a git repository (backwards compatibility wrapper)
