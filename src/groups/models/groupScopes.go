@@ -84,6 +84,8 @@ func ManagedByScope(callerUserID string) func(*gorm.DB) *gorm.DB {
 
 // managedBy is ManagedByScope for user: a bound user id, or a column
 // (gorm.Expr) to ask it of the user of every row of an outer query.
+// readableClasses and deletableClasses (classAccess.go) restate its roster and
+// creator tests: change them together.
 func managedBy(callerUserID any) func(*gorm.DB) *gorm.DB {
 	return func(tx *gorm.DB) *gorm.DB {
 		return tx.Where(

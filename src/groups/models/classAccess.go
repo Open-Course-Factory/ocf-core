@@ -85,6 +85,9 @@ func (r classRule) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bo
 	return allowed, nil
 }
 
+// readableClasses: its roster test is managedBy's without the role, and
+// without the live organization managedBy asks of authority: a learner of a
+// class of a deleted organization still reads it, as before Access.
 func readableClasses(db *gorm.DB, userID string) *gorm.DB {
 	subClass, subClassArgs := SubClassOfClassManagedBy(db, userID, "class_groups")
 	return db.Model(&ClassGroup{}).Select("class_groups.id").Where(
@@ -100,6 +103,8 @@ func readableClasses(db *gorm.DB, userID string) *gorm.DB {
 	)
 }
 
+// deletableClasses is managedBy without its roster managers: keep the two
+// creator and organization tests alike.
 func deletableClasses(db *gorm.DB, userID string) *gorm.DB {
 	return db.Model(&ClassGroup{}).Select("class_groups.id").Where(
 		"((class_groups.owner_user_id = ? AND "+access.CreatorAuthorityCondition+") OR class_groups.organization_id IN (?))",

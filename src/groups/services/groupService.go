@@ -22,10 +22,11 @@ type GroupService interface {
 	// Group management.
 	//
 	// There is deliberately no CreateGroup, UpdateGroup or DeleteGroup here.
-	// Groups are written through the generic entity route, under the class
-	// rules (models.ClassManagers, ClassDeleters), and the placement rules this service used to hold —
-	// org membership, manager role, group limit — live in
-	// GroupPlacementValidationHook, on the path that actually runs (#452).
+	// Groups are written through the generic entity route (#452), under the
+	// class rules: who may create one (organization membership, rank, plan)
+	// is groupHooks.ClassCreators, who may edit or delete one is
+	// models.ClassManagers and ClassDeleters. The placement structure
+	// (personal organization, group limit) is GroupPlacementValidationHook.
 	GetGroup(groupID uuid.UUID, includeMembers bool) (*models.ClassGroup, error)
 	GetUserGroups(userID string) (*[]models.ClassGroup, error)
 	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)

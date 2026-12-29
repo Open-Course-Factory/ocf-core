@@ -194,6 +194,8 @@ func TestGroupPlacement_RejectsMissingOrganization(t *testing.T) {
 	require.Contains(t, err.Error(), "must belong to an organization")
 }
 
+// Only an administrator reaches this hook with an unknown organization: the
+// create rule refuses a member first ("not a member of this organization").
 func TestGroupPlacement_RejectsUnknownOrganization(t *testing.T) {
 	db := freshTestDB(t)
 	seedClassroomPlan(t, db, placementTrainerID, true)
