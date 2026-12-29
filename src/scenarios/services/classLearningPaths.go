@@ -66,17 +66,17 @@ type ClassLabsPlan struct {
 }
 
 // PlanClassLabs is the one rule for "this lab's assignment is taken", which
-// assigning a path to a class and a path's edit both follow. Only a deleted
-// assignment of this path keeps its lab out: the trainer took it off this
-// path. An old deleted one outside the path does not, and one another path
+// assigning a path to a class and a path's edit both follow, over the class's
+// assignments of the labs it is given (ClassAssignmentsOfLabs). Which rows it
+// is given is the caller's say: assigning the path, the trainer's explicit
+// act, gives the live rows only, so every lab of the path is assigned; the
+// sync gives the deleted rows too (Unscoped), so a lab the trainer took off
+// this path stays off. Only a deleted assignment of this path keeps a lab
+// out: an old deleted one outside the path does not, and one another path
 // removed is free. A lab sits in one path of a class, so one another path
 // still holds, switched off or not, is Taken.
-func PlanClassLabs(db *gorm.DB, classID, pathID uuid.UUID, labs []uuid.UUID) (ClassLabsPlan, error) {
+func PlanClassLabs(rows []models.ScenarioAssignment, pathID uuid.UUID, labs []uuid.UUID) ClassLabsPlan {
 	var plan ClassLabsPlan
-	var rows []models.ScenarioAssignment
-	if err := classAssignmentsOf(db.Unscoped(), classID, labs).Order("created_at").Find(&rows).Error; err != nil {
-		return plan, err
-	}
 	present := map[uuid.UUID]bool{}
 	for i, row := range rows {
 		onThisPath := row.LearningPathID != nil && *row.LearningPathID == pathID
@@ -103,7 +103,15 @@ func PlanClassLabs(db *gorm.DB, classID, pathID uuid.UUID, labs []uuid.UUID) (Cl
 			plan.Missing = append(plan.Missing, lab)
 		}
 	}
-	return plan, nil
+	return plan
+}
+
+// ClassAssignmentsOfLabs are the class's assignments of the labs, as db
+// scopes them: pass db.Unscoped() to read the deleted ones too.
+func ClassAssignmentsOfLabs(db *gorm.DB, classID uuid.UUID, labs []uuid.UUID) ([]models.ScenarioAssignment, error) {
+	var rows []models.ScenarioAssignment
+	err := classAssignmentsOf(db, classID, labs).Order("created_at").Find(&rows).Error
+	return rows, err
 }
 
 // TakenRefusal is the conflict assigning a path meets on a lab another path
@@ -218,9 +226,13 @@ func switchOffLabsThatLeftThePath(db *gorm.DB, path *models.LearningPath, classI
 // bringClassInLineWithPath gives the class the path's labs it lacks in the
 // path, as SyncClassesWithPath says, by PlanClassLabs.
 func bringClassInLineWithPath(db *gorm.DB, class groupModels.ClassGroup, pathID uuid.UUID, labs []uuid.UUID, createdBy string) error {
-	plan, err := PlanClassLabs(db, class.ID, pathID, labs)
-	if err != nil || len(plan.OnTheirOwn)+len(plan.Freed)+len(plan.Missing) == 0 {
+	rows, err := ClassAssignmentsOfLabs(db.Unscoped(), class.ID, labs)
+	if err != nil {
 		return err
+	}
+	plan := PlanClassLabs(rows, pathID, labs)
+	if len(plan.OnTheirOwn)+len(plan.Freed)+len(plan.Missing) == 0 {
+		return nil
 	}
 	dates, err := pathDatesInClass(db, class.ID, pathID)
 	if err != nil {

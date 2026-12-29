@@ -147,10 +147,11 @@ func parseGroupPathParams(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
 // creates the missing ones through the assignment entity, so each passes the
 // assignment hooks.
 func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.ClassGroup, pathID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) error {
-	plan, err := services.PlanClassLabs(tc.db, class.ID, pathID, labs)
+	rows, err := services.ClassAssignmentsOfLabs(tc.db, class.ID, labs) // live rows: the trainer assigns every lab
 	if err != nil {
 		return err
 	}
+	plan := services.PlanClassLabs(rows, pathID, labs)
 	if plan.Taken != nil {
 		return services.TakenRefusal(tc.db, plan.Taken)
 	}

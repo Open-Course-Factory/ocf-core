@@ -787,3 +787,20 @@ func TestClassPath_AnEditAssignsAClassOfNoOrganizationItsOwnersLabs(t *testing.T
 	require.NoError(t, db.Model(&models.ScenarioAssignment{}).Where("group_id = ? AND scenario_id = ?", class.ID, owned.ID).Count(&count).Error)
 	assert.EqualValues(t, 1, count)
 }
+
+// Assigning a path is the trainer's say: it assigns every lab of the path,
+// one they deleted before included, even after taking the path off.
+func TestClassPath_ReassigningAPathBringsBackALabTheTrainerDeleted(t *testing.T) {
+	f := newClassPathFixture(t)
+	r := classPathRouter(t, f.db, "school-teacher")
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+	require.NoError(t, f.db.Where("group_id = ? AND scenario_id = ?", f.class, f.first.ID).Delete(&models.ScenarioAssignment{}).Error)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodDelete, f.pathURL(), nil).Code)
+
+	require.Equal(t, http.StatusNoContent, f.assignPath(t, r, f.path.ID).Code)
+
+	back, assigned := f.classAssignments(t)[f.first.ID]
+	require.True(t, assigned, "the deleted lab is assigned again")
+	require.NotNil(t, back.LearningPathID)
+	assert.Equal(t, f.path.ID, *back.LearningPathID)
+}
