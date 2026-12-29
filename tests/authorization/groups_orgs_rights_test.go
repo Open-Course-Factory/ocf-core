@@ -561,6 +561,11 @@ func groupMemberOps() []rightsOp {
 		{entity: e, route: "POST /group-members", name: "enrol an École member in classA",
 			request: call(http.MethodPost, e, nil, "", enrol("member")),
 			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
+		{entity: e, route: "POST /group-members", name: "enrol a stranger to École in classA by id",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_id": mxOtherOwner, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, mxOtherOwner) }},
 		{entity: e, route: "POST /group-members", name: "enrol an École member in classA as owner",
 			request: call(http.MethodPost, e, nil, "", enrol("owner")),
 			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
