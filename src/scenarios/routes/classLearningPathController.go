@@ -147,14 +147,14 @@ func parseGroupPathParams(c *gin.Context) (uuid.UUID, uuid.UUID, bool) {
 // creates the missing ones through the assignment entity, so each passes the
 // assignment hooks.
 func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.ClassGroup, pathID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) error {
-	taken, err := services.LabInAnotherPathOfClass(tc.db, class.ID, pathID, labs)
+	plan, err := services.PlanClassLabs(tc.db, class.ID, pathID, labs)
 	if err != nil {
 		return err
 	}
-	if taken != nil {
-		return taken.Refusal()
+	if plan.Taken != nil {
+		return services.TakenRefusal(tc.db, plan.Taken)
 	}
-	created, err := tc.createMissingAssignments(c, class.ID, labs, dates, backend)
+	created, err := tc.createMissingAssignments(c, class.ID, plan.Missing, dates, backend)
 	if err == nil {
 		err = services.PutClassAssignmentsOnPath(tc.db, class.ID, pathID, labs, dates)
 	}
@@ -169,20 +169,13 @@ func (tc *TeacherController) assignPathLabs(c *gin.Context, class *groupModels.C
 	return err
 }
 
-// createMissingAssignments assigns the class the labs it has no assignment
-// of, through the assignment entity so each passes the assignment hooks, and
-// answers those it created.
-func (tc *TeacherController) createMissingAssignments(c *gin.Context, classID uuid.UUID, labs []uuid.UUID, dates services.PathDates, backend string) ([]uuid.UUID, error) {
-	assigned, err := services.LabsAlreadyAssignedToClass(tc.db, classID, labs)
-	if err != nil {
-		return nil, err
-	}
+// createMissingAssignments assigns the class the labs PlanClassLabs found
+// missing, through the assignment entity so each passes the assignment
+// hooks, and answers those it created.
+func (tc *TeacherController) createMissingAssignments(c *gin.Context, classID uuid.UUID, missing []uuid.UUID, dates services.PathDates, backend string) ([]uuid.UUID, error) {
 	assignments := genericServices.NewGenericService(tc.db, nil)
 	var created []uuid.UUID
-	for _, lab := range labs {
-		if assigned[lab] {
-			continue
-		}
+	for _, lab := range missing {
 		input := dto.CreateScenarioAssignmentInput{ScenarioID: lab, GroupID: &classID, Scope: "group",
 			StartDate: dates.StartDate, Deadline: dates.Deadline, IsActive: true, Backend: backend}
 		row, err := assignments.CreateEntityWithUser(input, "ScenarioAssignment", c.GetString("userId"), c.GetStringSlice("userRoles")...)
