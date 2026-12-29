@@ -39,7 +39,6 @@ const (
 )
 
 const (
-	goFieldNameKeys   = "suspected bug: no DtoToMap and no mapstructure tags, so the fallback keys are Go field names that RetainRequestedFields does not narrow: a PATCH writes every field"
 	emptyStringIgnore = "the converter ignores an empty string, kept as is"
 	timeAsString      = "the output formats the time as a string"
 	notCopied         = "suspected omission: the hand converter does not copy it"
@@ -54,7 +53,6 @@ var editContractExceptions = []converterException{
 	{"Feature", "*", caseNull, nullWritten},
 	{"OrganizationRolePlan", "*", caseNull, nullWritten},
 	{"SubscriptionPlan", "*", caseNull, nullWritten},
-	{"UsageMetrics", "*", "*", goFieldNameKeys},
 	{"EmailTemplate", "DisplayName", caseZero, emptyStringIgnore},
 	{"EmailTemplate", "HTMLBody", caseZero, emptyStringIgnore},
 	{"EmailTemplate", "Description", caseZero, emptyStringIgnore},

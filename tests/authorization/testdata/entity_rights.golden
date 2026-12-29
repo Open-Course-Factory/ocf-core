@@ -1664,13 +1664,10 @@ read-scope none
 redactor none
 route GET /usage-metrics login
 route GET /usage-metrics/:id login
-route PATCH /usage-metrics/:id login
 swagger GET /usage-metrics bearer
 swagger GET /usage-metrics tags=[usage-metrics] params=[] responses=[200 401 403] summary="Récupérer toutes les métriques d'utilisation" description="Retourne la liste de toutes les métriques d'utilisation disponibles"
 swagger GET /usage-metrics/{id} bearer
 swagger GET /usage-metrics/{id} tags=[usage-metrics] params=[path:id] responses=[200 401 403 404] summary="Récupérer une métrique d'utilisation" description="Retourne les détails complets d'une métrique d'utilisation spécifique"
-swagger PATCH /usage-metrics/{id} bearer
-swagger PATCH /usage-metrics/{id} tags=[usage-metrics] params=[path:id] responses=[204 400 401 403 404] summary="Mettre à jour une métrique d'utilisation" description="Modifie une métrique d'utilisation existante"
 == UserSetting
 casbin admin /api/v1/user-settings (GET|PATCH|DELETE)
 casbin admin /api/v1/user-settings/:id (GET|PATCH|DELETE)
