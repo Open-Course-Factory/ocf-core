@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	groupModels "soli/formations/src/groups/models"
 	entityErrors "soli/formations/src/entityManagement/errors"
+	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/scenarios/dto"
 	"soli/formations/src/scenarios/models"
 
@@ -93,11 +93,11 @@ func classPathAssignments(db *gorm.DB, groupID, pathID uuid.UUID) *gorm.DB {
 		Where("scenario_assignments.group_id = ? AND scenario_assignments.learning_path_id = ?", groupID, pathID)
 }
 
-// SetPathDatesInClass writes the dates on every assignment of the path in the
-// class (decision 7: a path's dates are set once, for all its labs).
-func SetPathDatesInClass(db *gorm.DB, groupID, pathID uuid.UUID, dates PathDates) error {
-	res := classPathAssignments(db, groupID, pathID).Where("removed_from_path = ?", false).
-		Updates(map[string]any{"start_date": dates.StartDate, "deadline": dates.Deadline})
+// SetPathDatesInClass writes the date columns given (start_date, deadline)
+// on every assignment of the path in the class the path did not remove
+// (decision 7: a path's dates are set once, for all its labs).
+func SetPathDatesInClass(db *gorm.DB, groupID, pathID uuid.UUID, dates map[string]any) error {
+	res := classPathAssignments(db, groupID, pathID).Where("removed_from_path = ?", false).Updates(dates)
 	if res.Error == nil && res.RowsAffected == 0 {
 		return ErrPathNotInClass
 	}

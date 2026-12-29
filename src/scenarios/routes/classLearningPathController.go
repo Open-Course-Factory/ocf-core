@@ -1,7 +1,9 @@
 package scenarioController
 
 import (
+	"encoding/json"
 	stderrors "errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -61,20 +63,14 @@ func (tc *TeacherController) AssignLearningPath(c *gin.Context) {
 	respondClassPathError(c, tc.assignPathLabs(c, class, path.ID, labs, dates, input.Backend))
 }
 
-// LearningPathDatesInput is the body of PATCH /teacher/groups/:groupId/learning-paths/:pathId.
-type LearningPathDatesInput struct {
-	StartDate *time.Time `json:"start_date"`
-	Deadline  *time.Time `json:"deadline"`
-}
-
 // SetLearningPathDates godoc
 // @Summary Set a class's dates for one of its learning paths
-// @Description Writes start_date and deadline, null for none, on every lab the class runs in the path.
+// @Description Writes the dates the body sends, start_date and deadline (RFC 3339; null clears one), on every lab the class runs in the path. A date the body leaves out stays as it is.
 // @Tags scenario-teacher
 // @Accept json
 // @Param groupId path string true "Group ID (UUID)"
 // @Param pathId path string true "Learning path ID (UUID)"
-// @Param body body LearningPathDatesInput true "The dates"
+// @Param body body object true "start_date and/or deadline"
 // @Success 204
 // @Failure 404 {object} map[string]string
 // @Router /teacher/groups/{groupId}/learning-paths/{pathId} [patch]
@@ -84,13 +80,35 @@ func (tc *TeacherController) SetLearningPathDates(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var input LearningPathDatesInput
-	if err := c.ShouldBindJSON(&input); err != nil {
+	dates, err := sentPathDates(c)
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body: " + err.Error()})
 		return
 	}
-	dates := services.PathDates{StartDate: input.StartDate, Deadline: input.Deadline}
 	respondClassPathError(c, services.SetPathDatesInClass(tc.db, groupID, pathID, dates))
+}
+
+// sentPathDates are the date columns the body names, a null clearing one:
+// what the request sent and nothing else, as the generic PATCH reads its
+// body (RetainRequestedFields).
+func sentPathDates(c *gin.Context) (map[string]any, error) {
+	var body map[string]json.RawMessage
+	if err := c.ShouldBindJSON(&body); err != nil {
+		return nil, err
+	}
+	dates := map[string]any{}
+	for _, column := range []string{"start_date", "deadline"} {
+		raw, sent := body[column]
+		if !sent {
+			continue
+		}
+		var at *time.Time
+		if err := json.Unmarshal(raw, &at); err != nil {
+			return nil, fmt.Errorf("%s: %w", column, err)
+		}
+		dates[column] = at
+	}
+	return dates, nil
 }
 
 // DetachLearningPath godoc

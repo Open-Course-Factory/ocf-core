@@ -653,3 +653,21 @@ func TestClassPath_AssigningAPathIsAllOrNothing(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 	assert.Empty(t, f.classAssignments(t), "nothing of the path is assigned")
 }
+
+// The path's dates edit sets only the dates it sends: a deadline alone leaves
+// the start as it was.
+func TestClassPath_ThePathsDatesEditSetsOnlyWhatItSends(t *testing.T) {
+	f := newClassPathFixture(t)
+	r := classPathRouter(t, f.db, "school-teacher")
+	start := time.Now().Add(time.Hour).Truncate(time.Second)
+	require.Equal(t, http.StatusNoContent, callTemplates(t, r, http.MethodPost, "/teacher/groups/"+f.class.String()+"/learning-paths",
+		map[string]any{"learning_path_id": f.path.ID, "start_date": start}).Code)
+
+	w := callTemplates(t, r, http.MethodPatch, f.pathURL(), map[string]any{"deadline": start.Add(48 * time.Hour)})
+
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	kept := f.classAssignments(t)[f.first.ID]
+	require.NotNil(t, kept.StartDate, "the start it did not send stays")
+	assert.True(t, start.Equal(*kept.StartDate))
+	require.NotNil(t, kept.Deadline)
+}
