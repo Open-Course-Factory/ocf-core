@@ -40,9 +40,14 @@ func NewGenericController(db *gorm.DB, enforcer authInterfaces.EnforcerInterface
 	return controller
 }
 
+// GetEntityNameFromPath resolves the registered entity mounted under the path.
+// Singularizing is only the fallback for unregistered paths: it turns
+// "usage-metrics" into "UsageMetric", not the registered "UsageMetrics".
 func GetEntityNameFromPath(path string) string {
-
 	segment := prepareEntityName(path)
+	if name, ok := ems.GlobalEntityRegistrationService.EntityNameByBasePath("/" + segment); ok {
+		return name
+	}
 
 	client := pluralize.NewClient()
 	singular := client.Singular(segment)

@@ -38,10 +38,7 @@ func TestGenericPatch_NonObjectBody_Rejected400(t *testing.T) {
 
 	var patchable []string
 	for name, config := range ems.GlobalEntityRegistrationService.GetAllSwaggerConfigs() {
-		// The UsageMetrics routes resolve the entity name from the path, which
-		// singularizes to "UsageMetric": every request there fails with 500
-		// before reading the body. Separate bug.
-		if config.Update != nil && name != "UsageMetrics" {
+		if config.Update != nil {
 			patchable = append(patchable, name)
 		}
 	}

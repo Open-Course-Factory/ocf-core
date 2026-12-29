@@ -44,6 +44,7 @@ type ListScope func(c *gin.Context, db *gorm.DB) ([]string, error)
 
 type EntityRegistrationService struct {
 	registry            map[string]any
+	entityByBasePath    map[string]string
 	subEntities         map[string][]any
 	swaggerConfigs      map[string]*entityManagementInterfaces.EntitySwaggerConfig
 	relationshipFilters map[string][]entityManagementInterfaces.RelationshipFilter
@@ -66,6 +67,7 @@ type EntityRegistrationService struct {
 func NewEntityRegistrationService() *EntityRegistrationService {
 	return &EntityRegistrationService{
 		registry:            make(map[string]any),
+		entityByBasePath:    make(map[string]string),
 		subEntities:         make(map[string][]any),
 		swaggerConfigs:      make(map[string]*entityManagementInterfaces.EntitySwaggerConfig),
 		relationshipFilters: make(map[string][]entityManagementInterfaces.RelationshipFilter),
@@ -90,6 +92,7 @@ func NewEntityRegistrationService() *EntityRegistrationService {
 // This is primarily used for testing to ensure clean state between test runs
 func (s *EntityRegistrationService) Reset() {
 	s.registry = make(map[string]any)
+	s.entityByBasePath = make(map[string]string)
 	s.subEntities = make(map[string][]any)
 	s.swaggerConfigs = make(map[string]*entityManagementInterfaces.EntitySwaggerConfig)
 	s.relationshipFilters = make(map[string][]entityManagementInterfaces.RelationshipFilter)
@@ -113,6 +116,7 @@ func (s *EntityRegistrationService) Reset() {
 // This is primarily used for testing to clean up after individual tests
 func (s *EntityRegistrationService) UnregisterEntity(name string) {
 	delete(s.registry, name)
+	delete(s.entityByBasePath, ResourceBasePath(name))
 	delete(s.subEntities, name)
 	delete(s.swaggerConfigs, name)
 	delete(s.relationshipFilters, name)
@@ -134,6 +138,14 @@ func (s *EntityRegistrationService) UnregisterEntity(name string) {
 
 func (s *EntityRegistrationService) RegisterEntityInterface(name string, entityType any) {
 	s.registry[name] = entityType
+	s.entityByBasePath[ResourceBasePath(name)] = name
+}
+
+// EntityNameByBasePath is the inverse of ResourceBasePath over the registered
+// entities, e.g. "/usage-metrics" → "UsageMetrics".
+func (s *EntityRegistrationService) EntityNameByBasePath(basePath string) (string, bool) {
+	name, ok := s.entityByBasePath[basePath]
+	return name, ok
 }
 
 func (s *EntityRegistrationService) RegisterSubEntites(name string, subEntities []any) {
@@ -629,7 +641,7 @@ func RegisterTypedEntity[M entityManagementInterfaces.EntityModel, C any, E any,
 	if other, taken := service.EntityNameOfModel(reflect.TypeFor[M]()); taken && other != name {
 		panic(fmt.Sprintf("entity %q: model %s is already registered as %q", name, reflect.TypeFor[M](), other))
 	}
-	service.registry[name] = *new(M)
+	service.RegisterEntityInterface(name, *new(M))
 
 	// Register optional configs
 	service.RegisterSubEntites(name, reg.SubEntities)
