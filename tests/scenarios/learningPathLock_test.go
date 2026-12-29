@@ -234,6 +234,7 @@ func TestClassLaunchCheck_SaysWhoTheClassPathStillHolds(t *testing.T) {
 	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
 		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
 	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	assignFirstOfPath(t, f.db, first.ID, f.groupID, path.ID)
 	seedRunOfLab(t, f.db, first.ID, ahead, "completed", false)
 
 	code, body := f.call(t, http.MethodGet, "launch-check", f.trainer)
@@ -263,6 +264,7 @@ func TestLaunch_AClassPathsRefusalSaysItIsTheClasss(t *testing.T) {
 	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
 		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
 	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	assignFirstOfPath(t, f.db, first.ID, f.groupID, path.ID)
 
 	w := f.launch(t)
 
@@ -289,6 +291,7 @@ func TestPrepareClassLab_StartsPastTheClassPathsLockAndAuditsIt(t *testing.T) {
 	path := seedLearningPath(t, f.db, models.LearningPath{Title: "Networking", OrganizationID: &f.orgID, CreatedByID: f.trainer,
 		LockedOrder: true, ScenarioIDs: []uuid.UUID{first.ID, f.lab.ID}})
 	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ?", f.groupID).Update("learning_path_id", path.ID).Error)
+	assignFirstOfPath(t, f.db, first.ID, f.groupID, path.ID)
 
 	code, body := f.call(t, http.MethodPost, "prepare", f.trainer)
 
@@ -342,4 +345,34 @@ func TestCatalogue_EachCardSaysWhatHoldsTheLearner(t *testing.T) {
 	byFollow := cards[followedSecond.ID.String()]["path_lock"].(map[string]any)
 	assert.Equal(t, "follow", byFollow["source"])
 	assert.Equal(t, followedFirst.ID.String(), byFollow["previous_scenario_id"])
+}
+
+// A lab the trainer switched off in the class no longer holds the next one:
+// lab 3 waits for lab 1, the nearest earlier lab the class still runs.
+func TestPathLock_ALabSwitchedOffInTheClassHoldsNothingBack(t *testing.T) {
+	f := newClassPathFixture(t)
+	third := *createTestScenarioForOrg(t, f.db, f.school, "school-lab-three")
+	f.path.ScenarioIDs = []uuid.UUID{f.first.ID, f.last.ID, third.ID}
+	f.path.LockedOrder = true
+	require.NoError(t, f.db.Save(&f.path).Error)
+	putPathOnClass(t, f.db, f.class, f.path)
+	require.NoError(t, f.db.Model(&models.ScenarioAssignment{}).Where("group_id = ? AND scenario_id = ?", f.class, f.last.ID).
+		Update("is_active", false).Error)
+
+	lock, err := scenarioHooks.PathLockOf(f.db, "school-learner", asMember, third.ID)
+	require.NoError(t, err)
+	require.NotNil(t, lock)
+	assert.Equal(t, f.first.ID, lock.PreviousLab.ID)
+	classLocks, err := scenarioHooks.ClassPathLocks(f.db, f.class, third.ID, []string{"school-learner"})
+	require.NoError(t, err)
+	require.Contains(t, classLocks, "school-learner")
+	assert.Equal(t, f.first.ID, classLocks["school-learner"].PreviousLab.ID, "the class's check says the same")
+}
+
+// assignFirstOfPath assigns the path's first lab to the class, in the path:
+// a lab of the path the class does not run orders nothing.
+func assignFirstOfPath(t *testing.T, db *gorm.DB, labID, classID, pathID uuid.UUID) {
+	t.Helper()
+	a := createScenarioAssignment(t, db, labID, &classID, nil, "group")
+	require.NoError(t, db.Model(a).Update("learning_path_id", pathID).Error)
 }

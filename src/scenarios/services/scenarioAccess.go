@@ -49,7 +49,7 @@ func OpenAssignmentReachesUser(db *gorm.DB, userID string, scenarioID uuid.UUID)
 
 // OpenAssignmentsReachingUser are the assignments of the scenarios open right
 // now that reach the user (AssignmentsReachingUser, models.OpenAssignments),
-// with their scenario and learning path.
+// with their scenario, class and learning path.
 func OpenAssignmentsReachingUser(db *gorm.DB, userID string, scenarioIDs []uuid.UUID) ([]models.ScenarioAssignment, error) {
 	reaching, err := AssignmentsReachingUser(db, userID)
 	if err != nil || reaching == nil || len(scenarioIDs) == 0 {
@@ -57,7 +57,7 @@ func OpenAssignmentsReachingUser(db *gorm.DB, userID string, scenarioIDs []uuid.
 	}
 	var assignments []models.ScenarioAssignment
 	err = db.Model(&models.ScenarioAssignment{}).
-		Select("scenario_assignments.id", "scenario_assignments.scenario_id", "scenario_assignments.learning_path_id").
+		Select("scenario_assignments.id", "scenario_assignments.scenario_id", "scenario_assignments.group_id", "scenario_assignments.learning_path_id").
 		Where("scenario_assignments.scenario_id IN ?", scenarioIDs).
 		Scopes(models.OpenAssignments(time.Now()), reaching).
 		Find(&assignments).Error

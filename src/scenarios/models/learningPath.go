@@ -144,6 +144,20 @@ func OpenClassesRunningPaths(db *gorm.DB, pathIDs []uuid.UUID) *gorm.DB {
 		Where("scenario_assignments.learning_path_id IN ?", pathIDs)
 }
 
+// LabsRunInClasses are the labs of the path the classes still run: a live
+// assignment of the path, not removed from it.
+func LabsRunInClasses(db *gorm.DB, pathID uuid.UUID, classIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	var labs []uuid.UUID
+	err := db.Model(&ScenarioAssignment{}).
+		Where("learning_path_id = ? AND group_id IN ? AND is_active = ? AND removed_from_path = ?", pathID, classIDs, true, false).
+		Pluck("scenario_id", &labs).Error
+	running := map[uuid.UUID]bool{}
+	for _, lab := range labs {
+		running[lab] = true
+	}
+	return running, err
+}
+
 // ClassUsingPath is a class that runs a path, archived or not.
 type ClassUsingPath struct {
 	Name     string
