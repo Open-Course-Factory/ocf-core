@@ -129,6 +129,9 @@ func DetectURLFormat(url string) URLFormat {
 	return UNKNOWN
 }
 
+// defaultGitBranch is the branch an import without a branch clones.
+const defaultGitBranch = "main"
+
 func GitClone(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, error) {
 	gitCloneOption, err := prepareGitCloneOptions(ownerId, repositoryURL, repositoryBranch)
 	if err != nil {
@@ -151,7 +154,7 @@ func prepareGitCloneOptions(userId string, courseURL string, branchName ...strin
 	var gitCloneOption *git.CloneOptions
 
 	if branchName[0] == "" {
-		branchName[0] = "main"
+		branchName[0] = defaultGitBranch
 	}
 
 	sks := authServices.NewSshKeyService(sqldb.DB)
@@ -409,6 +412,11 @@ func copyBillyFSRecursive(fs billy.Filesystem, srcPath string, destPath string) 
 
 // GitCloneWithCache clones a repository with caching support
 func GitCloneWithCache(ownerId string, repositoryURL string, repositoryBranch string) (billy.Filesystem, error) {
+	// One cache entry per repository branch: the key, the check and the clone
+	// must name the same branch.
+	if repositoryBranch == "" {
+		repositoryBranch = defaultGitBranch
+	}
 	// A failed cache check falls through to a clone with the caller's own
 	// credentials, so the error does not depend on what is cached.
 	if cachedFS, isCached, err := GetCachedRepo(ownerId, repositoryURL, repositoryBranch); err == nil && isCached {
