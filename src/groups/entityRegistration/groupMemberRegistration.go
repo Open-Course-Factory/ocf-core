@@ -5,14 +5,19 @@ import (
 	"sync"
 	"time"
 
+	"soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/groups/dto"
 	"soli/formations/src/groups/models"
+	"soli/formations/src/groups/services"
 	"soli/formations/src/utils"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // casdoorUserCacheTTL is the duration cached user entries remain valid.
@@ -95,6 +100,50 @@ func enrichGroupMemberWithUser(output *dto.GroupMemberOutput) *dto.GroupMemberOu
 	}
 
 	return output
+}
+
+// rosterEmailRedactor keeps a roster row's email for the user themselves,
+// platform administrators (access.CanSeeContactDetails) and whoever manages
+// the class (GroupService.CanUserManageGroup, the rule that lets them add and
+// remove its members). Classmates keep the name and the role. It fails
+// closed: no caller or a failed check strips the email.
+func rosterEmailRedactor(c *gin.Context, dtoPtr any, db *gorm.DB) error {
+	wrapper, ok := dtoPtr.(*any)
+	if !ok {
+		return nil
+	}
+	output, ok := (*wrapper).(dto.GroupMemberOutput)
+	if !ok || output.User == nil || access.CanSeeContactDetails(c, output.UserID) {
+		return nil
+	}
+	if callerManagesClass(c, db, output.GroupID) {
+		return nil
+	}
+	user := *output.User
+	user.Email = ""
+	output.User = &user
+	*wrapper = output
+	return nil
+}
+
+// callerManagesClass memoizes the answer per class on the request: a roster
+// list asks it once per row, always about the same class.
+func callerManagesClass(c *gin.Context, db *gorm.DB, groupID uuid.UUID) bool {
+	callerID := c.GetString("userId")
+	if callerID == "" || db == nil {
+		return false
+	}
+	key := "rosterManagesClass:" + groupID.String()
+	if known, ok := c.Get(key); ok {
+		return known.(bool)
+	}
+	manages, err := services.NewGroupService(db).CanUserManageGroup(groupID, callerID)
+	if err != nil {
+		utils.Warn("rosterEmailRedactor: manage check for class %s failed: %v", groupID, err)
+	}
+	manages = manages && err == nil
+	c.Set(key, manages)
+	return manages
 }
 
 func RegisterGroupMember(service *ems.EntityRegistrationService) {
@@ -193,4 +242,5 @@ func RegisterGroupMember(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
+	service.RegisterDtoRedactor("GroupMember", rosterEmailRedactor)
 }

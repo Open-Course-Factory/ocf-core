@@ -3,6 +3,7 @@ package userController
 import (
 	"net/http"
 
+	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/dto"
 	"soli/formations/src/auth/errors"
 
@@ -50,7 +51,7 @@ func (u UserController) GetUsersBatch(ctx *gin.Context) {
 
 	visible := make([]dto.UserOutput, 0, len(*users))
 	for _, user := range *users {
-		if !canSeeContactDetails(ctx, user.Id.String()) {
+		if !access.CanSeeContactDetails(ctx, user.Id.String()) {
 			user = nameOnly(user)
 		}
 		visible = append(visible, user)

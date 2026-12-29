@@ -344,7 +344,7 @@ hook before_delete group_member_cleanup
 hook before_update group_member_role_change
 page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
 read-scope membership
-redactor none
+redactor soli/formations/src/groups/entityRegistration.rosterEmailRedactor
 route DELETE /group-members/:id login
 route GET /group-members login
 route GET /group-members/:id login
