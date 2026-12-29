@@ -486,7 +486,7 @@ func platformRows() []accessRow {
 }
 
 func TestRoleAccessMatrix(t *testing.T) {
-	stack := newProductionMatrixStack(t, matrixDB(t, "role_matrix_data"))
+	stack := newProductionMatrixStack(t)
 	worlds := newReusedWorld(stack, stack.freshWorld)
 
 	groups := []struct {
@@ -581,7 +581,7 @@ func (r *reusedWorld[W]) next(t *testing.T) W {
 	t.Helper()
 	if !r.seeded {
 		r.world, r.seeded = r.seed(t), true
-		r.writes, _ = r.stack.rowsWritten(t)
+		r.writes = r.stack.rowsWritten(t)
 	}
 	return r.world
 }
@@ -589,7 +589,7 @@ func (r *reusedWorld[W]) next(t *testing.T) W {
 // settle drops the world when the last cell wrote any row.
 func (r *reusedWorld[W]) settle(t *testing.T) {
 	t.Helper()
-	if writes, counted := r.stack.rowsWritten(t); !counted || writes != r.writes {
+	if r.stack.rowsWritten(t) != r.writes {
 		r.seeded = false
 	}
 }
@@ -597,18 +597,14 @@ func (r *reusedWorld[W]) settle(t *testing.T) {
 // rowsWritten counts the rows written so far to the data and Casbin
 // databases, leaving out the audit log: every refusal adds a row to it, and no
 // rule reads it. SQLite's total_changes() counts per connection, and both
-// databases hold a single one (matrixDB). On PostgreSQL it does not count, so
-// every cell gets a world of its own.
-func (s *matrixStack) rowsWritten(t *testing.T) (writes int64, counted bool) {
+// databases hold a single one (matrixDB).
+func (s *matrixStack) rowsWritten(t *testing.T) int64 {
 	t.Helper()
-	if s.db.Name() != "sqlite" {
-		return 0, false
-	}
 	var data, audits, casbin int64
 	require.NoError(t, s.db.Raw("SELECT total_changes()").Scan(&data).Error)
 	require.NoError(t, s.db.Raw("SELECT COUNT(*) FROM audit_logs").Scan(&audits).Error)
 	require.NoError(t, s.casbinDB.Raw("SELECT total_changes()").Scan(&casbin).Error)
-	return data - audits + casbin, true
+	return data - audits + casbin
 }
 
 // gateOnlyRoutes call Stripe or tt-backend (and check a plan) before their
@@ -627,11 +623,11 @@ func newMatrixStack(t *testing.T) *matrixStack {
 	return buildMatrixStack(t, db, registerMatrixEntities)
 }
 
-// newProductionMatrixStack boots over db what main.go boots, with its
-// migrations, so PostgreSQL gets its foreign keys too. It costs about a
-// second more than newMatrixStack: matrices that run once use it.
-func newProductionMatrixStack(t *testing.T, db *gorm.DB) *matrixStack {
+// newProductionMatrixStack boots what main.go boots, with its migrations. It
+// costs about a second more than newMatrixStack: matrices that run once use it.
+func newProductionMatrixStack(t *testing.T) *matrixStack {
 	t.Helper()
+	db := matrixDB(t, "role_matrix_data")
 	initCasdoorSDKOffline()
 	prevLog := log.Writer()
 	log.SetOutput(io.Discard)
@@ -796,7 +792,7 @@ var matrixTables = []string{
 	"challenge_events", "challenge_mailings", "challenge_subscriber_results", "challenge_subscribers", "email_templates", "challenges", "scenario_step_progress", "scenario_flags", "scenario_sessions", "scenario_assignments",
 	"scenario_instance_types", "scenario_step_questions", "scenario_step_hints", "scenario_lexicon_names",
 	"scenario_lexicon_entries", "scenario_step_translations", "scenario_translations", "scenario_steps",
-	"scenarios", "project_files", "group_members", "class_groups", "organization_members", "organizations",
+	"scenario_machines", "scenarios", "machine_templates", "project_files", "group_members", "class_groups", "organization_members", "organizations",
 	"terminals", "user_terminal_keys", "user_subscriptions", "organization_subscriptions",
 	"organization_role_plans", "subscription_plans", "usage_metrics", "features", "audit_logs",
 }

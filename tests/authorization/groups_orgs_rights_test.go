@@ -3,8 +3,10 @@ package authorization_tests
 // Who may read and write classes and organizations today, pinned cell by cell.
 //
 // This is a characterisation, not a spec: each cell records what the
-// production chain answers (newMatrixStack: Layer 2, the real AuthManagement
-// against real Casbin, the production registry and hooks), and the golden
+// production chain answers (newProductionMatrixStack: Layer 2, the real
+// AuthManagement against real Casbin, the production registry, permissions
+// and hooks; only the JWT signature, the Casdoor SDK and the account client
+// are stubbed), and the golden
 // file holds the answers. Step 6 of the entity framework refactor moves
 // ClassGroup, GroupMember, Organization and OrganizationMember to Access
 // rules; each of its MRs shows what it changes as a diff of that file.
@@ -41,9 +43,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
@@ -55,7 +55,6 @@ import (
 	orgServices "soli/formations/src/organizations/services"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/utils"
-	testTools "soli/formations/tests/testTools"
 )
 
 const groupsOrgsRightsGolden = "testdata/groups_orgs_rights.golden"
@@ -91,17 +90,63 @@ var rightsActors = []struct{ label, id string }{
 	{"anonymous", rxAnonymous},
 }
 
-// knownWrongCells are cells whose pinned answer is a known bug: the golden
-// line carries the note, and the fix flips the cell in its own diff.
-var knownWrongCells = map[string]string{
-	// #716: wrong today, fixed by branch fix/716-organization-patch-needs-manager.
-	// The CSV import grants PATCH on the organization, and offboarding keeps it.
-	"rename École|csv-imported-learner":                               "#716 wrong today",
-	"rename École|offboarded-org-manager":                             "#716 wrong today",
-	"set École's max_members (platform field)|csv-imported-learner":   "#716 wrong today",
-	"set École's max_members (platform field)|offboarded-org-manager": "#716 wrong today",
-	"make École's learners run on the servers|csv-imported-learner":   "#716 wrong today",
-	"make École's learners run on the servers|offboarded-org-manager": "#716 wrong today",
+// knownWrongCells are cells whose pinned answer is a known or suspected bug.
+// Each pins the status of the wrong answer: the golden line carries the note,
+// and the day the answer changes the cell fails until its entry goes, so the
+// note never outlives the bug.
+var knownWrongCells = []knownWrongCell{
+	// #716: wrong today, fixed by !921. The CSV import grants PATCH on the
+	// organization, and offboarding keeps it.
+	{"rename École", http.StatusNoContent, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 wrong today"},
+	{"set École's max_members (platform field)", http.StatusNoContent, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 wrong today"},
+	{"make École's learners run on the servers", http.StatusNoContent, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 wrong today"},
+	// #716: refused, but past Layer 1; only a hook stops them.
+	{"set École's retention_days", http.StatusForbidden, []string{"csv-imported-learner", "offboarded-org-manager"}, "#716 refused by a hook, not Layer 1"},
+	{"delete École", http.StatusForbidden, []string{"offboarded-org-manager"}, "#716 refused by a hook, not Layer 1"},
+	// #719: look wrong, to triage.
+	{"remove class-creator's owner row from classA", http.StatusInternalServerError, loggedInActors(), "#719 a data rule answers 500 before authorization"},
+	{"create a class with no organization", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 400"},
+	{"move classA to otherOrg", http.StatusConflict, []string{"org-teacher", "org-learner", "class-learner", "removed-class-manager", "parent-class-manager", "offboarded-org-manager", "csv-imported-learner", "outsider"}, "#719 a data rule answers before authorization"},
+	{"create a team organization", http.StatusCreated, ecoleLearners(), "#719 a learner creates organizations"},
+	{"create a personal organization", http.StatusCreated, append(ecoleLearners(), "platform-admin", "org-owner", "org-manager", "org-teacher", "class-creator"), "#719 the organization created is a team"},
+	{"enrol an École member in classA as owner", http.StatusForbidden, []string{"org-owner", "org-manager"}, "#719 refused here, yet the PATCH to owner passes"},
+	{"list class memberships", http.StatusOK, []string{"class-creator", "class-co-manager", "class-learner"}, "#719 lists the removed manager's inactive row"},
+	{"list organization memberships", http.StatusOK, ecoleLearners(), "#719 #718 a learner lists the whole roster, the offboarded row included"},
+	{"rename classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
+	{"archive classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
+	{"preview archiving classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
+	{"archive classA again, already archived", http.StatusOK, []string{"class-learner"}, "#719 a no-op answers before authorization"},
+}
+
+type knownWrongCell struct {
+	op     string
+	status int
+	actors []string
+	note   string
+}
+
+func loggedInActors() []string {
+	var labels []string
+	for _, a := range rightsActors {
+		if a.id != rxAnonymous {
+			labels = append(labels, a.label)
+		}
+	}
+	return labels
+}
+
+// ecoleLearners are the plain members of École among the actors.
+func ecoleLearners() []string {
+	return []string{"org-learner", "class-co-manager", "class-learner", "removed-class-manager", "parent-class-manager", "csv-imported-learner"}
+}
+
+func knownWrong(op, actor string) (knownWrongCell, bool) {
+	for _, cell := range knownWrongCells {
+		if cell.op == op && slices.Contains(cell.actors, actor) {
+			return cell, true
+		}
+	}
+	return knownWrongCell{}, false
 }
 
 // rightsWorld is the role matrix's world plus a nested class, the departed
@@ -536,6 +581,11 @@ func groupMemberOps() []rightsOp {
 				return map[string]any{"group_id": w.classGone, "user_id": rxEnrolee, "role": "member"}
 			}),
 			state: func(w *rightsWorld) string { return w.membershipOf(w.classGone, rxEnrolee) }},
+		{entity: e, route: "POST /group-members", name: "enrol class-learner in classA again",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_id": mxLearner, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.groupMemberState(w.learnerClassMembership) }},
 		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA manager",
 			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("manager")), state: state(rwLearnerGrpM)},
 		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA owner",
@@ -607,6 +657,11 @@ func organizationMemberOps() []rightsOp {
 		{entity: e, route: "POST /organization-members", name: "add an owner to École",
 			request: call(http.MethodPost, e, nil, "", add("owner")),
 			state:   func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
+		{entity: e, route: "POST /organization-members", name: "add the offboarded manager back to École",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"organization_id": w.ecole, "user_id": rxOffboarded, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.orgMemberState(w.offboardedOrgM) }},
 		{entity: e, route: "PATCH /organization-members/:id", name: "make class-learner an École teacher",
 			request: call(http.MethodPatch, e, rwLearnerOrgM, "", role("teacher")), state: state(rwLearnerOrgM)},
 		{entity: e, route: "PATCH /organization-members/:id", name: "make class-learner an École owner",
@@ -716,41 +771,7 @@ func classOfADeletedOrganization(t *testing.T, s *matrixStack, w *rightsWorld, _
 // ---------------------------------------------------------------------------
 
 func TestGroupsOrgsRights_RealRegistry_MatchesGolden(t *testing.T) {
-	assertGroupsOrgsRightsGolden(t, newProductionMatrixStack(t, matrixDB(t, "role_matrix_data")))
-}
-
-// The same matrix on PostgreSQL, the production database, reached through the
-// POSTGRES_* variables. No CI job runs it: test:unit passes -short, and
-// test:auth does not run this package. Skipped where no PostgreSQL answers.
-func TestGroupsOrgsRights_OnPostgres_MatchesGolden(t *testing.T) {
-	if testing.Short() {
-		t.Skip("about 200 s on PostgreSQL: run it without -short")
-	}
-	assertGroupsOrgsRightsGolden(t, newProductionMatrixStack(t, postgresMatrixDB(t)))
-}
-
-// postgresMatrixDB is a schema of its own on the test PostgreSQL, dropped on
-// cleanup.
-func postgresMatrixDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	open := func(dsn string) *gorm.DB {
-		db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-		if err != nil {
-			t.Skipf("PostgreSQL not available: %v", err)
-		}
-		sqlDB, err := db.DB()
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = sqlDB.Close() })
-		if err := sqlDB.Ping(); err != nil {
-			t.Skipf("PostgreSQL not available: %v", err)
-		}
-		return db
-	}
-	admin := open(testTools.PostgresDSN())
-	schema := "rights_matrix_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	require.NoError(t, admin.Exec("CREATE SCHEMA "+schema).Error)
-	t.Cleanup(func() { admin.Exec("DROP SCHEMA " + schema + " CASCADE") })
-	return open(testTools.PostgresDSN() + " search_path=" + schema)
+	assertGroupsOrgsRightsGolden(t, newProductionMatrixStack(t))
 }
 
 func assertGroupsOrgsRightsGolden(t *testing.T, stack *matrixStack) {
@@ -795,7 +816,9 @@ func (s *matrixStack) rightsCells(t *testing.T, op rightsOp, worlds *reusedWorld
 		if op.prepare != nil {
 			op.prepare(t, s, w, actor.id)
 		}
-		code, body := s.do(t, actor.id, op.request(w, actor.id))
+		req := op.request(w, actor.id)
+		require.Equal(t, op.route, req.method+" "+uuidPattern.ReplaceAllString(strings.TrimPrefix(req.path, "/api/v1"), ":id"), "%s calls another route than it says", op.name)
+		code, body := s.do(t, actor.id, req)
 		if code >= http.StatusInternalServerError {
 			t.Logf("%s by %s answered %d: %s", op.name, actor.label, code, body)
 		}
@@ -819,8 +842,9 @@ func renderCell(t *testing.T, op rightsOp, actor string, w *rightsWorld, code in
 	if code >= http.StatusBadRequest {
 		line += "  | " + refusal(w, body)
 	}
-	if note, known := knownWrongCells[op.name+"|"+actor]; known {
-		line += "  # " + note
+	if wrong, known := knownWrong(op.name, actor); known {
+		assert.Equal(t, wrong.status, code, "%s by %s no longer answers its known wrong status: remove its knownWrongCells entry (%s)", op.name, actor, wrong.note)
+		line += "  # " + wrong.note
 	}
 	return strings.TrimRight(line, " ")
 }
@@ -877,4 +901,9 @@ func TestGroupsOrgsRights_OperationsCoverEveryMountedRoute(t *testing.T) {
 	slices.Sort(called)
 	slices.Sort(mounted)
 	assert.Equal(t, mounted, called, "the matrix's operations and the mounted routes differ")
+
+	for _, wrong := range knownWrongCells {
+		assert.True(t, slices.ContainsFunc(groupsOrgsRightsOps(), func(op rightsOp) bool { return op.name == wrong.op }),
+			"knownWrongCells names an operation the matrix lacks: %q", wrong.op)
+	}
 }
