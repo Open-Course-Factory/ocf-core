@@ -8,5 +8,6 @@ import "github.com/gin-gonic/gin"
 // way around another. A roster also shows it to the class's managers
 // (groupRegistration.rosterEmailRedactor).
 func CanSeeContactDetails(c *gin.Context, userID string) bool {
-	return userID == c.GetString("userId") || IsAdmin(c.GetStringSlice("userRoles"))
+	callerID := c.GetString("userId")
+	return (callerID != "" && userID == callerID) || IsAdmin(c.GetStringSlice("userRoles"))
 }
