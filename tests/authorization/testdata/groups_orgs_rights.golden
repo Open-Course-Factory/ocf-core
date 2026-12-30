@@ -1061,80 +1061,80 @@ anonymous               401  not created  | missing Authorization header
 platform-admin          204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
 org-owner               204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
 org-manager             204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: set École's retention_days (PATCH /organizations/:id)
 platform-admin          204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
 org-owner               204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
 org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to change the retention period of this organization
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: set École's max_members (platform field) (PATCH /organizations/:id)
 platform-admin          204  display_name="ecole" retention_days=default max_members=9999 require_server_runs=false
 org-owner               204  display_name="ecole" retention_days=default max_members=100 require_server_runs=false
 org-manager             204  display_name="ecole" retention_days=default max_members=100 require_server_runs=false
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: make École's learners run on the servers (PATCH /organizations/:id)
 platform-admin          204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true
 org-owner               204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true
 org-manager             204  display_name="ecole" retention_days=default max_members=100 require_server_runs=true
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: delete École (DELETE /organizations/:id)
 platform-admin          204  gone
 org-owner               204  gone
-org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to delete this organization
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: delete my personal organization (DELETE /organizations/:id)
@@ -1173,48 +1173,48 @@ anonymous               401  | missing Authorization header
 platform-admin          204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
 org-owner               204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
 org-manager             204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: set École's retention_days, once org-owner's membership row is deactivated (PATCH /organizations/:id)
 platform-admin          204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
 org-owner               204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
 org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to change the retention period of this organization
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: manager or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: delete École, once org-owner's membership row is deactivated (DELETE /organizations/:id)
 platform-admin          204  gone
 org-owner               204  gone
-org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to delete this organization
-org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
-outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: permission denied on this Organization, allowed: owner or above in the row's organization or the owner recorded on the row's organization
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## OrganizationMember: list organization memberships (GET /organization-members)

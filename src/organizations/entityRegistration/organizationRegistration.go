@@ -2,14 +2,14 @@ package entityRegistration
 
 import (
 	"encoding/json"
-	"net/http"
 
-	authModels "soli/formations/src/auth/models"
+	access "soli/formations/src/auth/access"
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/organizations/dto"
+	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/organizations/models"
 	"soli/formations/src/organizations/services"
 )
@@ -200,20 +200,20 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-				},
+			Access: &access.EntityAccess{
+				Read:   models.OrganizationReaders,
+				Create: organizationHooks.OrganizationCreators,
+				Update: models.OrganizationManagers,
+				Delete: models.OrganizationOwners,
 			},
+			// Read by /users/me/permissions only: reads follow OrganizationReaders.
 			MembershipConfig: &entityManagementInterfaces.MembershipConfig{
-				MemberTable:      "organization_members",
-				EntityIDColumn:   "organization_id",
-				UserIDColumn:     "user_id",
-				RoleColumn:       "role",
-				IsActiveColumn:   "is_active",
-				OrgAccessEnabled: false,
-				FeatureProvider:  services.NewOrganizationFeatureProvider(sqldb.DB),
+				MemberTable:     "organization_members",
+				EntityIDColumn:  "organization_id",
+				UserIDColumn:    "user_id",
+				RoleColumn:      "role",
+				IsActiveColumn:  "is_active",
+				FeatureProvider: services.NewOrganizationFeatureProvider(sqldb.DB),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "organizations",

@@ -22,8 +22,8 @@ import (
 )
 
 // adminOnlyOrganizationFields are the columns of an organization the platform
-// sets, not its owner or managers, who may PATCH the rest of it (managers hold
-// a Casbin PATCH grant on their organization):
+// sets, not its owner or managers, who may PATCH the rest of it
+// (models.OrganizationManagers):
 //   - subscription_plan_id: a paid plan injected into the body skips payment;
 //   - max_groups, max_members: the capacity the organization is sold;
 //   - allowed_backends, default_backend: which servers it may run on, set from
@@ -162,78 +162,6 @@ func (h *OrganizationOwnerSetupHook) Execute(ctx *hooks.HookContext) error {
 	}
 
 	return nil
-}
-
-// OrganizationDeleteAuthorizationHook keeps deleting an organization to its
-// owners and platform administrators. Managers hold a Casbin DELETE grant on
-// their organization (GrantManagerPermissions grants GET|PATCH|DELETE for
-// editing), so without this hook any manager could delete it, classes and all.
-type OrganizationDeleteAuthorizationHook struct {
-	organizationService services.OrganizationService
-	hooks.BaseHook
-}
-
-func NewOrganizationDeleteAuthorizationHook(db *gorm.DB) hooks.Hook {
-	return &OrganizationDeleteAuthorizationHook{
-		organizationService: services.NewOrganizationService(db),
-		// Before OrganizationCleanupHook (10): nothing is torn down for a
-		// caller who may not delete.
-		BaseHook: hooks.BaseHook{
-			Name:       "organization_delete_authorization",
-			EntityName: "Organization",
-			HookTypes:  []hooks.HookType{hooks.BeforeDelete},
-			Enabled:    true,
-			Priority:   5,
-		},
-	}
-}
-
-func (h *OrganizationDeleteAuthorizationHook) Execute(ctx *hooks.HookContext) error {
-	// No authenticated caller: an internal deletion, nobody to authorize.
-	if ctx.UserID == "" || ctx.IsAdmin() {
-		return nil
-	}
-	org, ok := ctx.NewEntity.(*models.Organization)
-	if !ok {
-		return fmt.Errorf("expected Organization, got %T", ctx.NewEntity)
-	}
-	if org.OwnerUserID == ctx.UserID {
-		return nil
-	}
-	role, err := h.organizationService.GetUserOrganizationRole(org.ID, ctx.UserID)
-	if err == nil && role == models.OrgRoleOwner {
-		return nil
-	}
-	return utils.PermissionDeniedError("delete", "organization")
-}
-
-// OrganizationUpdateAuthorizationHook keeps PATCH /organizations/:id to the
-// owner, an active manager and platform administrators, whatever Casbin grants
-// (the CSV import used to grant members PATCH, #716).
-type OrganizationUpdateAuthorizationHook struct {
-	organizationService services.OrganizationService
-	hooks.BaseHook
-}
-
-func NewOrganizationUpdateAuthorizationHook(db *gorm.DB) hooks.Hook {
-	return &OrganizationUpdateAuthorizationHook{
-		organizationService: services.NewOrganizationService(db),
-		BaseHook: hooks.BaseHook{
-			Name:       "organization_update_authorization",
-			EntityName: "Organization",
-			HookTypes:  []hooks.HookType{hooks.BeforeUpdate},
-			Enabled:    true,
-			Priority:   1, // Refuse before any other hook reshapes the patch
-		},
-	}
-}
-
-func (h *OrganizationUpdateAuthorizationHook) Execute(ctx *hooks.HookContext) error {
-	org, ok := ctx.OldEntity.(*models.Organization)
-	if !ok {
-		return fmt.Errorf("expected *models.Organization as OldEntity, got %T", ctx.OldEntity)
-	}
-	return authorizeMemberWrite(ctx, h.organizationService, org.ID, "update")
 }
 
 // OrganizationCleanupHook revokes permissions when an organization is deleted

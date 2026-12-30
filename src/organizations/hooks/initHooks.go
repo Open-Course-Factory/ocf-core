@@ -20,14 +20,6 @@ type Accounts interface {
 func InitOrganizationHooks(db *gorm.DB, accounts Accounts) {
 	log.Println("🔗 Initializing organization hooks...")
 
-	// Hook that strips subscription_plan_id from non-admin create/update payloads
-	creationEntitlementHook := NewOrganizationCreationEntitlementHook(db)
-	if err := hooks.GlobalHookRegistry.RegisterHook(creationEntitlementHook); err != nil {
-		log.Printf("❌ Failed to register organization creation entitlement hook: %v", err)
-	} else {
-		log.Println("✅ Organization creation entitlement hook registered")
-	}
-
 	adminOnlyFieldsHook := NewOrganizationAdminOnlyFieldsHook()
 	if err := hooks.GlobalHookRegistry.RegisterHook(adminOnlyFieldsHook); err != nil {
 		log.Printf("❌ Failed to register organization admin-only fields hook: %v", err)
@@ -42,26 +34,12 @@ func InitOrganizationHooks(db *gorm.DB, accounts Accounts) {
 		log.Println("✅ Organization retention authorization hook registered")
 	}
 
-	updateAuthHook := NewOrganizationUpdateAuthorizationHook(db)
-	if err := hooks.GlobalHookRegistry.RegisterHook(updateAuthHook); err != nil {
-		log.Printf("❌ Failed to register organization update authorization hook: %v", err)
-	} else {
-		log.Println("✅ Organization update authorization hook registered")
-	}
-
 	// Hook for setting up organization owner and creating owner member
 	ownerSetupHook := NewOrganizationOwnerSetupHook(db)
 	if err := hooks.GlobalHookRegistry.RegisterHook(ownerSetupHook); err != nil {
 		log.Printf("❌ Failed to register organization owner setup hook: %v", err)
 	} else {
 		log.Println("✅ Organization owner setup hook registered")
-	}
-
-	deleteAuthHook := NewOrganizationDeleteAuthorizationHook(db)
-	if err := hooks.GlobalHookRegistry.RegisterHook(deleteAuthHook); err != nil {
-		log.Printf("❌ Failed to register organization delete authorization hook: %v", err)
-	} else {
-		log.Println("✅ Organization delete authorization hook registered")
 	}
 
 	// Hook for cleaning up permissions when an organization is deleted

@@ -677,31 +677,33 @@ casbin admin /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
-casbin member /api/v1/organizations (GET|POST)
-casbin member /api/v1/organizations/:id (GET|POST)
-casbin premium_student /api/v1/organizations (GET|POST)
-casbin premium_student /api/v1/organizations/:id (GET|POST)
-casbin student /api/v1/organizations (GET|POST)
-casbin student /api/v1/organizations/:id (GET|POST)
-casbin supervisor /api/v1/organizations (GET|POST)
-casbin supervisor /api/v1/organizations/:id (GET|POST)
-casbin teacher /api/v1/organizations (GET|POST)
-casbin teacher /api/v1/organizations/:id (GET|POST)
-casbin trainer /api/v1/organizations (GET|POST)
-casbin trainer /api/v1/organizations/:id (GET|POST)
-casbin user /api/v1/organizations (GET|POST)
-casbin user /api/v1/organizations/:id (GET|POST)
+casbin member /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin member /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin student /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin student /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin user /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin user /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
 hook after_create organization_owner_setup
+hook before_archive OrganizationRuleHook
+hook before_create OrganizationRuleHook
 hook before_create organization_admin_only_fields
-hook before_create organization_creation_entitlement
 hook before_create organization_owner_setup
+hook before_delete OrganizationRuleHook
 hook before_delete organization_cleanup
-hook before_delete organization_delete_authorization
+hook before_unarchive OrganizationRuleHook
+hook before_update OrganizationRuleHook
 hook before_update organization_admin_only_fields
 hook before_update organization_retention_authorization
-hook before_update organization_update_authorization
-page create={"type":"public"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
-read-scope membership
+page create={"type":"self_scoped","description":"a member whose own plan includes classes"} read={"type":"org_role","field":"ID","min_role":"member","description":"member or above in the row's organization"} update={"type":"org_role","field":"ID","min_role":"manager","description":"manager or above in the row's organization or the owner recorded on the row's organization"} delete={"type":"org_role","field":"ID","min_role":"owner","description":"owner or above in the row's organization or the owner recorded on the row's organization"}
+read-scope rule:{"type":"org_role","field":"ID","min_role":"member","description":"member or above in the row's organization"}
 redactor none
 route DELETE /organizations/:id login
 route GET /organizations login
@@ -709,15 +711,15 @@ route GET /organizations/:id login
 route PATCH /organizations/:id login
 route POST /organizations login
 swagger DELETE /organizations/{id} bearer
-swagger DELETE /organizations/{id} tags=[] params=[path:id] responses=[204 401 403 404] summary="Delete an organization" description="Delete an organization (owner only, cannot delete personal organizations)"
+swagger DELETE /organizations/{id} tags=[organizations] params=[path:id] responses=[204 401 403 404] summary="Delete an organization" description="Delete an organization (owner only, cannot delete personal organizations)"
 swagger GET /organizations bearer
-swagger GET /organizations tags=[] params=[] responses=[200 401 403] summary="List all organizations" description="Retrieve all organizations (system admin only) or organizations the user is a member of"
+swagger GET /organizations tags=[organizations] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List all organizations" description="Retrieve all organizations (system admin only) or organizations the user is a member of"
 swagger GET /organizations/{id} bearer
-swagger GET /organizations/{id} tags=[] params=[path:id] responses=[200 401 403 404] summary="Get organization details" description="Retrieve a specific organization by ID"
+swagger GET /organizations/{id} tags=[organizations] params=[path:id query:include] responses=[200 401 404] summary="Get organization details" description="Retrieve a specific organization by ID"
 swagger PATCH /organizations/{id} bearer
-swagger PATCH /organizations/{id} tags=[] params=[path:id] responses=[204 400 401 403 404] summary="Update an organization" description="Update organization details (owner or manager only)"
+swagger PATCH /organizations/{id} tags=[organizations] params=[path:id] responses=[204 400 401 403 404] summary="Update an organization" description="Update organization details (owner or manager only)"
 swagger POST /organizations bearer
-swagger POST /organizations tags=[] params=[] responses=[201 400 401 403] summary="Create a new organization" description="Create a new organization. The creator becomes the organization owner."
+swagger POST /organizations tags=[organizations] params=[] responses=[201 400 401 403] summary="Create a new organization" description="Create a new organization. The creator becomes the organization owner."
 == OrganizationMember
 casbin admin /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)

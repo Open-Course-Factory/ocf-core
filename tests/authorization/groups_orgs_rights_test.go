@@ -18,8 +18,9 @@ package authorization_tests
 // earlier cell has written to (reusedWorld).
 //
 // Not reachable over HTTP, so not in the matrix: a write with an empty user id
-// (orgMemberEmptyActor_test.go, the "SkipsUnauthenticatedWrites" cases of
-// groupPlacementValidation_test.go and organizationCreationEntitlement_test.go),
+// (orgMemberEmptyActor_test.go, the "SkipsUnauthenticatedWrites" case of
+// groupPlacementValidation_test.go, the "RefusesAWriteWithNoCaller" case of
+// organizationCreationEntitlement_test.go),
 // since every generic write needs a login; the anonymous actor covers the
 // HTTP side. Left to their own tests: data rules that refuse every caller
 // alike (nesting depth, a full organization, an organization member's unknown

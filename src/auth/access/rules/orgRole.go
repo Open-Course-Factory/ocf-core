@@ -81,7 +81,7 @@ func (organizationOwnedBy) AdmitsAnonymous() bool { return false }
 
 func (o organizationOwnedBy) Describe() access.AccessRule {
 	return access.AccessRule{Type: access.OrgRole, Field: o.field, MinRole: access.RoleOwner,
-		Description: "the owner of the row's organization"}
+		Description: "the owner recorded on the row's organization"}
 }
 
 func (o organizationOwnedBy) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {

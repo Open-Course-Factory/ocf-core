@@ -3,24 +3,25 @@ package organizationHooks
 import (
 	"fmt"
 
+	access "soli/formations/src/auth/access"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/organizations/models"
-	"soli/formations/src/organizations/services"
 	"soli/formations/src/utils"
 
 	"gorm.io/gorm"
 )
 
-// OrganizationRetentionAuthorizationHook makes retention_days owner-only on
-// PATCH /organizations/:id. Managers may edit the organization (Layer 1 grants
-// them PATCH), but how long a departed student's data is kept is the data
-// controller's decision, and the UI hiding the field is not a rule.
+// OrganizationRetentionAuthorizationHook makes retention_days and
+// report_archive_years owners' only (models.OrganizationOwners) on PATCH
+// /organizations/:id. Managers may edit the organization, but how long a
+// departed student's data is kept is the data controller's decision, and the UI
+// hiding the field is not a rule.
 type OrganizationRetentionAuthorizationHook struct {
-	organizationService services.OrganizationService
+	db *gorm.DB
 }
 
 func NewOrganizationRetentionAuthorizationHook(db *gorm.DB) hooks.Hook {
-	return &OrganizationRetentionAuthorizationHook{organizationService: services.NewOrganizationService(db)}
+	return &OrganizationRetentionAuthorizationHook{db: db}
 }
 
 func (h *OrganizationRetentionAuthorizationHook) GetName() string {
@@ -47,14 +48,11 @@ func (h *OrganizationRetentionAuthorizationHook) Execute(ctx *hooks.HookContext)
 	if !ok {
 		return fmt.Errorf("expected *models.Organization as OldEntity, got %T", ctx.OldEntity)
 	}
-	if ctx.UserID == "" {
-		return utils.PermissionDeniedError("change the retention period of", "organization")
+	owner, err := access.AllowsIn(h.db, models.OrganizationOwners, access.Caller{UserID: ctx.UserID}, []any{org})
+	if err != nil {
+		return err
 	}
-	if org.IsOwner(ctx.UserID) {
-		return nil
-	}
-	role, err := h.organizationService.GetUserOrganizationRole(org.ID, ctx.UserID)
-	if err != nil || role != models.OrgRoleOwner {
+	if !owner[0] {
 		return utils.PermissionDeniedError("change the retention period of", "organization")
 	}
 	return nil
