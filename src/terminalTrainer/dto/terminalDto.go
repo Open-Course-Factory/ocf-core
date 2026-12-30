@@ -722,6 +722,8 @@ type OrgTerminalUsageResponse struct {
 	OccupyingSlots  int                    `json:"occupying_slots"`
 	PlanName        string                 `json:"plan_name"`
 	IsFallback      bool                   `json:"is_fallback"`
+	PlanSource      string                 `json:"plan_source"`      // the viewer's plan source, as plan_source of my-usage
+	PlanSourceName  string                 `json:"plan_source_name"` // the team org it was resolved in, "" otherwise
 	Users           []OrgTerminalUsageUser `json:"users"`
 	Quota           *SessionQuotaInfo      `json:"quota,omitempty"`
 	RemainingBySize []SizeRemainingDTO     `json:"remaining_by_size,omitempty"`

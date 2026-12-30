@@ -88,7 +88,7 @@ type TerminalTrainerService interface {
 
 	// Organization session management
 	GetOrganizationTerminalSessions(orgID uuid.UUID) (*[]models.Terminal, error)
-	GetOrgTerminalUsage(orgID uuid.UUID) (*dto.OrgTerminalUsageResponse, error)
+	GetOrgTerminalUsage(orgID uuid.UUID, viewerID string) (*dto.OrgTerminalUsageResponse, error)
 
 	// User-facing usage snapshot — powers the dashboard "Utilisation Actuelle"
 	// panel. When orgID is non-nil, the response reflects the org's effective
@@ -618,31 +618,34 @@ func (tts *terminalTrainerService) perUserOrgOccupancy(orgID uuid.UUID) (map[str
 }
 
 // GetOrgTerminalUsage returns aggregated terminal usage for an organization:
-// the org's effective plan limits, and a per-user breakdown. Every number
-// derives from the enforced budget SSOT (quotaService.GetBudgetUsage and the
-// OccupiesSlotScope member-join) so the dashboard cannot disagree with the
+// the plan that applies to the viewer there, and a per-user breakdown. Every
+// number derives from the enforced budget SSOT (quotaService.GetBudgetUsage and
+// the OccupiesSlotScope member-join) so the dashboard cannot disagree with the
 // quota gate.
-func (tts *terminalTrainerService) GetOrgTerminalUsage(orgID uuid.UUID) (*dto.OrgTerminalUsageResponse, error) {
-	// Resolve the org's effective plan via EffectivePlanService (owner's plan in the org context).
-	effectivePlanSvc := paymentServices.NewEffectivePlanService(tts.db)
-
-	// Load the org to find owner
-	var org orgModels.Organization
-	if err := tts.db.First(&org, "id = ?", orgID).Error; err != nil {
+//
+// The plan is the viewer's: an organization with a subscription answers with
+// it (or the viewer's role plan), one without answers per member, and the
+// owner's own plan is his, not the organization's.
+func (tts *terminalTrainerService) GetOrgTerminalUsage(orgID uuid.UUID, viewerID string) (*dto.OrgTerminalUsageResponse, error) {
+	if err := tts.db.First(&orgModels.Organization{}, "id = ?", orgID).Error; err != nil {
 		return nil, fmt.Errorf("organization not found: %w", err)
 	}
 
-	orgIDPtr := orgID
-	planResult, err := effectivePlanSvc.GetUserEffectivePlan(org.OwnerUserID, &orgIDPtr)
-
+	// The controller admits only the organization's managers and owners, a
+	// platform administrator among them only as a member: the viewer's own
+	// resolution always applies, with no fallback to another plan.
+	planResult, _ := paymentServices.NewEffectivePlanService(tts.db).GetUserEffectivePlan(viewerID, &orgID)
 	planName := "unknown"
 	isFallback := false
+	planSource, planSourceName := "", ""
 	var resolvedPlan *paymentModels.SubscriptionPlan
-	if err == nil && planResult != nil && planResult.Plan != nil {
+	if planResult != nil && planResult.Plan != nil {
 		planName = planResult.Plan.Name
 		isFallback = planResult.IsFallback
+		planSource, planSourceName = string(planResult.Source), planResult.OrganizationName
 		resolvedPlan = planResult.Plan
 	}
+	orgIDPtr := orgID
 
 	// Per-user breakdown through the canonical member-join (excludes
 	// non-members even if their terminals are org-tagged).
@@ -730,6 +733,8 @@ func (tts *terminalTrainerService) GetOrgTerminalUsage(orgID uuid.UUID) (*dto.Or
 		OccupyingSlots:  int(occupyingSlots),
 		PlanName:        planName,
 		IsFallback:      isFallback,
+		PlanSource:      planSource,
+		PlanSourceName:  planSourceName,
 		Users:           users,
 	}
 

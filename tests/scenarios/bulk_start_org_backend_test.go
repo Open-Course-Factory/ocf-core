@@ -142,7 +142,7 @@ func (m *capturingTTService) DeleteAllUserCommandHistory(string) (int64, error) 
 func (m *capturingTTService) GetOrganizationTerminalSessions(uuid.UUID) (*[]ttModels.Terminal, error) {
 	return nil, nil
 }
-func (m *capturingTTService) GetOrgTerminalUsage(uuid.UUID) (*ttDto.OrgTerminalUsageResponse, error) {
+func (m *capturingTTService) GetOrgTerminalUsage(uuid.UUID, string) (*ttDto.OrgTerminalUsageResponse, error) {
 	return nil, nil
 }
 func (m *capturingTTService) GetUserTerminalUsage(string, *uuid.UUID) (*ttDto.MyTerminalUsageResponse, error) {

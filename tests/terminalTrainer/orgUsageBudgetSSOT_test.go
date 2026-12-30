@@ -126,7 +126,7 @@ func TestGetOrgTerminalUsage_TotalsMatchEnforcedBudget(t *testing.T) {
 
 	// Dashboard under test.
 	svc := terminalServices.NewTerminalTrainerService(db)
-	resp, err := svc.GetOrgTerminalUsage(org.ID)
+	resp, err := svc.GetOrgTerminalUsage(org.ID, "owner1")
 	require.NoError(t, err)
 	require.NotNil(t, resp.Quota, "budget plan must emit a Quota envelope")
 
@@ -203,7 +203,7 @@ func TestGetOrgTerminalUsage_StoppedSessionFreesBudgetConsistently(t *testing.T)
 	require.Zero(t, slots)
 
 	svc := terminalServices.NewTerminalTrainerService(db)
-	resp, err := svc.GetOrgTerminalUsage(org.ID)
+	resp, err := svc.GetOrgTerminalUsage(org.ID, "owner1")
 	require.NoError(t, err)
 	require.NotNil(t, resp.Quota)
 

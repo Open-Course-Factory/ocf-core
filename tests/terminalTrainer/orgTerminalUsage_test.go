@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	orgModels "soli/formations/src/organizations/models"
 	paymentModels "soli/formations/src/payment/models"
@@ -775,4 +776,65 @@ func TestGetOrgTerminalUsage_DisplayNameFallbackChain(t *testing.T) {
 		"when Casdoor lookup fails, user_id must be used as final fallback")
 	assert.Equal(t, "", missing["email"],
 		"failed lookup must leave email empty (not invent a value)")
+}
+
+// getOrgUsageAs calls GET /organizations/:id/terminal-usage as viewerID.
+func getOrgUsageAs(t *testing.T, ctrl terminalController.TerminalController, orgID uuid.UUID, viewerID string) map[string]any {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("userId", viewerID)
+		c.Set("userRoles", []string{"member"})
+		c.Next()
+	})
+	router.GET("/organizations/:id/terminal-usage", ctrl.GetOrgTerminalUsage)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/organizations/"+orgID.String()+"/terminal-usage", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	return resp
+}
+
+// seedOrgWithoutPlanOwnedByAFormateur creates a team organization with no
+// subscription, whose owner holds Formateur, a manager with no plan, and the
+// free plan.
+func seedOrgWithoutPlanOwnedByAFormateur(t *testing.T, db *gorm.DB) *orgModels.Organization {
+	t.Helper()
+	formateur := &paymentModels.SubscriptionPlan{Name: "Formateur", Priority: 40, MaxCPU: 4000, MaxMemoryMB: 4096,
+		IsActive: true, GroupManagementEnabled: true}
+	require.NoError(t, db.Create(formateur).Error)
+	require.NoError(t, db.Create(&paymentModels.SubscriptionPlan{Name: "Free", IsDefaultFree: true, IsActive: true,
+		MaxCPU: 500, MaxMemoryMB: 256}).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: "owner-formateur", SubscriptionPlanID: formateur.ID,
+		Status: "active", SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
+	org := createTestOrgForHistory(t, db, "owner-formateur")
+	createTestOrgMember(t, db, org.ID, "owner-formateur", orgModels.OrgRoleOwner)
+	createTestOrgMember(t, db, org.ID, "manager-no-plan", orgModels.OrgRoleManager)
+	return org
+}
+
+// In an organization without a plan of its own, the panel shows a manager the
+// plan that applies to him, with its source, never the owner's plan as if it
+// were the organization's.
+func TestGetOrgTerminalUsage_OrgWithoutPlan_ShowsTheManagerHisOwnPlan(t *testing.T) {
+	db := setupTestDBWithOrgs(t)
+	org := seedOrgWithoutPlanOwnedByAFormateur(t, db)
+
+	manager := getOrgUsageAs(t, terminalController.NewTerminalController(db), org.ID, "manager-no-plan")
+
+	assert.Equal(t, "Free", manager["plan_name"], "the owner's Formateur is his, not the organization's")
+	assert.Equal(t, "free", manager["plan_source"])
+	assert.Equal(t, org.Name, manager["plan_source_name"])
+}
+
+func TestGetOrgTerminalUsage_OrgWithoutPlan_ShowsTheOwnerHisOwnPlan(t *testing.T) {
+	db := setupTestDBWithOrgs(t)
+	org := seedOrgWithoutPlanOwnedByAFormateur(t, db)
+
+	owner := getOrgUsageAs(t, terminalController.NewTerminalController(db), org.ID, "owner-formateur")
+
+	assert.Equal(t, "Formateur", owner["plan_name"])
+	assert.Equal(t, "own_plan", owner["plan_source"])
 }

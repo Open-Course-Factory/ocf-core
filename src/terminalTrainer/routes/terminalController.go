@@ -1562,7 +1562,7 @@ func (tc *terminalController) GetOrgTerminalUsage(ctx *gin.Context) {
 		return
 	}
 
-	usage, err := tc.service.GetOrgTerminalUsage(orgID)
+	usage, err := tc.service.GetOrgTerminalUsage(orgID, userID)
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to get organization terminal usage")
 		return

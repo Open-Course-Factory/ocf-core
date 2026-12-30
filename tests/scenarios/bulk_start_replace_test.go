@@ -149,7 +149,7 @@ func (m *mockTTService) DeleteAllUserCommandHistory(string) (int64, error) { ret
 func (m *mockTTService) GetOrganizationTerminalSessions(uuid.UUID) (*[]ttModels.Terminal, error) {
 	return nil, nil
 }
-func (m *mockTTService) GetOrgTerminalUsage(uuid.UUID) (*ttDto.OrgTerminalUsageResponse, error) {
+func (m *mockTTService) GetOrgTerminalUsage(uuid.UUID, string) (*ttDto.OrgTerminalUsageResponse, error) {
 	return nil, nil
 }
 func (m *mockTTService) GetUserTerminalUsage(string, *uuid.UUID) (*ttDto.MyTerminalUsageResponse, error) {

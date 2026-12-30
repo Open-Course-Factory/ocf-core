@@ -138,7 +138,7 @@ func (m *metricsAwareMockService) DeleteAllUserCommandHistory(apiKey string) (in
 func (m *metricsAwareMockService) GetOrganizationTerminalSessions(orgID uuid.UUID) (*[]models.Terminal, error) {
 	panic("not implemented")
 }
-func (m *metricsAwareMockService) GetOrgTerminalUsage(orgID uuid.UUID) (*dto.OrgTerminalUsageResponse, error) {
+func (m *metricsAwareMockService) GetOrgTerminalUsage(orgID uuid.UUID, _ string) (*dto.OrgTerminalUsageResponse, error) {
 	panic("not implemented")
 }
 func (m *metricsAwareMockService) GetUserTerminalUsage(userID string, orgID *uuid.UUID) (*dto.MyTerminalUsageResponse, error) {

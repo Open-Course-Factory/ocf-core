@@ -162,7 +162,7 @@ func (m *mockTerminalTrainerService) DeleteAllUserCommandHistory(apiKey string) 
 func (m *mockTerminalTrainerService) GetOrganizationTerminalSessions(orgID uuid.UUID) (*[]models.Terminal, error) {
 	panic("not implemented")
 }
-func (m *mockTerminalTrainerService) GetOrgTerminalUsage(orgID uuid.UUID) (*dto.OrgTerminalUsageResponse, error) {
+func (m *mockTerminalTrainerService) GetOrgTerminalUsage(orgID uuid.UUID, _ string) (*dto.OrgTerminalUsageResponse, error) {
 	panic("not implemented")
 }
 func (m *mockTerminalTrainerService) GetUserTerminalUsage(userID string, orgID *uuid.UUID) (*dto.MyTerminalUsageResponse, error) {
