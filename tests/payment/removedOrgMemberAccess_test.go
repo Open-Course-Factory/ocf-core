@@ -54,13 +54,17 @@ func TestGetUserOrganizationSubscriptions_RemovedMember_GetsNone(t *testing.T) {
 func TestGetAccessibleBatchByID_RemovedMember_Denied(t *testing.T) {
 	db := freshTestDB(t)
 	_, batch, _ := seedBulkLicenseTestData(t, db, "batch-purchaser", 3, 0)
-	org := seedSharedTeamOrg(t, db, "batch-purchaser", "batch-member", orgModels.OrgRoleMember)
+	org := seedSharedTeamOrg(t, db, "batch-purchaser", "batch-member", orgModels.OrgRoleManager)
+	svc := services.NewBulkLicenseService(db)
+	batches, err := svc.GetAccessibleBatches("batch-member")
+	require.NoError(t, err)
+	require.Len(t, *batches, 1, "control: a manager lists the batch the owner bought")
 	removeOrgMember(t, db, org.ID, "batch-member")
 
-	_, err := services.NewBulkLicenseService(db).GetAccessibleBatchByID(batch.ID, "batch-member")
-	assert.Error(t, err, "a removed member no longer reads the organization's batches")
+	_, err = svc.GetAccessibleBatchByID(batch.ID, "batch-member")
+	assert.Error(t, err, "a removed manager no longer reads the organization's batches")
 
-	batches, err := repositories.NewSubscriptionBatchRepository(db).GetAccessibleByUser("batch-member")
+	batches, err = svc.GetAccessibleBatches("batch-member")
 	require.NoError(t, err)
 	assert.Empty(t, *batches, "nor lists them")
 }

@@ -7,7 +7,6 @@ import (
 	access "soli/formations/src/auth/access"
 	groupModels "soli/formations/src/groups/models"
 	groupServices "soli/formations/src/groups/services"
-	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/payment/dto"
 	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/repositories"
@@ -80,9 +79,10 @@ func validateBulkPurchasablePlan(plan *models.SubscriptionPlan) error {
 // drifting apart is what let a trainer see a seat catalogue the purchase then
 // refused (#453).
 //
-// Resolved against the purchaser's OWN plan, not one they inherit: a batch is
-// owned by the buyer, not by an organization, and a teacher does not spend on the
-// strength of their school's subscription — the school's subscription is what
+// Resolved against the purchaser's OWN plan, not one they inherit: the buyer
+// pays for the batch, whichever organization it belongs to
+// (batchesOfOrganizations), and a teacher does not spend on the strength of
+// their school's subscription — the school's subscription is what
 // decides for the school (#461).
 //
 // The wording of each refusal stays here: the rule is shared, but "you cannot buy
@@ -303,14 +303,12 @@ func (s *BulkLicenseService) AssignLicense(batchID uuid.UUID, requestingUserID s
 		return nil, fmt.Errorf("batch not found: %w", err)
 	}
 
-	// Verify requester can manage this batch (purchaser or team-org manager+).
-	// Regular org members are intentionally denied.
-	canManage, err := s.canUserManageBatch(batch, requestingUserID)
+	canManage, err := CanManageBatchSeats(s.db, batch, requestingUserID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify access: %w", err)
 	}
 	if !canManage {
-		return nil, fmt.Errorf("access denied: only the purchaser or an organization manager can assign licenses from this batch")
+		return nil, fmt.Errorf("access denied: only the purchaser or a manager of the batch's organization can assign licenses from this batch")
 	}
 
 	// Validate that the target user exists in Casdoor
@@ -406,21 +404,19 @@ func (s *BulkLicenseService) RevokeLicense(licenseID uuid.UUID, requestingUserID
 		return fmt.Errorf("batch not found: %w", err)
 	}
 
-	// Verify requester can manage this batch (purchaser or team-org manager+).
-	// Regular org members are intentionally denied.
-	canManage, err := s.canUserManageBatch(batch, requestingUserID)
+	canManage, err := CanManageBatchSeats(s.db, batch, requestingUserID)
 	if err != nil {
 		return fmt.Errorf("failed to verify access: %w", err)
 	}
 	if !canManage {
-		return fmt.Errorf("access denied: only the purchaser or an organization manager can revoke licenses from this batch")
+		return fmt.Errorf("access denied: only the purchaser or a manager of the batch's organization can revoke licenses from this batch")
 	}
 
-	// CRITICAL: Terminate all active terminals for this user before revoking license
+	// Stop the learner's machines where the seat applied, before revoking it.
 	oldUserID := license.UserID
 	if oldUserID != "" {
-		utils.Info("🔌 Terminating all active terminals for user %s due to license revocation", oldUserID)
-		if err := TerminateUserTerminals(s.db, oldUserID, nil); err != nil {
+		utils.Info("🔌 Terminating the terminals user %s ran on this seat, due to license revocation", oldUserID)
+		if err := stopMachinesWhereTheSeatApplied(s.db, batch.ID, oldUserID); err != nil {
 			utils.Error("Failed to terminate terminals for user %s: %v", oldUserID, err)
 			// Don't fail license revocation if terminal termination fails
 		}
@@ -463,14 +459,9 @@ func (s *BulkLicenseService) UpdateBatchQuantity(batchID uuid.UUID, requestingUs
 		return fmt.Errorf("batch not found: %w", err)
 	}
 
-	// Verify requester can manage this batch (purchaser or team-org manager+).
-	// Regular org members are intentionally denied.
-	canManage, err := s.canUserManageBatch(batch, requestingUserID)
-	if err != nil {
-		return fmt.Errorf("failed to verify access: %w", err)
-	}
-	if !canManage {
-		return fmt.Errorf("access denied: only the purchaser or an organization manager can update this batch's quantity")
+	// The quantity is what the purchaser pays for: his alone.
+	if !IsBatchPurchaser(batch, requestingUserID) {
+		return fmt.Errorf("access denied: only the purchaser can update this batch's quantity")
 	}
 
 	if newQuantity < batch.AssignedQuantity {
@@ -588,27 +579,31 @@ func (s *BulkLicenseService) UpdateBatchQuantity(batchID uuid.UUID, requestingUs
 	return nil
 }
 
-// GetBatchesByPurchaser returns all batches purchased by a user
-func (s *BulkLicenseService) GetBatchesByPurchaser(purchaserUserID string) (*[]models.SubscriptionBatch, error) {
-	return s.batchRepository.GetByPurchaser(purchaserUserID)
-}
-
-// GetAccessibleBatches returns all batches accessible to a user through:
-// 1. Direct purchase (user is the purchaser)
-// 2. Organization membership (batches purchased by other members of their team organizations)
+// GetAccessibleBatches lists the batches whose seats the user runs
+// (CanManageBatchSeats): those he bought, and those of the organizations he
+// manages. A plain member lists none of his organization's batches: he could
+// act on none of them.
 func (s *BulkLicenseService) GetAccessibleBatches(userID string) (*[]models.SubscriptionBatch, error) {
-	return s.batchRepository.GetAccessibleByUser(userID)
+	managed := access.OrganizationsWhereRoleAtLeast(s.db, userID, access.RoleManager)
+	query := s.db.Preload("SubscriptionPlan").
+		Where("purchaser_user_id = ?", userID).
+		Or("id IN (?)", batchesOfOrganizations(s.db, managed))
+	var batches []models.SubscriptionBatch
+	if err := query.Order("created_at DESC").Find(&batches).Error; err != nil {
+		return nil, err
+	}
+	return &batches, nil
 }
 
-// GetAccessibleBatchByID returns a specific batch if the user can access it
-// (either as the purchaser or through shared team organization membership)
+// GetAccessibleBatchByID returns a specific batch if the user runs its seats
+// (CanManageBatchSeats).
 func (s *BulkLicenseService) GetAccessibleBatchByID(batchID uuid.UUID, userID string) (*models.SubscriptionBatch, error) {
 	batch, err := s.batchRepository.GetByID(batchID)
 	if err != nil {
 		return nil, fmt.Errorf("batch not found: %w", err)
 	}
 
-	canAccess, err := s.canUserReadBatch(batch, userID)
+	canAccess, err := CanManageBatchSeats(s.db, batch, userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify access: %w", err)
 	}
@@ -626,9 +621,7 @@ func (s *BulkLicenseService) GetBatchLicenses(batchID uuid.UUID, requestingUserI
 		return nil, fmt.Errorf("batch not found: %w", err)
 	}
 
-	// Verify requester can read this batch (purchaser or any active co-member
-	// of a shared team organization — lenient read).
-	canAccess, err := s.canUserReadBatch(batch, requestingUserID)
+	canAccess, err := CanManageBatchSeats(s.db, batch, requestingUserID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify access: %w", err)
 	}
@@ -640,35 +633,6 @@ func (s *BulkLicenseService) GetBatchLicenses(batchID uuid.UUID, requestingUserI
 	err = s.db.Preload("SubscriptionPlan").
 		Where("subscription_batch_id = ?", batchID).
 		Order("status DESC, user_id"). // Assigned first
-		Find(&licenses).Error
-
-	if err != nil {
-		return nil, err
-	}
-
-	return &licenses, nil
-}
-
-// GetAvailableLicenses returns unassigned licenses in a batch
-func (s *BulkLicenseService) GetAvailableLicenses(batchID uuid.UUID, requestingUserID string) (*[]models.UserSubscription, error) {
-	batch, err := s.batchRepository.GetByID(batchID)
-	if err != nil {
-		return nil, fmt.Errorf("batch not found: %w", err)
-	}
-
-	// Verify requester can read this batch (purchaser or any active co-member
-	// of a shared team organization — lenient read).
-	canAccess, err := s.canUserReadBatch(batch, requestingUserID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to verify access: %w", err)
-	}
-	if !canAccess {
-		return nil, fmt.Errorf("access denied: you can only view available licenses from your own batches or your organization's batches")
-	}
-
-	var licenses []models.UserSubscription
-	err = s.db.Preload("SubscriptionPlan").
-		Where("subscription_batch_id = ? AND status = ?", batchID, "unassigned").
 		Find(&licenses).Error
 
 	if err != nil {
@@ -740,14 +704,9 @@ func (s *BulkLicenseService) PermanentlyDeleteBatch(batchID uuid.UUID, requestin
 		return fmt.Errorf("batch not found: %w", err)
 	}
 
-	// Verify requester can manage this batch (purchaser or team-org manager+).
-	// Regular org members are intentionally denied.
-	canManage, err := s.canUserManageBatch(batch, requestingUserID)
-	if err != nil {
-		return fmt.Errorf("failed to verify access: %w", err)
-	}
-	if !canManage {
-		return fmt.Errorf("access denied: only the purchaser or an organization manager can permanently delete this batch")
+	// Deleting the batch ends what the purchaser pays for: his alone.
+	if !IsBatchPurchaser(batch, requestingUserID) {
+		return fmt.Errorf("access denied: only the purchaser can permanently delete this batch")
 	}
 
 	utils.Info("🗑️ Permanently deleting batch %s with %d licenses", batchID, batch.TotalQuantity)
@@ -820,77 +779,6 @@ func (s *BulkLicenseService) getUserFromCasdoor(userID string) (user *casdoorsdk
 
 	user, err = casdoorsdk.GetUserByUserId(userID)
 	return
-}
-
-// canUserReadBatch checks if a user can READ a batch through:
-//  1. Direct purchase (user is the purchaser)
-//  2. Organization membership (any active member of a team organization that
-//     the purchaser also belongs to — including regular members).
-//
-// This is the lenient check used for read-only endpoints. Destructive
-// operations must use canUserManageBatch instead.
-func (s *BulkLicenseService) canUserReadBatch(batch *models.SubscriptionBatch, userID string) (bool, error) {
-	// Check if user is the direct purchaser
-	if batch.PurchaserUserID == userID {
-		return true, nil
-	}
-
-	// Check if user and purchaser share a team organization
-	var count int64
-	err := s.db.Table("organization_members om1").
-		Joins("JOIN organizations org ON om1.organization_id = org.id AND org.organization_type = 'team'").
-		Joins("JOIN organization_members om2 ON org.id = om2.organization_id").
-		Where("om1.user_id = ? AND om2.user_id = ? AND om1.is_active = true AND om2.is_active = true AND om1.deleted_at IS NULL AND om2.deleted_at IS NULL",
-			batch.PurchaserUserID, userID).
-		Count(&count).Error
-
-	if err != nil {
-		return false, fmt.Errorf("failed to check organization membership: %w", err)
-	}
-
-	return count > 0, nil
-}
-
-// canUserManageBatch checks if a user can perform DESTRUCTIVE operations on a
-// batch (assign, revoke, update quantity, permanent delete).
-//
-// Authorization is granted when:
-//  1. User is the direct purchaser, OR
-//  2. User is an active member of a team organization that the purchaser also
-//     belongs to AND the requesting user's role in that shared team org is
-//     manager or owner (>= manager per the role hierarchy).
-//
-// Regular org "members" are intentionally denied even if they would pass the
-// lenient read check.
-func (s *BulkLicenseService) canUserManageBatch(batch *models.SubscriptionBatch, userID string) (bool, error) {
-	// Purchaser always has full control
-	if batch.PurchaserUserID == userID {
-		return true, nil
-	}
-
-	// Look up the requesting user's role in every team org also shared with
-	// the purchaser. We only need to find ONE shared org where the user is
-	// manager+ to authorize the operation.
-	var roles []orgModels.OrganizationMemberRole
-	err := s.db.Table("organization_members om1").
-		Select("om2.role").
-		Joins("JOIN organizations org ON om1.organization_id = org.id AND org.organization_type = 'team'").
-		Joins("JOIN organization_members om2 ON org.id = om2.organization_id").
-		Where("om1.user_id = ? AND om2.user_id = ? AND om1.is_active = true AND om2.is_active = true AND om1.deleted_at IS NULL AND om2.deleted_at IS NULL",
-			batch.PurchaserUserID, userID).
-		Scan(&roles).Error
-
-	if err != nil {
-		return false, fmt.Errorf("failed to check organization membership: %w", err)
-	}
-
-	for _, role := range roles {
-		if access.IsRoleAtLeast(string(role), string(orgModels.OrgRoleManager)) {
-			return true, nil
-		}
-	}
-
-	return false, nil
 }
 
 // autoAddUserToGroup adds a user to a group as a member via direct DB insert.

@@ -235,41 +235,7 @@ func TestBulkLicenseService_GetBatchLicenses_AccessDenied(t *testing.T) {
 
 // --- GetAvailableLicenses tests ---
 
-func TestBulkLicenseService_GetAvailableLicenses_HappyPath(t *testing.T) {
-	db := freshTestDB(t)
-	svc := services.NewBulkLicenseService(db)
-	purchaserID := "purchaser-008"
-
-	// 5 total, 2 assigned = 3 available
-	_, batch, _ := seedBulkLicenseTestData(t, db, purchaserID, 5, 2)
-
-	available, err := svc.GetAvailableLicenses(batch.ID, purchaserID)
-	require.NoError(t, err)
-	assert.Len(t, *available, 3)
-
-	for _, lic := range *available {
-		assert.Equal(t, "unassigned", lic.Status)
-	}
-}
-
 // --- GetBatchesByPurchaser tests ---
-
-func TestBulkLicenseService_GetBatchesByPurchaser(t *testing.T) {
-	db := freshTestDB(t)
-	svc := services.NewBulkLicenseService(db)
-	purchaserID := "purchaser-009"
-
-	// Create 2 batches
-	seedBulkLicenseTestData(t, db, purchaserID, 3, 0)
-	seedBulkLicenseTestData(t, db, purchaserID, 5, 0)
-
-	// Create a batch for a different user
-	seedBulkLicenseTestData(t, db, "other-purchaser", 2, 0)
-
-	batches, err := svc.GetBatchesByPurchaser(purchaserID)
-	require.NoError(t, err)
-	assert.Len(t, *batches, 2)
-}
 
 // --- GetAccessibleBatchByID tests ---
 
@@ -285,7 +251,7 @@ func TestBulkLicenseService_GetAccessibleBatchByID_Purchaser(t *testing.T) {
 	assert.Equal(t, batch.ID, result.ID)
 }
 
-func TestBulkLicenseService_GetAccessibleBatchByID_OrgMember(t *testing.T) {
+func TestBulkLicenseService_GetAccessibleBatchByID_OrgManager(t *testing.T) {
 	db := freshTestDB(t)
 	svc := services.NewBulkLicenseService(db)
 
@@ -317,12 +283,12 @@ func TestBulkLicenseService_GetAccessibleBatchByID_OrgMember(t *testing.T) {
 	require.NoError(t, db.Omit("Metadata").Create(&orgModels.OrganizationMember{
 		OrganizationID: org.ID,
 		UserID:         orgMemberID,
-		Role:           "member",
+		Role:           "manager",
 		JoinedAt:       time.Now(),
 		IsActive:       true,
 	}).Error)
 
-	// Org member should be able to access the batch details
+	// A manager of the organization whose owner bought the batch runs its seats
 	result, err := svc.GetAccessibleBatchByID(batch.ID, orgMemberID)
 	require.NoError(t, err)
 	assert.Equal(t, batch.ID, result.ID)

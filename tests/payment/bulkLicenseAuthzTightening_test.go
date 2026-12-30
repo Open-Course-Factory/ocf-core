@@ -16,8 +16,8 @@
 //     The declarative Layer-2 check therefore cannot resolve ownership.
 //
 // Tests are written at the public-API level (service methods + registry
-// inspection) because the planned canUserManageBatch / canUserReadBatch
-// helpers are private to the services package.
+// inspection). The rule they pin is services.CanManageBatchSeats for seeing,
+// assigning and revoking, and the purchaser alone for quantity and deletion.
 package payment_tests
 
 import (
@@ -74,10 +74,9 @@ func seedSharedTeamOrg(t *testing.T, db *gorm.DB, purchaserID, otherUserID strin
 // Read-lenient baseline (confirm we keep reads open to co-org members)
 // -----------------------------------------------------------------------------
 
-// TestCanUserReadBatch_TeamOrgMember_Allowed — a regular member of a shared
-// team org can still read the batch (via GetAccessibleBatchByID).
-// This documents the intended "lenient read" behavior after the fix.
-func TestCanUserReadBatch_TeamOrgMember_Allowed(t *testing.T) {
+// Seeing a batch follows the rule on handing out its seats: a plain member
+// of the owner's organization acts on none of them, and sees none.
+func TestGetAccessibleBatchByID_PlainMemberOfTheOwnersOrg_Denied(t *testing.T) {
 	db := freshTestDB(t)
 	svc := services.NewBulkLicenseService(db)
 
@@ -87,9 +86,12 @@ func TestCanUserReadBatch_TeamOrgMember_Allowed(t *testing.T) {
 	_, batch, _ := seedBulkLicenseTestData(t, db, purchaserID, 3, 0)
 	seedSharedTeamOrg(t, db, purchaserID, memberID, orgModels.OrgRoleMember)
 
-	result, err := svc.GetAccessibleBatchByID(batch.ID, memberID)
+	_, err := svc.GetAccessibleBatchByID(batch.ID, memberID)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "access denied")
+	batches, err := svc.GetAccessibleBatches(memberID)
 	require.NoError(t, err)
-	assert.Equal(t, batch.ID, result.ID)
+	assert.Empty(t, *batches)
 }
 
 // TestCanUserReadBatch_UnrelatedUser_Denied — a user with no link to the
@@ -140,9 +142,9 @@ func TestCanUserManageBatch_Purchaser_Allowed(t *testing.T) {
 	assert.Equal(t, int64(0), count, "batch should be hard-deleted by purchaser")
 }
 
-// TestCanUserManageBatch_TeamOrgOwner_Allowed — org owner (non-purchaser)
-// can manage the batch.
-func TestCanUserManageBatch_TeamOrgOwner_Allowed(t *testing.T) {
+// An owner of an organization the purchaser manages may hand out nothing he
+// did not buy for it, and never changes the quantity: the purchaser pays.
+func TestUpdateBatchQuantity_OrgOwnerWhoDidNotBuy_Denied(t *testing.T) {
 	db := freshTestDB(t)
 	svc := services.NewBulkLicenseService(db)
 
@@ -179,12 +181,13 @@ func TestCanUserManageBatch_TeamOrgOwner_Allowed(t *testing.T) {
 	// pre-Stripe guard and proves the authorization check passed.
 	// With 0 assigned, we test "reduce to current" is a no-op success.
 	err := svc.UpdateBatchQuantity(batch.ID, otherOwnerID, 3)
-	require.NoError(t, err, "org owner should be allowed to manage a shared-org batch")
+	require.Error(t, err, "the quantity is what the purchaser pays for: his alone")
+	assert.Contains(t, err.Error(), "access denied")
 }
 
-// TestCanUserManageBatch_TeamOrgManager_Allowed — org manager (non-purchaser)
-// can manage the batch.
-func TestCanUserManageBatch_TeamOrgManager_Allowed(t *testing.T) {
+// A manager of the organization whose owner bought the batch hands out its
+// seats.
+func TestAssignLicense_ManagerOfTheOrgWhoseOwnerBought_Allowed(t *testing.T) {
 	db := freshTestDB(t)
 	svc := services.NewBulkLicenseService(db)
 
@@ -194,11 +197,8 @@ func TestCanUserManageBatch_TeamOrgManager_Allowed(t *testing.T) {
 	_, batch, _ := seedBulkLicenseTestData(t, db, purchaserID, 3, 0)
 	seedSharedTeamOrg(t, db, purchaserID, managerID, orgModels.OrgRoleManager)
 
-	// Same no-op quantity update strategy: if auth passes, the call hits
-	// difference == 0 and returns nil without calling Stripe (see
-	// bulkLicenseService.go, UpdateBatchQuantity difference==0 early return).
-	err := svc.UpdateBatchQuantity(batch.ID, managerID, 3)
-	require.NoError(t, err, "org manager should be allowed to manage a shared-org batch")
+	_, err := svc.AssignLicense(batch.ID, managerID, "learner-of-the-org")
+	require.NoError(t, err)
 }
 
 // TestCanUserManageBatch_TeamOrgMember_Denied — THE BUG: a regular member
@@ -347,10 +347,8 @@ func TestBulkLicenseService_MemberCannot_RevokeLicense(t *testing.T) {
 	assert.Equal(t, "active", fresh.Status)
 }
 
-// TestBulkLicenseService_ManagerCan_UpdateBatchQuantity — a manager of the
-// shared team org IS allowed to manage. Demonstrates the fix doesn't
-// over-restrict.
-func TestBulkLicenseService_ManagerCan_UpdateBatchQuantity(t *testing.T) {
+// A manager hands out seats; he does not spend the purchaser's money.
+func TestBulkLicenseService_ManagerCannot_UpdateBatchQuantity(t *testing.T) {
 	db := freshTestDB(t)
 	svc := services.NewBulkLicenseService(db)
 
@@ -360,17 +358,15 @@ func TestBulkLicenseService_ManagerCan_UpdateBatchQuantity(t *testing.T) {
 	_, batch, _ := seedBulkLicenseTestData(t, db, purchaserID, 3, 0)
 	seedSharedTeamOrg(t, db, purchaserID, managerID, orgModels.OrgRoleManager)
 
-	// No-op quantity (same value) — passes auth, hits difference==0 early
-	// return, no Stripe call. If the fix over-restricts and denies the
-	// manager, we'll see "access denied" here instead of nil.
 	err := svc.UpdateBatchQuantity(batch.ID, managerID, 3)
-	require.NoError(t, err, "org manager must retain management rights")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "access denied")
 }
 
 // TestCanUserManageBatch_TwoSharedOrgs_ManagerRoleWins — the requester shares
-// TWO team orgs with the purchaser: one where the requester is a regular
+// TWO team orgs the purchaser owns: one where the requester is a regular
 // member, one where the requester is a manager. The manager role in the
-// second org must grant management access (any single manager+ row wins).
+// second org must grant seat management (any single manager+ row wins).
 //
 // This guards against a regression where the auth check returns on the first
 // role scanned (e.g. early-return or LIMIT 1) and happens to pick the member
@@ -413,11 +409,10 @@ func TestCanUserManageBatch_TwoSharedOrgs_ManagerRoleWins(t *testing.T) {
 		IsActive:       true,
 	}).Error)
 
-	// No-op quantity update — if auth passes, difference==0 returns nil.
 	// If the authz incorrectly picks the "member" row from org A and denies,
 	// we'd see "access denied" here.
-	err := svc.UpdateBatchQuantity(batch.ID, requesterID, 3)
-	require.NoError(t, err, "manager role in a second shared org must grant mgmt access even when requester is a regular member in another shared org")
+	_, err := svc.AssignLicense(batch.ID, requesterID, "learner-of-org-b")
+	require.NoError(t, err, "manager role in a second org the purchaser owns must grant seat management")
 }
 
 // -----------------------------------------------------------------------------

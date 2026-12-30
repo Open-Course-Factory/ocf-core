@@ -269,7 +269,7 @@ func RegisterPaymentPermissions(enforcer interfaces.EnforcerInterface) {
 		access.RoutePermission{
 			Path: "/api/v1/subscription-batches", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.SelfScoped},
-			Description: "List owned subscription batches",
+			Description: "List the subscription batches whose seats the caller runs (bought, or of an organization he manages)",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/subscription-batches/:id", Method: "GET",
