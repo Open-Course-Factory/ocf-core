@@ -17,8 +17,9 @@ func SubscriptionPlanRoutes(router *gin.RouterGroup, db *gorm.DB) {
 
 	planRoutes := router.Group("/subscription-plans")
 
-	// Pricing preview (public route - no auth required)
-	planRoutes.GET("/pricing-preview", subscriptionController.GetPricingPreview)
+	// Pricing preview: public, but it identifies the caller when a token is
+	// present, because which plans it may price depends on who asks (#731).
+	planRoutes.GET("/pricing-preview", authMiddleware.IdentifyIfPresent(), subscriptionController.GetPricingPreview)
 	// Prospective ladders are an admin authoring tool, unlike the GET above which
 	// prices a published plan for anyone considering it.
 	planRoutes.POST("/pricing-preview", authMiddleware.AuthManagement(), subscriptionController.PreviewProspectivePricing)

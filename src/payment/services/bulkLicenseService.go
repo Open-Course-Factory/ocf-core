@@ -99,6 +99,16 @@ func validateBulkPurchaser(db *gorm.DB, purchaserUserID string) error {
 	return fmt.Errorf("your subscription plan does not allow purchasing licenses for a group")
 }
 
+// MayBuySeatPlan says whether this user may buy this seat plan for learners:
+// the two gates a purchase applies, so a hidden seat plan is shown to exactly
+// the callers ListPurchasableSeatPlans offers it to. An anonymous caller ("")
+// never may.
+func MayBuySeatPlan(db *gorm.DB, userID string, plan *models.SubscriptionPlan) bool {
+	return userID != "" &&
+		validateBulkPurchasablePlan(plan) == nil &&
+		validateBulkPurchaser(db, userID) == nil
+}
+
 // PurchaseBulkLicenses creates a batch purchase and individual license records
 // ListPurchasableSeatPlans returns the seat products this user may buy for
 // learners, plus whether they may buy at all.
