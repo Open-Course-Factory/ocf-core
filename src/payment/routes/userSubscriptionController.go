@@ -111,9 +111,12 @@ func (sc *SubscriptionController) CreateCheckoutSession(ctx *gin.Context) {
 		}
 	}
 
-	// Get the plan to check if it's free
+	// Get the plan to check if it's free. An unlisted or retired plan is
+	// assigned by an administrator; it answers like an unknown id. The gate sits
+	// here, not in CreateUserSubscription: signup assigns the default free plan
+	// through that, whatever its catalogue flag.
 	plan, err := sc.subscriptionService.GetSubscriptionPlan(input.SubscriptionPlanID)
-	if err != nil {
+	if err != nil || !plan.IsSelfService() {
 		errors.Respond(ctx, http.StatusNotFound, "Subscription plan not found")
 		return
 	}

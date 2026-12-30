@@ -307,16 +307,12 @@ func (ss *stripeService) CreateCheckoutSession(userID string, input dto.CreateCh
 		return nil, fmt.Errorf("subscription plan not found: %w", err)
 	}
 
-	if !plan.IsActive {
-		return nil, fmt.Errorf("subscription plan is not active")
-	}
-
-	// Only catalog plans are purchasable via self-service checkout. A custom /
-	// unlisted plan (IsCatalog=false) is assigned by an admin, not bought by
+	// Only active catalog plans are purchasable via self-service checkout. A
+	// custom / unlisted or retired plan is assigned by an admin, not bought by
 	// anyone who happens to know its id. Rejected before any Casdoor/Stripe call.
 	// (Admin assignment goes through subscriptionService.AdminAssignSubscription,
 	// a separate path with no Stripe/IsActive/IsCatalog gate — unaffected.)
-	if !plan.IsCatalog {
+	if !plan.IsSelfService() {
 		return nil, fmt.Errorf("subscription plan is not available for purchase")
 	}
 

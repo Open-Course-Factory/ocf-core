@@ -198,6 +198,14 @@ func (s SubscriptionPlan) EffectiveSeatUnit() string {
 // must not be synced to Stripe as a billable product/price.
 func (s SubscriptionPlan) IsFree() bool { return s.PriceAmount <= 0 }
 
+// IsSelfService reports whether a user may pick this plan for their own
+// account. Every other plan (retired, unlisted such as quote-only ones, or sold
+// as seats) is assigned by a platform administrator or bought through its own
+// flow. The front mirrors this rule to choose what the plans page lists
+// (ocf-front SubscriptionPlans.vue filteredPlans, subscriptionPlans.ts
+// canViewPlan): change them together.
+func (s SubscriptionPlan) IsSelfService() bool { return s.IsActive && s.IsCatalog }
+
 // MissingBudgetAxes names the budget axes, by JSON field, that are not positive.
 // A plan with a non-positive budget on either axis can launch nothing, and
 // every place that refuses or reports such a plan asks this method rather than
