@@ -99,6 +99,8 @@ func TestLaunchCheck_LearnerWhoseLabFits_CanLaunchNow(t *testing.T) {
 	plan := body["plan"].(map[string]any)
 	assert.EqualValues(t, 8000, plan["max_cpu"])
 	assert.EqualValues(t, 8192, plan["max_memory_mb"])
+	assert.Equal(t, "seat", plan["source"], "the trainer sees who provides the learner's machines")
+	assert.Equal(t, "Test Org", plan["source_name"])
 	assert.Equal(t, f.orgID.String(), body["organization_id"])
 	assert.Empty(t, f.tt.labBodies, "a check builds nothing")
 }

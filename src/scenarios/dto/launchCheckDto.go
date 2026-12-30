@@ -39,4 +39,9 @@ type LaunchCheckPlan struct {
 	Name        string `json:"name"`
 	MaxCPU      int    `json:"max_cpu"`
 	MaxMemoryMB int    `json:"max_memory_mb"`
+	// Source says who provides the plan (role_plan, organization, own_plan,
+	// seat, free, personal); SourceName the team organization it was
+	// resolved in, "" outside one.
+	Source     string `json:"source"`
+	SourceName string `json:"source_name,omitempty"`
 }

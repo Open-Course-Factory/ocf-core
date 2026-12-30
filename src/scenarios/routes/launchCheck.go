@@ -166,7 +166,8 @@ func (sc *scenarioLaunchController) checkLaunchFor(learnerID string, lab *models
 	output := dto.LaunchCheckOutput{UserID: learnerID, ScenarioID: lab.ID, OrganizationID: orgID}
 	plan := sc.learnerPlan(learnerID, orgID)
 	if plan != nil {
-		output.Plan = &dto.LaunchCheckPlan{Name: plan.Plan.Name, MaxCPU: plan.Plan.MaxCPU, MaxMemoryMB: plan.Plan.MaxMemoryMB}
+		output.Plan = &dto.LaunchCheckPlan{Name: plan.Plan.Name, MaxCPU: plan.Plan.MaxCPU, MaxMemoryMB: plan.Plan.MaxMemoryMB,
+			Source: string(plan.Source), SourceName: plan.OrganizationName}
 	}
 	req := launchRequest{UserID: learnerID, Scenario: lab, OrgID: orgID, Plan: plan, Horizon: launchOnIdleAccount}
 	refusal, needs, err := sc.launchVerdict(req)
