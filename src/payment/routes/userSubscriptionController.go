@@ -247,21 +247,23 @@ func (sc *SubscriptionController) GetUserSubscription(ctx *gin.Context) {
 		return
 	}
 
-	switch result.Source {
-	case services.PlanSourcePersonal:
-		subscriptionDTO := services.UserSubscriptionToDTO(result.UserSubscription)
-		subscriptionDTO.IsPrimary = true
-		subscriptionDTO.IsFallback = result.IsFallback
-		ctx.JSON(http.StatusOK, subscriptionDTO)
+	output := currentSubscriptionOutput(userId, result)
+	output.IsFallback = result.IsFallback
+	output.PlanSource = string(result.Source)
+	ctx.JSON(http.StatusOK, output)
+}
 
-	case services.PlanSourceOrganization:
-		output := OrganizationPlanToUserDTO(userId, result.OrganizationSubscription, result.Plan)
-		output.IsFallback = result.IsFallback
-		ctx.JSON(http.StatusOK, output)
-
-	default:
-		errors.Respond(ctx, http.StatusInternalServerError, "Unexpected subscription source")
+// currentSubscriptionOutput presents a resolved plan: the user's own
+// subscription row when one decided it (personal, own plan, seat), the plan
+// alone otherwise (organization, role plan, free) — the same test as
+// has_personal_subscription.
+func currentSubscriptionOutput(userID string, result *services.EffectivePlanResult) dto.UserSubscriptionOutput {
+	if result.UserSubscription != nil {
+		output := *services.UserSubscriptionToDTO(result.UserSubscription)
+		output.IsPrimary = true
+		return output
 	}
+	return OrganizationPlanToUserDTO(userID, result.OrganizationSubscription, result.Plan)
 }
 
 // Get All User Subscriptions godoc

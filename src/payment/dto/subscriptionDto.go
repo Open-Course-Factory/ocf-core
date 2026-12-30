@@ -192,6 +192,10 @@ type UserSubscriptionOutput struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 
+	// PlanSource says who provides the plan in the requested context:
+	// personal, role_plan, organization, own_plan, seat or free.
+	PlanSource string `json:"plan_source,omitempty"`
+
 	// Bulk license assignment information (only present if from bulk purchase)
 	SubscriptionBatchID *uuid.UUID `json:"subscription_batch_id,omitempty"`
 	BatchOwnerID        *string    `json:"batch_owner_id,omitempty"`   // ID of the user who purchased the batch
