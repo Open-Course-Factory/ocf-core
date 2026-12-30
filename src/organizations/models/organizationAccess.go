@@ -49,6 +49,35 @@ func ownersOf(field string) access.Rule {
 	return rules.OrgRoleAtLeast(field, access.RoleOwner)
 }
 
+// ActiveMemberCountsReadBy is member_count, the one computation of it: for
+// each organization of orgIDs, the active member rows caller reads
+// (OrganizationMemberReaders), 0 for one with none. Not a capacity count: the
+// MaxMembers checks count every row not yet erased (len(org.Members)),
+// whoever asks.
+func ActiveMemberCountsReadBy(db *gorm.DB, caller access.Caller, orgIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	counts := make(map[uuid.UUID]int, len(orgIDs))
+	if len(orgIDs) == 0 {
+		return counts, nil
+	}
+	for _, id := range orgIDs {
+		counts[id] = 0
+	}
+	var rows []struct {
+		OrganizationID uuid.UUID
+		Members        int
+	}
+	active := db.Model(&OrganizationMember{}).
+		Select("organization_members.organization_id, COUNT(*) AS members").
+		Where("organization_members.organization_id IN ? AND organization_members.is_active = ?", orgIDs, true)
+	if err := access.ScopeFor(OrganizationMemberReaders, active, caller).Group("organization_members.organization_id").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		counts[row.OrganizationID] = row.Members
+	}
+	return counts, nil
+}
+
 type memberRowReaders struct{}
 
 func (memberRowReaders) AdmitsMembers() bool { return true }

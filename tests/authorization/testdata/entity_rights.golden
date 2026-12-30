@@ -691,6 +691,7 @@ casbin trainer /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+computed declared
 hook after_create organization_owner_setup
 hook before_archive OrganizationRuleHook
 hook before_create OrganizationRuleHook

@@ -36,7 +36,9 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 						ScheduledErasureAt: member.ScheduledErasureAt,
 					}
 
-					// Include organization if loaded
+					// Include organization if loaded. Its member_count stays
+					// empty: the computed fields run on the page's own outputs,
+					// not on nested ones, and no client reads it here.
 					if member.Organization.ID != uuid.Nil {
 						orgReg := OrganizationRegistrationLegacy{}
 						orgOutput, err := orgReg.EntityModelToEntityOutput(member.Organization)

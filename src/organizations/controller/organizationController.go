@@ -11,6 +11,7 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
 	authServices "soli/formations/src/auth/services"
+	sqldb "soli/formations/src/db"
 	emRoutes "soli/formations/src/entityManagement/routes"
 	groupDto "soli/formations/src/groups/dto"
 	groupServices "soli/formations/src/groups/services"
@@ -446,8 +447,12 @@ func (oc *OrganizationController) ConvertToTeam(ctx *gin.Context) {
 		UpdatedAt:        updatedOrg.UpdatedAt,
 	}
 
-	// Add member count
-	memberCount := updatedOrg.GetMemberCount()
+	caller := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
+	counts, err := models.ActiveMemberCountsReadBy(sqldb.DB, caller, []uuid.UUID{updatedOrg.ID})
+	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
+		return
+	}
+	memberCount := counts[updatedOrg.ID]
 	output.MemberCount = &memberCount
 
 	ctx.JSON(http.StatusOK, output)
