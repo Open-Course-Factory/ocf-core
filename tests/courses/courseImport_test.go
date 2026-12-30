@@ -135,9 +135,7 @@ func (f *importFixture) publish(course map[string]any) string {
 }
 
 func (f *importFixture) importAs(userID, url string) {
-	router := setupCourseSourceRouterAs(f.t, f.db, userID, "member")
-	body, _ := json.Marshal(map[string]string{"source_type": "git", "source": url, "name": "c"})
-	w := serveGenerationBody(router, "POST", "/api/v1/courses/source", string(body))
+	w := f.createByImport("/api/v1/courses/source", userID, url)
 	require.Equal(f.t, http.StatusCreated, w.Code, w.Body.String())
 }
 
@@ -286,6 +284,31 @@ func TestCourseCreateByImport_OnPostgres_NewCourse_CreatedForCaller(t *testing.T
 			assert.Equal(t, "New chapter", created.Chapters[0].Title)
 			assert.Equal(t, []string{member}, []string(created.Chapters[0].OwnerIDs))
 			assert.Len(t, created.Chapters[0].Sections, 1)
+		})
+	}
+}
+
+// A forge answers "not found" to a caller without access to a private repository; removing
+// the repository from the local forge plays that answer while member A's clone stays cached.
+func (f *importFixture) makePrivate(url string) {
+	require.NoError(f.t, os.RemoveAll(filepath.Join(f.forge.root, "forge.example", filepath.Base(url))))
+}
+
+func TestCourseCreateByImport_OnPostgres_OtherMembersPrivateRepo_CreatesNothing(t *testing.T) {
+	for _, route := range courseImportRoutes {
+		t.Run(route, func(t *testing.T) {
+			f := newImportFixture(t)
+			memberA, memberB := uuid.NewString(), uuid.NewString()
+			url := f.publish(importedCourse("a-private", "A chapter", gin.H{}, gin.H{}))
+			require.Equal(t, http.StatusCreated, f.createByImport(route, memberA, url).Code)
+			f.makePrivate(url)
+
+			w := f.createByImport(route, memberB, url)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+			var courses int64
+			require.NoError(t, f.db.Model(&models.Course{}).Where("? = ANY(owner_ids)", memberB).Count(&courses).Error)
+			assert.Zero(t, courses, "member B must not get a course from member A's cached repository")
 		})
 	}
 }
