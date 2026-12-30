@@ -29,7 +29,7 @@ var ClassManagers = classRule{
 }
 
 // ClassDeleters is who deletes a class: the owner on its roster while the
-// class keeps an organization that lives (access.CreatorAuthorityCondition),
+// class keeps an organization that lives (access.RosterAuthorityCondition),
 // or a manager of its organization. A co-trainer runs the class and may archive it, but
 // deleting it is not their call (decided 2026-10-08).
 var ClassDeleters = classRule{

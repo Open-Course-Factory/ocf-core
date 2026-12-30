@@ -500,7 +500,7 @@ func (l *terminalLifecycleService) checkGroupOwnerAccess(terminalOwnerUserID, re
 	err := l.db.Table("class_groups").
 		Joins("JOIN group_members ON class_groups.id = group_members.group_id").
 		Where("class_groups.owner_user_id = ?", requestingUserID).
-		Where(access.CreatorAuthorityCondition).
+		Where(access.RosterAuthorityCondition).
 		Where("group_members.user_id = ?", terminalOwnerUserID).
 		Where("group_members.is_active = ? AND group_members.deleted_at IS NULL", true).
 		Scopes(entityManagementModels.NotArchived("class_groups")).

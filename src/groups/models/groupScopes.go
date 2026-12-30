@@ -55,7 +55,7 @@ func LearnerRoleScope(alias string) func(*gorm.DB) *gorm.DB {
 // ManagedByScope is the single home of the "callerUserID manages this class-group"
 // predicate as a composable WHERE clause on class_groups: the caller holds an
 // ACTIVE manager/owner membership row, while the class has no organization or
-// a live one (access.CreatorAuthorityCondition), or manages its organization.
+// a live one (access.RosterAuthorityCondition), or manages its organization.
 // The roster row is the one truth: owner_user_id records the creator and
 // grants nothing. A plain member never manages.
 //
@@ -104,7 +104,7 @@ func rosterRoleOrOrgManager(callerUserID any, roles []GroupMemberRole) func(*gor
 				  AND gm.user_id = ?
 				  AND gm.is_active = ?
 				  AND gm.deleted_at IS NULL
-				  AND gm.role IN ?) AND `+access.CreatorAuthorityCondition+`) OR EXISTS (
+				  AND gm.role IN ?) AND `+access.RosterAuthorityCondition+`) OR EXISTS (
 				SELECT 1 FROM organization_members om
 				JOIN organizations o ON o.id = om.organization_id AND o.deleted_at IS NULL
 				WHERE om.organization_id = class_groups.organization_id
