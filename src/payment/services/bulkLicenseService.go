@@ -2,6 +2,7 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	access "soli/formations/src/auth/access"
@@ -313,14 +314,6 @@ func (s *BulkLicenseService) AssignLicense(batchID uuid.UUID, requestingUserID s
 		return nil, fmt.Errorf("access denied: only the purchaser or an organization manager can assign licenses from this batch")
 	}
 
-	// Validate that the target user exists in Casdoor
-	targetUser, userErr := s.getUserFromCasdoor(targetUserID)
-	if userErr != nil {
-		utils.Warn("Could not validate user %s in Casdoor: %v", targetUserID, userErr)
-	} else if targetUser == nil {
-		return nil, fmt.Errorf("user not found: the specified user ID does not exist")
-	}
-
 	// Wrap availability check + license assignment in a transaction with row locking
 	// to prevent concurrent requests from exceeding TotalQuantity.
 	// PostgreSQL: FOR UPDATE locks the batch row so concurrent transactions wait.
@@ -385,6 +378,33 @@ func (s *BulkLicenseService) AssignLicense(batchID uuid.UUID, requestingUserID s
 	}
 
 	return &assignedLicense, nil
+}
+
+// MayAssignByID reports whether a bare user id may name a seat's holder
+// (#730): the person is already in the class the batch enrols its learners
+// in, and the caller manages that class — the rule that shows them its roster
+// emails (rosterEmailRedactor). A batch can be linked to a class its buyer does
+// not run, and "member: 200, stranger: 403" would then tell them who is in it.
+// A batch with no class takes emails only.
+//
+// The class add door has its own bare-id rule: a group's member is named by id
+// when already in the class above it (GroupMemberValidationHook.identifyNewMember).
+func (s *BulkLicenseService) MayAssignByID(batchID uuid.UUID, callerID, userID string) (bool, error) {
+	batch, err := s.batchRepository.GetByID(batchID)
+	if err != nil {
+		return false, err
+	}
+	if batch.GroupID == nil {
+		return false, nil
+	}
+	manages, err := groupServices.NewGroupService(s.db).CanUserManageGroup(*batch.GroupID, callerID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil || !manages {
+		return false, err
+	}
+	return groupServices.IsClassMember(s.db, *batch.GroupID, userID)
 }
 
 // RevokeLicense removes a license assignment and returns it to the pool
@@ -806,20 +826,6 @@ func (s *BulkLicenseService) PermanentlyDeleteBatch(batchID uuid.UUID, requestin
 
 	utils.Info("✅ Successfully deleted batch %s and all %d licenses", batchID, len(licenses))
 	return nil
-}
-
-// getUserFromCasdoor safely fetches a user from Casdoor, recovering from SDK panics
-// when the Casdoor client is not initialized (e.g., in unit tests)
-func (s *BulkLicenseService) getUserFromCasdoor(userID string) (user *casdoorsdk.User, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			user = nil
-			err = fmt.Errorf("casdoor SDK not initialized: %v", r)
-		}
-	}()
-
-	user, err = casdoorsdk.GetUserByUserId(userID)
-	return
 }
 
 // canUserReadBatch checks if a user can READ a batch through:

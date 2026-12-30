@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"soli/formations/src/auth/errors"
+	authServices "soli/formations/src/auth/services"
+	entityErrors "soli/formations/src/entityManagement/errors"
+	entityManagementController "soli/formations/src/entityManagement/routes"
 	"soli/formations/src/payment/dto"
 	"soli/formations/src/payment/services"
 	"soli/formations/src/utils"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -18,13 +22,15 @@ type BulkLicenseController struct {
 	db                *gorm.DB
 	bulkService       *services.BulkLicenseService
 	stripeService     services.StripeService
+	accounts          authServices.AccountsByEmail
 }
 
-func NewBulkLicenseController(db *gorm.DB) *BulkLicenseController {
+func NewBulkLicenseController(db *gorm.DB, accounts authServices.AccountsByEmail) *BulkLicenseController {
 	return &BulkLicenseController{
 		db:                db,
 		bulkService:       services.NewBulkLicenseService(db),
 		stripeService:     services.NewStripeService(db),
+		accounts:          accounts,
 	}
 }
 
@@ -323,7 +329,14 @@ func (c *BulkLicenseController) AssignLicense(ctx *gin.Context) {
 		return
 	}
 
-	license, err := c.bulkService.AssignLicense(batchID, userID, input.UserID)
+	assigneeID, err := c.licenceAssigneeID(batchID, userID, input)
+	if err != nil {
+		utils.Warn("Refused licence assignment on batch %s: %v", batchID, err)
+		entityManagementController.HandleEntityError(ctx, err)
+		return
+	}
+
+	license, err := c.bulkService.AssignLicense(batchID, userID, assigneeID)
 	if err != nil {
 		utils.Error("Failed to assign license: %v", err)
 		errors.Respond(ctx, http.StatusBadRequest, err.Error())
@@ -332,6 +345,33 @@ func (c *BulkLicenseController) AssignLicense(ctx *gin.Context) {
 
 	licenseOutput := services.UserSubscriptionToDTO(license)
 	ctx.JSON(http.StatusOK, licenseOutput)
+}
+
+// licenceAssigneeID settles who gets the seat (#730), as the class add door
+// does (#722): the account an email names. A bare id names someone already in
+// the batch's class, and only for a caller who manages that class
+// (MayAssignByID): otherwise assign, revoke and assign again enrols any number
+// of strangers for one seat. It is never looked up, so an unknown id is refused
+// like a stranger's.
+//
+// The person is settled before AssignLicense checks the caller may manage the
+// batch. That order tells nothing to an outsider: Layer 2 refuses anyone but
+// the batch's purchaser before this handler runs (permissions.go, EntityOwner).
+func (c *BulkLicenseController) licenceAssigneeID(batchID uuid.UUID, callerID string, input dto.AssignLicenseInput) (string, error) {
+	if strings.TrimSpace(input.UserEmail) != "" {
+		return authServices.AccountIDForEmail(c.accounts, input.UserEmail)
+	}
+	if strings.TrimSpace(input.UserID) == "" {
+		return "", entityErrors.NewValidationError("user_email", "name the person by user_email")
+	}
+	mayName, err := c.bulkService.MayAssignByID(batchID, callerID, input.UserID)
+	if err != nil {
+		return "", err
+	}
+	if !mayName {
+		return "", entityErrors.NewForbiddenError("assign this licence by the person's email")
+	}
+	return input.UserID, nil
 }
 
 // RevokeLicense godoc

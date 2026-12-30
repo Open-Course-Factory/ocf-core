@@ -414,8 +414,12 @@ type SubscriptionBatchOutput struct {
 	UpdatedAt                time.Time              `json:"updated_at"`
 }
 
+// AssignLicenseInput names who gets the seat: by email, as the class and
+// organization add doors do (#722). A bare user_id is accepted only from a
+// platform administrator or for a member of the batch's class (#730).
 type AssignLicenseInput struct {
-	UserID string `binding:"required" json:"user_id" mapstructure:"user_id"`
+	UserEmail string `json:"user_email" mapstructure:"user_email"`
+	UserID    string `json:"user_id" mapstructure:"user_id"`
 }
 
 type UpdateBatchQuantityInput struct {

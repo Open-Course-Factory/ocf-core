@@ -254,6 +254,7 @@ func bypassesClassRights(ctx *hooks.HookContext) bool {
 // A bare id is a platform administrator's, or a learner's of the class above
 // the group (ChooseLearnersDialog picks among them, #701): a manager reading
 // ids off other rosters cannot enrol strangers.
+// A batch licence has its own bare-id rule (BulkLicenseService.MayAssignByID, #730).
 func (h *GroupMemberValidationHook) identifyNewMember(ctx *hooks.HookContext, group *models.ClassGroup, member *models.GroupMember) error {
 	if strings.TrimSpace(member.UserEmail) != "" {
 		userID, err := authServices.AccountIDForEmail(h.accounts, member.UserEmail)

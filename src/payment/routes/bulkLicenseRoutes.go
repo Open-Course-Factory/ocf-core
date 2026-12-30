@@ -3,6 +3,7 @@ package paymentController
 
 import (
 	auth "soli/formations/src/auth"
+	authServices "soli/formations/src/auth/services"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -10,7 +11,7 @@ import (
 
 // BulkLicenseRoutes defines routes for bulk license management
 func BulkLicenseRoutes(router *gin.RouterGroup, db *gorm.DB) {
-	bulkController := NewBulkLicenseController(db)
+	bulkController := NewBulkLicenseController(db, authServices.NewCasdoorUserClient())
 	authMiddleware := auth.NewAuthMiddleware(db)
 
 	// Bulk purchase route (on user-subscriptions group)
