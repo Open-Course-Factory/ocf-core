@@ -3,6 +3,7 @@ package courses_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -254,4 +255,37 @@ func TestCourseReimport_OnPostgres_NullPageInCourseJSON_StillImports(t *testing.
 	require.Len(t, after.Chapters, 1)
 	require.Len(t, after.Chapters[0].Sections, 1)
 	assert.NotEmpty(t, after.Chapters[0].Sections[0].Pages, "the pages come from the section file")
+}
+
+func (f *importFixture) createByImport(route, userID, url string) *httptest.ResponseRecorder {
+	router := setupCourseSourceRouterAs(f.t, f.db, userID, "member")
+	body := map[string]string{"source_type": "git", "source": url, "url": url, "name": "c"}
+	raw, _ := json.Marshal(body)
+	return serveGenerationBody(router, "POST", route, string(raw))
+}
+
+var courseImportRoutes = []string{"/api/v1/courses/source", "/api/v1/courses/git"}
+
+func TestCourseCreateByImport_OnPostgres_NewCourse_CreatedForCaller(t *testing.T) {
+	for _, route := range courseImportRoutes {
+		t.Run(route, func(t *testing.T) {
+			f := newImportFixture(t)
+			member, other := uuid.NewString(), uuid.NewString()
+			course := importedCourse("new-course", "New chapter", gin.H{"OwnerIDs": []string{other}}, gin.H{})
+			course["ID"], course["OwnerIDs"] = uuid.NewString(), []string{other} // server-owned: discarded (#717)
+			url := f.publish(course)
+
+			w := f.createByImport(route, member, url)
+
+			require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+			var created models.Course
+			require.NoError(t, f.db.Preload("Chapters.Sections").First(&created, "name = ?", "new-course").Error)
+			assert.Equal(t, []string{member}, []string(created.OwnerIDs))
+			assert.NotEqual(t, course["ID"], created.ID.String())
+			require.Len(t, created.Chapters, 1)
+			assert.Equal(t, "New chapter", created.Chapters[0].Title)
+			assert.Equal(t, []string{member}, []string(created.Chapters[0].OwnerIDs))
+			assert.Len(t, created.Chapters[0].Sections, 1)
+		})
+	}
 }
