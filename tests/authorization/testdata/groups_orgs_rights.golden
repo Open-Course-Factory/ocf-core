@@ -513,6 +513,22 @@ csv-imported-learner    200  []
 outsider                200  []
 anonymous               401  | missing Authorization header
 
+## GroupMember: list class memberships, once classA is deleted (GET /group-members)
+platform-admin          200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager classB/org-teacher classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+org-owner               200  [classB/org-teacher classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+org-manager             200  [classB/org-teacher classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+org-teacher             200  [classB/org-teacher]
+org-learner             200  []
+class-creator           200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager]  # #719 lists the removed manager's inactive row
+class-co-manager        200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager]  # #719 lists the removed manager's inactive row
+class-learner           200  [classA/class-co-manager classA/class-creator classA/class-learner classA/mx-peer classA/removed-class-manager]  # #719 lists the removed manager's inactive row
+removed-class-manager   200  []
+parent-class-manager    200  [classParent/parent-class-manager classParent/rx-parent-owner classParent/rx-sub-learner classSub/rx-parent-owner classSub/rx-sub-learner]
+offboarded-org-manager  200  []
+csv-imported-learner    200  []
+outsider                200  []
+anonymous               401  | missing Authorization header
+
 ## GroupMember: read class-learner's classA membership (GET /group-members/:id)
 platform-admin          200
 org-owner               200
@@ -721,6 +737,54 @@ csv-imported-learner    403  role=member active=true  | ENT006: you don't have p
 outsider                403  role=member active=true  | ENT006: you don't have permission to add members to this group
 anonymous               401  role=member active=true  | missing Authorization header
 
+## GroupMember: enrol an École member in classA with an unknown role (POST /group-members)
+platform-admin          400  not enrolled  | ENT004: Validation failed
+org-owner               400  not enrolled  | ENT004: Validation failed
+org-manager             400  not enrolled  | ENT004: Validation failed
+org-teacher             400  not enrolled  | ENT004: Validation failed
+org-learner             400  not enrolled  | ENT004: Validation failed
+class-creator           400  not enrolled  | ENT004: Validation failed
+class-co-manager        400  not enrolled  | ENT004: Validation failed
+class-learner           400  not enrolled  | ENT004: Validation failed
+removed-class-manager   400  not enrolled  | ENT004: Validation failed
+parent-class-manager    400  not enrolled  | ENT004: Validation failed
+offboarded-org-manager  400  not enrolled  | ENT004: Validation failed
+csv-imported-learner    400  not enrolled  | ENT004: Validation failed
+outsider                400  not enrolled  | ENT004: Validation failed
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol nobody in classA (POST /group-members)
+platform-admin          400  not enrolled  | ENT004: Validation failed
+org-owner               400  not enrolled  | ENT004: Validation failed
+org-manager             400  not enrolled  | ENT004: Validation failed
+org-teacher             400  not enrolled  | ENT004: Validation failed
+org-learner             400  not enrolled  | ENT004: Validation failed
+class-creator           400  not enrolled  | ENT004: Validation failed
+class-co-manager        400  not enrolled  | ENT004: Validation failed
+class-learner           400  not enrolled  | ENT004: Validation failed
+removed-class-manager   400  not enrolled  | ENT004: Validation failed
+parent-class-manager    400  not enrolled  | ENT004: Validation failed
+offboarded-org-manager  400  not enrolled  | ENT004: Validation failed
+csv-imported-learner    400  not enrolled  | ENT004: Validation failed
+outsider                400  not enrolled  | ENT004: Validation failed
+anonymous               401  not enrolled  | missing Authorization header
+
+## GroupMember: enrol an École member in no class (POST /group-members)
+platform-admin          400  not enrolled  | ENT004: Validation failed
+org-owner               400  not enrolled  | ENT004: Validation failed
+org-manager             400  not enrolled  | ENT004: Validation failed
+org-teacher             400  not enrolled  | ENT004: Validation failed
+org-learner             400  not enrolled  | ENT004: Validation failed
+class-creator           400  not enrolled  | ENT004: Validation failed
+class-co-manager        400  not enrolled  | ENT004: Validation failed
+class-learner           400  not enrolled  | ENT004: Validation failed
+removed-class-manager   400  not enrolled  | ENT004: Validation failed
+parent-class-manager    400  not enrolled  | ENT004: Validation failed
+offboarded-org-manager  400  not enrolled  | ENT004: Validation failed
+csv-imported-learner    400  not enrolled  | ENT004: Validation failed
+outsider                400  not enrolled  | ENT004: Validation failed
+anonymous               401  not enrolled  | missing Authorization header
+
 ## GroupMember: make class-learner a classA manager (PATCH /group-members/:id)
 platform-admin          204  role=manager active=true
 org-owner               204  role=manager active=true
@@ -735,6 +799,38 @@ parent-class-manager    403  role=member active=true  | ENT006: you don't have p
 offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to update roles in this group
 csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
 outsider                403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: give class-learner an unknown role in classA (PATCH /group-members/:id)
+platform-admin          400  role=member active=true  | ENT004: Validation failed
+org-owner               400  role=member active=true  | ENT004: Validation failed
+org-manager             400  role=member active=true  | ENT004: Validation failed
+org-teacher             400  role=member active=true  | ENT004: Validation failed
+org-learner             400  role=member active=true  | ENT004: Validation failed
+class-creator           400  role=member active=true  | ENT004: Validation failed
+class-co-manager        400  role=member active=true  | ENT004: Validation failed
+class-learner           400  role=member active=true  | ENT004: Validation failed
+removed-class-manager   400  role=member active=true  | ENT004: Validation failed
+parent-class-manager    400  role=member active=true  | ENT004: Validation failed
+offboarded-org-manager  400  role=member active=true  | ENT004: Validation failed
+csv-imported-learner    400  role=member active=true  | ENT004: Validation failed
+outsider                400  role=member active=true  | ENT004: Validation failed
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: make class-learner a classA manager, once classA is deleted (PATCH /group-members/:id)
+platform-admin          204  role=manager active=true
+org-owner               500  role=member active=true  | ENT007: Hook execution failed
+org-manager             500  role=member active=true  | ENT007: Hook execution failed
+org-teacher             500  role=member active=true  | ENT007: Hook execution failed
+org-learner             500  role=member active=true  | ENT007: Hook execution failed
+class-creator           500  role=member active=true  | ENT007: Hook execution failed
+class-co-manager        500  role=member active=true  | ENT007: Hook execution failed
+class-learner           500  role=member active=true  | ENT007: Hook execution failed
+removed-class-manager   500  role=member active=true  | ENT007: Hook execution failed
+parent-class-manager    500  role=member active=true  | ENT007: Hook execution failed
+offboarded-org-manager  500  role=member active=true  | ENT007: Hook execution failed
+csv-imported-learner    500  role=member active=true  | ENT007: Hook execution failed
+outsider                500  role=member active=true  | ENT007: Hook execution failed
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: make class-learner a classA owner (PATCH /group-members/:id)
@@ -800,6 +896,38 @@ offboarded-org-manager  403  role=member active=true  | ENT006: you don't have p
 csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
 outsider                403  role=member active=true  | ENT006: you don't have permission to remove members from this group
 anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: remove class-learner from classA, once classA is deleted (DELETE /group-members/:id)
+platform-admin          204  gone
+org-owner               500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+org-manager             500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+org-teacher             500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+org-learner             500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+class-creator           500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+class-co-manager        500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+class-learner           500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+removed-class-manager   500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+parent-class-manager    500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+offboarded-org-manager  500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+csv-imported-learner    500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+outsider                500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+anonymous               401  role=member active=true  | missing Authorization header
+
+## GroupMember: remove a classmate of class-learner from classA (DELETE /group-members/:id)
+platform-admin          204  not enrolled
+org-owner               204  not enrolled
+org-manager             204  not enrolled
+org-teacher             403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+org-learner             403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+class-creator           204  not enrolled
+class-co-manager        204  not enrolled
+class-learner           403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+removed-class-manager   403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+parent-class-manager    403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+offboarded-org-manager  403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+csv-imported-learner    403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+outsider                403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+anonymous               401  enrolled role=member active=true  | missing Authorization header
 
 ## GroupMember: remove class-creator's owner row from classA (DELETE /group-members/:id)
 platform-admin          500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization

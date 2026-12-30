@@ -22,7 +22,9 @@ package authorization_tests
 // groupPlacementValidation_test.go and organizationCreationEntitlement_test.go),
 // since every generic write needs a login; the anonymous actor covers the
 // HTTP side. Left to their own tests: data rules that refuse every caller
-// alike (nesting depth, a full organization, an unknown role), service calls
+// alike (nesting depth, a full organization, an organization member's unknown
+// role; a class member's unknown role or missing class is pinned, to show what
+// an outsider is told), service calls
 // with no generic route (UpdateMemberRole, CanUserManageGroup), the custom
 // organization routes (offboard, reinstate, erase, import, convert to team),
 // and the metadata-only and platform-administrator-member variants of the
@@ -104,6 +106,7 @@ var knownWrongCells = []knownWrongCell{
 	{"create a personal organization", http.StatusCreated, []string{"platform-admin"}, "#719 the organization created is a team"},
 	{"enrol an École member in classA as owner", http.StatusForbidden, []string{"org-owner", "org-manager"}, "#719 refused here, yet the PATCH to owner passes"},
 	{"list class memberships", http.StatusOK, []string{"class-creator", "class-co-manager", "class-learner"}, "#719 lists the removed manager's inactive row"},
+	{"list class memberships, once classA is deleted", http.StatusOK, []string{"class-creator", "class-co-manager", "class-learner"}, "#719 lists the removed manager's inactive row"},
 	{"rename classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"archive classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"preview archiving classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
@@ -186,7 +189,7 @@ func (w *rightsWorld) seedMembers(t *testing.T) {
 	w.otherTeacherOrgM = matrixEnrolInOrg(t, w.db, w.ecole, rxOtherTeacher, orgModels.OrganizationMemberRole(access.RoleTeacher))
 	w.managerOrgM = orgMembershipID(t, w.db, w.ecole, mxOrgManager)
 	w.ownerOrgM = orgMembershipID(t, w.db, w.ecole, mxOrgOwner)
-	w.ownerGrpM = groupMembershipID(t, w.db, w.classA, mxTeacherA)
+	w.ownerGrpM = groupMembershipIDOf(w, w.classA, mxTeacherA)
 }
 
 // seedDepartedAndImportedMembers goes through the production paths whose
@@ -214,7 +217,7 @@ func (w *rightsWorld) seedNestedClass(t *testing.T) {
 	require.NoError(t, groupSvc.EnrolMember(w.classParent, rxSubLearner, groupModels.GroupMemberRoleMember, rxParentOwner))
 	w.classSub = rightsClass(t, w.db, "class-sub", rxParentOwner, w.ecole, &w.classParent)
 	require.NoError(t, groupSvc.EnrolMember(w.classSub, rxSubLearner, groupModels.GroupMemberRoleMember, rxParentOwner))
-	w.subLearnerGrpM = groupMembershipID(t, w.db, w.classSub, rxSubLearner)
+	w.subLearnerGrpM = groupMembershipIDOf(w, w.classSub, rxSubLearner)
 }
 
 func rightsClass(t *testing.T, db *gorm.DB, name, owner string, org uuid.UUID, parent *uuid.UUID) uuid.UUID {
@@ -229,13 +232,6 @@ func orgMembershipID(t *testing.T, db *gorm.DB, org uuid.UUID, user string) uuid
 	t.Helper()
 	var m orgModels.OrganizationMember
 	require.NoError(t, db.Where("organization_id = ? AND user_id = ?", org, user).First(&m).Error)
-	return m.ID
-}
-
-func groupMembershipID(t *testing.T, db *gorm.DB, group uuid.UUID, user string) uuid.UUID {
-	t.Helper()
-	var m groupModels.GroupMember
-	require.NoError(t, db.Where("group_id = ? AND user_id = ?", group, user).First(&m).Error)
 	return m.ID
 }
 
@@ -589,6 +585,9 @@ func groupMemberOps() []rightsOp {
 	return []rightsOp{
 		{entity: e, route: "GET /group-members", name: "list class memberships",
 			request: call(http.MethodGet, e, nil, "", nil)},
+		{entity: e, route: "GET /group-members", name: "list class memberships, once classA is deleted",
+			prepare: deleteClassAAsAdministrator,
+			request: call(http.MethodGet, e, nil, "", nil)},
 		{entity: e, route: "GET /group-members/:id", name: "read class-learner's classA membership",
 			request: call(http.MethodGet, e, rwLearnerGrpM, "", nil)},
 		{entity: e, route: "GET /group-members/:id", name: "read the classSub learner's membership",
@@ -646,7 +645,25 @@ func groupMemberOps() []rightsOp {
 				return map[string]any{"group_id": w.classA, "user_email": accountEmail(mxLearner), "role": "member"}
 			}),
 			state: func(w *rightsWorld) string { return w.groupMemberState(w.learnerClassMembership) }},
+		{entity: e, route: "POST /group-members", name: "enrol an École member in classA with an unknown role",
+			request: call(http.MethodPost, e, nil, "", enrol("boss")),
+			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
+		{entity: e, route: "POST /group-members", name: "enrol nobody in classA",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, "") }},
+		{entity: e, route: "POST /group-members", name: "enrol an École member in no class",
+			request: call(http.MethodPost, e, nil, "", func(*rightsWorld) any {
+				return map[string]any{"user_email": accountEmail(rxEnrolee), "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(uuid.Nil, rxEnrolee) }},
 		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA manager",
+			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("manager")), state: state(rwLearnerGrpM)},
+		{entity: e, route: "PATCH /group-members/:id", name: "give class-learner an unknown role in classA",
+			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("boss")), state: state(rwLearnerGrpM)},
+		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA manager, once classA is deleted",
+			prepare: deleteClassAAsAdministrator,
 			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("manager")), state: state(rwLearnerGrpM)},
 		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA owner",
 			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("owner")), state: state(rwLearnerGrpM)},
@@ -659,6 +676,15 @@ func groupMemberOps() []rightsOp {
 			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, w.actor) }},
 		{entity: e, route: "DELETE /group-members/:id", name: "remove class-learner from classA",
 			request: call(http.MethodDelete, e, rwLearnerGrpM, "", nil), state: state(rwLearnerGrpM)},
+		{entity: e, route: "DELETE /group-members/:id", name: "remove class-learner from classA, once classA is deleted",
+			prepare: deleteClassAAsAdministrator,
+			request: call(http.MethodDelete, e, rwLearnerGrpM, "", nil), state: state(rwLearnerGrpM)},
+		{entity: e, route: "DELETE /group-members/:id", name: "remove a classmate of class-learner from classA",
+			prepare: enrolClassmateInClassA,
+			request: func(w *rightsWorld, _ string) matrixRequest {
+				return matrixRequest{http.MethodDelete, rowPath(e, groupMembershipIDOf(w, w.classA, rxEnrolee)), nil}
+			},
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
 		{entity: e, route: "DELETE /group-members/:id", name: "remove class-creator's owner row from classA",
 			request: call(http.MethodDelete, e, rwOwnerGrpM, "", nil), state: state(rwOwnerGrpM)},
 		{entity: e, route: "DELETE /group-members/:id", name: "remove the classSub learner from classSub",
@@ -778,11 +804,7 @@ func groupsOrgsRightsOps() []rightsOp {
 // The self-targeted writes aim at the caller's own row; a caller without one
 // aims at the nil id.
 func ownGroupMembership(w *rightsWorld, actor string) uuid.UUID {
-	var m groupModels.GroupMember
-	if w.db.First(&m, "group_id = ? AND user_id = ?", w.classA, actor).Error != nil {
-		return uuid.Nil
-	}
-	return m.ID
+	return groupMembershipIDOf(w, w.classA, actor)
 }
 
 func ownOrgMembership(w *rightsWorld, actor string) uuid.UUID {
@@ -810,6 +832,29 @@ func archiveClassAAsAdministrator(t *testing.T, s *matrixStack, w *rightsWorld, 
 	t.Helper()
 	code, body := s.do(t, mxAdmin, matrixRequest{http.MethodPost, at("ClassGroup", w.classA, "/archive"), nil})
 	require.Equal(t, http.StatusOK, code, body)
+}
+
+// deleteClassAAsAdministrator deletes classA over the API. The class is
+// soft-deleted, and its roster rows stay.
+func deleteClassAAsAdministrator(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	code, body := s.do(t, mxAdmin, matrixRequest{http.MethodDelete, at("ClassGroup", w.classA, ""), nil})
+	require.Equal(t, http.StatusNoContent, code, body)
+}
+
+// enrolClassmateInClassA puts a second learner in classA, beside class-learner.
+func enrolClassmateInClassA(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, groupServices.NewGroupService(s.db).EnrolMember(w.classA, rxEnrolee, groupModels.GroupMemberRoleMember, mxTeacherA))
+}
+
+// groupMembershipIDOf is user's row on group's roster, or the nil id.
+func groupMembershipIDOf(w *rightsWorld, group uuid.UUID, user string) uuid.UUID {
+	var m groupModels.GroupMember
+	if w.db.First(&m, "group_id = ? AND user_id = ?", group, user).Error != nil {
+		return uuid.Nil
+	}
+	return m.ID
 }
 
 // strangerLearnsInClassParent enrols otherOrg's owner, who is not in École, in
