@@ -146,34 +146,6 @@ func (oss *OrganizationSubscriptionService) CreateOrganizationSubscription(orgID
 	return oss.GetOrganizationSubscriptionByID(subscription.ID)
 }
 
-// UpdateOrganizationSubscription updates an organization's subscription plan
-func (oss *OrganizationSubscriptionService) UpdateOrganizationSubscription(orgID uuid.UUID, planID uuid.UUID) (*models.OrganizationSubscription, error) {
-	// Get the organization's active subscription
-	subscription, err := oss.repository.GetActiveOrganizationSubscription(orgID)
-	if err != nil {
-		return nil, fmt.Errorf("no active subscription found for organization: %w", err)
-	}
-
-	// Get the new plan to verify it exists
-	var newPlan models.SubscriptionPlan
-	if err := oss.db.Where("id = ?", planID).First(&newPlan).Error; err != nil {
-		return nil, fmt.Errorf("invalid plan ID: %w", err)
-	}
-
-	// Update subscription plan ID
-	subscription.SubscriptionPlanID = planID
-	subscription.SubscriptionPlan = newPlan
-
-	err = oss.repository.UpdateOrganizationSubscription(subscription)
-	if err != nil {
-		return nil, fmt.Errorf("failed to update subscription: %w", err)
-	}
-
-	oss.syncOrgPlanPointer(orgID)
-
-	return oss.repository.GetOrganizationSubscription(subscription.ID)
-}
-
 // CancelOrganizationSubscription cancels an organization's subscription
 func (oss *OrganizationSubscriptionService) CancelOrganizationSubscription(orgID uuid.UUID, cancelAtPeriodEnd bool) error {
 	subscription, err := oss.repository.GetActiveOrganizationSubscription(orgID)

@@ -15,9 +15,7 @@ type CreateOrganizationSubscriptionInput struct {
 }
 
 type UpdateOrganizationSubscriptionInput struct {
-	SubscriptionPlanID *uuid.UUID `json:"subscription_plan_id,omitempty" mapstructure:"subscription_plan_id"`
-	Status             string     `json:"status,omitempty" mapstructure:"status"`
-	CancelAtPeriodEnd  *bool      `json:"cancel_at_period_end,omitempty" mapstructure:"cancel_at_period_end"`
+	CancelAtPeriodEnd *bool `json:"cancel_at_period_end,omitempty" mapstructure:"cancel_at_period_end"`
 }
 
 type OrganizationSubscriptionOutput struct {

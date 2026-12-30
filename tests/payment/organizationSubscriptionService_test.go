@@ -258,34 +258,6 @@ func TestOrganizationSubscriptionService_GetSubscription(t *testing.T) {
 	})
 }
 
-func TestOrganizationSubscriptionService_UpdateSubscription(t *testing.T) {
-	db := freshTestDB(t)
-	freePlan, proPlan, org1, _, userID := seedTestData(t, db)
-	service := services.NewOrganizationSubscriptionService(db)
-
-	// Create initial subscription
-	_, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID, userID, false)
-	assert.NoError(t, err)
-
-	t.Run("Upgrade subscription plan", func(t *testing.T) {
-		updatedSub, err := service.UpdateOrganizationSubscription(org1.ID, proPlan.ID)
-
-		assert.NoError(t, err)
-		assert.NotNil(t, updatedSub)
-		assert.Equal(t, proPlan.ID, updatedSub.SubscriptionPlanID)
-		assert.Equal(t, proPlan.Name, updatedSub.SubscriptionPlan.Name)
-	})
-
-	t.Run("Update non-existent subscription", func(t *testing.T) {
-		fakeOrgID := uuid.New()
-
-		updatedSub, err := service.UpdateOrganizationSubscription(fakeOrgID, proPlan.ID)
-
-		assert.Error(t, err)
-		assert.Nil(t, updatedSub)
-	})
-}
-
 func TestOrganizationSubscriptionService_CancelSubscription(t *testing.T) {
 	db := freshTestDB(t)
 	freePlan, _, org1, _, userID := seedTestData(t, db)
