@@ -497,25 +497,19 @@ func (os *organizationService) CanUserAccessGroupViaOrg(groupID uuid.UUID, userI
 	return member.IsManager(), nil
 }
 
-// CanUserManageOrganization checks if a user can manage an organization (owner or manager)
+// CanUserManageOrganization answers models.OrganizationManagers for userID, as
+// a member: a platform administrator is the caller's to admit. An organization
+// that does not exist is an error.
 func (os *organizationService) CanUserManageOrganization(orgID uuid.UUID, userID string) (bool, error) {
 	org, err := os.repository.GetOrganizationByID(orgID, false)
 	if err != nil {
 		return false, err
 	}
-
-	// Owner can always manage
-	if org.OwnerUserID == userID {
-		return true, nil
+	allowed, err := access.AllowsIn(os.db, models.OrganizationManagers, access.Caller{UserID: userID}, []any{org})
+	if err != nil {
+		return false, err
 	}
-
-	// Check if user is a manager member
-	member, err := os.repository.GetOrganizationMember(orgID, userID)
-	if err != nil || member == nil {
-		return false, nil
-	}
-
-	return member.IsManager(), nil
+	return allowed[0], nil
 }
 
 // RegenerateGroupMemberPasswords regenerates passwords for selected group members

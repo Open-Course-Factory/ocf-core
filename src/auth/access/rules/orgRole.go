@@ -44,30 +44,89 @@ func (o orgRoleAtLeast) Allows(caller access.Caller, rows []any) ([]bool, error)
 
 // AllowsIn reads the caller's organizations once for the whole page.
 func (o orgRoleAtLeast) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
-	allowed := make([]bool, len(rows))
 	if caller.UserID == "" {
-		return allowed, nil
+		return make([]bool, len(rows)), nil
 	}
 	var organizations []uuid.UUID
 	if err := access.OrganizationsWhereRoleAtLeast(db, caller.UserID, o.role).Pluck("om.organization_id", &organizations).Error; err != nil {
 		return nil, err
 	}
-	ranked := make(map[uuid.UUID]bool, len(organizations))
-	for _, id := range organizations {
-		ranked[id] = true
-	}
-	for i, row := range rows {
-		organization, ok := rowOrganization(row, o.field)
-		allowed[i] = ok && ranked[organization]
-	}
-	return allowed, nil
+	return rowsInOrganizations(rows, o.field, organizations), nil
 }
 
-func (o orgRoleAtLeast) CheckModel(model any) error {
+// rowsInOrganizations answers, row by row, whether its organization is one of
+// organizations.
+func rowsInOrganizations(rows []any, field string, organizations []uuid.UUID) []bool {
+	admitted := make(map[uuid.UUID]bool, len(organizations))
+	for _, id := range organizations {
+		admitted[id] = true
+	}
+	allowed := make([]bool, len(rows))
+	for i, row := range rows {
+		organization, ok := rowOrganization(row, field)
+		allowed[i] = ok && admitted[organization]
+	}
+	return allowed
+}
+
+type organizationOwnedBy struct{ field string }
+
+// OrganizationOwnedBy admits the rows of a live organization whose
+// owner_user_id is the caller, with or without a membership row there.
+func OrganizationOwnedBy(field string) access.Rule { return organizationOwnedBy{field: field} }
+
+func (organizationOwnedBy) AdmitsMembers() bool { return true }
+
+func (organizationOwnedBy) AdmitsAnonymous() bool { return false }
+
+func (o organizationOwnedBy) Describe() access.AccessRule {
+	return access.AccessRule{Type: access.OrgRole, Field: o.field, MinRole: access.RoleOwner,
+		Description: "the owner of the row's organization"}
+}
+
+func (o organizationOwnedBy) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
+	column, ok := modelColumn(q, o.field)
+	if !ok || caller.UserID == "" {
+		return noRows(q)
+	}
+	owned := organizationsOwnedBy(q.Session(&gorm.Session{NewDB: true}), caller.UserID)
+	return q.Where(clause.Expr{SQL: "? IN (?)", Vars: []any{column, owned}})
+}
+
+func (o organizationOwnedBy) Allows(caller access.Caller, rows []any) ([]bool, error) {
+	return o.AllowsIn(sqldb.DB, caller, rows)
+}
+
+func (o organizationOwnedBy) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
+	if caller.UserID == "" {
+		return make([]bool, len(rows)), nil
+	}
+	var organizations []uuid.UUID
+	if err := organizationsOwnedBy(db, caller.UserID).Pluck("owned.id", &organizations).Error; err != nil {
+		return nil, err
+	}
+	return rowsInOrganizations(rows, o.field, organizations), nil
+}
+
+func (o organizationOwnedBy) CheckModel(model any) error {
+	return checkOrganizationField(model, o.field)
+}
+
+// organizationsOwnedBy is, as a subquery, the ids of the live organizations
+// userID owns. A deleted one grants nothing, as in liveOrgMemberships.
+func organizationsOwnedBy(db *gorm.DB, userID string) *gorm.DB {
+	return db.Table("organizations owned").Select("owned.id").Where("owned.owner_user_id = ? AND owned.deleted_at IS NULL", userID)
+}
+
+func (o orgRoleAtLeast) CheckModel(model any) error { return checkOrganizationField(model, o.field) }
+
+// checkOrganizationField refuses at boot a field that cannot hold an
+// organization id.
+func checkOrganizationField(model any, name string) error {
 	modelType := reflect.Indirect(reflect.ValueOf(model)).Type()
-	field, ok := modelType.FieldByName(o.field)
+	field, ok := modelType.FieldByName(name)
 	if !ok || (field.Type != reflect.TypeFor[uuid.UUID]() && field.Type != reflect.TypeFor[*uuid.UUID]()) {
-		return fmt.Errorf("organization field %q is not a uuid.UUID or *uuid.UUID field of %s", o.field, modelType)
+		return fmt.Errorf("organization field %q is not a uuid.UUID or *uuid.UUID field of %s", name, modelType)
 	}
 	return nil
 }
