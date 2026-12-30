@@ -202,9 +202,9 @@ func TestBulkPurchase_InactivePlan_StillRejected(t *testing.T) {
 		PriceAmount:     600,
 		BillingInterval: "month",
 		BulkPurchasable: true,
+		IsActive:        false,
 	}
 	require.NoError(t, db.Create(plan).Error)
-	require.NoError(t, db.Model(plan).Update("is_active", false).Error)
 
 	_, _, err := svc.PurchaseBulkLicenses(buyer, dto.BulkPurchaseInput{
 		SubscriptionPlanID: plan.ID,

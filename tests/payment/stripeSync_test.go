@@ -641,10 +641,6 @@ func TestSyncToStripe_DoesNotPublishAnInactivePlan(t *testing.T) {
 		IsActive:        false,
 	}
 	require.NoError(t, db.Create(plan).Error)
-	// IsActive carries gorm:"default:true", so Create omits the false zero value
-	// and the column default writes true instead. The deactivation has to be a
-	// second, explicit write or the fixture silently describes an active plan.
-	require.NoError(t, db.Model(plan).Update("is_active", false).Error)
 
 	result, err := svc.SyncPlansToStripe(services.SyncToStripeOptions{Mirror: false, Execute: true})
 	require.NoError(t, err)

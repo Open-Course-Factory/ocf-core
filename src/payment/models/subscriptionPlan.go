@@ -31,7 +31,9 @@ type SubscriptionPlan struct {
 	// are typed columns now, projected via DerivePlanEntitlements. The raw
 	// `features` DB column is left orphaned (AutoMigrate never drops it); the
 	// startup backfill still reads it to migrate legacy group_management.
-	IsActive      bool    `gorm:"default:true" json:"is_active"`
+	// IsActive: no `default:true` tag, for the reason given on IsCatalog below:
+	// a plan created with is_active=false was stored active (#732).
+	IsActive bool `json:"is_active"`
 	// IsCatalog: true = shown on the pricing page, false = custom / unlisted.
 	// No `default:true` tag on purpose: GORM omits a zero-value bool that has
 	// a default tag from the INSERT, so a plan created with is_catalog=false

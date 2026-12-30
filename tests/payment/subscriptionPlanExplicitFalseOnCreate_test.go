@@ -61,3 +61,25 @@ func TestSubscriptionPlanCreate_UnstatedIsCatalog_DefaultsToTrue(t *testing.T) {
 
 	assert.True(t, stored.IsCatalog, "the default is still listed: the converter owns it now, not the column")
 }
+
+// #732: same defect as #447 on IsActive — an inactive draft created through
+// the API was stored active.
+func TestSubscriptionPlanCreate_ExplicitIsActiveFalse_IsStored(t *testing.T) {
+	_ = freshTestDB(t)
+	input := hiddenPlanInput("inactive-draft-732")
+	input.IsActive = new(false)
+
+	stored := createPlanThroughTheEntityConverter(t, input)
+
+	assert.False(t, stored.IsActive, "a plan created with is_active=false must stay inactive")
+}
+
+func TestSubscriptionPlanCreate_UnstatedIsActive_DefaultsToTrue(t *testing.T) {
+	_ = freshTestDB(t)
+	input := hiddenPlanInput("active-plan-732")
+	input.IsActive = nil
+
+	stored := createPlanThroughTheEntityConverter(t, input)
+
+	assert.True(t, stored.IsActive, "the default is still active: the converter owns it, not the column")
+}
