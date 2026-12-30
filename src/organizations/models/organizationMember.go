@@ -138,15 +138,16 @@ func (om *OrganizationMember) HasHigherRoleThan(otherRole OrganizationMemberRole
 	return om.GetRolePriority() > otherMember.GetRolePriority()
 }
 
-// MemberRowsReadableBy is which rows of organization_members (under table)
-// userID reads: every row of an organization they manage, former members
-// included (proof of training); the current members of one where they teach
-// (groupModels.TeachesInOrganization, CanTeachInOrg's rule), to name and
-// enrol them; elsewhere only their own row and its current staff, the members
-// who teach there: their trainers' names and the people to contact. Other
-// learners and former members stay hidden: GDPR data minimisation.
-// The SQL of OrganizationMemberReaders.
-func MemberRowsReadableBy(db *gorm.DB, userID, table string) (string, []any) {
+// memberRowsReadableBy is the SQL of OrganizationMemberReaders: which rows of
+// organization_members userID reads. Every row of an organization they manage,
+// former members included (proof of training); the current members of one
+// where they teach (groupModels.TeachesInOrganization, CanTeachInOrg's rule),
+// to name and enrol them; elsewhere only their own row and its current staff,
+// the members who teach there: their trainers' names and the people to
+// contact. Other learners and former members stay hidden: GDPR data
+// minimisation.
+func memberRowsReadableBy(db *gorm.DB, userID string) (string, []any) {
+	const table = "organization_members"
 	callerTeaches, callerTeachesArgs := groupModels.TeachesInOrganization(db, userID, table+".organization_id")
 	rowTeaches, rowTeachesArgs := groupModels.MemberRowTeaches(db, table)
 	condition := fmt.Sprintf(`(%[1]s.organization_id IN (?) OR (%[1]s.is_active = ? AND (

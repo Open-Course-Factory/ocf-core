@@ -24,7 +24,7 @@ var OrganizationManagers = managersOf("ID")
 // is kept.
 var OrganizationOwners = ownersOf("ID")
 
-// OrganizationMemberReaders is MemberRowsReadableBy as a rule: who reads which
+// OrganizationMemberReaders is memberRowsReadableBy as a rule: who reads which
 // member rows, for the generic reads, the Members include and GET
 // /organizations/:id/members. That route also hides plainly deactivated rows
 // (organizationRepository.GetOrganizationMembers), a display filter on top of
@@ -65,7 +65,7 @@ func (memberRowReaders) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
 	if caller.UserID == "" {
 		return q.Where("1 = 0")
 	}
-	condition, args := MemberRowsReadableBy(q.Session(&gorm.Session{NewDB: true}), caller.UserID, "organization_members")
+	condition, args := memberRowsReadableBy(q.Session(&gorm.Session{NewDB: true}), caller.UserID)
 	return q.Where(condition, args...)
 }
 

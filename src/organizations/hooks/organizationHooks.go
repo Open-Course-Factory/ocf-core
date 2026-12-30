@@ -433,7 +433,7 @@ func (h *OrganizationMemberValidationHook) isOffboardedMember(orgID uuid.UUID, u
 
 // authorizeMemberRank applies the shared rank rule to the target row: the
 // caller must strictly outrank the member's current role. The hook's own answer on platform
-// administrator is the actor's, so this check and authorizeMemberWrite agree.
+// administrator is the actor's, as the rule hook's is.
 func authorizeMemberRank(ctx *hooks.HookContext, db *gorm.DB, member *models.OrganizationMember, action string) error {
 	var org models.Organization
 	if err := db.First(&org, "id = ?", member.OrganizationID).Error; err != nil {
