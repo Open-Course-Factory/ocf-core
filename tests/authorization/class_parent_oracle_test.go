@@ -34,3 +34,20 @@ func TestClassParent_ClassTheCallerCannotManage_AnswersAsAMissingClass(t *testin
 		}
 	}
 }
+
+// The archive preview of a class the caller may not read answers as for a
+// missing class.
+func TestArchivePreview_ClassTheCallerCannotRead_AnswersAsAMissingClass(t *testing.T) {
+	stack := newProductionMatrixStack(t)
+	w := stack.freshRightsWorld(t)
+	preview := func(id uuid.UUID) matrixRequest {
+		return matrixRequest{http.MethodGet, rowPath("ClassGroup", id) + "/archive-preview", nil}
+	}
+
+	existingCode, existingBody := stack.do(t, mxOutsider, preview(w.classA))
+	missingCode, missingBody := stack.do(t, mxOutsider, preview(uuid.Must(uuid.NewV7())))
+
+	assert.Equal(t, http.StatusNotFound, missingCode)
+	assert.Equal(t, missingCode, existingCode)
+	assert.Equal(t, missingBody, existingBody)
+}

@@ -573,7 +573,7 @@ func TestArchivePreview_ListsMembersWithTheirOtherActiveClassCount(t *testing.T)
 
 	env.as("stranger")
 	rec := env.do(http.MethodGet, previewPath, nil)
-	assert.Equal(t, http.StatusForbidden, rec.Code, "only someone who may archive the class may preview it")
+	assert.Equal(t, http.StatusNotFound, rec.Code, "only someone who may archive the class may preview it; a stranger, who does not read it, is told it is missing")
 
 	env.as("teacher")
 	rec = env.do(http.MethodGet, previewPath, nil)

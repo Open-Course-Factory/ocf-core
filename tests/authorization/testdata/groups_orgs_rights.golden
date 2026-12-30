@@ -485,32 +485,32 @@ anonymous               401  display_name="class-gone" org=gone parent=none arch
 platform-admin          200
 org-owner               200
 org-manager             200
-org-teacher             403  | you may not archive this class
-org-learner             403  | you may not archive this class
+org-teacher             404  | class not found
+org-learner             404  | class not found
 class-creator           200
 class-co-manager        200
 class-learner           403  | you may not archive this class
-removed-class-manager   403  | you may not archive this class
-parent-class-manager    403  | you may not archive this class
-offboarded-org-manager  403  | you may not archive this class
-csv-imported-learner    403  | you may not archive this class
-outsider                403  | you may not archive this class
+removed-class-manager   404  | class not found
+parent-class-manager    404  | class not found
+offboarded-org-manager  404  | class not found
+csv-imported-learner    404  | class not found
+outsider                404  | class not found
 anonymous               401  | missing Authorization header
 
 ## ClassGroup: preview archiving classSub (GET /class-groups/:id/archive-preview)
 platform-admin          200
 org-owner               200
 org-manager             200
-org-teacher             403  | you may not archive this class
-org-learner             403  | you may not archive this class
-class-creator           403  | you may not archive this class
-class-co-manager        403  | you may not archive this class
-class-learner           403  | you may not archive this class
-removed-class-manager   403  | you may not archive this class
+org-teacher             404  | class not found
+org-learner             404  | class not found
+class-creator           404  | class not found
+class-co-manager        404  | class not found
+class-learner           404  | class not found
+removed-class-manager   404  | class not found
 parent-class-manager    403  | you may not archive this class  # #719 reads classSub, refused every write
-offboarded-org-manager  403  | you may not archive this class
-csv-imported-learner    403  | you may not archive this class
-outsider                403  | you may not archive this class
+offboarded-org-manager  404  | class not found
+csv-imported-learner    404  | class not found
+outsider                404  | class not found
 anonymous               401  | missing Authorization header
 
 ## GroupMember: list class memberships (GET /group-members)

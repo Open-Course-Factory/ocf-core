@@ -68,6 +68,18 @@ func (c *ArchivePreviewController) Preview(ctx *gin.Context) {
 		return
 	}
 
+	// A class the caller may not read answers as a missing one.
+	readable, err := access.AdmitsIn(c.db, models.ClassReaders, access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}, []any{&group})
+	if err != nil {
+		utils.Error("archive preview of class %s failed: %v", groupID, err)
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "failed to build the archive preview"})
+		return
+	}
+	if !readable[0] {
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "class not found"})
+		return
+	}
+
 	// The route is SelfScoped at Layer 2; the authority is the same one that
 	// gates the archive action itself.
 	if !c.callerMayArchive(ctx, groupID) {
