@@ -695,6 +695,10 @@ func organizationOps() []rightsOp {
 		{entity: e, route: "POST /organizations", name: "create a team organization",
 			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-org", "display_name": "New org", "organization_type": "team"})),
 			state:   func(w *rightsWorld) string { return w.createdOrg("new-org") }},
+		{entity: e, route: "POST /organizations", name: "create a team organization, on my own plan that includes classes",
+			prepare: ownPlanIncludesClasses,
+			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-org", "display_name": "New org"})),
+			state:   func(w *rightsWorld) string { return w.createdOrg("new-org") }},
 		{entity: e, route: "POST /organizations", name: "create a personal organization",
 			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-org", "display_name": "New org", "organization_type": "personal"})),
 			state:   func(w *rightsWorld) string { return w.createdOrg("new-org") }},
@@ -707,6 +711,22 @@ func organizationOps() []rightsOp {
 		{entity: e, route: "PATCH /organizations/:id", name: "make École's learners run on the servers",
 			request: call(http.MethodPatch, e, rwEcole, "", fixed(map[string]any{"require_server_runs": true})), state: ecoleState},
 		{entity: e, route: "DELETE /organizations/:id", name: "delete École",
+			request: call(http.MethodDelete, e, rwEcole, "", nil), state: ecoleState},
+		{entity: e, route: "DELETE /organizations/:id", name: "delete my personal organization",
+			prepare: createPersonalOrg,
+			request: call(http.MethodDelete, e, func(w *rightsWorld) uuid.UUID { return w.personalOrg }, "", nil),
+			state:   func(w *rightsWorld) string { return w.orgState(w.personalOrg) }},
+		{entity: e, route: "GET /organizations/:id", name: "read École, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodGet, e, rwEcole, "", nil)},
+		{entity: e, route: "PATCH /organizations/:id", name: "rename École, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodPatch, e, rwEcole, "", fixed(map[string]any{"display_name": "Renamed"})), state: ecoleState},
+		{entity: e, route: "PATCH /organizations/:id", name: "set École's retention_days, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodPatch, e, rwEcole, "", fixed(map[string]any{"retention_days": 30})), state: ecoleState},
+		{entity: e, route: "DELETE /organizations/:id", name: "delete École, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
 			request: call(http.MethodDelete, e, rwEcole, "", nil), state: ecoleState},
 	}
 }
@@ -864,8 +884,22 @@ func ownTeamOnPersonalClassPlan(t *testing.T, s *matrixStack, w *rightsWorld, ac
 	w.ownTeam = matrixOrg(t, s.db, "own-team", actor)
 	matrixEnrolInOrg(t, s.db, w.ownTeam, actor, orgModels.OrgRoleOwner)
 	w.labels[w.ownTeam] = "own-team"
+	ownPlanIncludesClasses(t, s, w, actor)
+}
+
+// ownPlanIncludesClasses puts classes in the plan the actor holds themselves:
+// the trainer's tier, which an organization of their own needs (#721).
+func ownPlanIncludesClasses(t *testing.T, s *matrixStack, _ *rightsWorld, actor string) {
+	t.Helper()
 	plans := s.db.Model(&paymentModels.UserSubscription{}).Select("subscription_plan_id").Where("user_id = ?", actor)
 	require.NoError(t, s.db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)", plans).Update("group_management_enabled", true).Error)
+}
+
+// deactivateOrgOwnerRow stands org-owner's membership row on École down,
+// grants untouched: the owner keeps the organization's owner_user_id only.
+func deactivateOrgOwnerRow(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, s.db.Model(&orgModels.OrganizationMember{}).Where("id = ?", w.ownerOrgM).Update("is_active", false).Error)
 }
 
 // offboardCoManager offboards class-co-manager from École, as its owner does:
@@ -1036,7 +1070,12 @@ func refusal(w *rightsWorld, body string) string {
 		return w.unlabel(body)
 	}
 	if nested, ok := answer["error"].(map[string]any); ok {
-		return w.unlabel(fmt.Sprintf("%v: %v", nested["code"], nested["message"]))
+		text := fmt.Sprintf("%v: %v", nested["code"], nested["message"])
+		// The reason the front words its upgrade prompt from (Organizations.vue).
+		if details, ok := nested["details"].(map[string]any); ok && details["classroom_denied_reason"] != nil {
+			text += fmt.Sprintf(" (classroom_denied_reason=%v)", details["classroom_denied_reason"])
+		}
+		return w.unlabel(text)
 	}
 	for _, key := range []string{"error_message", "msg", "error", "message"} {
 		if text, ok := answer[key].(string); ok {

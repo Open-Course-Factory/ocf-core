@@ -1011,34 +1011,50 @@ anonymous               401  | missing Authorization header
 
 ## Organization: create a team organization (POST /organizations)
 platform-admin          201  created owner=platform-admin type=team
-org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations
-org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations
-org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations
-org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations
-class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations
-class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations
-class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations
-removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations
-parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations
-offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations
-csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations
-outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=no_plan)
+class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+anonymous               401  not created  | missing Authorization header
+
+## Organization: create a team organization, on my own plan that includes classes (POST /organizations)
+platform-admin          201  created owner=platform-admin type=team
+org-owner               201  created owner=org-owner type=team
+org-manager             201  created owner=org-manager type=team
+org-teacher             201  created owner=org-teacher type=team
+org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=no_plan)
+class-creator           201  created owner=class-creator type=team
+class-co-manager        201  created owner=class-co-manager type=team
+class-learner           201  created owner=class-learner type=team
+removed-class-manager   201  created owner=removed-class-manager type=team
+parent-class-manager    201  created owner=parent-class-manager type=team
+offboarded-org-manager  201  created owner=offboarded-org-manager type=team
+csv-imported-learner    201  created owner=csv-imported-learner type=team
+outsider                201  created owner=outsider type=team
 anonymous               401  not created  | missing Authorization header
 
 ## Organization: create a personal organization (POST /organizations)
 platform-admin          201  created owner=platform-admin type=team  # #719 the organization created is a team
-org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations
-org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations
-org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations
-org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations
-class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations
-class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations
-class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations
-removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations
-parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations
-offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations
-csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations
-outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations
+org-owner               403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+org-manager             403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+org-teacher             403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+org-learner             403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=no_plan)
+class-creator           403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+class-co-manager        403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+class-learner           403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+removed-class-manager   403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+parent-class-manager    403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+offboarded-org-manager  403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+csv-imported-learner    403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
+outsider                403  not created  | ENT006: your subscription plan does not allow creating organizations (classroom_denied_reason=plan_lacks_group_management)
 anonymous               401  not created  | missing Authorization header
 
 ## Organization: rename École (PATCH /organizations/:id)
@@ -1106,6 +1122,86 @@ outsider                403  display_name="ecole" retention_days=default max_mem
 anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
 
 ## Organization: delete École (DELETE /organizations/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to delete this organization
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## Organization: delete my personal organization (DELETE /organizations/:id)
+platform-admin          409  display_name="mx-platform-admin - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+org-owner               409  display_name="mx-org-owner - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+org-manager             409  display_name="mx-org-manager - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+org-teacher             409  display_name="mx-teacher-b - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+org-learner             409  display_name="mx-newcomer - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+class-creator           409  display_name="mx-teacher-a - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+class-co-manager        409  display_name="mx-co-trainer - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+class-learner           409  display_name="mx-learner - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+removed-class-manager   409  display_name="rx-removed-manager - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+parent-class-manager    409  display_name="rx-parent-manager - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+offboarded-org-manager  409  display_name="rx-offboarded - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+csv-imported-learner    409  display_name="rx-imported - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+outsider                409  display_name="mx-outsider - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | ENT012: cannot delete personal organization
+anonymous               401  display_name="mx-outsider - Personal Organization" retention_days=default max_members=1 require_server_runs=false  | missing Authorization header
+
+## Organization: read École, once org-owner's membership row is deactivated (GET /organizations/:id)
+platform-admin          200
+org-owner               404  | Entity Not Found
+org-manager             200
+org-teacher             200
+org-learner             200
+class-creator           200
+class-co-manager        200
+class-learner           200
+removed-class-manager   200
+parent-class-manager    200
+offboarded-org-manager  404  | Entity Not Found
+csv-imported-learner    200
+outsider                404  | Entity Not Found
+anonymous               401  | missing Authorization header
+
+## Organization: rename École, once org-owner's membership row is deactivated (PATCH /organizations/:id)
+platform-admin          204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
+org-owner               204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
+org-manager             204  display_name="Renamed" retention_days=default max_members=100 require_server_runs=false
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## Organization: set École's retention_days, once org-owner's membership row is deactivated (PATCH /organizations/:id)
+platform-admin          204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
+org-owner               204  display_name="ecole" retention_days=30 max_members=100 require_server_runs=false
+org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to change the retention period of this organization
+org-teacher             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+org-learner             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-creator           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-co-manager        403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+class-learner           403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+removed-class-manager   403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+parent-class-manager    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+offboarded-org-manager  403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+csv-imported-learner    403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+outsider                403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | You are not authorized
+anonymous               401  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | missing Authorization header
+
+## Organization: delete École, once org-owner's membership row is deactivated (DELETE /organizations/:id)
 platform-admin          204  gone
 org-owner               204  gone
 org-manager             403  display_name="ecole" retention_days=default max_members=100 require_server_runs=false  | ENT006: you don't have permission to delete this organization
