@@ -338,7 +338,7 @@ func assertOnlyThatOrgBlockRemoved(t *testing.T, f *obFixture) {
 }
 
 func TestOrgMemberDeletionHook_DeletesThatOrgSessionBlock(t *testing.T) {
-	useMockEnforcer(t)
+	installMockEnforcer(t)
 	f := newOBFixture(t)
 	seedLeaverBlocks(t, f)
 
@@ -354,7 +354,7 @@ func TestOrgMemberDeletionHook_DeletesThatOrgSessionBlock(t *testing.T) {
 }
 
 func TestRemoveMemberFromOrganization_DeletesThatOrgSessionBlock(t *testing.T) {
-	useMockEnforcer(t)
+	installMockEnforcer(t)
 	f := newOBFixture(t)
 	seedLeaverBlocks(t, f)
 

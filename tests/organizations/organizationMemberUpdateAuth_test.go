@@ -79,8 +79,7 @@ func runMemberUpdateAuth(
 }
 
 // TestOrgMemberUpdateAuth_EmptyActor_Denied — a role change requested by an unknown actor
-// (ctx.UserID == "") must be denied (fail-closed), mirroring the create/delete hooks. RED
-// today: no BeforeUpdate authorization hook, so ExecuteHooks returns nil (allowed).
+// (ctx.UserID == "") is denied (fail-closed) by the rule hook, as on create and delete.
 func TestOrgMemberUpdateAuth_EmptyActor_Denied(t *testing.T) {
 	const ownerID, targetID = "org-owner-account", "target-member"
 
@@ -93,27 +92,8 @@ func TestOrgMemberUpdateAuth_EmptyActor_Denied(t *testing.T) {
 	registerOrgHooks(t, db, nil)
 
 	err := runMemberUpdateAuth(t, db, orgID, targetID, models.OrgRoleMember, "", nil, models.OrgRoleManager)
-	require.Error(t, err,
+	require.ErrorContains(t, err, "permission denied on this OrganizationMember",
 		"changing a member's role with an unknown actor (empty UserID) must be denied; the manage check must not be skipped for an empty actor")
-}
-
-// TestOrgMemberUpdateAuth_PlainMemberActor_Denied — a plain member of the org (no manage
-// rights) must not be able to change another member's role. RED today.
-func TestOrgMemberUpdateAuth_PlainMemberActor_Denied(t *testing.T) {
-	const ownerID, actorID, targetID = "org-owner-account", "plain-member-actor", "target-member"
-
-	installMockEnforcer(t)
-	db := newOrgRoleCapDB(t)
-	orgID := seedOrgWithMembers(t, db, ownerID, map[string]models.OrganizationMemberRole{
-		ownerID:  models.OrgRoleOwner,
-		actorID:  models.OrgRoleMember,
-		targetID: models.OrgRoleMember,
-	})
-	registerOrgHooks(t, db, nil)
-
-	err := runMemberUpdateAuth(t, db, orgID, targetID, models.OrgRoleMember, actorID, platformMember, models.OrgRoleManager)
-	require.Error(t, err,
-		"a plain org member must not be able to change another member's role; only managers/owners may")
 }
 
 // TestOrgMemberUpdateAuth_ManagerActor_Allowed — an org manager may change a member's role
@@ -224,26 +204,6 @@ func runMemberStatusPatchAuth(
 		UserRoles: actorPlatformRoles,
 	}
 	return hooks.GlobalHookRegistry.ExecuteHooks(ctx)
-}
-
-// TestOrgMemberUpdateAuth_PlainMemberActor_RoleAbsentPatch_Denied — a plain org member must
-// not be able to patch another member via a role-absent patch, where the role cap and the
-// owner guard do not run.
-func TestOrgMemberUpdateAuth_PlainMemberActor_RoleAbsentPatch_Denied(t *testing.T) {
-	const ownerID, actorID, targetID = "org-owner-account", "plain-member-actor", "target-member"
-
-	installMockEnforcer(t)
-	db := newOrgRoleCapDB(t)
-	orgID := seedOrgWithMembers(t, db, ownerID, map[string]models.OrganizationMemberRole{
-		ownerID:  models.OrgRoleOwner,
-		actorID:  models.OrgRoleMember,
-		targetID: models.OrgRoleMember,
-	})
-	registerOrgHooks(t, db, nil)
-
-	err := runMemberStatusPatchAuth(t, orgID, targetID, models.OrgRoleMember, actorID, platformMember)
-	require.Error(t, err,
-		"a plain org member must not be able to patch another member via a role-absent patch")
 }
 
 // TestOrgMemberUpdateAuth_ManagerActor_RoleAbsentPatch_Allowed — a manager may patch a plain

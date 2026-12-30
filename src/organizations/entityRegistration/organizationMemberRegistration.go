@@ -1,10 +1,9 @@
 package entityRegistration
 
 import (
-	"net/http"
 	"time"
 
-	authModels "soli/formations/src/auth/models"
+	access "soli/formations/src/auth/access"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/organizations/dto"
@@ -73,22 +72,9 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-				},
-			},
-			MembershipConfig: &entityManagementInterfaces.MembershipConfig{
-				MemberTable:      "organization_members",
-				EntityIDColumn:   "organization_id",
-				UserIDColumn:     "user_id",
-				RoleColumn:       "role",
-				IsActiveColumn:   "is_active",
-				OrgAccessEnabled: false,
-				ManagerRoles:     []string{"owner", "manager"},
-				// A learner reads no list of the organization's learners.
-				MemberRowsReadable: models.MemberRowsReadableBy,
+			Access: &access.EntityAccess{
+				Read:  models.OrganizationMemberReaders,
+				Write: models.OrganizationMemberWriters,
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "organization-members",

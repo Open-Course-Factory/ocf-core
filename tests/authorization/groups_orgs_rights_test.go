@@ -106,7 +106,7 @@ var knownWrongCells = []knownWrongCell{
 	{"create a class in École, at its group limit", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager", "org-teacher", "class-creator"}, "#719 a bare 500, not a 409"},
 	{"add a member to an organization that does not exist", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 404"},
 	{"add a member to no organization", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 400"},
-	{"remove org-owner from École", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager", "org-teacher", "org-learner", "class-creator", "class-co-manager", "class-learner", "removed-class-manager", "parent-class-manager", "offboarded-org-manager", "csv-imported-learner", "outsider"}, "#719 a bare 500, not a 409"},
+	{"remove org-owner from École", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager"}, "#719 a bare 500, not a 409"},
 	{"add the offboarded manager back to École", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager"}, "#719 a bare 500, not a 409"},
 	{"remove myself from École", http.StatusInternalServerError, []string{"org-owner"}, "#719 a bare 500, not a 409"},
 	{"create a personal organization", http.StatusCreated, []string{"platform-admin"}, "#719 the organization created is a team"},
