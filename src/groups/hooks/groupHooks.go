@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	access "soli/formations/src/auth/access"
 	authServices "soli/formations/src/auth/services"
@@ -53,22 +54,28 @@ func (h *GroupOwnerSetupHook) Execute(ctx *hooks.HookContext) error {
 			group.OwnerUserID = ctx.UserID
 			utils.Debug("Setting group owner to %s", ctx.UserID)
 		}
+		// The owner's row is the one truth for who owns the class: attached
+		// here, it is written in the create's own transaction, so a create
+		// whose row fails leaves no class behind.
+		if group.OwnerUserID != "" {
+			group.Members = append(group.Members, models.GroupMember{
+				UserID: group.OwnerUserID, Role: models.GroupMemberRoleOwner,
+				InvitedBy: group.OwnerUserID, JoinedAt: time.Now(), IsActive: true,
+			})
+		}
 
 	case hooks.AfterCreate:
 		group, ok := ctx.NewEntity.(*models.ClassGroup)
 		if !ok {
 			return fmt.Errorf("expected *models.ClassGroup, got %T", ctx.NewEntity)
 		}
-		// Add owner as member and grant permissions
 		userID := group.OwnerUserID
-
-		// Add owner as a member with owner role, through the one function that
-		// knows a membership is a row plus a grant.
-		if err := h.groupService.EnrolMember(
-			group.ID, userID, models.GroupMemberRoleOwner, userID,
-		); err != nil {
-			utils.Error("Failed to add owner as member: %v", err)
-			return fmt.Errorf("failed to add owner as member: %w", err)
+		// The row came with the create; a missing grant degrades what the owner
+		// reaches without undoing the class (as EnrolMember).
+		if userID != "" {
+			if err := h.groupService.GrantGroupPermissionsToUser(userID, group.ID); err != nil {
+				utils.Warn("Failed to grant group permissions to user %s: %v", userID, err)
+			}
 		}
 
 		utils.Info("Group created: %s (ID: %s) by user %s", group.Name, group.ID, userID)

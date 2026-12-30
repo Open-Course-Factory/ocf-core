@@ -129,36 +129,29 @@ func (h *OrganizationOwnerSetupHook) Execute(ctx *hooks.HookContext) error {
 			org.OwnerUserID = ctx.UserID
 			utils.Debug("Setting organization owner to %s", ctx.UserID)
 		}
+		// The owner's row is the one truth for who owns the organization:
+		// attached here, it is written in the create's own transaction, so a
+		// create whose row fails leaves no organization behind.
+		if org.OwnerUserID != "" {
+			org.Members = append(org.Members, models.OrganizationMember{
+				UserID: org.OwnerUserID, Role: models.OrgRoleOwner,
+				InvitedBy: org.OwnerUserID, JoinedAt: time.Now(), IsActive: true,
+			})
+		}
 
 	case hooks.AfterCreate:
 		org, ok := ctx.NewEntity.(*models.Organization)
 		if !ok {
 			return fmt.Errorf("expected *models.Organization, got %T", ctx.NewEntity)
 		}
-
-		// Add owner as member and grant permissions
-		// Use ctx.UserID as org.OwnerUserID is not set yet (it's set in addOwnerIDs after the hook runs)
-		userID := ctx.UserID
-
-		// Add owner as a member with owner role
-		member := &models.OrganizationMember{
-			OrganizationID: org.ID,
-			UserID:         userID,
-			Role:           models.OrgRoleOwner,
-			InvitedBy:      userID,
-			JoinedAt:       org.CreatedAt,
-			IsActive:       true,
+		// The owner's row came with the create: grant its roles.
+		for i := range org.Members {
+			if org.Members[i].UserID == org.OwnerUserID {
+				h.organizationService.GrantMemberRoles(&org.Members[i])
+			}
 		}
 
-		err := h.db.Create(member).Error
-		if err != nil {
-			utils.Error("Failed to add owner as member: %v", err)
-			return fmt.Errorf("failed to add owner as member: %w", err)
-		}
-
-		h.organizationService.GrantMemberRoles(member)
-
-		utils.Info("Organization created: %s (ID: %s) by user %s", org.Name, org.ID, userID)
+		utils.Info("Organization created: %s (ID: %s) by user %s", org.Name, org.ID, org.OwnerUserID)
 	}
 
 	return nil
