@@ -71,6 +71,7 @@ type launchRefusal struct {
 
 func (r *launchRefusal) respond(ctx *gin.Context) {
 	if r.body != nil {
+		httperrors.AddPlanSource(ctx, r.body)
 		ctx.JSON(r.status, r.body)
 		return
 	}

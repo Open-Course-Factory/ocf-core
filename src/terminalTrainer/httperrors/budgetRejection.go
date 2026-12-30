@@ -51,15 +51,17 @@ func WriteBudgetRejection(ctx *gin.Context, err error, userID string) bool {
 	if budgetErr.Lab != nil {
 		body["lab"] = budgetErr.Lab
 	}
-	addPlanSource(ctx, body)
+	AddPlanSource(ctx, body)
 	ctx.JSON(http.StatusForbidden, body)
 	return true
 }
 
-// addPlanSource says who provides the refused plan (plan_source, and the
+// AddPlanSource says who provides the refused plan (plan_source, and the
 // organization it was resolved in), so the front can tell a learner that his
-// trainer's seat, not a paid plan of his own, is what he lacks.
-func addPlanSource(ctx *gin.Context, body gin.H) {
+// trainer's seat, not a paid plan of his own, is what he lacks. Every
+// structured launch refusal carries it; nothing is added when the request
+// resolved no plan.
+func AddPlanSource(ctx *gin.Context, body gin.H) {
 	plan := paymentMiddleware.EffectivePlanResultOf(ctx)
 	if plan == nil {
 		return

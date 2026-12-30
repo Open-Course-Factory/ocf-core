@@ -30,6 +30,7 @@ func TestLaunchScenario_BrowserOnlyPlan_ServerLabNeedsPaidPlan(t *testing.T) {
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Equal(t, "needs_paid_plan", body["reason"])
+	assert.Equal(t, "personal", body["plan_source"], "the refusal says whose plan lacks the machine")
 	assert.Equal(t, 0, rec.calls)
 }
 
