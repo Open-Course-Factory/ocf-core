@@ -197,7 +197,7 @@ anonymous               401  not created  | missing Authorization header
 platform-admin          201  created owner=platform-admin org=École parent=classA
 org-owner               201  created owner=org-owner org=École parent=classA
 org-manager             201  created owner=org-manager org=École parent=classA
-org-teacher             403  not created  | ENT006: only someone who manages this class can add a group to it
+org-teacher             400  not created  | ENT004: Validation failed
 org-learner             403  not created  | ENT006: only organization teachers and managers can create groups in this organization
 class-creator           201  created owner=class-creator org=École parent=classA
 class-co-manager        403  not created  | ENT006: only organization teachers and managers can create groups in this organization
@@ -293,7 +293,7 @@ anonymous               401  display_name="Class of mx-teacher-a" org=École par
 platform-admin          204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
 org-owner               204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
 org-manager             204  display_name="Class of mx-teacher-b" org=École parent=classA archived=false
-org-teacher             403  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT006: only someone who manages this class can add a group to it
+org-teacher             400  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT004: Validation failed
 org-learner             404  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT001: Entity not found
 class-creator           404  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT001: Entity not found
 class-co-manager        404  display_name="Class of mx-teacher-b" org=École parent=none archived=false  | ENT001: Entity not found

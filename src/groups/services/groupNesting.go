@@ -11,6 +11,12 @@ import (
 	"gorm.io/gorm"
 )
 
+// ParentClassNotFound is the answer for a parent class that does not exist,
+// and for one the caller may not manage (the nesting hook), alike.
+func ParentClassNotFound() error {
+	return entityErrors.NewValidationError("parent_group_id", "this class does not exist")
+}
+
 // ValidateParentClass holds the nesting rules of #701: a group's parent is a
 // class of the same organization, there are two levels only — a class holds
 // groups, a group holds none — and a group's learners are learners of its
@@ -24,7 +30,7 @@ func ValidateParentClass(db *gorm.DB, groupID uuid.UUID, orgID *uuid.UUID, paren
 	var parent models.ClassGroup
 	if err := db.Select("id", "organization_id", "parent_group_id").Where("id = ?", parentID).First(&parent).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return entityErrors.NewValidationError("parent_group_id", "this class does not exist")
+			return ParentClassNotFound()
 		}
 		return fmt.Errorf("failed to load class %s: %w", parentID, err)
 	}
