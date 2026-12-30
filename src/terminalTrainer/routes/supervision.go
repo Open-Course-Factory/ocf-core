@@ -19,7 +19,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
@@ -27,7 +29,8 @@ import (
 	auditServices "soli/formations/src/audit/services"
 	"soli/formations/src/auth/identity"
 	groupModels "soli/formations/src/groups/models"
-	paymentRepositories "soli/formations/src/payment/repositories"
+	paymentServices "soli/formations/src/payment/services"
+	"soli/formations/src/terminalTrainer/httperrors"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 )
 
@@ -90,24 +93,57 @@ func SupervisionStillAuthorized(db *gorm.DB, callerUserID string, isAdmin bool, 
 	return ok
 }
 
-// ClassOrgAllowsSupervision reports whether the organization running the class
-// pays for supervision: its subscription's plan carries the session-supervision
-// feature. That one rule, with being manager of the class, decides who supervises
-// it. Supervision only ever happens inside an organization, so it is the
-// organization's feature, not a trainer's: every manager of its classes gets it,
-// and a class outside any organization, or one with no such plan, gets none.
-func ClassOrgAllowsSupervision(db *gorm.DB, groupID string) bool {
+// SupervisionPlanRefusal reports why the plan that applies to the caller in
+// the class's organization refuses supervision, nil when it carries the
+// session-supervision feature. That rule, with being manager of the class,
+// decides who supervises it. The plan comes from the shared resolution
+// (EffectivePlanService): the organization's subscription or role plan when
+// it has one, else the plan a trainer holds himself, so an independent
+// trainer supervises the classes of his own organization on his own
+// Formateur. A class outside any organization is never supervisable.
+func SupervisionPlanRefusal(db *gorm.DB, groupID, callerUserID string) *SupervisionRefusal {
 	var class groupModels.ClassGroup
 	if err := db.Select("organization_id").First(&class, "id = ?", groupID).Error; err != nil || class.OrganizationID == nil {
-		return false
+		return &SupervisionRefusal{}
 	}
-	sub, err := paymentRepositories.NewOrganizationSubscriptionRepository(db).GetActiveOrganizationSubscription(*class.OrganizationID)
-	return err == nil && sub.SubscriptionPlan.SessionSupervisionEnabled
+	result, err := paymentServices.NewEffectivePlanService(db).GetUserEffectivePlan(callerUserID, class.OrganizationID)
+	if err != nil {
+		return &SupervisionRefusal{}
+	}
+	if !result.Plan.SessionSupervisionEnabled {
+		return &SupervisionRefusal{Plan: result}
+	}
+	return nil
 }
 
-// orgPlanLacksSupervision is the refusal a manager sees when their class's
-// organization does not pay for supervision.
-const orgPlanLacksSupervision = "This organization's plan does not include terminal supervision"
+// ReasonSupervisionNotInPlan is the refusal reason of a supervision the plan
+// that applies to the trainer does not include. The front switches its copy
+// on it, as on the launch refusals.
+const ReasonSupervisionNotInPlan = "supervision_not_in_plan"
+
+// orgPlanLacksSupervision is the refusal a manager sees when the plan that
+// applies to him in the class's organization does not include supervision.
+const orgPlanLacksSupervision = "Your plan in this organization does not include terminal supervision"
+
+// SupervisionRefusal is a supervision the plan refuses. Plan is the plan that
+// refused, nil when none could be resolved (no organization, no plan).
+type SupervisionRefusal struct {
+	Plan *paymentServices.EffectivePlanResult
+}
+
+func (r *SupervisionRefusal) Error() string { return orgPlanLacksSupervision }
+
+// Respond answers the refusal in the shape of the launch refusals: reason,
+// plan_source and plan_source_name.
+func (r *SupervisionRefusal) Respond(ctx *gin.Context) {
+	body := gin.H{
+		"error_code":    http.StatusForbidden,
+		"error_message": orgPlanLacksSupervision,
+		"reason":        ReasonSupervisionNotInPlan,
+	}
+	httperrors.AddPlanSourceOf(body, r.Plan)
+	ctx.JSON(http.StatusForbidden, body)
+}
 
 // SessionSupportsSupervision reports whether a session is in a supervisable
 // context — i.e. its owner is an active member of at least one class-group. This
@@ -194,8 +230,10 @@ func TakeHandForSupervision(db *gorm.DB, audit auditServices.AuditService, actor
 	if !ok {
 		return fmt.Errorf("supervision not authorized")
 	}
-	if !isAdmin && !ClassOrgAllowsSupervision(db, managedGroupID) {
-		return fmt.Errorf("%s", orgPlanLacksSupervision)
+	if !isAdmin {
+		if refusal := SupervisionPlanRefusal(db, managedGroupID, actorUserID); refusal != nil {
+			return refusal
+		}
 	}
 	if err := audit.Log(buildSupervisionAudit(auditModels.AuditEventSupervisionTakeHand, actorUserID, sessionID, groupID)); err != nil {
 		return err

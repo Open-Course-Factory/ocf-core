@@ -102,7 +102,7 @@ func BuildConsoleWSURL(terminalTrainerURL, apiVersion, instanceType, sessionID s
 //	@Param			id	path	string	true	"Class-group ID"
 //	@Security		Bearer
 //	@Success		200	{array}		terminalController.SupervisionSession
-//	@Failure		403	{object}	errors.APIError	"Not a manager of this group"
+//	@Failure		403	{object}	errors.APIError	"Not a manager of this group, or reason supervision_not_in_plan with plan_source"
 //	@Router			/class-groups/{id}/terminal-sessions [get]
 func (tc *terminalController) GetGroupTerminalSessions(ctx *gin.Context) {
 	groupID := ctx.Param("id")
@@ -115,9 +115,11 @@ func (tc *terminalController) GetGroupTerminalSessions(ctx *gin.Context) {
 		return
 	}
 	// The wall says why it is empty, rather than showing tiles that cannot open.
-	if !isAdmin && !ClassOrgAllowsSupervision(tc.db, groupID) {
-		errors.Respond(ctx, http.StatusForbidden, orgPlanLacksSupervision)
-		return
+	if !isAdmin {
+		if refusal := SupervisionPlanRefusal(tc.db, groupID, userID); refusal != nil {
+			refusal.Respond(ctx)
+			return
+		}
 	}
 	ctx.JSON(http.StatusOK, sessions)
 }
@@ -186,7 +188,7 @@ func bindSelfAttachmentID(current string, data []byte) string {
 //	@Param			id	path	string	true	"Learner terminal session ID"
 //	@Security		Bearer
 //	@Success		101	{string}	string	"Switching Protocols (WebSocket)"
-//	@Failure		403	{object}	errors.APIError	"Not authorized to supervise / plan lacks supervision"
+//	@Failure		403	{object}	errors.APIError	"Not authorized to supervise, or reason supervision_not_in_plan with plan_source"
 //	@Failure		404	{object}	errors.APIError	"Session not found"
 //	@Router			/terminals/{id}/supervise [get]
 func (tc *terminalController) SuperviseSession(ctx *gin.Context) {
@@ -256,9 +258,11 @@ func (tc *terminalController) prepareSupervision(ctx *gin.Context, sessionID str
 
 	// Plan gate (ANDed with authz): a valid manager in an organization that does
 	// not pay for supervision is still denied.
-	if !isAdmin && !ClassOrgAllowsSupervision(tc.db, groupID) {
-		errors.Respond(ctx, http.StatusForbidden, orgPlanLacksSupervision)
-		return nil, false
+	if !isAdmin {
+		if refusal := SupervisionPlanRefusal(tc.db, groupID, userID); refusal != nil {
+			refusal.Respond(ctx)
+			return nil, false
+		}
 	}
 
 	auditSvc := auditServices.NewAuditService(tc.db)

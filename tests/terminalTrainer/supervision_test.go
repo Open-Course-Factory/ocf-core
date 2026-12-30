@@ -14,7 +14,7 @@ package terminalTrainer_tests
 //   package terminalController (src/terminalTrainer/routes)
 //     HasSupervisionAccess(db *gorm.DB, callerUserID string, isAdmin bool, sessionID string) (groupID string, ok bool)
 //     SupervisionStillAuthorized(db *gorm.DB, callerUserID string, isAdmin bool, sessionID string) bool
-//     ClassOrgAllowsSupervision(db *gorm.DB, groupID string) bool
+//     SupervisionPlanRefusal(db *gorm.DB, groupID, callerUserID string) *SupervisionRefusal
 //     BuildSuperviseWSURL(terminalTrainerURL, apiVersion, instanceType, sessionID string) (string, error)
 //     SessionSupportsSupervision(db *gorm.DB, sessionID string) bool
 //     BuildConsoleWSURL(terminalTrainerURL, apiVersion, instanceType, sessionID string, supervisable bool) (string, error)
@@ -116,8 +116,10 @@ func newSupervisedSession(t *testing.T, db *gorm.DB, groupName, ownerUserID, lea
 	require.NoError(t, db.Omit("Metadata").Create(group).Error)
 
 	// The owner is also recorded as an owner-role membership row so the
-	// derivation query (which reads group_members) treats them consistently.
+	// derivation query (which reads group_members) treats them consistently,
+	// and teaches in the class's organization, where his plan is resolved.
 	createTestGroupMember(t, db, group.ID, ownerUserID, groupModels.GroupMemberRoleOwner)
+	createTestOrgMember(t, db, orgID, ownerUserID, "teacher")
 	createTestGroupMember(t, db, group.ID, learnerUserID, groupModels.GroupMemberRoleMember)
 
 	terminal, err := createTestTerminal(db, learnerUserID, "active", uuid.Nil)
@@ -253,32 +255,47 @@ func TestSupervision_AdminBypass_StillAudited(t *testing.T) {
 
 // --- 4. Plan-feature gate ----------------------------------------------------
 
-// TestSupervision_PlanGate_IsTheClassOrganizations pins that supervision is the
-// organization's feature: a class is supervisable when its organization's
-// subscription carries session_supervision, whatever plan its managers hold
-// themselves. The controller ANDs it with HasSupervisionAccess: a valid manager
-// in an organization that does not pay for it is still 403.
+// TestSupervision_PlanGate_IsTheClassOrganizations pins that supervision follows
+// the plan that applies to the trainer in the class's organization, through the
+// shared resolution: there, the organization's subscription. The controller ANDs
+// it with HasSupervisionAccess: a valid manager in an organization that does
+// not pay for it is still 403.
 func TestSupervision_PlanGate_IsTheClassOrganizations(t *testing.T) {
 	db := setupTestDB(t)
 
 	paid, _ := newSupervisedSession(t, db, "group-paid", "trainer-A", "learner-A")
 	grantOrgSupervision(t, db, paid, true)
-	assert.True(t, terminalController.ClassOrgAllowsSupervision(db, paid.ID.String()))
+	assert.Nil(t, terminalController.SupervisionPlanRefusal(db, paid.ID.String(), "trainer-A"))
 
 	unpaid, _ := newSupervisedSession(t, db, "group-unpaid", "trainer-B", "learner-B")
 	grantOrgSupervision(t, db, unpaid, false)
-	assert.False(t, terminalController.ClassOrgAllowsSupervision(db, unpaid.ID.String()),
+	assert.NotNil(t, terminalController.SupervisionPlanRefusal(db, unpaid.ID.String(), "trainer-B"),
 		"an organization whose plan lacks session_supervision grants none")
 
 	noSubscription, _ := newSupervisedSession(t, db, "group-no-sub", "trainer-C", "learner-C")
-	assert.False(t, terminalController.ClassOrgAllowsSupervision(db, noSubscription.ID.String()),
+	assert.NotNil(t, terminalController.SupervisionPlanRefusal(db, noSubscription.ID.String(), "trainer-C"),
 		"an organization with no plan grants none")
 
 	orgless := &groupModels.ClassGroup{Name: "group-orgless", DisplayName: "orgless", OwnerUserID: "trainer-D", MaxMembers: 50}
 	require.NoError(t, db.Omit("Metadata").Create(orgless).Error)
-	assert.False(t, terminalController.ClassOrgAllowsSupervision(db, orgless.ID.String()),
+	assert.NotNil(t, terminalController.SupervisionPlanRefusal(db, orgless.ID.String(), "trainer-D"),
 		"a class outside any organization is never supervisable")
-	assert.False(t, terminalController.ClassOrgAllowsSupervision(db, "not-a-class"))
+	assert.NotNil(t, terminalController.SupervisionPlanRefusal(db, "not-a-class", "trainer-D"))
+}
+
+// An independent trainer runs classes in his own organization on the Formateur
+// he holds, and supervises them with it: the organization holds no plan of its
+// own, so the plan that applies to him there is his own.
+func TestSupervision_PlanGate_TrainerOnHisOwnPlanInHisOwnOrg(t *testing.T) {
+	db := setupTestDB(t)
+	group, _ := newSupervisedSession(t, db, "group-own-org", "trainer-solo", "learner-solo")
+	formateur := &paymentModels.SubscriptionPlan{Name: "Formateur", IsActive: true, Priority: 40,
+		GroupManagementEnabled: true, SessionSupervisionEnabled: true}
+	require.NoError(t, db.Create(formateur).Error)
+	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: "trainer-solo", SubscriptionPlanID: formateur.ID,
+		Status: "active", SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
+
+	assert.Nil(t, terminalController.SupervisionPlanRefusal(db, group.ID.String(), "trainer-solo"))
 }
 
 // --- 5. Non-existent / unowned session → deny, no info leak ------------------

@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	paymentMiddleware "soli/formations/src/payment/middleware"
+	paymentServices "soli/formations/src/payment/services"
 	services "soli/formations/src/terminalTrainer/services"
 )
 
@@ -62,7 +63,12 @@ func WriteBudgetRejection(ctx *gin.Context, err error, userID string) bool {
 // structured launch refusal carries it; nothing is added when the request
 // resolved no plan.
 func AddPlanSource(ctx *gin.Context, body gin.H) {
-	plan := paymentMiddleware.EffectivePlanResultOf(ctx)
+	AddPlanSourceOf(body, paymentMiddleware.EffectivePlanResultOf(ctx))
+}
+
+// AddPlanSourceOf is AddPlanSource for a handler that resolved the plan
+// itself rather than through the effective-plan middleware.
+func AddPlanSourceOf(body gin.H, plan *paymentServices.EffectivePlanResult) {
 	if plan == nil {
 		return
 	}
