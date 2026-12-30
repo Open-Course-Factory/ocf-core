@@ -205,6 +205,9 @@ func seedClass(t *testing.T, db *gorm.DB, name, owner string, orgID *uuid.UUID) 
 		Name: name, DisplayName: name, OwnerUserID: owner, OrganizationID: orgID, MaxMembers: 50,
 	}
 	require.NoError(t, db.Omit("Metadata", "Members", "SubGroups", "ParentGroup").Create(&group).Error)
+	// The creator's owner row, as the create hook writes it: it, not
+	// owner_user_id, is what makes them the class's owner.
+	seedClassMember(t, db, group.ID, owner, groupModels.GroupMemberRoleOwner)
 	return group
 }
 
@@ -276,7 +279,6 @@ func TestArchiveClass_AllowedForGroupOwner_ManagerAndOrgManager_RefusedForAMembe
 	org := seedOrganization(t, env.db, "org-owner")
 	seedOrgMember(t, env.db, org.ID, "org-manager", orgModels.OrgRoleManager, true)
 	group := seedClass(t, env.db, "promo", "teacher", &org.ID)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, group.ID, "assistant", groupModels.GroupMemberRoleManager)
 	seedClassMember(t, env.db, group.ID, "student", groupModels.GroupMemberRoleMember)
 
@@ -319,7 +321,6 @@ func TestArchiveClass_AllowedForGroupOwner_ManagerAndOrgManager_RefusedForAMembe
 func TestArchivedClass_RefusesANewMember(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	env.as("teacher")
 	env.archive(t, group.ID)
 
@@ -338,7 +339,6 @@ func TestArchivedClass_RefusesANewMember(t *testing.T) {
 func TestAddClassMember_UnknownEmail_NamesTheFieldTheFrontReads(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	env.as("teacher")
 
 	rec := env.do(http.MethodPost, "/api/v1/group-members", map[string]any{
@@ -443,7 +443,6 @@ func TestArchivedClass_AssignmentNoLongerAuthorisesALaunch(t *testing.T) {
 func TestArchivedClass_TeacherStillReadsRosterAndSessions(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, group.ID, "student", groupModels.GroupMemberRoleMember)
 	scenario := seedPrivateScenario(t, env.db)
 	seedAssignment(t, env.db, scenario.ID, group.ID)
@@ -581,7 +580,7 @@ func TestArchivePreview_ListsMembersWithTheirOtherActiveClassCount(t *testing.T)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var preview dto.ArchivePreviewOutput
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &preview))
-	require.Len(t, preview.Members, 3)
+	require.Len(t, preview.Members, 4, "the three learners and the teacher's owner row")
 	assert.Equal(t, 30, preview.RetentionDays, "the organization's own retention period")
 
 	byUser := map[string]dto.ArchivePreviewMember{}
@@ -613,8 +612,10 @@ func TestArchivePreview_PersonalClassReportsThePlatformRetentionDefault(t *testi
 	var preview dto.ArchivePreviewOutput
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &preview))
 	assert.Equal(t, config.DefaultRetentionDays(), preview.RetentionDays, "no organization means the platform default")
-	require.Len(t, preview.Members, 1)
-	assert.Equal(t, "none", preview.Members[0].OrgMemberState)
+	require.Len(t, preview.Members, 2, "alice and the teacher's owner row")
+	for _, member := range preview.Members {
+		assert.Equal(t, "none", member.OrgMemberState, member.UserID)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -687,9 +688,7 @@ func TestClassMigration_LegacyInactiveClassesBecomeArchived(t *testing.T) {
 func TestClassArchive_NoOpByOutsider_RefusedWithoutTheClass(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	archived := seedClass(t, env.db, "secret-archived", "teacher-B", nil)
-	seedClassMember(t, env.db, archived.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	active := seedClass(t, env.db, "secret-active", "teacher-B", nil)
-	seedClassMember(t, env.db, active.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	env.as("teacher-B")
 	env.archive(t, archived.ID)
 
@@ -712,7 +711,6 @@ func TestClassArchive_NoOpByOutsider_RefusedWithoutTheClass(t *testing.T) {
 func TestClassArchive_LearnerReArchiving_RefusedLikeAFirstArchive(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	class := seedClass(t, env.db, "my-class", "teacher-B", nil)
-	seedClassMember(t, env.db, class.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, class.ID, "learner-C", groupModels.GroupMemberRoleMember)
 	env.as("teacher-B")
 	env.archive(t, class.ID)
@@ -727,7 +725,6 @@ func TestClassArchive_LearnerReArchiving_RefusedLikeAFirstArchive(t *testing.T) 
 func TestClassArchive_NoOpByTeacher_ReturnsTheClass(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	class := seedClass(t, env.db, "my-class", "teacher-B", nil)
-	seedClassMember(t, env.db, class.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	env.as("teacher-B")
 	env.archive(t, class.ID)
 

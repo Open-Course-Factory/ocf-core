@@ -31,7 +31,6 @@ func seedOrgClass(t *testing.T, env *classArchiveEnv) (orgModels.Organization, g
 	org := seedOrganization(t, env.db, "org-owner")
 	seedOrgMember(t, env.db, org.ID, deletedOrgCreator, orgModels.OrgRoleMember, true)
 	group := seedClass(t, env.db, "promo", deletedOrgCreator, &org.ID)
-	seedClassMember(t, env.db, group.ID, deletedOrgCreator, groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, group.ID, "student", groupModels.GroupMemberRoleMember)
 	return org, group
 }
@@ -117,7 +116,6 @@ func TestClassOfLiveOrganization_CreatorEditsClass_Allowed(t *testing.T) {
 func TestClassWithoutOrganization_CreatorManagesClass_Allowed(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "personal", deletedOrgCreator, nil)
-	seedClassMember(t, env.db, group.ID, deletedOrgCreator, groupModels.GroupMemberRoleOwner)
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
@@ -135,14 +133,15 @@ func TestClassOfDeletedOrganization_PlatformAdminEditsClass_Allowed(t *testing.T
 	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 }
 
-// The creator branch alone (no roster seat, no organization membership) holds
-// while the organization lives.
-func TestClassOfLiveOrganization_CreatorOutsideOrganization_ManagesClass(t *testing.T) {
+// owner_user_id alone (no roster seat, no organization membership) grants
+// nothing, even while the organization lives: the roster row is the one truth.
+func TestClassOfLiveOrganization_CreatorWithoutRosterRow_DoesNotManageClass(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	org := seedOrganization(t, env.db, "org-owner")
 	group := seedClass(t, env.db, "promo", deletedOrgCreator, &org.ID)
+	require.NoError(t, env.db.Where("group_id = ?", group.ID).Delete(&groupModels.GroupMember{}).Error)
 
-	assert.Contains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
+	assert.NotContains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
 }
 
 // A later organization, even one the creator manages, does not revive the
@@ -169,7 +168,7 @@ func TestClassOfMissingOrganization_CreatorRefused(t *testing.T) {
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
-	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String()) // their roster row still reads it
 	assert.NotContains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
 }
 
@@ -186,21 +185,19 @@ func TestClassOfDeletedOrganization_ManagedByScope_ActiveOwnerRow_ExcludesCreato
 		"a class of a deleted organization is no longer the creator's to manage")
 }
 
-// CanUserManageGroup keeps the creator path ahead of the roster: a creator
-// whose own roster row is inactive still manages a personal class or a class
-// of a live organization.
-func TestCanUserManageGroup_CreatorOfPersonalClass_InactiveRosterRow_Allowed(t *testing.T) {
+// The roster row is the one truth: a creator whose own roster row is inactive
+// no longer manages a personal class or a class of a live organization.
+func TestCanUserManageGroup_CreatorOfPersonalClass_InactiveRosterRow_Refused(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "personal", deletedOrgCreator, nil)
-	seedClassMember(t, env.db, group.ID, deletedOrgCreator, groupModels.GroupMemberRoleOwner)
 	require.NoError(t, env.db.Model(&groupModels.GroupMember{}).Where("group_id = ?", group.ID).Update("is_active", false).Error)
 
 	ok, err := groupServices.NewGroupService(env.db).CanUserManageGroup(group.ID, deletedOrgCreator)
 	require.NoError(t, err)
-	assert.True(t, ok)
+	assert.False(t, ok)
 }
 
-func TestCanUserManageGroup_CreatorOfLiveOrgClass_InactiveRosterRow_Allowed(t *testing.T) {
+func TestCanUserManageGroup_CreatorOfLiveOrgClass_InactiveRosterRow_Refused(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	_, group := seedOrgClass(t, env)
 	require.NoError(t, env.db.Model(&groupModels.GroupMember{}).
@@ -208,5 +205,5 @@ func TestCanUserManageGroup_CreatorOfLiveOrgClass_InactiveRosterRow_Allowed(t *t
 
 	ok, err := groupServices.NewGroupService(env.db).CanUserManageGroup(group.ID, deletedOrgCreator)
 	require.NoError(t, err)
-	assert.True(t, ok)
+	assert.False(t, ok)
 }

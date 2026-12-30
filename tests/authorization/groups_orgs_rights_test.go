@@ -538,6 +538,10 @@ func classOps() []rightsOp {
 		{entity: e, route: "DELETE /class-groups/:id", name: "delete classA",
 			request: call(http.MethodDelete, e, rwClassA, "", nil),
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "DELETE /class-groups/:id", name: "delete classA, once class-learner is promoted to owner on its roster",
+			prepare: promoteClassLearnerToOwner,
+			request: call(http.MethodDelete, e, rwClassA, "", nil),
+			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
 		{entity: e, route: "DELETE /class-groups/:id", name: "delete classGone, of a deleted organization",
 			prepare: classOfADeletedOrganization,
 			request: call(http.MethodDelete, e, rwClassGone, "", nil),
@@ -971,6 +975,14 @@ func noPlanInEcole(t *testing.T, s *matrixStack, w *rightsWorld, actor string) {
 func deactivateCreatorRow(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
 	t.Helper()
 	require.NoError(t, s.db.Model(&groupModels.GroupMember{}).Where("id = ?", w.ownerGrpM).Update("is_active", false).Error)
+}
+
+// promoteClassLearnerToOwner makes class-learner a second owner of classA's
+// roster, as an organization manager may: an active owner row is an owner.
+func promoteClassLearnerToOwner(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, s.db.Model(&groupModels.GroupMember{}).Where("id = ?", groupMembershipIDOf(w, w.classA, mxLearner)).
+		Update("role", groupModels.GroupMemberRoleOwner).Error)
 }
 
 // classWithNoOrganization seeds classLoose, made by class-creator outside any

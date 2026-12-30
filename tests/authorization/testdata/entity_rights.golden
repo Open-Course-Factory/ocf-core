@@ -155,8 +155,8 @@ swagger POST /chapters bearer
 swagger POST /chapters tags=[chapters] params=[] responses=[201 400 401 403] summary="Créer un chapitre" description="Crée un nouveau chapitre"
 == ClassGroup
 action GET /api/v1/class-groups/:id/archive-preview role=member access={"type":"self_scoped"}
-action POST /api/v1/class-groups/:id/archive role=member access={"type":"public","description":"the class's creator, a manager on its roster, or a manager of its organization"}
-action POST /api/v1/class-groups/:id/unarchive role=member access={"type":"public","description":"the class's creator, a manager on its roster, or a manager of its organization"}
+action POST /api/v1/class-groups/:id/archive role=member access={"type":"public","description":"a manager or owner on the class's roster, or a manager of its organization"}
+action POST /api/v1/class-groups/:id/unarchive role=member access={"type":"public","description":"a manager or owner on the class's roster, or a manager of its organization"}
 casbin admin /api/v1/class-groups (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/class-groups (GET|POST|PATCH|DELETE)
@@ -194,7 +194,7 @@ hook before_update ClassGroupRuleHook
 hook before_update group_course_days_validation
 hook before_update group_nesting_validation
 hook before_update group_placement_validation
-page create={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"teacher or above in the class's organization, with a plan there that includes classes"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"} delete={"type":"group_role","description":"the class's creator or a manager of its organization"}
+page create={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"teacher or above in the class's organization, with a plan there that includes classes"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"} delete={"type":"group_role","description":"the owner on the class's roster or a manager of its organization"}
 read-scope rule:{"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"}
 redactor none
 route DELETE /class-groups/:id login
@@ -349,7 +349,7 @@ hook before_delete group_member_cleanup
 hook before_unarchive GroupMemberRuleHook
 hook before_update GroupMemberRuleHook
 hook before_update group_member_role_change
-page create={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"} delete={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"}
+page create={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"} delete={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"}
 read-scope rule:{"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"}
 redactor soli/formations/src/groups/entityRegistration.rosterEmailRedactor
 route DELETE /group-members/:id login
@@ -702,7 +702,7 @@ hook before_unarchive OrganizationRuleHook
 hook before_update OrganizationRuleHook
 hook before_update organization_admin_only_fields
 hook before_update organization_retention_authorization
-page create={"type":"self_scoped","description":"a member whose own plan includes classes"} read={"type":"org_role","field":"ID","min_role":"member","description":"member or above in the row's organization"} update={"type":"org_role","field":"ID","min_role":"manager","description":"manager or above in the row's organization or the owner recorded on the row's organization"} delete={"type":"org_role","field":"ID","min_role":"owner","description":"owner or above in the row's organization or the owner recorded on the row's organization"}
+page create={"type":"self_scoped","description":"a member whose own plan includes classes"} read={"type":"org_role","field":"ID","min_role":"member","description":"member or above in the row's organization"} update={"type":"org_role","field":"ID","min_role":"manager","description":"manager or above in the row's organization"} delete={"type":"org_role","field":"ID","min_role":"owner","description":"owner or above in the row's organization"}
 read-scope rule:{"type":"org_role","field":"ID","min_role":"member","description":"member or above in the row's organization"}
 redactor none
 route DELETE /organizations/:id login
@@ -752,7 +752,7 @@ hook before_delete organization_member_deletion
 hook before_unarchive OrganizationMemberRuleHook
 hook before_update OrganizationMemberRuleHook
 hook before_update organization_member_update_authorization
-page create={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization or the owner recorded on the row's organization"} read={"type":"org_role","description":"every row for the organization's managers, former members included; the current members for its teachers; their own row and the current staff (teacher and above) for its learners"} update={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization or the owner recorded on the row's organization"} delete={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization or the owner recorded on the row's organization"}
+page create={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization"} read={"type":"org_role","description":"every row for the organization's managers, former members included; the current members for its teachers; their own row and the current staff (teacher and above) for its learners"} update={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization"} delete={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization"}
 read-scope rule:{"type":"org_role","description":"every row for the organization's managers, former members included; the current members for its teachers; their own row and the current staff (teacher and above) for its learners"}
 redactor none
 route DELETE /organization-members/:id login

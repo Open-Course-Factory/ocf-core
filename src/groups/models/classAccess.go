@@ -24,17 +24,17 @@ var ClassReaders = classRule{
 // an archived class can be restored.
 var ClassManagers = classRule{
 	classes:     classesManagedBy,
-	description: "the class's creator, a manager on its roster, or a manager of its organization",
+	description: "a manager or owner on the class's roster, or a manager of its organization",
 	guarded:     classGroupRows,
 }
 
-// ClassDeleters is who deletes a class: its creator while the class keeps an
-// organization that lives (access.CreatorAuthorityCondition), or a manager of
-// its organization. A co-trainer runs the class and may archive it, but
+// ClassDeleters is who deletes a class: the owner on its roster while the
+// class keeps an organization that lives (access.CreatorAuthorityCondition),
+// or a manager of its organization. A co-trainer runs the class and may archive it, but
 // deleting it is not their call (decided 2026-10-08).
 var ClassDeleters = classRule{
 	classes:     deletableClasses,
-	description: "the class's creator or a manager of its organization",
+	description: "the owner on the class's roster or a manager of its organization",
 	guarded:     classGroupRows,
 }
 
@@ -155,11 +155,8 @@ func rosterReadableClasses(db *gorm.DB, userID string) *gorm.DB {
 	)
 }
 
-// deletableClasses is managedBy without its roster managers: keep the two
-// creator and organization tests alike.
+// deletableClasses is managedBy with only the roster's owner.
 func deletableClasses(db *gorm.DB, userID string) *gorm.DB {
-	return db.Model(&ClassGroup{}).Select("class_groups.id").Where(
-		"((class_groups.owner_user_id = ? AND "+access.CreatorAuthorityCondition+") OR class_groups.organization_id IN (?))",
-		userID, access.OrganizationsWhereRoleAtLeast(db, userID, access.RoleManager),
-	)
+	return db.Model(&ClassGroup{}).Select("class_groups.id").
+		Scopes(rosterRoleOrOrgManager(userID, []GroupMemberRole{GroupMemberRoleOwner}))
 }

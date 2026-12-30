@@ -27,7 +27,6 @@ func countGroupMembersWithUserID(env *classArchiveEnv, groupID uuid.UUID, userID
 func TestGroupMemberCreate_MissingRequiredKey_IsRefusedWith400(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	env.as("teacher")
 
 	cases := []struct {

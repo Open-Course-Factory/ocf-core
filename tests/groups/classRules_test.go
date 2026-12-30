@@ -61,7 +61,7 @@ func TestRosterRules_ScopeAndAllows_AgreeOnEveryRosterRow(t *testing.T) {
 	require.NoError(t, db.Model(&groupModels.GroupMember{}).
 		Where("group_id IN (?)", db.Unscoped().Model(&groupModels.ClassGroup{}).Select("id").Where("name = ?", "class-deleted")).
 		Pluck("id", &deletedClassRows).Error)
-	require.Len(t, deletedClassRows, 2)
+	require.Len(t, deletedClassRows, 3) // learner, co-manager, the creator
 	assert.Subset(t, read["learner"], deletedClassRows)
 	assert.NotContains(t, read["org-manager"], deletedClassRows[0])
 	assert.NotContains(t, read["org-manager"], deletedClassRows[1])
@@ -96,7 +96,6 @@ func seedClassRuleWorld(t *testing.T) *gorm.DB {
 	seedOrgMember(t, db, gone.ID, "org-manager", orgModels.OrgRoleManager, true)
 
 	classA := seedClass(t, db, "class-a", "creator", &org.ID)
-	seedClassMember(t, db, classA.ID, "creator", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, db, classA.ID, "co-manager", groupModels.GroupMemberRoleManager)
 	seedClassMember(t, db, classA.ID, "learner", groupModels.GroupMemberRoleMember)
 	seedClassMember(t, db, classA.ID, "removed", groupModels.GroupMemberRoleManager)

@@ -69,55 +69,6 @@ func rowsInOrganizations(rows []any, field string, organizations []uuid.UUID) []
 	return allowed
 }
 
-type organizationOwnedBy struct{ field string }
-
-// OrganizationOwnedBy admits the rows of a live organization whose
-// owner_user_id is the caller, with or without a membership row there.
-func OrganizationOwnedBy(field string) access.Rule { return organizationOwnedBy{field: field} }
-
-func (organizationOwnedBy) AdmitsMembers() bool { return true }
-
-func (organizationOwnedBy) AdmitsAnonymous() bool { return false }
-
-func (o organizationOwnedBy) Describe() access.AccessRule {
-	return access.AccessRule{Type: access.OrgRole, Field: o.field, MinRole: access.RoleOwner,
-		Description: "the owner recorded on the row's organization"}
-}
-
-func (o organizationOwnedBy) Scope(q *gorm.DB, caller access.Caller) *gorm.DB {
-	column, ok := modelColumn(q, o.field)
-	if !ok || caller.UserID == "" {
-		return noRows(q)
-	}
-	owned := organizationsOwnedBy(q.Session(&gorm.Session{NewDB: true}), caller.UserID)
-	return q.Where(clause.Expr{SQL: "? IN (?)", Vars: []any{column, owned}})
-}
-
-func (o organizationOwnedBy) Allows(caller access.Caller, rows []any) ([]bool, error) {
-	return o.AllowsIn(sqldb.DB, caller, rows)
-}
-
-func (o organizationOwnedBy) AllowsIn(db *gorm.DB, caller access.Caller, rows []any) ([]bool, error) {
-	if caller.UserID == "" {
-		return make([]bool, len(rows)), nil
-	}
-	var organizations []uuid.UUID
-	if err := organizationsOwnedBy(db, caller.UserID).Pluck("owned.id", &organizations).Error; err != nil {
-		return nil, err
-	}
-	return rowsInOrganizations(rows, o.field, organizations), nil
-}
-
-func (o organizationOwnedBy) CheckModel(model any) error {
-	return checkOrganizationField(model, o.field)
-}
-
-// organizationsOwnedBy is, as a subquery, the ids of the live organizations
-// userID owns. A deleted one grants nothing, as in liveOrgMemberships.
-func organizationsOwnedBy(db *gorm.DB, userID string) *gorm.DB {
-	return db.Table("organizations owned").Select("owned.id").Where("owned.owner_user_id = ? AND owned.deleted_at IS NULL", userID)
-}
-
 func (o orgRoleAtLeast) CheckModel(model any) error { return checkOrganizationField(model, o.field) }
 
 // checkOrganizationField refuses at boot a field that cannot hold an

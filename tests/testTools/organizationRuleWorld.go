@@ -115,7 +115,7 @@ func AssertOrganizationRulesAgree(t *testing.T, db *gorm.DB, w OrganizationRuleW
 		"teacher":       {"reads": live, "manages": {}, "owns": {}},
 		"learner":       {"reads": live, "manages": {}, "owns": {}},
 		"offboarded":    {"reads": {}, "manages": {}, "owns": {}},
-		"rowless-owner": {"reads": {}, "manages": {"rowless"}, "owns": {"rowless"}}, // reads only through a membership row
+		"rowless-owner": {"reads": {}, "manages": {}, "owns": {}}, // owner_user_id alone grants nothing: the membership row is the one truth
 		"outsider":      {"reads": {}, "manages": {}, "owns": {}},
 	}, got)
 }

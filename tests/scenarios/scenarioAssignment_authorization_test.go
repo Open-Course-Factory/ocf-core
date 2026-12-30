@@ -609,7 +609,7 @@ func TestScenarioAssignmentAuth_BeforeDelete_CreatorOfClassOfDeletedOrgBlocked(t
 	const creator = "class-creator-deleted-org"
 
 	orgID := createTestOrg(t, db, "org-owner-deleted")
-	group := createClassGroup(t, db, "deleted-org-class", creator, &orgID)
+	group := createOwnedClassGroup(t, db, "deleted-org-class", creator, &orgID)
 	scenario := &models.Scenario{Name: "deleted-org-assign", Title: "Deleted Org Assign", Machines: models.MainMachineOn(&models.MachineTemplate{InstanceType: "ubuntu:22.04"}), CreatedByID: creator}
 	require.NoError(t, db.Create(scenario).Error)
 	assignment := &models.ScenarioAssignment{

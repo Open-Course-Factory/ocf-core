@@ -121,7 +121,7 @@ func teacherGroupsIn(t *testing.T, db *gorm.DB, teacher, acceptLanguage string) 
 func TestTeacherGroups_AssignedLabTitleFollowsTheRequestLanguage(t *testing.T) {
 	db := freshTestDB(t)
 	const teacher = "teacher-language"
-	group := createClassGroup(t, db, "class-language", teacher, nil)
+	group := createOwnedClassGroup(t, db, "class-language", teacher, nil)
 	scenario := englishLabTranslatedToFrench(t, db, teacher)
 	createScenarioAssignment(t, db, scenario.ID, &group.ID, nil, "group")
 

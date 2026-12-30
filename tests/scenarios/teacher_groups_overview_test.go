@@ -37,6 +37,16 @@ func createClassGroup(t *testing.T, db *gorm.DB, name, ownerUserID string, orgID
 	return group
 }
 
+// createOwnedClassGroup is createClassGroup with the creator's owner row on
+// the roster, as the class create hook writes it: the row, not owner_user_id,
+// makes them the class's owner. The row counts in member_count.
+func createOwnedClassGroup(t *testing.T, db *gorm.DB, name, ownerUserID string, orgID *uuid.UUID) groupModels.ClassGroup {
+	t.Helper()
+	group := createClassGroup(t, db, name, ownerUserID, orgID)
+	addGroupMember(t, db, group.ID, ownerUserID, groupModels.GroupMemberRoleOwner)
+	return group
+}
+
 // createTerminalSession seeds one terminal. state / org / expiry are the three
 // dimensions the live-session count must discriminate on.
 func createTerminalSession(t *testing.T, db *gorm.DB, userID string, state terminalModels.TerminalState, orgID *uuid.UUID, expiresAt time.Time) {
@@ -58,16 +68,16 @@ func summaryByGroupID(items []services.TeacherGroupSummary) map[uuid.UUID]servic
 // --- service tests ---------------------------------------------------------
 
 // TestGetManagedGroupsOverview_OwnedAndManagedGroups_ReturnsOnlyThose pins the
-// scope of "MY classes": the groups the caller OWNS (class_groups.owner_user_id)
-// plus those where they hold an active manager/owner membership role. A group
+// scope of "MY classes": the groups where the caller holds an active owner or
+// manager row on the roster. A group
 // where the caller is a plain member, and a group they have no tie to at all,
 // must never appear.
 func TestGetManagedGroupsOverview_OwnedAndManagedGroups_ReturnsOnlyThose(t *testing.T) {
 	db := freshTestDB(t)
 	const teacher = "teacher-1"
 
-	ownedA := createClassGroup(t, db, "owned-a", teacher, nil)
-	ownedB := createClassGroup(t, db, "owned-b", teacher, nil)
+	ownedA := createOwnedClassGroup(t, db, "owned-a", teacher, nil)
+	ownedB := createOwnedClassGroup(t, db, "owned-b", teacher, nil)
 	managed := createClassGroup(t, db, "managed-c", "other-teacher", nil)
 	addGroupMember(t, db, managed.ID, teacher, groupModels.GroupMemberRoleManager)
 
@@ -96,8 +106,8 @@ func TestGetManagedGroupsOverview_OwnedAndManagedGroups_ReturnsOnlyThose(t *test
 	assert.Equal(t, "owner", byID[ownedA.ID].CallerRole)
 	assert.Equal(t, "manager", byID[managed.ID].CallerRole)
 
-	assert.Equal(t, 2, byID[ownedA.ID].MemberCount, "student-1 and student-2")
-	assert.Equal(t, 1, byID[ownedB.ID].MemberCount, "student-3")
+	assert.Equal(t, 3, byID[ownedA.ID].MemberCount, "student-1, student-2 and the owner row")
+	assert.Equal(t, 2, byID[ownedB.ID].MemberCount, "student-3 and the owner row")
 	assert.Equal(t, 1, byID[managed.ID].MemberCount, "the caller's own manager membership counts as a member row")
 
 	// #480: member_count keeps its all-memberships meaning (capacity), while
@@ -268,14 +278,14 @@ func TestGetManagedGroupsOverview_InactiveAndExpiredGroups_AreListedAndFlagged(t
 	db := freshTestDB(t)
 	const teacher = "teacher-1"
 
-	live := createClassGroup(t, db, "a-live", teacher, nil)
+	live := createOwnedClassGroup(t, db, "a-live", teacher, nil)
 
-	archived := createClassGroup(t, db, "b-archived", teacher, nil)
+	archived := createOwnedClassGroup(t, db, "b-archived", teacher, nil)
 	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", archived.ID).
 		Update("archived_at", time.Now()).Error)
 
 	past := time.Now().Add(-24 * time.Hour)
-	expired := createClassGroup(t, db, "c-expired", teacher, nil)
+	expired := createOwnedClassGroup(t, db, "c-expired", teacher, nil)
 	require.NoError(t, db.Model(&groupModels.ClassGroup{}).Where("id = ?", expired.ID).
 		Update("expires_at", past).Error)
 
@@ -308,7 +318,7 @@ func TestGetManagedGroupsOverview_GroupWithNoActivity_ReturnsZeroedRow(t *testin
 	db := freshTestDB(t)
 	const teacher = "teacher-1"
 
-	group := createClassGroup(t, db, "brand-new", teacher, nil)
+	group := createOwnedClassGroup(t, db, "brand-new", teacher, nil)
 
 	svc := services.NewTeacherDashboardService(db, nil, nil)
 	items, err := svc.GetManagedGroupsOverview(teacher)
@@ -317,7 +327,7 @@ func TestGetManagedGroupsOverview_GroupWithNoActivity_ReturnsZeroedRow(t *testin
 
 	row := items[0]
 	assert.Equal(t, group.ID, row.GroupID)
-	assert.Equal(t, 0, row.MemberCount)
+	assert.Equal(t, 1, row.MemberCount, "the owner row alone")
 	assert.Equal(t, 0, row.LearnerCount)
 	assert.Equal(t, 0, row.LiveSessionCount)
 	assert.NotNil(t, row.Assignments, "must be an empty slice, not nil")
@@ -375,7 +385,7 @@ func TestGetManagedGroupsOverview_OrglessGroup_CountsNoLiveSessions(t *testing.T
 	db := freshTestDB(t)
 	const teacher = "teacher-1"
 
-	group := createClassGroup(t, db, "personal-class", teacher, nil)
+	group := createOwnedClassGroup(t, db, "personal-class", teacher, nil)
 	addGroupMember(t, db, group.ID, "student-1", groupModels.GroupMemberRoleMember)
 	createTerminalSession(t, db, "student-1", terminalModels.StateRunning, nil, time.Now().Add(time.Hour))
 
@@ -472,7 +482,7 @@ func TestGetManagedGroupsOverview_ClassCompletionRate_IsAPercentageNotAFraction(
 	db := freshTestDB(t)
 	const teacher = "teacher-1"
 
-	group := createClassGroup(t, db, "everyone-finished", teacher, nil)
+	group := createOwnedClassGroup(t, db, "everyone-finished", teacher, nil)
 	addGroupMember(t, db, group.ID, "student-1", groupModels.GroupMemberRoleMember)
 	addGroupMember(t, db, group.ID, "assistant", groupModels.GroupMemberRoleManager)
 
@@ -505,8 +515,8 @@ func TestGetManagedGroupsOverview_MultipleGroups_AggregatesStayPerGroup(t *testi
 	orgID := createTestOrg(t, db, teacher)
 	future := time.Now().Add(time.Hour)
 
-	classA := createClassGroup(t, db, "class-a", teacher, &orgID)
-	classB := createClassGroup(t, db, "class-b", teacher, &orgID)
+	classA := createOwnedClassGroup(t, db, "class-a", teacher, &orgID)
+	classB := createOwnedClassGroup(t, db, "class-b", teacher, &orgID)
 
 	addGroupMember(t, db, classA.ID, "student-1", groupModels.GroupMemberRoleMember)
 	addGroupMember(t, db, classA.ID, "student-2", groupModels.GroupMemberRoleMember)
@@ -533,8 +543,8 @@ func TestGetManagedGroupsOverview_MultipleGroups_AggregatesStayPerGroup(t *testi
 	require.Len(t, items, 2)
 
 	byID := summaryByGroupID(items)
-	assert.Equal(t, 2, byID[classA.ID].MemberCount)
-	assert.Equal(t, 1, byID[classB.ID].MemberCount)
+	assert.Equal(t, 3, byID[classA.ID].MemberCount, "two learners and the owner row")
+	assert.Equal(t, 2, byID[classB.ID].MemberCount, "one learner and the owner row")
 	assert.Equal(t, 2, byID[classA.ID].LiveSessionCount)
 	assert.Equal(t, 1, byID[classB.ID].LiveSessionCount)
 
@@ -553,7 +563,7 @@ func TestGetManagedGroupsOverview_MultipleGroups_AggregatesStayPerGroup(t *testi
 func TestGetManagedGroupsOverview_InactiveMembership_GrantsNothingAndCountsNothing(t *testing.T) {
 	db := freshTestDB(t)
 
-	group := createClassGroup(t, db, "class", "other-teacher", nil)
+	group := createOwnedClassGroup(t, db, "class", "other-teacher", nil)
 	addGroupMember(t, db, group.ID, "ex-manager", groupModels.GroupMemberRoleManager)
 	addGroupMember(t, db, group.ID, "ex-student", groupModels.GroupMemberRoleMember)
 	addGroupMember(t, db, group.ID, "current-student", groupModels.GroupMemberRoleMember)
@@ -570,7 +580,7 @@ func TestGetManagedGroupsOverview_InactiveMembership_GrantsNothingAndCountsNothi
 	items, err = svc.GetManagedGroupsOverview("other-teacher")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
-	assert.Equal(t, 1, items[0].MemberCount, "only current-student is active")
+	assert.Equal(t, 2, items[0].MemberCount, "only current-student and the owner row are active")
 	assert.Equal(t, 1, items[0].LearnerCount, "and they are an apprenant")
 }
 
@@ -635,7 +645,7 @@ func TestTeacherGroupsEndpoint_PlatformAdminSeesOnlyOwnGroups(t *testing.T) {
 	db := freshTestDB(t)
 
 	createClassGroup(t, db, "someone-elses", "teacher-http", nil)
-	ownedByAdmin := createClassGroup(t, db, "admin-own-class", "platform-admin", nil)
+	ownedByAdmin := createOwnedClassGroup(t, db, "admin-own-class", "platform-admin", nil)
 
 	router := setupRealTeacherRouter(t, db, "platform-admin", []string{"administrator"})
 
@@ -676,7 +686,7 @@ func TestGetManagedGroupsOverview_Class_ReportsItsCourseDays(t *testing.T) {
 	db := freshTestDB(t)
 	const teacher = "teacher-1"
 
-	class := createClassGroup(t, db, "Linux B3", teacher, nil)
+	class := createOwnedClassGroup(t, db, "Linux B3", teacher, nil)
 	require.NoError(t, db.Model(&class).Update("course_days", pq.StringArray{"2027-01-05", "2027-01-06"}).Error)
 
 	items, err := services.NewTeacherDashboardService(db, nil, nil).GetManagedGroupsOverview(teacher)

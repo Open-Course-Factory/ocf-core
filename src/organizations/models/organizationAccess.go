@@ -36,18 +36,17 @@ var OrganizationMemberReaders access.Rule = memberRowReaders{}
 // role cap, the rank rule and the owner protection.
 var OrganizationMemberWriters = managersOf("OrganizationID")
 
-// managersOf: an active manager or owner of the live organization field names,
-// or its owner_user_id, who manages it without a membership row (as
-// CanUserManageOrganization always did; CheckOrgRole, on the custom routes,
-// still asks for the row).
+// managersOf: an active manager or owner of the live organization field
+// names. The membership row is the one truth: owner_user_id is a record, and
+// grants nothing.
 func managersOf(field string) access.Rule {
-	return rules.AnyOf(rules.OrgRoleAtLeast(field, access.RoleManager), rules.OrganizationOwnedBy(field))
+	return rules.OrgRoleAtLeast(field, access.RoleManager)
 }
 
-// ownersOf: an active owner of the live organization field names, or its
-// owner_user_id, as in managersOf.
+// ownersOf: an active owner of the live organization field names, as in
+// managersOf.
 func ownersOf(field string) access.Rule {
-	return rules.AnyOf(rules.OrgRoleAtLeast(field, access.RoleOwner), rules.OrganizationOwnedBy(field))
+	return rules.OrgRoleAtLeast(field, access.RoleOwner)
 }
 
 type memberRowReaders struct{}

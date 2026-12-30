@@ -121,11 +121,10 @@ func TestGroupMember_WriteAuthz_OrgOwnerOfDifferentOrgCannotManage_False(t *test
 	})
 }
 
-// TestGroupMember_WriteAuthz_DirectGroupOwnerCanManage_True: the user set as
-// ClassGroup.OwnerUserID is allowed to manage. seedFixture sets OwnerUserID
-// to "userTeacher" — this exercises the OwnerUserID short-circuit at the top
-// of CanUserManageGroup.
-func TestGroupMember_WriteAuthz_DirectGroupOwnerCanManage_True(t *testing.T) {
+// TestGroupMember_WriteAuthz_OwnerColumnWithoutRosterRow_CannotManage: the
+// user set as ClassGroup.OwnerUserID, with no roster row (seedFixture writes
+// none for "userTeacher"), does not manage: the roster row is the one truth.
+func TestGroupMember_WriteAuthz_OwnerColumnWithoutRosterRow_CannotManage(t *testing.T) {
 	withFreshRegistration(func() {
 		db := setupGroupMemberVisibilityDB(t)
 		_, _, groupGID := seedFixture(t, db)
@@ -133,8 +132,8 @@ func TestGroupMember_WriteAuthz_DirectGroupOwnerCanManage_True(t *testing.T) {
 		svc := groupServices.NewGroupService(db)
 		canManage, err := svc.CanUserManageGroup(groupGID, "userTeacher")
 		require.NoError(t, err, "CanUserManageGroup returned an unexpected error for direct group owner")
-		assert.True(t, canManage,
-			"userTeacher (OwnerUserID of GroupG) MUST be allowed to manage GroupG")
+		assert.False(t, canManage,
+			"userTeacher (OwnerUserID of GroupG, no roster row) MUST NOT manage GroupG")
 	})
 }
 

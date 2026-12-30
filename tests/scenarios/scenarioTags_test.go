@@ -284,7 +284,7 @@ func TestTeacherClassLists_DrawTheAssignedLabsTags(t *testing.T) {
 	seededLabTags(t, db)
 	const teacher = "teacher-tags"
 	orgID := uuid.New()
-	group := createClassGroup(t, db, "class-tags", teacher, &orgID)
+	group := createOwnedClassGroup(t, db, "class-tags", teacher, &orgID)
 	addGroupMember(t, db, group.ID, "learner-tags", groupModels.GroupMemberRoleMember)
 	lab := createTestScenarioNoOrg(t, db, "class-tagged")
 	require.NoError(t, db.Model(lab).Update("tag_keys", `["network"]`).Error)

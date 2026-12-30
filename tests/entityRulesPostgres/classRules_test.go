@@ -74,7 +74,7 @@ func TestClassRules_OnPostgres_ScopeAndAllowsAgree(t *testing.T) {
 	}
 
 	readable := map[string][]uuid.UUID{
-		"creator-1":    {classSub.ID}, // no roster row here: the creator reads only the group of the class they manage
+		"creator-1":    {}, // no roster row here: owner_user_id alone grants nothing
 		"comanager-1":  {classA.ID, classSub.ID},
 		"learner-1":    {classA.ID, classGone.ID}, // a roster row reads a class of a deleted organization too
 		"manager-1":    {classA.ID, classSub.ID},
@@ -111,7 +111,7 @@ func TestClassRules_OnPostgres_ScopeAndAllowsAgree(t *testing.T) {
 	}
 	classARows := []uuid.UUID{rowOf["comanager-1@"+classA.ID.String()], rowOf["learner-1@"+classA.ID.String()], rowOf["removed-1@"+classA.ID.String()]}
 	readableRows := map[string][]uuid.UUID{
-		"creator-1":    {subRow.ID}, // manages classA, so reads the roster of the group inside it
+		"creator-1":    {}, // no roster row: owner_user_id alone grants nothing, not even the roster of the group inside classA
 		"comanager-1":  append(slices.Clone(classARows), subRow.ID),
 		"learner-1":    append(slices.Clone(classARows), rowOf["learner-1@"+classGone.ID.String()], deletedRow.ID), // a deleted class's roster keeps its rows
 		"manager-1":    append(slices.Clone(classARows), subRow.ID),

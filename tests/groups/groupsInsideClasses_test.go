@@ -192,6 +192,7 @@ func TestAddMembersToGroup_PutsALearnerInTheClassFirst(t *testing.T) {
 	learner := uuid.NewString()
 	class := seedGroup(t, db, trainer)
 	groupA := seedChildGroup(t, db, trainer, class.ID)
+	seedMembership(t, db, groupA.ID, trainer, groupModels.GroupMemberRoleOwner) // as the create hook writes it
 
 	require.NoError(t, groupServices.NewGroupService(db).AddMembersToGroup(groupA.ID, trainer, []string{learner}, groupModels.GroupMemberRoleMember))
 
