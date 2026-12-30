@@ -337,6 +337,7 @@ func TestCheckActorOutranksMember_NarrowReach_OnlyActiveManagersAndOwner(t *test
 		{"inactive manager", "actor-inactive-manager", models.OrgRoleManager, true, false},
 		{"manager", "actor-manager", models.OrgRoleManager, false, true},
 		{"owner", "owner-1", models.OrgRoleOwner, false, true},
+		{"owner whose row is inactive (owner_user_id alone)", "owner-1", models.OrgRoleOwner, true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			installMockEnforcer(t)

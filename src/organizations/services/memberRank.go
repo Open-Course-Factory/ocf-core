@@ -99,9 +99,8 @@ func CheckActorOutranksMember(db *gorm.DB, org *organizationModels.Organization,
 }
 
 func rankCheckAs(db *gorm.DB, org *organizationModels.Organization, actorID string, actorIsAdmin bool, reach MemberReach) (func(targetID string) (*organizationModels.OrganizationMember, error), error) {
-	actorIsOwner := actorID == org.OwnerUserID
 	var actorRole organizationModels.OrganizationMemberRole
-	if !actorIsAdmin && !actorIsOwner {
+	if !actorIsAdmin {
 		actor, err := findMembership(db, org.ID, actorID)
 		if err != nil && !errors.Is(err, ErrMemberNotFound) {
 			return nil, err
@@ -111,6 +110,8 @@ func rankCheckAs(db *gorm.DB, org *organizationModels.Organization, actorID stri
 			actorRole = actor.Role
 		}
 	}
+	// The owner is whoever holds an active owner row, not owner_user_id.
+	actorIsOwner := actorRole == organizationModels.OrgRoleOwner
 
 	return func(targetID string) (*organizationModels.OrganizationMember, error) {
 		target, err := findMembership(db, org.ID, targetID)

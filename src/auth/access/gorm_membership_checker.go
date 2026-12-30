@@ -1,7 +1,6 @@
 package access
 
 import (
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -60,17 +59,6 @@ func (c *GormMembershipChecker) ManagesGroupViaOrg(groupID string, userID string
 const RosterAuthorityCondition = `(class_groups.organization_id IS NULL OR EXISTS (
 	SELECT 1 FROM organizations o
 	WHERE o.id = class_groups.organization_id AND o.deleted_at IS NULL))`
-
-// CreatorKeepsAuthority is RosterAuthorityCondition for a class whose
-// organization is orgID (nil: no organization).
-func (c *GormMembershipChecker) CreatorKeepsAuthority(orgID *uuid.UUID) (bool, error) {
-	if orgID == nil {
-		return true, nil
-	}
-	var n int64
-	err := c.db.Table("organizations").Where("id = ? AND deleted_at IS NULL", *orgID).Count(&n).Error
-	return n > 0, err
-}
 
 // CheckOrgRole verifies whether a user has at least the given role in an organization.
 // Returns false (not an error) if the user is not a member, is inactive or was

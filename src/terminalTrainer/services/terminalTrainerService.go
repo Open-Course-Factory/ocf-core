@@ -10,6 +10,7 @@ import (
 	"slices"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 
+	access "soli/formations/src/auth/access"
 	authModels "soli/formations/src/auth/models"
 	configRepositories "soli/formations/src/configuration/repositories"
 	groupModels "soli/formations/src/groups/models"
@@ -864,26 +865,17 @@ func (tts *terminalTrainerService) IsUserAuthorizedForSession(userID string, ter
 	if terminal.UserID == userID {
 		return true
 	}
-	// Check organization-scoped access (admin, org owner, or org manager)
-	if terminal.OrganizationID != nil {
-		var orgMember orgModels.OrganizationMember
-		err := tts.db.Where(
-			"organization_id = ? AND user_id = ? AND is_active = ?",
-			*terminal.OrganizationID, userID, true,
-		).First(&orgMember).Error
-		if err == nil {
-			if orgMember.IsManager() || isAdmin {
-				return true
-			}
-		}
-		// Also check if user is the organization owner directly
-		var org orgModels.Organization
-		err = tts.db.Where("id = ?", *terminal.OrganizationID).First(&org).Error
-		if err == nil && org.OwnerUserID == userID {
-			return true
-		}
+	if terminal.OrganizationID == nil {
+		return false
 	}
-	return false
+	// Organization-scoped access: an org owner or manager, or a platform
+	// administrator who is a member of the org.
+	minRole := access.RoleManager
+	if isAdmin {
+		minRole = access.RoleMember
+	}
+	allowed, err := access.NewGormMembershipChecker(tts.db).CheckOrgRole(terminal.OrganizationID.String(), userID, minRole)
+	return err == nil && allowed
 }
 
 // IsUserOrgManagerOrAdmin checks if a user is an org owner/manager or a system admin

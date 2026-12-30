@@ -429,6 +429,7 @@ func TestStickyNetworkCut_ClassBulkCreate_CutMemberCreatedWithoutNetwork(t *test
 	plan := makePlan(false)
 	require.NoError(t, db.Create(plan).Error)
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	resp, err := services.NewTerminalTrainerService(db).BulkCreateTerminalsForGroup(
 		group.ID.String(), ownerID, []string{"member"}, dto.BulkCreateTerminalsRequest{Terms: "accepted", InstanceType: "ubuntu-24.04", Size: "S"}, plan)
 	require.NoError(t, err)
@@ -719,6 +720,7 @@ func TestBulkCreateTerminals_RequestOrgDiffers_ClassOrgForced(t *testing.T) {
 	plan := makePlan(false)
 	require.NoError(t, db.Create(plan).Error)
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	resp, err := services.NewTerminalTrainerService(db).BulkCreateTerminalsForGroup(
 		group.ID.String(), ownerID, []string{"member"},
 		dto.BulkCreateTerminalsRequest{Terms: "accepted", InstanceType: "ubuntu-24.04", Size: "S", OrganizationID: requestOrg.String()}, plan)

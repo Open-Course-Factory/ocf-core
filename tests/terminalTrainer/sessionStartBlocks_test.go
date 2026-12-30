@@ -345,6 +345,7 @@ func bulkCreateWithBlockedMember(t *testing.T, blockScope string, orgID *uuid.UU
 	if orgID != nil {
 		req.OrganizationID = orgID.String()
 	}
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	resp, err := services.NewTerminalTrainerService(db).BulkCreateTerminalsForGroup(
 		group.ID.String(), ownerID, []string{"member"}, req, plan)
 	require.NoError(t, err)
@@ -556,6 +557,7 @@ func TestBulkCreateTerminals_OrgClassWithoutRequestOrg_OrgBlockedMemberSkipped(t
 	plan := &paymentModels.SubscriptionPlan{Name: "BulkOrgClass", IsActive: true, MaxCPU: 100000, MaxMemoryMB: 51200, MaxSessionDurationMinutes: 60}
 	require.NoError(t, db.Create(plan).Error)
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	// No organization_id in the request: the class's own organization applies.
 	resp, err := services.NewTerminalTrainerService(db).BulkCreateTerminalsForGroup(
 		group.ID.String(), ownerID, []string{"member"},
@@ -612,6 +614,7 @@ func TestBulkCreateTerminals_RAMFitCountsOnlyUnblockedMembers(t *testing.T) {
 	plan := &paymentModels.SubscriptionPlan{Name: "BulkRAMBlocked", IsActive: true, MaxCPU: 100000, MaxMemoryMB: 51200, MaxSessionDurationMinutes: 60}
 	require.NoError(t, db.Create(plan).Error)
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	resp, err := services.NewTerminalTrainerService(db).BulkCreateTerminalsForGroup(
 		group.ID.String(), ownerID, []string{"member"},
 		dto.BulkCreateTerminalsRequest{Terms: "accepted", InstanceType: "ubuntu-24.04", Size: "S"}, plan)

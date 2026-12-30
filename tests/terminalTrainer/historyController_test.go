@@ -96,7 +96,7 @@ func TestGetSessionHistory_Unauthorized_Returns403(t *testing.T) {
 	var response map[string]any
 	err = json.Unmarshal(w.Body.Bytes(), &response)
 	require.NoError(t, err)
-	assert.Contains(t, response["error_message"], "Only session owner, admin, or group owner can access command history")
+	assert.Contains(t, response["error_message"], "Only the session owner, an admin, or a manager of the learner's class can access command history")
 }
 
 // TestGetSessionHistory_OwnerPassesAccessCheck verifies that the session owner

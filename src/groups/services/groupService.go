@@ -272,9 +272,10 @@ func (gs *groupService) UpdateMemberRole(groupID uuid.UUID, requestingUserID str
 //
 // The requester must manage the class (CanUserManageGroup). The class
 // creator's role is fixed. The requester may neither grant a role above their
-// own rank nor touch a member who outranks them. The creator and the
-// organisation's managers rank as owner: they hand a class over when its
-// teacher leaves. Platform administrators are handled by the callers.
+// own rank nor touch a member who outranks them. The organisation's managers
+// rank as owner: they hand a class over when its teacher leaves. Everyone else,
+// the creator included, ranks by their roster row. Platform administrators are
+// handled by the callers.
 func (gs *groupService) AuthorizeRoleChange(groupID uuid.UUID, requestingUserID string, member *models.GroupMember, newRole models.GroupMemberRole) error {
 	canManage, err := gs.CanUserManageGroup(groupID, requestingUserID)
 	if err != nil {
@@ -301,11 +302,9 @@ func (gs *groupService) AuthorizeRoleChange(groupID uuid.UUID, requestingUserID 
 }
 
 // roleChangeRank is the rank a requester grants roles with: owner for the
-// class creator and the organisation's managers, otherwise their own class role.
+// organisation's managers, otherwise their own class role (the creator's owner
+// row included).
 func (gs *groupService) roleChangeRank(group *models.ClassGroup, userID string) models.GroupMemberRole {
-	if userID == group.OwnerUserID {
-		return models.GroupMemberRoleOwner
-	}
 	if viaOrg, _ := gs.CanUserAccessGroupViaOrg(group.ID, userID); viaOrg {
 		return models.GroupMemberRoleOwner
 	}

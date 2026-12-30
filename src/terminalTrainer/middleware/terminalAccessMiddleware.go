@@ -29,7 +29,7 @@ func NewTerminalAccessMiddleware(db *gorm.DB) *TerminalAccessMiddleware {
 // RequireTerminalAccess is a middleware that ensures the user has access to a terminal.
 // This implements the second layer of the two-layer security model:
 // - Layer 1: Casbin checks generic route permissions (/api/v1/terminals/:id)
-// - Layer 2: This middleware checks terminal ownership (owner or group owner)
+// - Layer 2: This middleware checks terminal ownership (owner, or a manager of the owner's class in the terminal's organization)
 //
 // The terminal ID is expected to be in the route parameter "id".
 // The user ID is expected to be in the context (set by AuthManagement middleware).
@@ -71,7 +71,7 @@ func (tam *TerminalAccessMiddleware) requireTerminalAccess(allowStopped bool) gi
 			return
 		}
 
-		// Check terminal-specific access (owner or group owner)
+		// Check terminal-specific access (owner, or a manager of the owner's class in the terminal's organization)
 		hasAccess, err := tam.service.HasTerminalAccess(terminalID, userID)
 		if err != nil {
 			// Check if it's a "terminal not found" error

@@ -190,8 +190,12 @@ func (os *organizationService) ConvertToTeam(orgID uuid.UUID, requestingUserID s
 		return nil, fmt.Errorf("organization not found")
 	}
 
-	// Only the owner can convert
-	if org.OwnerUserID != requestingUserID {
+	// Only the owner can convert: an active owner row, not owner_user_id
+	isOwner, err := access.NewGormMembershipChecker(os.db).CheckOrgRole(orgID.String(), requestingUserID, access.RoleOwner)
+	if err != nil {
+		return nil, err
+	}
+	if !isOwner {
 		return nil, utils.OwnerOnlyError("organization", "convert to team")
 	}
 
@@ -409,16 +413,14 @@ func (os *organizationService) UpdateMemberRole(orgID uuid.UUID, requestingUserI
 	}
 
 	// Cap the assigned role at the granter's own rank: a manager must not be able
-	// to promote a member above themselves (e.g. mint an owner). The owner short-circuits
-	// the check — GetUserOrganizationRole has no row for the owner and would otherwise deny.
-	if requestingUserID != org.OwnerUserID {
-		granterRole, err := os.GetUserOrganizationRole(orgID, requestingUserID)
-		if err != nil {
-			return utils.PermissionDeniedError("update roles in", "organization")
-		}
-		if !access.IsRoleAtLeast(string(granterRole), string(newRole)) {
-			return utils.PermissionDeniedError("assign a role higher than your own in", "organization")
-		}
+	// to promote a member above themselves (e.g. mint an owner). The owner's
+	// row ranks owner, so it passes the cap.
+	granterRole, err := os.GetUserOrganizationRole(orgID, requestingUserID)
+	if err != nil {
+		return utils.PermissionDeniedError("update roles in", "organization")
+	}
+	if !access.IsRoleAtLeast(string(granterRole), string(newRole)) {
+		return utils.PermissionDeniedError("assign a role higher than your own in", "organization")
 	}
 
 	// Update role

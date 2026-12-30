@@ -27,7 +27,9 @@ func setupBulkCreateTestDB(t *testing.T) *gorm.DB {
 	return freshTestDB(t)
 }
 
-// createTestGroup creates a test class group using raw SQL to avoid JSONB issues with SQLite
+// createTestGroup creates a test class group using raw SQL to avoid JSONB issues with SQLite.
+// It writes no owner row, and owner_user_id grants nothing: a test whose
+// caller must manage the class adds the creator's owner row.
 func createTestGroup(t *testing.T, db *gorm.DB, ownerUserID string) *groupModels.ClassGroup {
 	id := uuid.New()
 	err := db.Exec(
@@ -107,6 +109,9 @@ func TestBulkCreate_GroupOwner_Allowed(t *testing.T) {
 	db := setupBulkCreateTestDB(t)
 	ownerID := "owner-user-id"
 	group := createTestGroup(t, db, ownerID)
+	// The owner's active roster row, as the class create hook writes it.
+	addGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner)
+	require.NoError(t, db.Exec(`UPDATE group_members SET is_active = ? WHERE user_id = ?`, true, ownerID).Error)
 	plan := createTestPlanAndSubscription(t, db, ownerID)
 
 	router := setupBulkCreateRouter(db, ownerID, []string{"member"}, plan)
@@ -120,10 +125,25 @@ func TestBulkCreate_GroupOwner_Allowed(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code, "Group owner should be allowed")
 
 	var response dto.BulkCreateTerminalsResponse
-	err := json.Unmarshal(w.Body.Bytes(), &response)
-	require.NoError(t, err)
-	assert.True(t, response.Success)
-	assert.Equal(t, 0, response.TotalMembers, "No active members, so 0 terminals created")
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+	assert.Equal(t, 0, response.TotalMembers, "the owner's own row is staff: a bulk start starts the learners only")
+}
+
+// owner_user_id alone, without an active owner row, grants nothing.
+func TestBulkCreate_OwnerColumnWithoutRosterRow_Denied(t *testing.T) {
+	db := setupBulkCreateTestDB(t)
+	ownerID := "owner-user-id"
+	group := createTestGroup(t, db, ownerID)
+	plan := createTestPlanAndSubscription(t, db, ownerID)
+
+	router := setupBulkCreateRouter(db, ownerID, []string{"member"}, plan)
+
+	req := httptest.NewRequest("POST", "/class-groups/"+group.ID.String()+"/bulk-create-terminals", strings.NewReader(`{"terms": "accepted"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
 }
 
 func TestBulkCreate_GroupAdmin_Allowed(t *testing.T) {
@@ -302,6 +322,7 @@ func TestBulkCreate_RecordingEnabledInTheRequest_ReachesTTBackend(t *testing.T) 
 	_, err := createTestUserKey(db, memberID)
 	require.NoError(t, err)
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	router := setupBulkCreateRouter(db, ownerID, []string{"member"}, makePlan(false))
 
 	body := `{"terms": "accepted", "instance_type": "ubuntu-24.04", "recording_enabled": 1}`
