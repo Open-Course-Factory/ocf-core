@@ -73,7 +73,7 @@ func TestOrgSubscription_RefusesAnIndividualPlan(t *testing.T) {
 	org := seedOrgOwning(t, db, "marc-formations", "trainer-marc", nil)
 
 	_, err := services.NewOrganizationSubscriptionService(db).
-		CreateOrganizationSubscription(org, solo.ID, "trainer-marc", true)
+		CreateOrganizationSubscription(org, solo.ID)
 
 	require.Error(t, err,
 		"an individual plan assigned to an org silently downgrades every member")
@@ -86,7 +86,7 @@ func TestOrgSubscription_AcceptsAClassroomPlan(t *testing.T) {
 	org := seedOrgOwning(t, db, "esitech", "school-admin", nil)
 
 	sub, err := services.NewOrganizationSubscriptionService(db).
-		CreateOrganizationSubscription(org, school.ID, "school-admin", true)
+		CreateOrganizationSubscription(org, school.ID)
 
 	require.NoError(t, err)
 	require.NotNil(t, sub)

@@ -2,7 +2,7 @@ package authorization_tests
 
 // Payment module Layer 2 authorization audit (#263).
 //
-// Verifies that the five OrgRole-protected payment routes declared in
+// Verifies that the four OrgRole-protected payment routes declared in
 // src/payment/routes/permissions.go are actually enforced end-to-end by the
 // Layer2Enforcement middleware. For each route we run five scenarios:
 //
@@ -33,7 +33,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// paymentAuditRoute describes one of the five routes under audit.
+// paymentAuditRoute describes one of the four routes under audit.
 type paymentAuditRoute struct {
 	// method is the HTTP verb.
 	method string
@@ -47,10 +47,9 @@ type paymentAuditRoute struct {
 	minRole string
 }
 
-// paymentAuditRoutes enumerates the five OrgRole-protected payment routes
+// paymentAuditRoutes enumerates the four OrgRole-protected payment routes
 // declared in src/payment/routes/permissions.go (lines 115-152).
 var paymentAuditRoutes = []paymentAuditRoute{
-	{method: "POST", registeredPath: "/api/v1/organizations/:id/subscribe", requestPath: "/api/v1/organizations/org-audit-1/subscribe", orgID: "org-audit-1", minRole: "manager"},
 	{method: "GET", registeredPath: "/api/v1/organizations/:id/subscription", requestPath: "/api/v1/organizations/org-audit-2/subscription", orgID: "org-audit-2", minRole: "member"},
 	{method: "DELETE", registeredPath: "/api/v1/organizations/:id/subscription", requestPath: "/api/v1/organizations/org-audit-3/subscription", orgID: "org-audit-3", minRole: "manager"},
 	{method: "GET", registeredPath: "/api/v1/organizations/:id/features", requestPath: "/api/v1/organizations/org-audit-4/features", orgID: "org-audit-4", minRole: "member"},

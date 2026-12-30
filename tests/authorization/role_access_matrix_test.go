@@ -150,6 +150,15 @@ func pastAuthorization(_ matrixWorld, code int, _ string) (bool, bool) {
 	return !refused, true
 }
 
+// adminOnlyRefusal is the verdict for an AdminOnly route whose refusal the
+// front reads: anything but the Layer 2 AdminOnly 403 is undecided.
+func adminOnlyRefusal(_ matrixWorld, code int, body string) (bool, bool) {
+	if code >= 200 && code < 300 {
+		return true, true
+	}
+	return false, code == http.StatusForbidden && strings.Contains(body, `"detail":"Administrator role required"`)
+}
+
 // listsClassA is the verdict for GET /teacher/groups: the class is "managed"
 // when it appears in the caller's own list.
 func listsClassA(w matrixWorld, code int, body string) (bool, bool) {
@@ -267,8 +276,10 @@ func organizationRows() []accessRow {
 		{action: "org: rename", request: send(http.MethodPatch, entityPath("Organization", ecole),
 			func(matrixWorld) any { return map[string]any{"display_name": "École renamed"} }),
 			allowed: allow(mxOrgOwner, mxOrgManager, mxAdmin)},
+		// #724: the platform assigns an organization's plan; owners and managers
+		// are refused with the plain AdminOnly 403 the front words for them.
 		{action: "org: subscribe to a plan (gates only)", request: send(http.MethodPost, route("/api/v1/organizations/%s/subscribe", ecole), nil),
-			allowed: allow(mxOrgOwner, mxOrgManager, mxAdmin)},
+			allowed: allow(mxAdmin), verdict: adminOnlyRefusal},
 		{action: "org: delete", request: send(http.MethodDelete, entityPath("Organization", ecole), nil),
 			allowed: allow(mxOrgOwner, mxAdmin)},
 	}

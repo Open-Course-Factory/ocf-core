@@ -3,7 +3,6 @@ package paymentController
 
 import (
 	"net/http"
-	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
 	organizationModels "soli/formations/src/organizations/models"
 	"soli/formations/src/payment/dto"
@@ -35,7 +34,7 @@ func NewOrganizationSubscriptionController(db *gorm.DB) *OrganizationSubscriptio
 // CreateOrganizationSubscription godoc
 //
 //	@Summary		Create organization subscription
-//	@Description	Create a new subscription for an organization. Free plans (price=0) are activated immediately. Paid plans create an incomplete subscription that will be activated by Stripe webhook after payment.
+//	@Description	Assign a plan to an organization (platform administrators only). The subscription is active immediately, for a year, with no Stripe flow.
 //	@Tags			organization-subscriptions
 //	@Accept			json
 //	@Produce		json
@@ -48,8 +47,6 @@ func NewOrganizationSubscriptionController(db *gorm.DB) *OrganizationSubscriptio
 //	@Failure		404	{object}	errors.APIError
 //	@Router			/organizations/{orgID}/subscribe [post]
 func (osc *OrganizationSubscriptionController) CreateOrganizationSubscription(ctx *gin.Context) {
-	userID := ctx.GetString("userId")
-
 	// Parse organization ID from URL
 	orgIDStr := ctx.Param("id")
 	orgID, ok := parseUUIDParam(ctx, orgIDStr, "Invalid organization ID")
@@ -71,12 +68,7 @@ func (osc *OrganizationSubscriptionController) CreateOrganizationSubscription(ct
 	}
 
 	// Create the subscription
-	subscription, err := osc.orgSubService.CreateOrganizationSubscription(
-		orgID,
-		input.SubscriptionPlanID,
-		userID,
-		access.IsAdmin(ctx.GetStringSlice("userRoles")),
-	)
+	subscription, err := osc.orgSubService.CreateOrganizationSubscription(orgID, input.SubscriptionPlanID)
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to create subscription: "+err.Error())
 		return

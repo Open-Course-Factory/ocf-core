@@ -108,30 +108,15 @@ func seedTestData(t *testing.T, db *gorm.DB) (
 func TestOrganizationSubscriptionService_CreateFreePlan(t *testing.T) {
 	t.Run("Create free organization subscription", func(t *testing.T) {
 		db := freshTestDB(t)
-		_, _, org1, _, userID := seedTestData(t, db)
+		freePlan, _, org1, _, _ := seedTestData(t, db)
 		service := services.NewOrganizationSubscriptionService(db)
 
-		// A free plan meant for organizations. seedTestData's free plan is an
-		// INDIVIDUAL one — zero-price and network access only — and an individual
-		// plan may no longer govern an organization (#458), which the subtest below
-		// pins.
-		freeOrgPlan := &models.SubscriptionPlan{
-			BaseModel:              entityManagementModels.BaseModel{ID: uuid.New()},
-			Name:                   "École / OF (sur devis)",
-			PriceAmount:            0,
-			Currency:               "eur",
-			BillingInterval:        "month",
-			IsActive:               true,
-			GroupManagementEnabled: true,
-		}
-		require.NoError(t, db.Create(freeOrgPlan).Error)
-
-		sub, err := service.CreateOrganizationSubscription(org1.ID, freeOrgPlan.ID, userID, false)
+		sub, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID)
 
 		assert.NoError(t, err)
 		assert.NotNil(t, sub)
 		assert.Equal(t, org1.ID, sub.OrganizationID)
-		assert.Equal(t, freeOrgPlan.ID, sub.SubscriptionPlanID)
+		assert.Equal(t, freePlan.ID, sub.SubscriptionPlanID)
 		assert.Equal(t, "active", sub.Status)
 
 		// Free plans should be active immediately
@@ -146,7 +131,7 @@ func TestOrganizationSubscriptionService_CreateFreePlan(t *testing.T) {
 	// individual plan is.
 	t.Run("Individual plan is refused for an organization", func(t *testing.T) {
 		db := freshTestDB(t)
-		_, _, org1, _, userID := seedTestData(t, db)
+		_, _, org1, _, _ := seedTestData(t, db)
 		service := services.NewOrganizationSubscriptionService(db)
 
 		individual := &models.SubscriptionPlan{
@@ -160,33 +145,18 @@ func TestOrganizationSubscriptionService_CreateFreePlan(t *testing.T) {
 		}
 		require.NoError(t, db.Create(individual).Error)
 
-		sub, err := service.CreateOrganizationSubscription(org1.ID, individual.ID, userID, true)
+		sub, err := service.CreateOrganizationSubscription(org1.ID, individual.ID)
 
 		assert.Error(t, err, "an individual plan must not be assignable to an organization")
 		assert.Nil(t, sub)
 	})
 
-	t.Run("Paid organization subscription is refused", func(t *testing.T) {
-		// #450: this used to return an `incomplete` row "awaiting Stripe". Nothing
-		// creates a Stripe checkout carrying organization_id, so that webhook could
-		// never arrive — the row was permanent and the caller was told it worked.
-		// Team orgs are not self-service purchasable; see isAdminAssigned below.
-		db := freshTestDB(t)
-		_, proPlan, org2, _, userID := seedTestData(t, db)
-		service := services.NewOrganizationSubscriptionService(db)
-
-		sub, err := service.CreateOrganizationSubscription(org2.ID, proPlan.ID, userID, false)
-
-		assert.Error(t, err)
-		assert.Nil(t, sub)
-	})
-
 	t.Run("Paid organization subscription is allowed when admin-assigned", func(t *testing.T) {
 		db := freshTestDB(t)
-		_, proPlan, org2, _, userID := seedTestData(t, db)
+		_, proPlan, org2, _, _ := seedTestData(t, db)
 		service := services.NewOrganizationSubscriptionService(db)
 
-		sub, err := service.CreateOrganizationSubscription(org2.ID, proPlan.ID, userID, true)
+		sub, err := service.CreateOrganizationSubscription(org2.ID, proPlan.ID)
 
 		assert.NoError(t, err)
 		require.NotNil(t, sub)
@@ -195,12 +165,12 @@ func TestOrganizationSubscriptionService_CreateFreePlan(t *testing.T) {
 
 	t.Run("Create subscription for non-existent organization", func(t *testing.T) {
 		db := freshTestDB(t)
-		freePlan, _, _, _, userID := seedTestData(t, db)
+		freePlan, _, _, _, _ := seedTestData(t, db)
 		service := services.NewOrganizationSubscriptionService(db)
 
 		fakeOrgID := uuid.New()
 
-		sub, err := service.CreateOrganizationSubscription(fakeOrgID, freePlan.ID, userID, false)
+		sub, err := service.CreateOrganizationSubscription(fakeOrgID, freePlan.ID)
 
 		assert.Error(t, err)
 		assert.Nil(t, sub)
@@ -209,12 +179,12 @@ func TestOrganizationSubscriptionService_CreateFreePlan(t *testing.T) {
 
 	t.Run("Create subscription with invalid plan", func(t *testing.T) {
 		db := freshTestDB(t)
-		_, _, org1, _, userID := seedTestData(t, db)
+		_, _, org1, _, _ := seedTestData(t, db)
 		service := services.NewOrganizationSubscriptionService(db)
 
 		fakePlanID := uuid.New()
 
-		sub, err := service.CreateOrganizationSubscription(org1.ID, fakePlanID, userID, false)
+		sub, err := service.CreateOrganizationSubscription(org1.ID, fakePlanID)
 
 		assert.Error(t, err)
 		assert.Nil(t, sub)
@@ -224,11 +194,11 @@ func TestOrganizationSubscriptionService_CreateFreePlan(t *testing.T) {
 
 func TestOrganizationSubscriptionService_GetSubscription(t *testing.T) {
 	db := freshTestDB(t)
-	freePlan, _, org1, _, userID := seedTestData(t, db)
+	freePlan, _, org1, _, _ := seedTestData(t, db)
 	service := services.NewOrganizationSubscriptionService(db)
 
 	// Create a subscription first
-	createdSub, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID, userID, false)
+	createdSub, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID)
 	assert.NoError(t, err)
 
 	t.Run("Get subscription by organization ID", func(t *testing.T) {
@@ -260,11 +230,11 @@ func TestOrganizationSubscriptionService_GetSubscription(t *testing.T) {
 
 func TestOrganizationSubscriptionService_UpdateSubscription(t *testing.T) {
 	db := freshTestDB(t)
-	freePlan, proPlan, org1, _, userID := seedTestData(t, db)
+	freePlan, proPlan, org1, _, _ := seedTestData(t, db)
 	service := services.NewOrganizationSubscriptionService(db)
 
 	// Create initial subscription
-	_, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID, userID, false)
+	_, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID)
 	assert.NoError(t, err)
 
 	t.Run("Upgrade subscription plan", func(t *testing.T) {
@@ -288,11 +258,11 @@ func TestOrganizationSubscriptionService_UpdateSubscription(t *testing.T) {
 
 func TestOrganizationSubscriptionService_CancelSubscription(t *testing.T) {
 	db := freshTestDB(t)
-	freePlan, _, org1, _, userID := seedTestData(t, db)
+	freePlan, _, org1, _, _ := seedTestData(t, db)
 	service := services.NewOrganizationSubscriptionService(db)
 
 	// Create subscription
-	_, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID, userID, false)
+	_, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID)
 	assert.NoError(t, err)
 
 	t.Run("Cancel subscription at period end", func(t *testing.T) {
@@ -311,14 +281,14 @@ func TestOrganizationSubscriptionService_CancelSubscription(t *testing.T) {
 	t.Run("Cancel subscription immediately", func(t *testing.T) {
 		// Create new org and subscription for this test
 		db2 := freshTestDB(t)
-		_, _, org2, _, userID2 := seedTestData(t, db2)
+		_, _, org2, _, _ := seedTestData(t, db2)
 		service2 := services.NewOrganizationSubscriptionService(db2)
 
 		// Get the free plan from db2
 		var freePlan2 models.SubscriptionPlan
 		db2.Where("name = ?", "Free").First(&freePlan2)
 
-		_, err := service2.CreateOrganizationSubscription(org2.ID, freePlan2.ID, userID2, false)
+		_, err := service2.CreateOrganizationSubscription(org2.ID, freePlan2.ID)
 		assert.NoError(t, err)
 
 		err = service2.CancelOrganizationSubscription(org2.ID, false)
@@ -343,7 +313,7 @@ func TestOrganizationSubscriptionService_FeatureAccess(t *testing.T) {
 	service := services.NewOrganizationSubscriptionService(db)
 
 	// Create subscription with free plan (will be active immediately)
-	_, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID, userID, false)
+	_, err := service.CreateOrganizationSubscription(org1.ID, freePlan.ID)
 	assert.NoError(t, err)
 
 	t.Run("Get organization features", func(t *testing.T) {
@@ -388,10 +358,10 @@ func TestOrganizationSubscriptionService_UserEffectiveFeatures(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Create subscriptions for both organizations (both free so both will be active)
-	_, err = service.CreateOrganizationSubscription(org1.ID, premiumFreePlan.ID, userID, false)
+	_, err = service.CreateOrganizationSubscription(org1.ID, premiumFreePlan.ID)
 	assert.NoError(t, err)
 
-	_, err = service.CreateOrganizationSubscription(org2.ID, freePlan.ID, userID, false)
+	_, err = service.CreateOrganizationSubscription(org2.ID, freePlan.ID)
 	assert.NoError(t, err)
 
 	t.Run("Get user effective features from multiple orgs", func(t *testing.T) {

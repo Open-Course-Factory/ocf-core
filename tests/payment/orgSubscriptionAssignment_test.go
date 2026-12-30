@@ -45,7 +45,6 @@ func seedOrgAndTwoPlans(t *testing.T, db *gorm.DB) (
 	// Both are org-assignable: these tests assign them to an ORGANIZATION, and an
 	// individual plan may no longer govern one (#458).
 	freePlan = seedPlan(t, db, models.SubscriptionPlan{Name: "FreeAssignTest", GroupManagementEnabled: true})
-	// free-priced so the service marks it active immediately
 	proPlan = seedPlan(t, db, models.SubscriptionPlan{Name: "ProAssignTest", Priority: 20, GroupManagementEnabled: true})
 
 	userID = "test_user_org_assign"
@@ -64,11 +63,11 @@ func seedOrgAndTwoPlans(t *testing.T, db *gorm.DB) (
 
 func TestAssignOrgSubscription_DeactivatesPrevious(t *testing.T) {
 	db := freshTestDB(t)
-	freePlan, proPlan, org, userID := seedOrgAndTwoPlans(t, db)
+	freePlan, proPlan, org, _ := seedOrgAndTwoPlans(t, db)
 	service := services.NewOrganizationSubscriptionService(db)
 
 	// First assignment: Free plan, active.
-	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID, userID, false)
+	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID)
 	require.NoError(t, err)
 	require.Equal(t, "active", first.Status)
 
@@ -76,7 +75,7 @@ func TestAssignOrgSubscription_DeactivatesPrevious(t *testing.T) {
 	time.Sleep(2 * time.Millisecond)
 
 	// Second assignment: Pro plan.
-	second, err := service.CreateOrganizationSubscription(org.ID, proPlan.ID, userID, false)
+	second, err := service.CreateOrganizationSubscription(org.ID, proPlan.ID)
 	require.NoError(t, err)
 	require.Equal(t, "active", second.Status)
 	require.NotEqual(t, first.ID, second.ID)
@@ -98,11 +97,11 @@ func TestAssignOrgSubscription_DeactivatesPrevious(t *testing.T) {
 
 func TestAssignOrgSubscription_NoOpWhenNoPrior(t *testing.T) {
 	db := freshTestDB(t)
-	freePlan, _, org, userID := seedOrgAndTwoPlans(t, db)
+	freePlan, _, org, _ := seedOrgAndTwoPlans(t, db)
 	service := services.NewOrganizationSubscriptionService(db)
 
 	// Fresh org with no prior subscription.
-	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID, userID, false)
+	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID)
 	require.NoError(t, err)
 	require.Equal(t, "active", first.Status)
 
@@ -126,11 +125,11 @@ func TestAssignOrgSubscription_IncompletePaidPlanDoesNotCancelActive(t *testing.
 	// that would leave the org without coverage while the user is in the
 	// Stripe checkout flow.
 	db := freshTestDB(t)
-	freePlan, _, org, userID := seedOrgAndTwoPlans(t, db)
+	freePlan, _, org, _ := seedOrgAndTwoPlans(t, db)
 
 	// First: free plan, active.
 	service := services.NewOrganizationSubscriptionService(db)
-	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID, userID, false)
+	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID)
 	require.NoError(t, err)
 	require.Equal(t, "active", first.Status)
 
@@ -303,10 +302,10 @@ func TestBackfillSingleActiveSubscription_Idempotent(t *testing.T) {
 // subscription is NOT left cancelled (transaction rollback).
 func TestAssignOrgSubscription_AtomicCancelPreservesIntegrityOnFailure(t *testing.T) {
 	db := freshTestDB(t)
-	freePlan, _, org, userID := seedOrgAndTwoPlans(t, db)
+	freePlan, _, org, _ := seedOrgAndTwoPlans(t, db)
 	service := services.NewOrganizationSubscriptionService(db)
 
-	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID, userID, false)
+	first, err := service.CreateOrganizationSubscription(org.ID, freePlan.ID)
 	require.NoError(t, err)
 	require.Equal(t, "active", first.Status)
 

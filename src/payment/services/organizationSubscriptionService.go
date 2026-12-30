@@ -67,11 +67,11 @@ func (oss *OrganizationSubscriptionService) GetAllActiveOrganizationSubscription
 	return oss.repository.GetAllActiveOrganizationSubscriptions()
 }
 
-// CreateOrganizationSubscription creates a new organization subscription
-// For free plans (IsFree), creates an active subscription
-// For paid plans, creates an incomplete subscription that will be activated by Stripe webhook
-// When isAdminAssigned is true, paid plans are activated immediately (no Stripe flow)
-func (oss *OrganizationSubscriptionService) CreateOrganizationSubscription(orgID uuid.UUID, planID uuid.UUID, ownerUserID string, isAdminAssigned bool) (*models.OrganizationSubscription, error) {
+// CreateOrganizationSubscription assigns a plan to an organization, active for
+// a year, with no Stripe flow. Only a platform administrator reaches it (the
+// route is AdminOnly): an organization's plan is assigned by the platform,
+// whatever its price or catalogue flag, never picked by the organization (#724).
+func (oss *OrganizationSubscriptionService) CreateOrganizationSubscription(orgID uuid.UUID, planID uuid.UUID) (*models.OrganizationSubscription, error) {
 	// Verify the organization exists
 	var org organizationModels.Organization
 	if err := oss.db.Where("id = ?", orgID).First(&org).Error; err != nil {
@@ -89,7 +89,6 @@ func (oss *OrganizationSubscriptionService) CreateOrganizationSubscription(orgID
 				"workspaces use their owner's own plan", org.Name)
 	}
 
-	// Get the plan to check if it's free
 	var plan models.SubscriptionPlan
 	if err := oss.db.Where("id = ?", planID).First(&plan).Error; err != nil {
 		return nil, fmt.Errorf("invalid plan ID: %w", err)
@@ -100,38 +99,14 @@ func (oss *OrganizationSubscriptionService) CreateOrganizationSubscription(orgID
 	}
 
 	now := time.Now()
-
 	subscription := &models.OrganizationSubscription{
 		OrganizationID:     orgID,
 		SubscriptionPlanID: planID,
+		Status:             "active",
+		CurrentPeriodStart: now,
+		CurrentPeriodEnd:   now.AddDate(1, 0, 0),
 	}
-
-	// FREE PLAN or ADMIN-ASSIGNED: Activate immediately without Stripe
-	if plan.IsFree() || isAdminAssigned {
-		subscription.Status = "active"
-		subscription.CurrentPeriodStart = now
-		subscription.CurrentPeriodEnd = now.AddDate(1, 0, 0)
-
-		if isAdminAssigned {
-			utils.Info("Creating admin-assigned organization subscription for org %s (plan: %s)", orgID, plan.Name)
-		} else {
-			utils.Info("Creating free organization subscription for org %s (plan: %s)", orgID, plan.Name)
-		}
-	} else {
-		// A paid org plan cannot be bought here. Nothing creates a Stripe checkout
-		// carrying organization_id, so the "activated by Stripe webhook" this used
-		// to wait for could never arrive — it recorded an `incomplete` row, told
-		// the caller it had succeeded, and charged nobody (#450).
-		//
-		// Team orgs are not self-service purchasable by design: structures are
-		// "contact us" and get their plan admin-assigned, trainers buy personally
-		// and their orgs inherit. Refusing keeps that unrepresentable state
-		// unrepresentable.
-		return nil, fmt.Errorf(
-			"plan %q is paid and cannot be subscribed to by an organization directly: "+
-				"organization plans are assigned by an administrator, or inherited from the "+
-				"owner's personal plan", plan.Name)
-	}
+	utils.Info("Creating admin-assigned organization subscription for org %s (plan: %s)", orgID, plan.Name)
 
 	// Use the atomic variant so any existing active/trialing subscription
 	// for this org is deactivated in the same transaction. Enforces the

@@ -44,7 +44,7 @@ func TestOrgPlanPointer_SetWhenSubscriptionActivates(t *testing.T) {
 	bespoke := seedGroupPlan(t, db, "École / OF", 49900)
 
 	_, err := services.NewOrganizationSubscriptionService(db).
-		CreateOrganizationSubscription(org.ID, bespoke.ID, userID, true)
+		CreateOrganizationSubscription(org.ID, bespoke.ID)
 	require.NoError(t, err)
 
 	ptr := orgPlanPointer(t, db, org.ID)
@@ -61,7 +61,7 @@ func TestOrgPlanPointer_ClearedOnImmediateCancel(t *testing.T) {
 	bespoke := seedGroupPlan(t, db, "École / OF", 49900)
 
 	svc := services.NewOrganizationSubscriptionService(db)
-	_, err := svc.CreateOrganizationSubscription(org.ID, bespoke.ID, userID, true)
+	_, err := svc.CreateOrganizationSubscription(org.ID, bespoke.ID)
 	require.NoError(t, err)
 	require.NotNil(t, orgPlanPointer(t, db, org.ID), "precondition: the org holds a plan")
 
@@ -80,7 +80,7 @@ func TestOrgPlanPointer_KeptWhenCancellingAtPeriodEnd(t *testing.T) {
 	bespoke := seedGroupPlan(t, db, "École / OF", 49900)
 
 	svc := services.NewOrganizationSubscriptionService(db)
-	_, err := svc.CreateOrganizationSubscription(org.ID, bespoke.ID, userID, true)
+	_, err := svc.CreateOrganizationSubscription(org.ID, bespoke.ID)
 	require.NoError(t, err)
 
 	require.NoError(t, svc.CancelOrganizationSubscription(org.ID, true))
@@ -88,19 +88,4 @@ func TestOrgPlanPointer_KeptWhenCancellingAtPeriodEnd(t *testing.T) {
 	ptr := orgPlanPointer(t, db, org.ID)
 	require.NotNil(t, ptr, "cancel-at-period-end keeps the subscription active until it expires")
 	assert.Equal(t, bespoke.ID, *ptr)
-}
-
-// TestOrgPlanPointer_RefusedPurchaseLeavesItAlone — the marc-corp case: a plan
-// that was never granted must not be recorded. Belongs here too because this is
-// the invariant, not just a side effect of the refusal added in #450.
-func TestOrgPlanPointer_RefusedPurchaseLeavesItAlone(t *testing.T) {
-	db := freshTestDB(t)
-	userID := "trainer"
-	org := seedOrgForSubscription(t, db, userID)
-	formateur := seedGroupPlan(t, db, "Formateur", 1990)
-
-	_, _ = services.NewOrganizationSubscriptionService(db).
-		CreateOrganizationSubscription(org.ID, formateur.ID, userID, false)
-
-	assert.Nil(t, orgPlanPointer(t, db, org.ID))
 }

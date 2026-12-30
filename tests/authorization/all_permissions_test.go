@@ -310,7 +310,6 @@ func TestSetupPaymentPermissions_MemberRoutes(t *testing.T) {
 		{"/api/v1/user-subscriptions/sync-usage-limits", "POST"},
 		{"/api/v1/user-subscriptions/purchase-bulk", "POST"},
 		// NEW: Organization subscription routes
-		{"/api/v1/organizations/:id/subscribe", "POST"},
 		{"/api/v1/organizations/:id/subscription", "GET"},
 		{"/api/v1/organizations/:id/subscription", "DELETE"},
 		{"/api/v1/organizations/:id/features", "GET"},
@@ -354,6 +353,7 @@ func TestSetupPaymentPermissions_AdminRoutes(t *testing.T) {
 		{"/api/v1/user-subscriptions/link/:subscription_id", "POST"},
 		// NEW: Admin org subscription overview
 		{"/api/v1/admin/organizations/subscriptions", "GET"},
+		{"/api/v1/organizations/:id/subscribe", "POST"},
 		// NEW: Admin invoice cleanup
 		{"/api/v1/invoices/admin/cleanup", "POST"},
 		// NEW: Subscription plan sync (admin-only)

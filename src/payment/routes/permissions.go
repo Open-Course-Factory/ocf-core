@@ -98,8 +98,8 @@ func RegisterPaymentPermissions(enforcer interfaces.EnforcerInterface) {
 	access.RegisterEnforced(enforcer, "Organization Subscriptions",
 		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/subscribe", Method: "POST",
-			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: "manager"},
-			Description: "Subscribe organization to a plan (manager+)",
+			Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly},
+			Description: "Assign a plan to an organization (administrators only)",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/subscription", Method: "GET",
