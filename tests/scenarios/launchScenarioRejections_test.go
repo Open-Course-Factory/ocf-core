@@ -173,6 +173,10 @@ func assertStructuredBudget403(t *testing.T, code int, body string) {
 	assert.Contains(t, body, "budget_exhausted",
 		"403 body must carry the coarse budget_exhausted reason (never the "+
 			"per-axis internal reason). Got %q", body)
+	// Who provides the machines: the front words the refusal after it. These
+	// launches name no organization, so the plan is the user's own.
+	assert.Contains(t, body, `"plan_source":"personal"`,
+		"403 body must say where the refused plan comes from. Got %q", body)
 }
 
 // setupPreviewRouterWithAdminStub wires POST /scenarios/:id/preview as

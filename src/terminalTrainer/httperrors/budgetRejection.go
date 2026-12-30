@@ -1,7 +1,7 @@
 // Package httperrors holds the HTTP renderings of terminal-trainer service
-// errors that more than one routes package must emit identically. It is a
-// leaf: services stay HTTP-free, and controllers depend on this instead of
-// re-encoding the shapes.
+// errors that more than one routes package must emit identically: services
+// stay HTTP-free, and controllers depend on this instead of re-encoding the
+// shapes. It reads the plan the request resolved from payment/middleware.
 package httperrors
 
 import (
@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	paymentMiddleware "soli/formations/src/payment/middleware"
 	services "soli/formations/src/terminalTrainer/services"
 )
 
@@ -50,8 +51,23 @@ func WriteBudgetRejection(ctx *gin.Context, err error, userID string) bool {
 	if budgetErr.Lab != nil {
 		body["lab"] = budgetErr.Lab
 	}
+	addPlanSource(ctx, body)
 	ctx.JSON(http.StatusForbidden, body)
 	return true
+}
+
+// addPlanSource says who provides the refused plan (plan_source, and the
+// organization it was resolved in), so the front can tell a learner that his
+// trainer's seat, not a paid plan of his own, is what he lacks.
+func addPlanSource(ctx *gin.Context, body gin.H) {
+	plan := paymentMiddleware.EffectivePlanResultOf(ctx)
+	if plan == nil {
+		return
+	}
+	body["plan_source"] = plan.Source
+	if plan.OrganizationName != "" {
+		body["plan_source_name"] = plan.OrganizationName
+	}
 }
 
 // coarseBudgetReason collapses the granular CPU- and RAM-axis reasons emitted

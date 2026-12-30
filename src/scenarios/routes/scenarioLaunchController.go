@@ -891,7 +891,7 @@ func remainingBudgetFits(quota paymentServices.QuotaService, userID string, plan
 // subscription), or the bare subscription_plan when only that was set; nil
 // without either.
 func launchPlanOf(ctx *gin.Context) *paymentServices.EffectivePlanResult {
-	if result, _ := ctx.Value("effective_plan_result").(*paymentServices.EffectivePlanResult); result != nil {
+	if result := paymentMiddleware.EffectivePlanResultOf(ctx); result != nil {
 		return result
 	}
 	if plan, _ := ctx.Value("subscription_plan").(*paymentModels.SubscriptionPlan); plan != nil {

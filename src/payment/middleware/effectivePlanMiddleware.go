@@ -199,5 +199,15 @@ func ResolveTerminalPlan(ctx *gin.Context, db *gorm.DB, userID string, orgID *uu
 	if GatePastDueBeyondGraceForResult(ctx, planResult) {
 		return nil, false
 	}
+	// Kept where InjectEffectivePlan keeps it, so a refusal written later on
+	// this request can say where the plan comes from.
+	ctx.Set("effective_plan_result", planResult)
 	return planResult, true
+}
+
+// EffectivePlanResultOf returns the plan this request resolved, through
+// InjectEffectivePlan or ResolveTerminalPlan; nil when none did.
+func EffectivePlanResultOf(ctx *gin.Context) *services.EffectivePlanResult {
+	result, _ := ctx.Value("effective_plan_result").(*services.EffectivePlanResult)
+	return result
 }

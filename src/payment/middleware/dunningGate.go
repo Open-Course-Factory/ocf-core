@@ -35,15 +35,7 @@ import (
 // they are never locked out instantly (#371); a subsequent failed invoice will
 // stamp them and start the clock.
 func GatePastDueBeyondGrace(ctx *gin.Context) bool {
-	val, exists := ctx.Get("effective_plan_result")
-	if !exists {
-		return false
-	}
-	result, ok := val.(*paymentServices.EffectivePlanResult)
-	if !ok {
-		return false
-	}
-	return GatePastDueBeyondGraceForResult(ctx, result)
+	return GatePastDueBeyondGraceForResult(ctx, EffectivePlanResultOf(ctx))
 }
 
 // GatePastDueBeyondGraceForResult is the middleware-free core of the gate,
