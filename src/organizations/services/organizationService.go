@@ -441,15 +441,9 @@ func (os *organizationService) UpdateMemberRole(orgID uuid.UUID, requestingUserI
 }
 
 // GetOrganizationMembers returns the members of an organization that caller
-// reads: the rule of the generic member reads, models.MemberRowsReadableBy.
+// reads: the rule of the generic member reads, models.OrganizationMemberReaders.
 func (os *organizationService) GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller) (*[]models.OrganizationMember, error) {
-	if access.IsAdmin(caller.Roles) {
-		return os.repository.GetOrganizationMembers(orgID, includes)
-	}
-	readable := func(q *gorm.DB) *gorm.DB {
-		condition, args := models.MemberRowsReadableBy(q.Session(&gorm.Session{NewDB: true}), caller.UserID, "organization_members")
-		return q.Where(condition, args...)
-	}
+	readable := func(q *gorm.DB) *gorm.DB { return access.ScopeFor(models.OrganizationMemberReaders, q, caller) }
 	return os.repository.GetOrganizationMembers(orgID, includes, readable)
 }
 

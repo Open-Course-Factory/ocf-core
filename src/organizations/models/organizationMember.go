@@ -145,8 +145,7 @@ func (om *OrganizationMember) HasHigherRoleThan(otherRole OrganizationMemberRole
 // enrol them; elsewhere only their own row and its current staff, the members
 // who teach there: their trainers' names and the people to contact. Other
 // learners and former members stay hidden: GDPR data minimisation.
-// MembershipConfig.MemberRowsReadable of OrganizationMember, and the filter
-// of GET /organizations/:id/members.
+// The SQL of OrganizationMemberReaders.
 func MemberRowsReadableBy(db *gorm.DB, userID, table string) (string, []any) {
 	callerTeaches, callerTeachesArgs := groupModels.TeachesInOrganization(db, userID, table+".organization_id")
 	rowTeaches, rowTeachesArgs := groupModels.MemberRowTeaches(db, table)
