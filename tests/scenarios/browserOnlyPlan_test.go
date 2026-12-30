@@ -34,6 +34,25 @@ func TestLaunchScenario_BrowserOnlyPlan_ServerLabNeedsPaidPlan(t *testing.T) {
 	assert.Equal(t, 0, rec.calls)
 }
 
+// Inside a team organization the refusal names the organization whose free
+// plan lacks the machine: the learner's trainer provides machines there.
+func TestLaunchScenario_FreePlanInATeamOrg_RefusalNamesTheOrganization(t *testing.T) {
+	db, userID, scenario, _ := localLaunchFixture(t, true, paymentModels.LocalMachinesBrowserOnly, models.ScenarioMachineIncus)
+	require.NoError(t, db.Model(&paymentModels.SubscriptionPlan{}).Where("name = ?", "PersistencePlan").
+		Updates(map[string]any{"is_default_free": true, "price_amount": 0}).Error)
+	orgID := createTestOrg(t, db, "trainer-owner")
+	addOrgMember(t, db, orgID, userID, "member")
+
+	w := launchWithBody(t, db, userID, map[string]any{"scenario_id": scenario.ID.String(), "organization_id": orgID.String()})
+
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code, "body=%s", w.Body.String())
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "needs_paid_plan", body["reason"])
+	assert.Equal(t, "free", body["plan_source"])
+	assert.Equal(t, "Test Org", body["plan_source_name"])
+}
+
 // A browser-only plan's launch of a By account lab from a browser that
 // cannot run it is refused, offering another browser or a paid plan; it never
 // starts a container instead.
