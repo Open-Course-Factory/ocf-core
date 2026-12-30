@@ -110,8 +110,10 @@ func rankCheckAs(db *gorm.DB, org *organizationModels.Organization, actorID stri
 			actorRole = actor.Role
 		}
 	}
-	// The owner is whoever holds an active owner row, not owner_user_id.
-	actorIsOwner := actorRole == organizationModels.OrgRoleOwner
+	// The owner's reach takes the recorded owner holding an active owner row:
+	// owner_user_id alone grants nothing, and another owner row keeps the
+	// rank rule, so it cannot reach the recorded owner.
+	actorIsOwner := actorID == org.OwnerUserID && actorRole == organizationModels.OrgRoleOwner
 
 	return func(targetID string) (*organizationModels.OrganizationMember, error) {
 		target, err := findMembership(db, org.ID, targetID)

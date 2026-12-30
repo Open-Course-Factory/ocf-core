@@ -363,6 +363,25 @@ func TestCheckActorOutranksMember_NarrowReach_OnlyActiveManagersAndOwner(t *test
 	}
 }
 
+// A second active owner row is not the recorded owner: it keeps the rank rule
+// and reaches neither the recorded owner nor, under the narrow reach, a manager.
+func TestCheckActorOutranksMember_SecondOwnerRow_DoesNotReachTheRecordedOwner(t *testing.T) {
+	for _, reach := range []services.MemberReach{services.ReachPlainMembers, services.ReachLowerRoles} {
+		installMockEnforcer(t)
+		db := newOrgRoleCapDB(t)
+		orgID := seedOrgWithMembers(t, db, "owner-1", map[string]models.OrganizationMemberRole{
+			"owner-1": models.OrgRoleOwner, "second-owner": models.OrgRoleOwner, "manager-1": models.OrgRoleManager,
+		})
+		var org models.Organization
+		require.NoError(t, db.First(&org, "id = ?", orgID).Error)
+
+		assert.ErrorIs(t, services.CheckActorOutranksMember(db, &org, "second-owner", false, "owner-1", reach), services.ErrOutranksCaller, "reach %d", reach)
+		if reach == services.ReachPlainMembers {
+			assert.ErrorIs(t, services.CheckActorOutranksMember(db, &org, "second-owner", false, "manager-1", reach), services.ErrOutranksCaller)
+		}
+	}
+}
+
 // Under the wide reach (generic member PATCH and DELETE) too, an inactive row grants nothing.
 func TestCheckActorOutranksMember_WideReach_InactiveManagerReachesNoOne(t *testing.T) {
 	for _, inactive := range []bool{false, true} {
