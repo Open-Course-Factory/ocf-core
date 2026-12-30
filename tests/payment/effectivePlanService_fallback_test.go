@@ -2,6 +2,7 @@ package payment_tests
 
 import (
 	"testing"
+	"time"
 
 	organizationModels "soli/formations/src/organizations/models"
 	"soli/formations/src/payment/models"
@@ -156,4 +157,21 @@ func TestEffectivePlanService_PersonalOrg_NoFallback(t *testing.T) {
 	assert.Nil(t, result.OrganizationSubscription)
 
 	assert.False(t, result.IsFallback, "IsFallback should be false for personal org context")
+}
+
+// A Formateur who assigns himself a seat still holds Formateur: the newest row
+// is the seat, but the plan he holds is the highest one (frustration 6).
+func TestCanPurchaseSeats_FormateurWhoAlsoHoldsANewerSeat_StillAllowed(t *testing.T) {
+	db := freshTestDB(t)
+	formateur := seedPlanFor(t, db, "Formateur", 40)
+	seat := createPlan(t, db, "Seat", 15, 0)
+	createUserSubscription(t, db, "trainer", formateur)
+	seatSub := createUserSubscription(t, db, "trainer", seat)
+	require.NoError(t, db.Model(seatSub).Updates(map[string]any{
+		"subscription_type": "assigned", "created_at": seatSub.CreatedAt.Add(time.Hour)}).Error)
+
+	verdict := services.NewEffectivePlanService(db).CanPurchaseSeats("trainer")
+
+	assert.True(t, verdict.Allowed, verdict.Reason)
+	assert.Equal(t, formateur.ID, verdict.Plan.ID)
 }

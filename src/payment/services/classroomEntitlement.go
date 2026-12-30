@@ -135,11 +135,13 @@ func (s *effectivePlanService) ClassroomEntitlementInOrg(userID string, orgID uu
 
 // CanPurchaseSeats — see EffectivePlanService.
 //
-// Resolves the user's OWN subscription only. Same rule, narrower reach: spending
-// follows the plan you hold, not one you benefit from through membership.
+// Resolves the user's OWN subscription only, through heldSubscription — the same
+// reader the own-plan rung of a team organization uses. Same rule, narrower
+// reach: spending follows the plan you hold, not one you benefit from through
+// membership.
 func (s *effectivePlanService) CanPurchaseSeats(userID string) ClassroomEntitlement {
-	sub, err := s.paymentRepo.GetActiveUserSubscription(userID)
-	if err != nil || sub == nil {
+	sub := s.heldSubscription(userID)
+	if sub == nil {
 		return ClassroomEntitlement{Reason: ClassroomDeniedNoPlan}
 	}
 	return classroomEntitlementFor(&sub.SubscriptionPlan)

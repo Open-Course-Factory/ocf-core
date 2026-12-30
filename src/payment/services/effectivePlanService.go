@@ -409,10 +409,12 @@ func (s *effectivePlanService) staffOwnClassroomPlan(member orgModels.Organizati
 	return held
 }
 
-// heldSubscription reads "the plan this user holds themselves": bought, or
-// assigned directly by an administrator. A seat from a batch is not held: it
-// applies only where its batch belongs (seatPaidByOrganization). Of several,
-// the highest-priority plan wins, the newest one on a tie.
+// heldSubscription reads "the plan this user holds themselves", for the
+// own-plan rung and CanPurchaseSeats: bought, or assigned directly by an
+// administrator. A seat from a batch is not held: it applies only where its
+// batch belongs (seatPaidByOrganization). Of several, the highest-priority
+// plan wins, the newest one on a tie. resolveGlobal, GetUserBudgetCeiling and
+// the personal-organization branch still read the newest row (#744).
 func (s *effectivePlanService) heldSubscription(userID string) *models.UserSubscription {
 	subs, err := s.paymentRepo.GetAllActiveUserSubscriptions(userID)
 	if err != nil {
