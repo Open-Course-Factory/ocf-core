@@ -280,6 +280,9 @@ func organizationRows() []accessRow {
 		// are refused with the plain AdminOnly 403 the front words for them.
 		{action: "org: subscribe to a plan (gates only)", request: send(http.MethodPost, route("/api/v1/organizations/%s/subscribe", ecole), nil),
 			allowed: allow(mxAdmin), verdict: adminOnlyRefusal},
+		// The plan has one writer: a manager who cancelled it could not get it back.
+		{action: "org: cancel its plan (gates only)", request: send(http.MethodDelete, route("/api/v1/organizations/%s/subscription", ecole), nil),
+			allowed: allow(mxAdmin), verdict: adminOnlyRefusal},
 		{action: "org: delete", request: send(http.MethodDelete, entityPath("Organization", ecole), nil),
 			allowed: allow(mxOrgOwner, mxAdmin)},
 	}
@@ -624,6 +627,7 @@ func (s *matrixStack) rowsWritten(t *testing.T) int64 {
 // lives.
 var gateOnlyRoutes = []struct{ method, path string }{
 	{http.MethodPost, "/organizations/:id/subscribe"},
+	{http.MethodDelete, "/organizations/:id/subscription"},
 	{http.MethodPost, "/class-groups/:id/bulk-create-terminals"},
 }
 

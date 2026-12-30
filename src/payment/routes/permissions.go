@@ -108,8 +108,8 @@ func RegisterPaymentPermissions(enforcer interfaces.EnforcerInterface) {
 		},
 		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/subscription", Method: "DELETE",
-			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: "manager"},
-			Description: "Cancel organization subscription (manager+)",
+			Role: access.RoleAdministrator, Access: access.AccessRule{Type: access.AdminOnly},
+			Description: "Cancel an organization's plan (administrators only, like assigning it)",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/features", Method: "GET",
