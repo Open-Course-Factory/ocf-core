@@ -32,15 +32,14 @@ func RegisterGroup(service *ems.EntityRegistrationService) {
 						maxMembers = 50
 					}
 					return &models.ClassGroup{
-						Name:               input.Name,
-						DisplayName:        input.DisplayName,
-						Description:        input.Description,
-						OrganizationID:     &input.OrganizationID,
-						ParentGroupID:      input.ParentGroupID,
-						SubscriptionPlanID: input.SubscriptionPlanID,
-						MaxMembers:         maxMembers,
-						ExpiresAt:          input.ExpiresAt,
-						Metadata:           input.Metadata,
+						Name:           input.Name,
+						DisplayName:    input.DisplayName,
+						Description:    input.Description,
+						OrganizationID: &input.OrganizationID,
+						ParentGroupID:  input.ParentGroupID,
+						MaxMembers:     maxMembers,
+						ExpiresAt:      input.ExpiresAt,
+						Metadata:       input.Metadata,
 					}
 				},
 				DtoToMap: func(input dto.EditGroupInput) map[string]any {
@@ -56,9 +55,6 @@ func RegisterGroup(service *ems.EntityRegistrationService) {
 					}
 					if input.ParentGroupID != nil {
 						updates["parent_group_id"] = *input.ParentGroupID
-					}
-					if input.SubscriptionPlanID != nil {
-						updates["subscription_plan_id"] = *input.SubscriptionPlanID
 					}
 					if input.MaxMembers != nil {
 						updates["max_members"] = *input.MaxMembers

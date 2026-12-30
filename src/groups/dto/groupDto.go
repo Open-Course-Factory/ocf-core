@@ -10,28 +10,26 @@ import (
 
 // CreateGroupInput - DTO for creating a new group
 type CreateGroupInput struct {
-	Name               string         `json:"name" mapstructure:"name" binding:"required,min=2,max=255"`
-	DisplayName        string         `json:"display_name" mapstructure:"display_name" binding:"required,min=2,max=255"`
-	Description        string         `json:"description,omitempty" mapstructure:"description"`
-	OrganizationID     uuid.UUID      `json:"organization_id" mapstructure:"organization_id" binding:"required"` // Link to organization (MANDATORY)
-	ParentGroupID      *uuid.UUID     `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"`          // Link to parent group for nesting
-	SubscriptionPlanID *uuid.UUID     `json:"subscription_plan_id,omitempty" mapstructure:"subscription_plan_id"`
-	MaxMembers         int            `json:"max_members" mapstructure:"max_members" binding:"omitempty,gte=0"` // 0 = unlimited
-	ExpiresAt          *time.Time     `json:"expires_at,omitempty" mapstructure:"expires_at"`
-	Metadata           map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
+	Name           string         `json:"name" mapstructure:"name" binding:"required,min=2,max=255"`
+	DisplayName    string         `json:"display_name" mapstructure:"display_name" binding:"required,min=2,max=255"`
+	Description    string         `json:"description,omitempty" mapstructure:"description"`
+	OrganizationID uuid.UUID      `json:"organization_id" mapstructure:"organization_id" binding:"required"` // Link to organization (MANDATORY)
+	ParentGroupID  *uuid.UUID     `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"`          // Link to parent group for nesting
+	MaxMembers     int            `json:"max_members" mapstructure:"max_members" binding:"omitempty,gte=0"`  // 0 = unlimited
+	ExpiresAt      *time.Time     `json:"expires_at,omitempty" mapstructure:"expires_at"`
+	Metadata       map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
 }
 
 // EditGroupInput - DTO for editing a group (partial updates)
 type EditGroupInput struct {
-	DisplayName        *string         `json:"display_name,omitempty" mapstructure:"display_name" binding:"omitempty,min=2,max=255"`
-	Description        *string         `json:"description,omitempty" mapstructure:"description"`
-	OrganizationID     *uuid.UUID      `json:"organization_id,omitempty" mapstructure:"organization_id"` // Link to organization
-	ParentGroupID      *uuid.UUID      `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"` // Link to parent group for nesting
-	SubscriptionPlanID *uuid.UUID      `json:"subscription_plan_id,omitempty" mapstructure:"subscription_plan_id"`
-	MaxMembers         *int            `json:"max_members,omitempty" mapstructure:"max_members" binding:"omitempty,gte=0"`
-	ExpiresAt          *time.Time      `json:"expires_at,omitempty" mapstructure:"expires_at"`
-	Metadata           *map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
-	CourseDays         *[]string       `json:"course_days,omitempty" mapstructure:"course_days"`
+	DisplayName    *string         `json:"display_name,omitempty" mapstructure:"display_name" binding:"omitempty,min=2,max=255"`
+	Description    *string         `json:"description,omitempty" mapstructure:"description"`
+	OrganizationID *uuid.UUID      `json:"organization_id,omitempty" mapstructure:"organization_id"` // Link to organization
+	ParentGroupID  *uuid.UUID      `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"` // Link to parent group for nesting
+	MaxMembers     *int            `json:"max_members,omitempty" mapstructure:"max_members" binding:"omitempty,gte=0"`
+	ExpiresAt      *time.Time      `json:"expires_at,omitempty" mapstructure:"expires_at"`
+	Metadata       *map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
+	CourseDays     *[]string       `json:"course_days,omitempty" mapstructure:"course_days"`
 	// An empty string clears it.
 	ConventionReference *string `json:"convention_reference,omitempty" mapstructure:"convention_reference"`
 }
