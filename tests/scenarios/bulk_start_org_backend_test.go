@@ -263,6 +263,7 @@ func TestBulkStartScenario_PassesOrganizationID(t *testing.T) {
 		IsActive:                    true,
 		MaxSessionDurationMinutes:   240,
 		CommandHistoryRetentionDays: 30,
+		GroupManagementEnabled:      true,
 	}
 	require.NoError(t, db.Create(&plan).Error)
 
@@ -272,9 +273,8 @@ func TestBulkStartScenario_PassesOrganizationID(t *testing.T) {
 		GroupID: groupID, UserID: userID, Role: "member", JoinedAt: time.Now(), IsActive: true,
 	}).Error)
 
-	// Create active personal subscription for the user. The team org has no
-	// subscription, so resolveForOrg will fall back to this personal plan
-	// (IsFallback=true) — still a successful resolution.
+	// The user owns the team org, which has no subscription: the plan he holds
+	// applies there because it runs classes.
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{
 		UserID:             userID,
 		SubscriptionPlanID: plan.ID,

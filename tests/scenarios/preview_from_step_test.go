@@ -558,6 +558,9 @@ func TestPreview_OrgScenario_UsesTheBodyOrganisationPlan(t *testing.T) {
 		Role:               string(orgModels.OrgRoleManager),
 		SubscriptionPlanID: plan.ID,
 	}).Error)
+	// A role mapping applies only beside the organization's live subscription.
+	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{OrganizationID: orgID, SubscriptionPlanID: plan.ID,
+		Status: "active", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
 	tt := newPreviewTTBackend(t)
 
 	w := previewScenario(t, db, managerID, scenario.ID, map[string]any{"organization_id": orgID.String()})
@@ -644,6 +647,11 @@ func TestPreview_AuthorisationLostAfterTerminalCreated_403AndTerminalDeleted(t *
 	managerID := "preview-late-manager-" + uuid.New().String()
 	orgID := seedOrgScenarioManager(t, db, scenario, managerID)
 	seedPersistencePlan(t, db, managerID, true)
+	// The org holds the plan, so only the lost role can refuse the preview.
+	var held paymentModels.UserSubscription
+	require.NoError(t, db.Where("user_id = ?", managerID).First(&held).Error)
+	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{OrganizationID: orgID, SubscriptionPlanID: held.SubscriptionPlanID,
+		Status: "active", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
 	tt := newPreviewTTBackend(t)
 	tt.onCreate = func() string {
 		assert.NoError(t, db.Model(&orgModels.OrganizationMember{}).

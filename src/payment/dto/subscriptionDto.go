@@ -181,7 +181,7 @@ type UserSubscriptionOutput struct {
 	Status               string                 `json:"status"`
 	SubscriptionType     string                 `json:"subscription_type"` // "personal" or "assigned"
 	IsPrimary            bool                   `json:"is_primary"`        // True if this is the active subscription being used
-	IsFallback           bool                   `json:"is_fallback"`       // True when using personal subscription as fallback for a team org without its own subscription
+	IsFallback           bool                   `json:"is_fallback"`       // True in a team org without its own subscription (plan_source own_plan, seat or free)
 	CurrentPeriodStart   time.Time              `json:"current_period_start"`
 	CurrentPeriodEnd     time.Time              `json:"current_period_end"`
 	CancelAtPeriodEnd    bool                   `json:"cancel_at_period_end"`

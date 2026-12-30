@@ -64,6 +64,7 @@ func TestMain(m *testing.M) {
 		&orgModels.OrganizationMember{},
 		&paymentModels.SubscriptionPlan{},
 		&paymentModels.UserSubscription{},
+		&paymentModels.SubscriptionBatch{},
 		&paymentModels.OrganizationSubscription{},
 		&paymentModels.OrganizationRolePlan{},
 		&paymentModels.UsageMetrics{},
@@ -127,6 +128,7 @@ func freshTestDB(t *testing.T) *gorm.DB {
 	sharedTestDB.Exec("DELETE FROM session_blocks")
 	sharedTestDB.Exec("DELETE FROM participant_network_cuts")
 	sharedTestDB.Exec("DELETE FROM user_subscriptions")
+	sharedTestDB.Exec("DELETE FROM subscription_batches")
 	sharedTestDB.Exec("DELETE FROM organization_subscriptions")
 	sharedTestDB.Exec("DELETE FROM organization_role_plans")
 	sharedTestDB.Exec("DELETE FROM subscription_plans")

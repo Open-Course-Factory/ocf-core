@@ -81,7 +81,7 @@ func TestGroupCreateScenario_ManagerCanCreate(t *testing.T) {
 	addGroupMember(t, db, groupID, ownerID, groupModels.GroupMemberRoleOwner)
 	addGroupMember(t, db, groupID, managerID, groupModels.GroupMemberRoleManager)
 
-	addOrgMember(t, db, orgID, managerID, orgModels.OrgRoleMember)
+	addOrgMember(t, db, orgID, managerID, "teacher")
 	grantLabAuthoring(t, db, managerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, managerID, []string{"Member"})
 

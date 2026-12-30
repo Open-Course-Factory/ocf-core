@@ -338,20 +338,6 @@ func CanUserManageOrg(db *gorm.DB, orgID uuid.UUID, userID string) (bool, error)
 	return orgMember.IsManager(), nil
 }
 
-// CanTeachInOrg reports whether the user runs classes in the organization:
-// they hold at least the classroom rank there (access.RoleMinimumForClassrooms),
-// or they manage one of its classes (groupModels.TeachesInOrganization, the
-// SQL every caller shares). The one owner of that predicate for
-// scenario authoring and running.
-func CanTeachInOrg(db *gorm.DB, orgID uuid.UUID, userID string) (bool, error) {
-	teaches, args := groupModels.TeachesInOrganization(db, userID, "organizations.id")
-	var organizations int64
-	if err := db.Table("organizations").Where("organizations.id = ?", orgID).Where(teaches, args...).Count(&organizations).Error; err != nil {
-		return false, fmt.Errorf("check teaching in org: %w", err)
-	}
-	return organizations > 0, nil
-}
-
 // refuseCrossOrgAssignment: an org scenario is assignable only to that org's
 // classes (or to the org itself). Platform scenarios go anywhere. Applies to
 // admins too — there is no legitimate cross-org assignment.

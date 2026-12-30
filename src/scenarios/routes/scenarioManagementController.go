@@ -189,7 +189,7 @@ func (sc *scenarioManagementController) OrgListScenarios(ctx *gin.Context) {
 	userRoles, _ := ctx.Get("userRoles")
 	roles, _ := userRoles.([]string)
 	if !access.IsAdmin(roles) {
-		teaches, err := scenarioHooks.CanTeachInOrg(sc.db, orgID, userID)
+		teaches, err := groupModels.CanTeachInOrg(sc.db, orgID, userID)
 		if err != nil || !teaches {
 			errors.Respond(ctx, http.StatusForbidden, "Access denied")
 			return
@@ -794,7 +794,7 @@ func (sc *scenarioManagementController) mayTeachInOrg(ctx *gin.Context, orgID uu
 	if access.IsAdmin(ctx.GetStringSlice("userRoles")) {
 		return true
 	}
-	teaches, err := scenarioHooks.CanTeachInOrg(sc.db, orgID, ctx.GetString("userId"))
+	teaches, err := groupModels.CanTeachInOrg(sc.db, orgID, ctx.GetString("userId"))
 	if err != nil {
 		slog.Error("failed to check whether the caller teaches in the organization", "err", err)
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to duplicate scenario")

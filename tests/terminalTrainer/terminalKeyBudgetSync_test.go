@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -282,6 +283,9 @@ func TestRolePlanCreated_MembersKeysGetTheNewBudget(t *testing.T) {
 	seedProvisionedKey(t, db, "seat-learner", 42)
 	plan := &paymentModels.SubscriptionPlan{Name: "XL-" + uuid.NewString(), MaxCPU: 4000, MaxMemoryMB: 4096, IsActive: true}
 	require.NoError(t, db.Create(plan).Error)
+	// A role plan applies only beside the organization's live subscription.
+	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{OrganizationID: org.ID, SubscriptionPlanID: plan.ID,
+		Status: "active", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
 
 	_, err := genericServices.NewGenericService(db, nil).CreateEntityWithUser(
 		paymentDto.CreateOrganizationRolePlanInput{OrganizationID: org.ID, Role: "member", SubscriptionPlanID: plan.ID},

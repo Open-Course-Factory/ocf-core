@@ -98,8 +98,8 @@ func ClassroomEntitlementFor(plan *models.SubscriptionPlan) ClassroomEntitlement
 //     A trainer who has just bought Formateur and not yet created a team org
 //     manages nothing, and must still be able to buy seats. A plan inherited
 //     through an organization does not count, whatever the role there: it does
-//     not follow the user into an organization of their own (resolveForOrg falls
-//     back to their own plan only, #461), and resolving it globally let every
+//     not follow the user into an organization of their own (resolveForOrg reads
+//     only the plan they hold, #461), and resolving it globally let every
 //     student of a school create organizations (#721).
 //
 // Resolution failure and "no subscription" are deliberately the same verdict:

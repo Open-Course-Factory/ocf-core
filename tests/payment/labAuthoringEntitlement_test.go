@@ -22,8 +22,10 @@ import (
 func TestCanAuthorLabs_FollowsThePlanThatAppliesInTheOrganization(t *testing.T) {
 	db := freshTestDB(t)
 	free := seedPlan(t, db, models.SubscriptionPlan{Name: "Découverte", IsDefaultFree: true})
-	paying := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", PriceAmount: 1990, Priority: 40, LabAuthoringEnabled: true})
-	contract := seedPlan(t, db, models.SubscriptionPlan{Name: "Contrat — école", PriceAmount: 0, Priority: 50, LabAuthoringEnabled: true})
+	paying := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", PriceAmount: 1990, Priority: 40, LabAuthoringEnabled: true, GroupManagementEnabled: true})
+	// The owner's own plan stands in for his organization's only when it runs
+	// classes, as Formateur and school contracts do.
+	contract := seedPlan(t, db, models.SubscriptionPlan{Name: "Contrat — école", PriceAmount: 0, Priority: 50, LabAuthoringEnabled: true, GroupManagementEnabled: true})
 
 	cases := []struct {
 		user string

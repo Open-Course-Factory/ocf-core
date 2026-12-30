@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/payment/catalog"
@@ -43,10 +44,32 @@ func newLaunchCheckFixture(t *testing.T) launchCheckFixture {
 	addOrgMember(t, f.db, f.orgID, f.learner, "member")
 	f.groupID = createTestGroupInOrg(t, f.db, f.orgID, f.trainer)
 	addGroupMember(t, f.db, f.groupID, f.learner, "member")
+	seatOnTheClass(t, f.db, f.groupID, f.learner)
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).
 		Updates(map[string]any{"organization_id": f.orgID, "created_by_id": f.trainer, "is_public": false}).Error)
 	createScenarioAssignment(t, f.db, f.lab.ID, &f.groupID, nil, "group")
 	return f
+}
+
+// seatOnTheClass turns the plans userID holds into seats of a batch linked to
+// the class: in a team organization, a learner's plan applies only as a seat
+// the organization pays for.
+func seatOnTheClass(t *testing.T, db *gorm.DB, groupID uuid.UUID, userID string) {
+	t.Helper()
+	var sub paymentModels.UserSubscription
+	require.NoError(t, db.Where("user_id = ?", userID).First(&sub).Error)
+	batch := paymentModels.SubscriptionBatch{PurchaserUserID: "batch-buyer", SubscriptionPlanID: sub.SubscriptionPlanID,
+		GroupID: &groupID, StripeSubscriptionID: "sub_" + uuid.NewString(), TotalQuantity: 1, AssignedQuantity: 1, Status: "active"}
+	require.NoError(t, db.Create(&batch).Error)
+	require.NoError(t, db.Model(&paymentModels.UserSubscription{}).Where("user_id = ?", userID).
+		Updates(map[string]any{"subscription_batch_id": batch.ID, "subscription_type": "assigned"}).Error)
+}
+
+// seatPaidByTheOrg turns the plans userID holds into seats on a new class of
+// the organization.
+func seatPaidByTheOrg(t *testing.T, db *gorm.DB, orgID uuid.UUID, userID string) {
+	t.Helper()
+	seatOnTheClass(t, db, createTestGroupInOrg(t, db, orgID, "seat-class-owner"), userID)
 }
 
 // check asks, as caller, whether learner can launch the lab.

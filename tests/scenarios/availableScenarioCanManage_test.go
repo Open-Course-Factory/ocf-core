@@ -31,7 +31,7 @@ func TestGetAvailableScenarios_CanManage_TeacherTrueLearnerFalse(t *testing.T) {
 		CreatedByID: teacher, OrganizationID: &orgID}
 	require.NoError(t, db.Create(&scenario).Error)
 	// Writing labs in the organization takes a member there on a plan that writes labs.
-	addOrgMember(t, db, orgID, teacher, orgModels.OrgRoleMember)
+	addOrgMember(t, db, orgID, teacher, orgModels.OrganizationMemberRole("teacher"))
 	grantLabAuthoring(t, db, teacher)
 
 	class := groupModels.ClassGroup{Name: "can-manage-class", DisplayName: "Class",

@@ -431,6 +431,7 @@ func TestBrowserLabRun_CutInTheLaunchOrganization_StartsCut(t *testing.T) {
 	launchOrg := createTestOrg(t, f.db, "cut-owner")
 	addOrgMember(t, f.db, launchOrg, f.learner, orgModels.OrgRoleMember)
 	cutClass := assignToNewClass(t, f.db, f.learner, privateScenario(t, f.db, "cut-holder", &launchOrg).ID, &launchOrg)
+	seatOnTheClass(t, f.db, cutClass, f.learner)
 	require.NoError(t, testTools.SeedNetworkCut(f.db, f.learner, cutClass, &launchOrg, "cut-manager"))
 
 	w := f.launchIn(t, launchOrg.String())

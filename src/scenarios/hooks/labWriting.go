@@ -2,6 +2,7 @@ package scenarioHooks
 
 import (
 	"soli/formations/src/auth/access"
+	groupModels "soli/formations/src/groups/models"
 	paymentServices "soli/formations/src/payment/services"
 
 	"github.com/google/uuid"
@@ -16,7 +17,7 @@ func CanWriteLabsIn(db *gorm.DB, userID string, roles []string, orgID uuid.UUID)
 	if access.IsAdmin(roles) {
 		return true
 	}
-	teaches, err := CanTeachInOrg(db, orgID, userID)
+	teaches, err := groupModels.CanTeachInOrg(db, orgID, userID)
 	return err == nil && teaches && paymentServices.CanAuthorLabs(db, userID, roles, &orgID)
 }
 

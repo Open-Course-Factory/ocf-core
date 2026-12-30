@@ -240,6 +240,8 @@ func TestGetBackendsForContext_OrgNoConfig_UsesPlanBackends(t *testing.T) {
 		IsActive:       true,
 	}).Error)
 	plan := createPlanWithBackendConfig(t, db, "PlanWithBackends", 10, 5, "premium-infra", []string{"premium-infra", "free-infra"})
+	// The owner's own plan applies in his team org because it runs classes.
+	require.NoError(t, db.Model(plan).Update("group_management_enabled", true).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{
 		BaseModel:          entityManagementModels.BaseModel{ID: uuid.New()},
 		UserID:             userID,

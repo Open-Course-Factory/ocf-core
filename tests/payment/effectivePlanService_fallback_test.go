@@ -1,61 +1,123 @@
-// tests/payment/effectivePlanService_fallback_test.go
 package payment_tests
 
 import (
 	"testing"
 
 	organizationModels "soli/formations/src/organizations/models"
+	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/services"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// TestEffectivePlanService_TeamOrgNoSubscription_FallsBackToPersonal verifies that when
-// a team org has NO subscription but the user has a personal subscription,
-// GetUserEffectivePlanForOrg falls back to the personal subscription and marks it as such.
-//
-// BUG: The current implementation returns an error ("no active subscription for organization")
-// instead of falling back. The IsFallback field does not exist yet on EffectivePlanResult.
-func TestEffectivePlanService_TeamOrgNoSubscription_FallsBackToPersonal(t *testing.T) {
+// The team-organization resolution is a ladder: role plan (only beside a live
+// org subscription) > org subscription > the member's own plan (teacher+ and
+// with classes) > a seat the org pays for > the free plan. One test per rung.
+
+func TestEffectivePlan_TeamOrgOwnerHoldingClassroomPlan_UsesOwnPlanAndRunsClasses(t *testing.T) {
 	db := freshTestDB(t)
-	userID := "user-fallback-personal"
-
-	// User has a personal subscription
-	personalPlan := createPlan(t, db, "PersonalPro", 10, 5)
-	createUserSubscription(t, db, userID, personalPlan)
-
-	// Team org exists but has NO subscription
-	teamOrg := createTeamOrgWithoutSubscription(t, db, "team-no-sub", userID)
+	ownerID := "owner-own-formateur"
+	seedPlan(t, db, models.SubscriptionPlan{Name: "Free", IsDefaultFree: true})
+	formateur := seedPlanFor(t, db, "Formateur", 40)
+	createUserSubscription(t, db, ownerID, formateur)
+	org := createTeamOrgWithoutSubscription(t, db, "trainer-org", ownerID)
 
 	svc := services.NewEffectivePlanService(db)
-	result, err := svc.GetUserEffectivePlan(userID, &teamOrg.ID)
+	result, err := svc.GetUserEffectivePlan(ownerID, &org.ID)
 
-	// Should succeed (fallback), not error
-	assert.NoError(t, err, "should fall back to personal subscription, not error")
-	assert.NotNil(t, result, "result should not be nil when personal fallback is available")
-
-	// Should return the personal plan as a fallback
-	assert.Equal(t, personalPlan.ID, result.Plan.ID)
-	assert.Equal(t, services.PlanSourcePersonal, result.Source)
-	assert.NotNil(t, result.UserSubscription)
-	assert.Nil(t, result.OrganizationSubscription)
-
-	// IsFallback must be true to indicate this is a fallback, not the org's own plan
-	assert.True(t, result.IsFallback, "IsFallback should be true when falling back to personal subscription")
+	require.NoError(t, err)
+	assert.Equal(t, formateur.ID, result.Plan.ID)
+	assert.Equal(t, services.PlanSourceOwnPlan, result.Source)
+	assert.Equal(t, org.Name, result.OrganizationName)
+	assert.True(t, svc.CanRunClassrooms(ownerID, &org.ID).Allowed, "the owner creates classes on his own Formateur")
 }
 
-// TestEffectivePlanService_TeamOrgWithSubscription_NoFallback verifies that when a team org
-// HAS its own subscription, GetUserEffectivePlanForOrg returns the org subscription
-// with IsFallback: false.
+func TestEffectivePlan_TeacherHoldingClassroomPlan_UsesOwnPlanAndRunsClasses(t *testing.T) {
+	db := freshTestDB(t)
+	seedPlan(t, db, models.SubscriptionPlan{Name: "Free", IsDefaultFree: true})
+	formateur := seedPlanFor(t, db, "Formateur", 40)
+	org := createTeamOrgWithoutSubscription(t, db, "training-org", "of-owner")
+	addOrgMemberWithRole(t, db, org.ID, "of-teacher", "teacher")
+	createUserSubscription(t, db, "of-teacher", formateur)
+
+	svc := services.NewEffectivePlanService(db)
+	result, err := svc.GetUserEffectivePlan("of-teacher", &org.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, services.PlanSourceOwnPlan, result.Source)
+	assert.True(t, svc.CanRunClassrooms("of-teacher", &org.ID).Allowed)
+}
+
+// The organization decides for its learners: a plan a plain member holds
+// applies in their personal organization, not here, Formateur included.
+func TestEffectivePlan_PlainMemberHoldingTheirOwnPlan_GetsTheFreePlan(t *testing.T) {
+	for _, held := range []struct {
+		name       string
+		classrooms bool
+	}{{"Solo", false}, {"Formateur", true}} {
+		t.Run(held.name, func(t *testing.T) {
+			db := freshTestDB(t)
+			free := seedPlan(t, db, models.SubscriptionPlan{Name: "Free", IsDefaultFree: true})
+			plan := createPlan(t, db, held.name, 20, 0)
+			require.NoError(t, db.Model(plan).Update("group_management_enabled", held.classrooms).Error)
+			org := createTeamOrgWithoutSubscription(t, db, "trainer-org", "trainer")
+			addOrgMemberWithRole(t, db, org.ID, "learner", "member")
+			createUserSubscription(t, db, "learner", plan)
+
+			result, err := services.NewEffectivePlanService(db).GetUserEffectivePlan("learner", &org.ID)
+
+			require.NoError(t, err)
+			assert.Equal(t, free.ID, result.Plan.ID)
+			assert.Equal(t, services.PlanSourceFree, result.Source)
+			assert.True(t, result.IsFallback)
+			assert.Nil(t, result.UserSubscription, "the free plan is no subscription row")
+		})
+	}
+}
+
+// Labinux's assignment decides: the owner resolves to the org subscription
+// even when the plan he holds ranks higher.
+func TestEffectivePlan_OrgSubscription_WinsOverTheOwnersHigherOwnPlan(t *testing.T) {
+	db := freshTestDB(t)
+	formateur := seedPlanFor(t, db, "Formateur", 40)
+	assigned := createPlan(t, db, "Assigned", 10, 0)
+	createUserSubscription(t, db, "owner", formateur)
+	org, _ := createOrgWithSubscriptionAndType(t, db, "assigned-org", "owner", assigned, organizationModels.OrgTypeTeam)
+
+	result, err := services.NewEffectivePlanService(db).GetUserEffectivePlan("owner", &org.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, assigned.ID, result.Plan.ID)
+	assert.Equal(t, services.PlanSourceOrganization, result.Source)
+}
+
+// A role plan maps seats of a contract: once the contract lapses, the mapping
+// grants nothing and the member goes down the ladder.
+func TestEffectivePlan_RolePlan_SkippedWhenTheOrgSubscriptionLapsed(t *testing.T) {
+	db := freshTestDB(t)
+	free := seedPlan(t, db, models.SubscriptionPlan{Name: "Free", IsDefaultFree: true})
+	contract := createPlan(t, db, "Contract", 30, 0)
+	seat := createPlan(t, db, "Seat XL", 15, 0)
+	org, orgSub := createOrgWithSubscriptionAndType(t, db, "school", "school-owner", contract, organizationModels.OrgTypeTeam)
+	addOrgMemberWithRole(t, db, org.ID, "student", "member")
+	createOrgRolePlan(t, db, org.ID, "member", seat)
+	require.NoError(t, db.Model(orgSub).Update("status", "cancelled").Error)
+
+	result, err := services.NewEffectivePlanService(db).GetUserEffectivePlan("student", &org.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, free.ID, result.Plan.ID)
+	assert.Equal(t, services.PlanSourceFree, result.Source)
+}
+
 func TestEffectivePlanService_TeamOrgWithSubscription_NoFallback(t *testing.T) {
 	db := freshTestDB(t)
 	userID := "user-no-fallback"
 
-	// User has a personal subscription
 	personalPlan := createPlan(t, db, "PersonalBasic", 5, 2)
 	createUserSubscription(t, db, userID, personalPlan)
 
-	// Team org has its own subscription
 	teamPlan := createPlan(t, db, "TeamEnterprise", 20, 10)
 	teamOrg, _ := createOrgWithSubscriptionAndType(t, db, "team-with-sub", userID, teamPlan, organizationModels.OrgTypeTeam)
 
@@ -65,28 +127,21 @@ func TestEffectivePlanService_TeamOrgWithSubscription_NoFallback(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
 
-	// Should return the org's own plan
 	assert.Equal(t, teamPlan.ID, result.Plan.ID)
 	assert.Equal(t, services.PlanSourceOrganization, result.Source)
 	assert.Nil(t, result.UserSubscription)
 	assert.NotNil(t, result.OrganizationSubscription)
 
-	// IsFallback must be false — this is the org's actual subscription
 	assert.False(t, result.IsFallback, "IsFallback should be false when org has its own subscription")
 }
 
-// TestEffectivePlanService_PersonalOrg_NoFallback verifies that when a personal org context
-// is used, the personal subscription is returned with IsFallback: false (it's the expected
-// source, not a fallback).
 func TestEffectivePlanService_PersonalOrg_NoFallback(t *testing.T) {
 	db := freshTestDB(t)
 	userID := "user-personal-org-no-fallback"
 
-	// User has a personal subscription
 	personalPlan := createPlan(t, db, "PersonalStarter", 5, 3)
 	createUserSubscription(t, db, userID, personalPlan)
 
-	// Personal org (no org subscription needed — personal orgs use the user's personal sub)
 	personalOrg := createPersonalOrgWithoutSubscription(t, db, "my-personal-org", userID)
 
 	svc := services.NewEffectivePlanService(db)
@@ -95,12 +150,10 @@ func TestEffectivePlanService_PersonalOrg_NoFallback(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
 
-	// Should return the personal plan directly
 	assert.Equal(t, personalPlan.ID, result.Plan.ID)
 	assert.Equal(t, services.PlanSourcePersonal, result.Source)
 	assert.NotNil(t, result.UserSubscription)
 	assert.Nil(t, result.OrganizationSubscription)
 
-	// IsFallback must be false — personal org naturally uses personal subscription
 	assert.False(t, result.IsFallback, "IsFallback should be false for personal org context")
 }

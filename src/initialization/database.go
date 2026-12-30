@@ -82,7 +82,7 @@ func SweepAutoAssignedOrgTrials(db *gorm.DB) {
 
 	if res.RowsAffected > 0 || ptr.RowsAffected > 0 {
 		log.Printf("[ORG-TRIAL-SWEEP] cancelled %d auto-assigned org Trial subscription(s) "+
-			"and cleared %d plan pointer(s); those orgs now inherit their members' plans",
+			"and cleared %d plan pointer(s); their staff now use the plans they hold",
 			res.RowsAffected, ptr.RowsAffected)
 	}
 }
@@ -387,9 +387,9 @@ func AutoMigrateAll(db *gorm.DB) {
 	// Heal users that are missing their Trial subscription (all environments).
 	//
 	// Organizations are deliberately NOT healed: a team org holds no plan of its
-	// own and inherits the acting member's entitlement. Granting one a free Trial
-	// made that Trial outrank its owner's paid plan, because resolveForOrg prefers
-	// any org subscription over the personal fallback — so every trainer who
+	// own and its staff use the plan they hold. Granting one a free Trial made
+	// that Trial outrank its owner's paid plan, because resolveForOrg prefers
+	// any org subscription over the owner's own plan — so every trainer who
 	// created an org lost the plan they had just bought, on every restart (#448).
 	ensureUsersHaveTrialPlan(db)
 

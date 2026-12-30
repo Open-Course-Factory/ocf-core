@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/payment/models"
 	"soli/formations/src/payment/repositories"
@@ -16,10 +17,24 @@ import (
 // EffectivePlanSource indicates where the user's effective plan comes from.
 type EffectivePlanSource string
 
+// Inside a team organization each rung of the resolution has its own source,
+// so a screen can say who provides the machines (resolveForTeamOrg):
+// role_plan > organization > own_plan > seat > free. "personal" is the
+// personal organization, and the no-org resolution's personal winner.
 const (
 	PlanSourcePersonal     EffectivePlanSource = "personal"
+	PlanSourceRolePlan     EffectivePlanSource = "role_plan"
 	PlanSourceOrganization EffectivePlanSource = "organization"
+	PlanSourceOwnPlan      EffectivePlanSource = "own_plan"
+	PlanSourceSeat         EffectivePlanSource = "seat"
+	PlanSourceFree         EffectivePlanSource = "free"
 )
+
+// withoutOrganizationPlan reports the rungs a team organization reaches when it
+// holds no subscription of its own: what EffectivePlanResult.IsFallback says.
+func (s EffectivePlanSource) withoutOrganizationPlan() bool {
+	return s == PlanSourceOwnPlan || s == PlanSourceSeat || s == PlanSourceFree
+}
 
 // ErrActiveSubscriptionRequired is the refusal every gate answers with when no
 // entitling plan resolves for the user. RequirePlan on the composed path and
@@ -31,9 +46,10 @@ var ErrActiveSubscriptionRequired = errors.New("Active subscription required")
 type EffectivePlanResult struct {
 	Plan                     *models.SubscriptionPlan
 	Source                   EffectivePlanSource
-	UserSubscription         *models.UserSubscription         // non-nil if source=personal
+	UserSubscription         *models.UserSubscription         // non-nil if source is personal, own_plan or seat
 	OrganizationSubscription *models.OrganizationSubscription // non-nil if source=organization
-	IsFallback               bool                             // true when using personal subscription as fallback for a team org without its own subscription
+	IsFallback               bool                             // set from Source by resolveForOrg: own_plan, seat or free
+	OrganizationName         string                           // the team organization the plan was resolved in, "" otherwise
 
 	// There is deliberately no budget scope here. Every plan a user holds,
 	// personally, through an organization's subscription or through a role
@@ -63,8 +79,9 @@ type EffectivePlanResult struct {
 type EffectivePlanService interface {
 	// GetUserEffectivePlan resolves the user's effective plan.
 	//
-	// orgID != nil → returns THAT org's plan (or personal fallback if the org has
-	// no subscription, with IsFallback=true).
+	// orgID != nil → returns the plan that applies in THAT org. In a team org:
+	// role plan > org subscription > the member's own classroom plan (teacher+)
+	// > a seat the org pays for > the free plan; IsFallback marks the last three.
 	//
 	// orgID == nil → returns the globally highest-priority plan across personal +
 	// every org the user is in. Only callers that truly have no org context
@@ -166,9 +183,8 @@ func NewEffectivePlanService(db *gorm.DB) EffectivePlanService {
 
 // GetUserEffectivePlan resolves which subscription plan applies to a user.
 //
-// orgID != nil → resolves THAT org's plan (org subscription if any, else falls
-// back to the user's personal subscription with IsFallback=true). Membership
-// is verified for team orgs; non-members are rejected.
+// orgID != nil → resolves the plan that applies in THAT org (resolveForOrg).
+// Membership is verified for team orgs; non-members are rejected.
 //
 // orgID == nil → returns the globally highest-priority plan across personal +
 // every org the user is in. Reserved for callers that genuinely have no org
@@ -270,8 +286,7 @@ func (s *effectivePlanService) resolveGlobal(userID string) (*EffectivePlanResul
 
 // resolveForOrg returns the plan for the user in the context of a specific
 // organization. Personal orgs short-circuit to the user's personal sub; team
-// orgs verify membership and either return the org's plan or fall back to the
-// user's personal sub (marked IsFallback=true).
+// orgs verify membership and walk resolveForTeamOrg.
 func (s *effectivePlanService) resolveForOrg(userID string, orgID uuid.UUID) (*EffectivePlanResult, error) {
 	// Load the organization to check its type
 	var org orgModels.Organization
@@ -314,54 +329,139 @@ func (s *effectivePlanService) resolveForOrg(userID string, orgID uuid.UUID) (*E
 		return nil, fmt.Errorf("failed to check org membership: %w", err)
 	}
 
-	// Role-based plan entitlement: if the org maps the member's role to a
-	// specific plan, that mapping wins over the org's default subscription.
-	rolePlan, err := s.orgSubRepo.GetOrganizationRolePlan(orgID, string(member.Role))
-	if err == nil && rolePlan != nil {
-		if planErr := EnsurePlanLoaded(&rolePlan.SubscriptionPlan,
-			fmt.Sprintf("role plan %s", rolePlan.ID)); planErr != nil {
-			return nil, planErr
-		}
-		return &EffectivePlanResult{
-			Plan:   &rolePlan.SubscriptionPlan,
-			Source: PlanSourceOrganization,
-			// The mapping is not a subscription row, so there is none to carry.
-		}, nil
+	result, err := s.resolveForTeamOrg(member)
+	if err != nil {
+		return nil, err
 	}
+	result.OrganizationName = org.Name
+	result.IsFallback = result.Source.withoutOrganizationPlan()
+	return result, nil
+}
+
+// resolveForTeamOrg walks the team-organization ladder for one active member.
+// The organization decides first: its role plan and its subscription. Without
+// a subscription, the member's own plan counts only for staff who run classes,
+// then a seat the organization pays for, then the free plan. A learner's own
+// personal plan never applies here; it applies in their personal organization.
+func (s *effectivePlanService) resolveForTeamOrg(member orgModels.OrganizationMember) (*EffectivePlanResult, error) {
+	orgID := member.OrganizationID
+	orgSub, err := s.orgSubRepo.GetActiveOrganizationSubscription(orgID)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, fmt.Errorf("failed to read the subscription of organization %s: %w", orgID.String(), err)
+	}
+	if orgSub != nil {
+		return s.resolveWithOrgSubscription(member, orgSub)
+	}
+
+	if ownPlan := s.staffOwnClassroomPlan(member); ownPlan != nil {
+		return &EffectivePlanResult{Plan: &ownPlan.SubscriptionPlan, Source: PlanSourceOwnPlan, UserSubscription: ownPlan}, nil
+	}
+	seat, err := s.seatPaidByOrganization(member.UserID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	if seat != nil {
+		return &EffectivePlanResult{Plan: &seat.SubscriptionPlan, Source: PlanSourceSeat, UserSubscription: seat}, nil
+	}
+	free, err := FindFreePlan(s.db)
+	if err != nil {
+		return nil, fmt.Errorf("no plan applies in organization %s: %w", orgID.String(), err)
+	}
+	return &EffectivePlanResult{Plan: free, Source: PlanSourceFree}, nil
+}
+
+// resolveWithOrgSubscription answers for an organization that has an entitling
+// subscription: the role plan mapped to the member's role, else the
+// subscription's plan. A role plan applies only beside a live subscription, so
+// a lapsed contract cannot keep handing out the seats it mapped.
+func (s *effectivePlanService) resolveWithOrgSubscription(member orgModels.OrganizationMember, orgSub *models.OrganizationSubscription) (*EffectivePlanResult, error) {
+	orgID := member.OrganizationID
+	rolePlan, err := s.orgSubRepo.GetOrganizationRolePlan(orgID, string(member.Role))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, fmt.Errorf("failed to resolve role plan for organization %s: %w", orgID.String(), err)
 	}
-
-	// No role mapping for this role → fall back to the org's default subscription
-	orgSub, err := s.orgSubRepo.GetActiveOrganizationSubscription(orgID)
-	if err != nil {
-		// Team org has no subscription — fall back to the plan this user holds
-		// THEMSELVES: bought personally, or assigned to them as a seat.
-		//
-		// Deliberately not resolveGlobal, which also considers plans inherited
-		// through membership of OTHER organizations. That let any member of a
-		// school create their own team organization — they are its owner, so every
-		// role check passes — and re-host the school's plan inside it, consuming
-		// the school's contract in a workspace the school cannot see (#461).
-		//
-		// A plan you hold follows you; a plan you merely benefit from somewhere
-		// else does not.
-		sub, fallbackErr := s.paymentRepo.GetActiveUserSubscription(userID)
-		if fallbackErr != nil || sub == nil {
-			return nil, fmt.Errorf("no active subscription for organization %s and no personal fallback: %w", orgID.String(), fallbackErr)
-		}
-		if planErr := EnsurePlanLoaded(&sub.SubscriptionPlan,
-			fmt.Sprintf("user subscription %s", sub.ID)); planErr != nil {
-			return nil, planErr
-		}
-		return &EffectivePlanResult{
-			Plan:             &sub.SubscriptionPlan,
-			Source:           PlanSourcePersonal,
-			UserSubscription: sub,
-			IsFallback:       true,
-		}, nil
+	if rolePlan == nil {
+		return organizationPlanResult(orgID, orgSub)
 	}
-	return organizationPlanResult(orgID, orgSub)
+	if planErr := EnsurePlanLoaded(&rolePlan.SubscriptionPlan,
+		fmt.Sprintf("role plan %s", rolePlan.ID)); planErr != nil {
+		return nil, planErr
+	}
+	// The mapping is not a subscription row, so there is none to carry.
+	return &EffectivePlanResult{Plan: &rolePlan.SubscriptionPlan, Source: PlanSourceRolePlan}, nil
+}
+
+// staffOwnClassroomPlan returns the plan the member holds themselves when it
+// may stand in for the organization's: the member is staff here
+// (groupModels.CanTeachInOrg: teacher and above, the owner included, or
+// manager of one of its classes) and the plan grants classes. Read through
+// heldSubscription, never an inherited plan: a member of a school who creates
+// his own organization brings only what he holds (#461).
+func (s *effectivePlanService) staffOwnClassroomPlan(member orgModels.OrganizationMember) *models.UserSubscription {
+	staff, err := groupModels.CanTeachInOrg(s.db, member.OrganizationID, member.UserID)
+	if err != nil || !staff {
+		return nil
+	}
+	held := s.heldSubscription(member.UserID)
+	if held == nil || !held.SubscriptionPlan.GroupManagementEnabled {
+		return nil
+	}
+	return held
+}
+
+// heldSubscription reads "the plan this user holds themselves": bought, or
+// assigned directly by an administrator. A seat from a batch is not held: it
+// applies only where its batch belongs (seatPaidByOrganization). Of several,
+// the highest-priority plan wins, the newest one on a tie.
+func (s *effectivePlanService) heldSubscription(userID string) *models.UserSubscription {
+	subs, err := s.paymentRepo.GetAllActiveUserSubscriptions(userID)
+	if err != nil {
+		return nil
+	}
+	var held *models.UserSubscription
+	for i := range subs {
+		if subs[i].SubscriptionBatchID != nil {
+			continue
+		}
+		if held == nil || subs[i].SubscriptionPlan.Priority > held.SubscriptionPlan.Priority {
+			held = &subs[i]
+		}
+	}
+	if held == nil || EnsurePlanLoaded(&held.SubscriptionPlan, fmt.Sprintf("user subscription %s", held.ID)) != nil {
+		return nil
+	}
+	return held
+}
+
+// seatPaidByOrganization returns the member's seat whose batch belongs to this
+// organization (batchesOfOrganizations): linked to one of its classes, or
+// bought by its owner for no class. A batch a manager bought for no class,
+// or the owner's batch for another organization's class, does not count.
+func (s *effectivePlanService) seatPaidByOrganization(userID string, orgID uuid.UUID) (*models.UserSubscription, error) {
+	var seats []models.UserSubscription
+	err := s.db.Preload("SubscriptionPlan").
+		Scopes(models.ScopeEntitling).
+		Where("user_id = ? AND subscription_batch_id IN (?)", userID, batchesOfOrganizations(s.db, orgID)).
+		Order("created_at DESC").
+		Find(&seats).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the seats of user %s: %w", userID, err)
+	}
+	if len(seats) == 0 {
+		return nil, nil
+	}
+	// The highest plan wins, as for the plan a user holds (heldSubscription);
+	// the newest one breaks a tie.
+	seat := &seats[0]
+	for i := range seats {
+		if seats[i].SubscriptionPlan.Priority > seat.SubscriptionPlan.Priority {
+			seat = &seats[i]
+		}
+	}
+	if planErr := EnsurePlanLoaded(&seat.SubscriptionPlan, fmt.Sprintf("seat %s", seat.ID)); planErr != nil {
+		return nil, planErr
+	}
+	return seat, nil
 }
 
 // GetOrganizationPlan — see interface doc.
@@ -428,7 +528,7 @@ func (s *effectivePlanService) GetUserBudgetCeiling(userID string) (UserBudgetCe
 		orgID := memberships[i].OrganizationID
 		result, err := s.resolveForOrg(userID, orgID)
 		if err != nil {
-			// An org with no subscription and no personal fallback resolves
+			// An org where nothing applies, not even the free plan, resolves
 			// to an error. That context simply grants nothing; it must not
 			// sink the whole ceiling.
 			utils.Debug("budget ceiling: no plan for user %s in org %s: %v", userID, orgID.String(), err)

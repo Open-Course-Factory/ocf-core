@@ -1,5 +1,8 @@
 package payment_tests
 
+// The plans below grant classes: an owner's own plan applies in his team
+// organization only then.
+//
 // GET /users/me/features?organization_id= carries the verdict of
 // CanAuthorMachineTemplates, so the front shows the template pages and the
 // picker exactly when the authoring routes would accept the user.
@@ -23,7 +26,7 @@ func TestUsersMeFeatures_OrgContext_SaysWhetherTheUserMayAuthorMachineTemplates(
 		db := freshTestDB(t)
 		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "x", Enabled: switchOn}).Error)
 		const userID = "template-author"
-		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", Priority: 20, IsCatalog: true, MachineTemplatesEnabled: true})
+		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", Priority: 20, IsCatalog: true, MachineTemplatesEnabled: true, GroupManagementEnabled: true})
 		createUserSubscription(t, db, userID, plan)
 		org := createTeamOrgWithoutSubscription(t, db, "templates-org", userID)
 
@@ -43,7 +46,7 @@ func TestUsersMeFeatures_OrgContext_GivesTheLabMachinesCap(t *testing.T) {
 		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "x", Enabled: true}).Error)
 		require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MultiMachineLabsFeatureKey, Name: "y", Enabled: switchOn}).Error)
 		const userID = "lab-author"
-		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Réseau", Priority: 20, IsCatalog: true})
+		plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Réseau", Priority: 20, IsCatalog: true, GroupManagementEnabled: true})
 		createUserSubscription(t, db, userID, plan)
 		org := createTeamOrgWithoutSubscription(t, db, "network-org", userID)
 
@@ -63,7 +66,8 @@ func TestUsersMeFeatures_SaysWhetherTheUserAuthorsMachineTemplatesSomewhere(t *t
 	db := freshTestDB(t)
 	require.NoError(t, db.Create(&configModels.Feature{Key: terminalServices.MachineTemplatesFeatureKey, Name: "x", Enabled: true}).Error)
 	const author, learner = "template-author", "template-learner"
-	plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", Priority: 20, IsCatalog: true, MachineTemplatesEnabled: true})
+	seedPlan(t, db, models.SubscriptionPlan{Name: "Free", IsDefaultFree: true})
+	plan := seedPlan(t, db, models.SubscriptionPlan{Name: "Formateur", Priority: 20, IsCatalog: true, MachineTemplatesEnabled: true, GroupManagementEnabled: true})
 	createUserSubscription(t, db, author, plan)
 	createUserSubscription(t, db, learner, plan)
 	authored := createTeamOrgWithoutSubscription(t, db, "templates-org", author)

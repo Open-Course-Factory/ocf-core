@@ -26,7 +26,7 @@ type UserEffectiveFeatures struct {
 	Organizations []OrganizationFeatureInfo
 	// HasPersonalSubscription reports whether the user's own plan contributed.
 	// The DTO field existed with the comment "Always false for now" — it is the
-	// normal case now that trainers buy personally and their orgs inherit.
+	// normal case now that trainers buy personally and use it in the orgs they run.
 	HasPersonalSubscription bool
 }
 
@@ -213,7 +213,8 @@ func (oss *OrganizationSubscriptionService) syncOrgPlanPointer(orgID uuid.UUID) 
 // organization for a given member.
 //
 // It asks EffectivePlanService rather than reading the org's own subscription,
-// because a team org holds no plan of its own and inherits the acting member's.
+// because a team org often holds no plan of its own: its staff use the plan they
+// hold, its learners a seat or the free plan.
 // Reading the subscription directly made this endpoint 404 for a healthy org
 // while GET /terminals/session-options returned every machine size for the same
 // user and org — two endpoints answering one question two ways (#451).
@@ -257,8 +258,8 @@ func (oss *OrganizationSubscriptionService) GetUserEffectiveFeatures(userID stri
 	var highestPriority int = -1
 
 	// The personal plan comes first, because under the current model it is where
-	// a trainer's entitlements live: they buy Formateur personally and their orgs
-	// inherit it. Aggregating organizations alone made that plan invisible here,
+	// a trainer's entitlements live: they buy Formateur personally and use it in
+	// the organizations they run. Aggregating organizations alone made that plan invisible here,
 	// so a paying trainer's features came back empty (#451).
 	if personal, perr := NewEffectivePlanService(oss.db).GetUserEffectivePlan(userID, nil); perr == nil &&
 		personal != nil && planDidLoad(personal.Plan) {

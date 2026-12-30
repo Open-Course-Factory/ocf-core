@@ -57,8 +57,8 @@ func newClassPrepareFixture(t *testing.T) classPrepareFixture {
 	return f
 }
 
-// addLearner adds a learner to the class and its organization, with a plan
-// of their own that holds the lab.
+// addLearner adds a learner to the class and its organization, with a seat
+// on the class that holds the lab.
 func (f classPrepareFixture) addLearner(t *testing.T) string {
 	t.Helper()
 	learner := "lab-learner-" + uuid.NewString()[:8]
@@ -71,6 +71,7 @@ func (f classPrepareFixture) addLearner(t *testing.T) string {
 	seedPersistenceUserKey(t, f.db, learner)
 	addOrgMember(t, f.db, f.orgID, learner, "member")
 	addGroupMember(t, f.db, f.groupID, learner, "member")
+	seatOnTheClass(t, f.db, f.groupID, learner)
 	return learner
 }
 

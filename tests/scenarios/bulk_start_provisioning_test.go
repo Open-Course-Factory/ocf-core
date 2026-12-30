@@ -61,6 +61,12 @@ func bulkStartFixture(t *testing.T, name string, membersByRole map[string][]stri
 		DataPersistenceEnabled:      true,
 	}
 	require.NoError(t, db.Create(&plan).Error)
+	// The class's organization holds the plan: a learner's own plan does not
+	// apply in a team organization.
+	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{
+		OrganizationID: orgID, SubscriptionPlanID: plan.ID, Status: "active",
+		CurrentPeriodStart: time.Now().Add(-24 * time.Hour), CurrentPeriodEnd: time.Now().Add(30 * 24 * time.Hour),
+	}).Error)
 
 	ttMock := newCapturingTTService()
 	groupID := uuid.New()

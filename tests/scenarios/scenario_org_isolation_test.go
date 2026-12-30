@@ -100,7 +100,7 @@ func TestOrgIsolation_CanManageScenario(t *testing.T) {
 	f := buildOrgIsolationFixture(t, db)
 	groupSvc := groupServices.NewGroupService(db)
 	// The creator writes labs in org B: a member there, on a plan that writes labs.
-	addOrgMember(t, db, f.orgB, "test-creator", orgModels.OrgRoleMember)
+	addOrgMember(t, db, f.orgB, "test-creator", "teacher")
 	grantLabAuthoring(t, db, "test-creator")
 
 	cases := []struct {
@@ -230,7 +230,7 @@ func TestOrgIsolation_TeacherCopiesPublicScenarioIntoTheirClass(t *testing.T) {
 	db := freshTestDB(t)
 	f := buildOrgIsolationFixture(t, db)
 	// Writing labs in the organization takes a member there on a plan that writes labs.
-	addOrgMember(t, db, f.orgA, f.teacherA, orgModels.OrgRoleMember)
+	addOrgMember(t, db, f.orgA, f.teacherA, "teacher")
 	grantLabAuthoring(t, db, f.teacherA)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, f.teacherA, []string{"member"})
 

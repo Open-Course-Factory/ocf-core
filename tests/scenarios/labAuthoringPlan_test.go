@@ -33,7 +33,7 @@ func subscribeToLabPlan(t *testing.T, db *gorm.DB, userID string, writesLabs boo
 	t.Helper()
 	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
 		Name: "Plan of " + userID, IsActive: true, Currency: "eur", BillingInterval: "month",
-		LabAuthoringEnabled: writesLabs}
+		LabAuthoringEnabled: writesLabs, GroupManagementEnabled: true}
 	require.NoError(t, db.Create(plan).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID,
 		Status: "active", SubscriptionType: "personal"}).Error)
@@ -45,7 +45,7 @@ func grantLabAuthoring(t *testing.T, db *gorm.DB, userIDs ...string) {
 	t.Helper()
 	plan := &paymentModels.SubscriptionPlan{BaseModel: entityManagementModels.BaseModel{ID: uuid.New()},
 		Name: "Lab authoring " + uuid.NewString(), IsActive: true, Currency: "eur", BillingInterval: "month",
-		LabAuthoringEnabled: true}
+		LabAuthoringEnabled: true, GroupManagementEnabled: true}
 	require.NoError(t, db.Create(plan).Error)
 	for _, userID := range userIDs {
 		require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID,

@@ -6,6 +6,7 @@ import (
 
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
+	groupModels "soli/formations/src/groups/models"
 	groupServices "soli/formations/src/groups/services"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/scenarios/models"
@@ -150,7 +151,7 @@ func CanRunScenario(db *gorm.DB, groupSvc groupServices.GroupService, scenario *
 	if scenario.OrganizationID == nil || userID == "" {
 		return false, nil
 	}
-	return CanTeachInOrg(db, *scenario.OrganizationID, userID)
+	return groupModels.CanTeachInOrg(db, *scenario.OrganizationID, userID)
 }
 
 // CanAssignScenario is what putting a scenario in front of a class requires:

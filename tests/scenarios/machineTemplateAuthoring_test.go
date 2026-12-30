@@ -39,10 +39,13 @@ func seedTemplateAuthorIn(t *testing.T, db *gorm.DB, orgID uuid.UUID, role orgMo
 	userID := uuid.NewString() // a Casdoor id, as the audit trail records it
 	addOrgMember(t, db, orgID, userID, role)
 	plan := &paymentModels.SubscriptionPlan{Name: "plan-" + uuid.NewString()[:8], IsActive: true, MaxCPU: 1000, MaxMemoryMB: 1024,
-		LabAuthoringEnabled: true, MachineTemplatesEnabled: planAllows}
+		LabAuthoringEnabled: true, MachineTemplatesEnabled: planAllows, GroupManagementEnabled: true}
 	require.NoError(t, db.Create(plan).Error)
 	require.NoError(t, db.Create(&paymentModels.UserSubscription{UserID: userID, SubscriptionPlanID: plan.ID, Status: "active",
 		SubscriptionType: "personal", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
+	// A learner's plan applies in a team organization as a seat it pays for;
+	// a teacher's still applies as their own plan.
+	seatPaidByTheOrg(t, db, orgID, userID)
 	return userID
 }
 

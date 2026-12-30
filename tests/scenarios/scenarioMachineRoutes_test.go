@@ -30,7 +30,7 @@ func TestGroupCreateScenario_AppOutsideThePlatformList_Refused(t *testing.T) {
 	orgID := createTestOrg(t, db, "org-owner-machine-apps")
 	groupID := createTestGroupInOrg(t, db, orgID, "org-owner-machine-apps")
 	addGroupMember(t, db, groupID, managerID, groupModels.GroupMemberRoleManager)
-	addOrgMember(t, db, orgID, managerID, orgModels.OrgRoleMember)
+	addOrgMember(t, db, orgID, managerID, "teacher")
 	grantLabAuthoring(t, db, managerID)
 	router := setupOrgTestRouterWithUserAndRoles(t, db, managerID, []string{"Member"})
 

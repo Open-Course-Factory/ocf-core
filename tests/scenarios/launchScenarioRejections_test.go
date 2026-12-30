@@ -53,6 +53,7 @@ func seedPastDuePlan(t *testing.T, db *gorm.DB, userID string) {
 		Priority:                  10,
 		MaxSessionDurationMinutes: 60,
 		MaxMemoryMB:               4096,
+		GroupManagementEnabled:    true,
 		IsActive:                  true,
 		BillingInterval:           "month",
 		Currency:                  "eur",

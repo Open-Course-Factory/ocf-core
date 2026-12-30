@@ -29,7 +29,7 @@ func TestEffectivePlan_RoleMappingResolvesWithoutASubscriptionRow(t *testing.T) 
 	result, err := services.NewEffectivePlanService(db).GetUserEffectivePlan("learner-1", &org.ID)
 
 	require.NoError(t, err)
-	assert.Equal(t, services.PlanSourceOrganization, result.Source)
+	assert.Equal(t, services.PlanSourceRolePlan, result.Source)
 	assert.Equal(t, seatPlan.ID, result.Plan.ID)
 	assert.Nil(t, result.OrganizationSubscription, "a role mapping carries no subscription row: callers must not dereference it")
 }

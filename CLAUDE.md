@@ -183,7 +183,7 @@ Single source of truth for plan resolution:
 
 - `GetUserEffectivePlanForOrg(userID, orgID)` — resolves personal plan vs org plan, returns the higher-priority one
 - `CheckEffectiveUsageLimitFromResult(result, userID, metricType, increment)` — checks limits using an already-resolved `EffectivePlanResult`, skipping DB round-trip
-- `EffectivePlanResult.Source` — either `"personal"` or `"organization"`; admin bypass resolves org plan directly
+- `EffectivePlanResult.Source` — in a team org, the rung that answered: `role_plan` (only beside a live org subscription), `organization`, `own_plan` (teacher+ holding a plan with classes), `seat` (its batch belongs to the org), `free`; `personal` for personal orgs and the no-org resolution. Admin bypass resolves the org plan directly
 
 ### Trial Plan Auto-Assignment
 

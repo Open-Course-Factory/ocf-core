@@ -180,7 +180,7 @@ func TestGetUserEffectivePlanForOrg_RoleMapping_WinsOverOrgDefault(t *testing.T)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	assert.Equal(t, services.PlanSourceOrganization, result.Source)
+	assert.Equal(t, services.PlanSourceRolePlan, result.Source)
 	assert.Equal(t, proPlan.ID, result.Plan.ID, "manager's role mapping (Pro) should win over org default (Basic)")
 	assert.Equal(t, "Pro", result.Plan.Name)
 }
@@ -244,13 +244,13 @@ func TestGetUserEffectivePlanForOrg_ManagerVsMember_SameOrg_Diverge(t *testing.T
 	require.NoError(t, err)
 	require.NotNil(t, managerResult)
 	assert.Equal(t, proPlan.ID, managerResult.Plan.ID, "manager should resolve to Pro")
-	assert.Equal(t, services.PlanSourceOrganization, managerResult.Source)
+	assert.Equal(t, services.PlanSourceRolePlan, managerResult.Source)
 
 	memberResult, err := svc.GetUserEffectivePlan(memberUserID, &teamOrg.ID)
 	require.NoError(t, err)
 	require.NotNil(t, memberResult)
 	assert.Equal(t, basicPlan.ID, memberResult.Plan.ID, "member should resolve to Basic")
-	assert.Equal(t, services.PlanSourceOrganization, memberResult.Source)
+	assert.Equal(t, services.PlanSourceRolePlan, memberResult.Source)
 
 	assert.NotEqual(t, managerResult.Plan.ID, memberResult.Plan.ID,
 		"same org should yield different plans for manager vs member")
@@ -360,11 +360,13 @@ func TestGetUserEffectivePlanForOrg_PersonalOrg_NoPersonalSub_Error(t *testing.T
 	assert.Contains(t, err.Error(), "no active personal subscription")
 }
 
-func TestGetUserEffectivePlanForOrg_TeamOrg_NoSubscription_NoPersonalSub_Error(t *testing.T) {
+// The free plan is the last rung; a catalogue without one is an operator error,
+// answered as such rather than with a nil plan.
+func TestGetUserEffectivePlanForOrg_TeamOrg_NothingAppliesAndNoFreePlan_Error(t *testing.T) {
 	db := freshTestDB(t)
 	userID := "user-team-no-sub"
 
-	// Create a team org without any subscription (and no personal subscription either)
+	// A team org without any subscription, no plan of the user's own, no free plan
 	teamOrg := createTeamOrgWithoutSubscription(t, db, "my-team", userID)
 
 	svc := services.NewEffectivePlanService(db)
@@ -372,7 +374,7 @@ func TestGetUserEffectivePlanForOrg_TeamOrg_NoSubscription_NoPersonalSub_Error(t
 
 	assert.Error(t, err)
 	assert.Nil(t, result)
-	assert.Contains(t, err.Error(), "no personal fallback")
+	assert.Contains(t, err.Error(), "no plan applies")
 }
 
 func TestGetUserEffectivePlanForOrg_NonexistentOrg_Error(t *testing.T) {

@@ -243,7 +243,7 @@ func (h *GroupPlacementValidationHook) countGroups(orgID, excludeGroupID uuid.UU
 //
 // One call: CanRunClassrooms owns membership, rank and plan together, resolved in
 // the target organization's context — so a trainer gets the plan he actually holds
-// there (his own, in the team org he created, which owns no plan; the school's,
+// there (his own, in a team org that owns no plan, as its owner or a teacher; the school's,
 // inside a school), and a student in a school is refused on rank even though he
 // inherits a plan that grants classrooms.
 //

@@ -168,7 +168,7 @@ func TestArchiveScenario_RefusedForAManagerOfAnAssignedGroup(t *testing.T) {
 	addGroupMember(t, db, groupID, "class-teacher", groupModels.GroupMemberRoleManager)
 	createScenarioAssignment(t, db, scenario.ID, &groupID, nil, "group")
 	// The author writes labs in the organization: a member there, on a plan that writes labs.
-	addOrgMember(t, db, orgID, scenario.CreatedByID, orgModels.OrgRoleMember)
+	addOrgMember(t, db, orgID, scenario.CreatedByID, "teacher") // runs classes: their own plan applies in the org
 	grantLabAuthoring(t, db, "class-teacher", scenario.CreatedByID)
 
 	w := postArchive(t, setupArchiveRouter(t, db, "class-teacher", []string{"member"}), scenario.ID, "archive")

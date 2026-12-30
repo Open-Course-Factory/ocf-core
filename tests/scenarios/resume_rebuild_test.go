@@ -114,6 +114,7 @@ func seedResumableRun(t *testing.T, name string, seed resumeSeed) resumeFixture 
 	if seed.inOrg {
 		school := createTestOrg(t, db, "school-owner")
 		addOrgMember(t, db, school, learnerID, orgModels.OrgRoleMember)
+		seatPaidByTheOrg(t, db, school, learnerID)
 		orgID = &school
 	}
 

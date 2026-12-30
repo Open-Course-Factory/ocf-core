@@ -463,6 +463,7 @@ func launchInOrg(t *testing.T, cutInLaunchOrg bool) map[string]any {
 	launchOrg := createTestOrg(t, db, "cut-owner")
 	otherOrg := createTestOrg(t, db, "cut-owner-2")
 	addOrgMember(t, db, launchOrg, userID, orgModels.OrgRoleMember)
+	seatPaidByTheOrg(t, db, launchOrg, userID)
 	cutOrg := otherOrg
 	if cutInLaunchOrg {
 		cutOrg = launchOrg

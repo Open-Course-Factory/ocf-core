@@ -2,9 +2,11 @@ package models
 
 import (
 	"errors"
+	"fmt"
 
 	access "soli/formations/src/auth/access"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -107,6 +109,20 @@ func managedBy(callerUserID any) func(*gorm.DB) *gorm.DB {
 			callerUserID, true, access.RolesAtLeast(access.RoleManager),
 		)
 	}
+}
+
+// CanTeachInOrg reports whether the user runs classes in the organization:
+// they hold at least the classroom rank there (access.RoleMinimumForClassrooms),
+// or they manage one of its classes (TeachesInOrganization, the SQL every
+// caller shares). The one definition of "staff here", for scenario authoring
+// and running and for the own-plan rung of a team organization's plan.
+func CanTeachInOrg(db *gorm.DB, orgID uuid.UUID, userID string) (bool, error) {
+	teaches, args := TeachesInOrganization(db, userID, "organizations.id")
+	var organizations int64
+	if err := db.Table("organizations").Where("organizations.id = ?", orgID).Where(teaches, args...).Count(&organizations).Error; err != nil {
+		return false, fmt.Errorf("check teaching in org: %w", err)
+	}
+	return organizations > 0, nil
 }
 
 // TeachesInOrganization is CanTeachInOrg as SQL, for the organization whose id

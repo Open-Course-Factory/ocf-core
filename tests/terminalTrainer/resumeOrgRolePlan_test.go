@@ -50,6 +50,9 @@ func TestStartSessionRoute_ResumeChargesTheTerminalOrgRolePlan(t *testing.T) {
 		Role:               "member",
 		SubscriptionPlanID: seatXL.ID,
 	}).Error)
+	// A role plan applies only beside the organization's live subscription.
+	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{OrganizationID: org.ID, SubscriptionPlanID: seatXL.ID,
+		Status: "active", CurrentPeriodStart: time.Now(), CurrentPeriodEnd: time.Now().AddDate(1, 0, 0)}).Error)
 
 	userKey, err := createTestUserKey(db, userID)
 	require.NoError(t, err)
