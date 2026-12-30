@@ -1410,6 +1410,22 @@ outsider                403  not a member  | ENT006: permission denied on this O
 anonymous               401  not a member  | missing Authorization header
 
 ## OrganizationMember: list organization memberships, once org-owner's membership row is deactivated (GET /organization-members)
+platform-admin          200  [otherOrg/mx-other-org-owner École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-owner               200  []
+org-manager             200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-teacher             200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-learner             200  [École/class-co-manager École/class-creator École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+class-creator           200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+class-co-manager        200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+class-learner           200  [École/class-co-manager École/class-creator École/class-learner École/org-manager École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+removed-class-manager   200  [École/class-co-manager École/class-creator École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+parent-class-manager    200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+offboarded-org-manager  200  []
+csv-imported-learner    200  [École/class-co-manager École/class-creator École/csv-imported-learner École/org-manager École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+outsider                200  []
+anonymous               401  | missing Authorization header
+
+## OrganizationMember: list organization memberships with include_inactive=true, once org-owner's membership row is deactivated (GET /organization-members)
 platform-admin          200  [otherOrg/mx-other-org-owner École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
 org-owner               200  []
 org-manager             200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]

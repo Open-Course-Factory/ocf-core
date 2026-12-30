@@ -6,9 +6,9 @@ import (
 )
 
 // Filter is a list query parameter an entity turns into SQL itself. When the
-// parameter has a value, the generic list chains Scope into the page query and
-// its count; an empty value is ignored, like an empty column filter. The
-// parameter is never taken as a column filter.
+// parameter has a value, or a Default, the generic list chains Scope into the
+// page query and its count; an empty value without a Default is ignored, like
+// an empty column filter. The parameter is never taken as a column filter.
 type Filter struct {
 	// Doc describes the parameter for the API documentation.
 	Doc string
@@ -18,4 +18,7 @@ type Filter struct {
 	// value is the raw query string: bind it with ? placeholders, never
 	// concatenate it into SQL.
 	Scope func(q *gorm.DB, value string, c *gin.Context) *gorm.DB
+	// Default is the value Scope gets when the request does not name the
+	// parameter: a list that hides some rows unless asked for them.
+	Default string
 }

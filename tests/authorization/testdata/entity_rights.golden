@@ -739,6 +739,7 @@ casbin trainer /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
+filter include_inactive
 hook after_create organization_member_permission
 hook after_create terminal_key_budget_sync_OrganizationMember
 hook after_delete terminal_key_budget_sync_OrganizationMember
@@ -763,7 +764,7 @@ route POST /organization-members login
 swagger DELETE /organization-members/{id} bearer
 swagger DELETE /organization-members/{id} tags=[organization-members] params=[path:id] responses=[204 401 403 404] summary="Remove a member from an organization" description="Remove a member from an organization (owner or manager only, on a member they outrank; cannot remove the owner or an offboarded member)"
 swagger GET /organization-members bearer
-swagger GET /organization-members tags=[organization-members] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List all organization members" description="Retrieve the members of the organizations the user belongs to: every row, former members included, where they are owner or manager; the current members where they are teacher; elsewhere their own row and its current staff (teacher and above) (all rows for a system admin)"
+swagger GET /organization-members tags=[organization-members] params=[query:include query:page query:size query:cursor query:limit query:include_inactive] responses=[200 401] summary="List all organization members" description="Retrieve the members of the organizations the user belongs to: every row, former members included, where they are owner or manager; the current members where they are teacher; elsewhere their own row and its current staff (teacher and above) (all rows for a system admin)"
 swagger GET /organization-members/{id} bearer
 swagger GET /organization-members/{id} tags=[organization-members] params=[path:id query:include] responses=[200 401 404] summary="Get organization member details" description="Retrieve a specific organization member by ID, under the same rule as the list"
 swagger PATCH /organization-members/{id} bearer

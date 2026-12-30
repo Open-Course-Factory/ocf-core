@@ -798,6 +798,9 @@ func organizationMemberOps() []rightsOp {
 		{entity: e, route: "GET /organization-members", name: "list organization memberships, once org-owner's membership row is deactivated",
 			prepare: deactivateOrgOwnerRow,
 			request: call(http.MethodGet, e, nil, "", nil)},
+		{entity: e, route: "GET /organization-members", name: "list organization memberships with include_inactive=true, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodGet, e, nil, "?include_inactive=true", nil)},
 		{entity: e, route: "PATCH /organization-members/:id", name: "make class-learner an École teacher",
 			request: call(http.MethodPatch, e, rwLearnerOrgM, "", role("teacher")), state: state(rwLearnerOrgM)},
 		{entity: e, route: "PATCH /organization-members/:id", name: "make class-learner an École owner",
@@ -1060,7 +1063,8 @@ func (s *matrixStack) rightsCells(t *testing.T, op rightsOp, worlds *reusedWorld
 			op.prepare(t, s, w, actor.id)
 		}
 		req := op.request(w, actor.id)
-		require.Equal(t, op.route, req.method+" "+uuidPattern.ReplaceAllString(strings.TrimPrefix(req.path, "/api/v1"), ":id"), "%s calls another route than it says", op.name)
+		path, _, _ := strings.Cut(strings.TrimPrefix(req.path, "/api/v1"), "?")
+		require.Equal(t, op.route, req.method+" "+uuidPattern.ReplaceAllString(path, ":id"), "%s calls another route than it says", op.name)
 		code, body := s.do(t, actor.id, req)
 		if code >= http.StatusInternalServerError {
 			t.Logf("%s by %s answered %d: %s", op.name, actor.label, code, body)

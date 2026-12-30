@@ -26,9 +26,9 @@ var OrganizationOwners = ownersOf("ID")
 
 // OrganizationMemberReaders is memberRowsReadableBy as a rule: who reads which
 // member rows, for the generic reads, the Members include and GET
-// /organizations/:id/members. That route also hides plainly deactivated rows
-// (organizationRepository.GetOrganizationMembers), a display filter on top of
-// this rule.
+// /organizations/:id/members. That route and the generic list also hide
+// plainly deactivated rows unless asked (MemberRowsListed), a display filter
+// on top of this rule.
 var OrganizationMemberReaders access.Rule = memberRowReaders{}
 
 // OrganizationMemberWriters is who adds, changes and removes an organization's

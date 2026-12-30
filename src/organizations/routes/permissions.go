@@ -16,7 +16,7 @@ func RegisterOrganizationPermissions(enforcer interfaces.EnforcerInterface) {
 		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/members", Method: "GET",
 			Role: access.RoleMember, Access: access.AccessRule{Type: access.OrgRole, Param: "id", MinRole: "member"},
-			Description: "List organization members: every row, former members included, to its owner and managers; the current members to its teachers; to anyone else their own row and its current staff (teacher and above)",
+			Description: "List organization members: every row, former members included, to its owner and managers; the current members to its teachers; to anyone else their own row and its current staff (teacher and above). Plainly deactivated rows only with include_inactive=true",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/organizations/:id/members/offboard", Method: "POST",

@@ -9,7 +9,9 @@ import (
 	"soli/formations/src/organizations/dto"
 	"soli/formations/src/organizations/models"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
@@ -70,6 +72,15 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 						updates["metadata"] = *input.Metadata
 					}
 					return updates
+				},
+			},
+			Filters: map[string]entityManagementInterfaces.Filter{
+				models.IncludeInactiveMembersParam: {
+					Doc: "true also lists the plainly deactivated rows the caller reads (an organization's managers read them); offboarded rows are always listed",
+					Scope: func(q *gorm.DB, value string, _ *gin.Context) *gorm.DB {
+						return models.MemberRowsListed(value == "true")(q)
+					},
+					Default: "false",
 				},
 			},
 			Access: &access.EntityAccess{

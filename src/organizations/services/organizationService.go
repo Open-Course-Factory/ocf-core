@@ -41,7 +41,7 @@ type OrganizationService interface {
 	AddMembersToOrganization(orgID uuid.UUID, requestingUserID string, userIDs []string, role models.OrganizationMemberRole) error
 	RemoveMemberFromOrganization(orgID uuid.UUID, requestingUserID string, userID string) error
 	UpdateMemberRole(orgID uuid.UUID, requestingUserID string, userID string, newRole models.OrganizationMemberRole) error
-	GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller) (*[]models.OrganizationMember, error)
+	GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller, includeInactive bool) (*[]models.OrganizationMember, error)
 	IsUserInOrganization(orgID uuid.UUID, userID string) (bool, error)
 	GetUserOrganizationRole(orgID uuid.UUID, userID string) (models.OrganizationMemberRole, error)
 
@@ -443,10 +443,11 @@ func (os *organizationService) UpdateMemberRole(orgID uuid.UUID, requestingUserI
 }
 
 // GetOrganizationMembers returns the members of an organization that caller
-// reads: the rule of the generic member reads, models.OrganizationMemberReaders.
-func (os *organizationService) GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller) (*[]models.OrganizationMember, error) {
+// reads (models.OrganizationMemberReaders) and the list shows
+// (models.MemberRowsListed), as the generic member list does.
+func (os *organizationService) GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller, includeInactive bool) (*[]models.OrganizationMember, error) {
 	readable := func(q *gorm.DB) *gorm.DB { return access.ScopeFor(models.OrganizationMemberReaders, q, caller) }
-	return os.repository.GetOrganizationMembers(orgID, includes, readable)
+	return os.repository.GetOrganizationMembers(orgID, includes, readable, models.MemberRowsListed(includeInactive))
 }
 
 // IsUserInOrganization checks if a user is an active member of an organization
