@@ -758,10 +758,10 @@ type MyTerminalUsageSession struct {
 // flagged by counts_toward_quota.
 type MyTerminalUsageResponse struct {
 	PlanName                  string                   `json:"plan_name"`
-	PlanSource                string                   `json:"plan_source"`       // "personal" | "organization"
-	PlanSourceName            string                   `json:"plan_source_name"`  // org name when source=organization, "" otherwise
-	MaxCPU                    int                      `json:"max_cpu"`           // mCPU budget; every plan states a positive one
-	MaxMemoryMB               int                      `json:"max_memory_mb"`     // MiB budget; every plan states a positive one
+	PlanSource                string                   `json:"plan_source"`      // personal | role_plan | organization | own_plan | seat | free
+	PlanSourceName            string                   `json:"plan_source_name"` // the team org the plan was resolved in, "" otherwise
+	MaxCPU                    int                      `json:"max_cpu"`          // mCPU budget; every plan states a positive one
+	MaxMemoryMB               int                      `json:"max_memory_mb"`    // MiB budget; every plan states a positive one
 	MaxSessionDurationMinutes int                      `json:"max_session_duration_minutes"`
 	UsedCPU                   int                      `json:"used_cpu"`
 	UsedMemoryMB              int                      `json:"used_memory_mb"`

@@ -4,8 +4,8 @@
 // powers the dashboard "Utilisation Actuelle" panel.
 //
 // Contract:
-//   - Plan envelope: plan_name, plan_source ("personal"|"organization"),
-//     plan_source_name (org name when source=organization), max_cpu,
+//   - Plan envelope: plan_name, plan_source (the resolution's source),
+//     plan_source_name (the team org it was resolved in), max_cpu,
 //     max_memory_mb, max_session_duration_minutes.
 //   - Live counters: used_cpu, used_memory_mb (sum of CPU/RAM held by
 //     budget-occupying sessions — same predicate as the budget gate).
@@ -370,4 +370,36 @@ func TestMyTerminalUsage_OrgContext(t *testing.T) {
 	assert.Equal(t, float64(2000), resp["used_cpu"],
 		"usage is the caller's own even in an organization context")
 	assert.Equal(t, float64(1024), resp["used_memory_mb"])
+}
+
+// A learner on the free plan inside a team organization is told which
+// organization he is in, so the panel can say who provides his machines.
+func TestMyTerminalUsage_FreePlanInATeamOrg_NamesTheOrganization(t *testing.T) {
+	freshTestDB(t)
+	learnerID := "org-free-learner"
+	seedPersonalPlanFor(t, learnerID, 2000, 1024, 30, "PersonalSolo")
+	org := createTestOrgForHistory(t, sharedTestDB, "org-free-owner")
+	createTestOrgMember(t, sharedTestDB, org.ID, learnerID, orgModels.OrgRoleMember)
+	require.NoError(t, sharedTestDB.Create(&paymentModels.SubscriptionPlan{Name: "Free", IsDefaultFree: true,
+		IsActive: true, MaxCPU: 500, MaxMemoryMB: 256, MaxSessionDurationMinutes: 30}).Error)
+
+	ctrl := terminalController.NewTerminalController(sharedTestDB)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("userId", learnerID)
+		c.Set("userRoles", []string{"member"})
+		c.Set("org_context_id", org.ID.String())
+		c.Next()
+	})
+	router.GET("/terminals/my-usage", ctrl.MyTerminalUsage)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/terminals/my-usage?organization_id="+org.ID.String(), nil))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Equal(t, "Free", resp["plan_name"], "his own Solo does not apply in the organization")
+	assert.Equal(t, "free", resp["plan_source"])
+	assert.Equal(t, org.Name, resp["plan_source_name"])
 }

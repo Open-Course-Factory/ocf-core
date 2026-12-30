@@ -270,7 +270,7 @@ func (osc *OrganizationSubscriptionController) GetUserEffectiveFeatures(ctx *gin
 			UserID:                  userID,
 			EffectiveFeatures:       effectivePlan,
 			SourceOrganizations:     nil, // Single org context, no aggregation
-			HasPersonalSubscription: result.Source == services.PlanSourcePersonal,
+			HasPersonalSubscription: result.UserSubscription != nil,
 			CanRunClassrooms:        verdict.Allowed,
 			ClassroomDeniedReason:   verdict.Reason,
 			CanAuthorMachineTemplates: terminalServices.CanAuthorMachineTemplates(

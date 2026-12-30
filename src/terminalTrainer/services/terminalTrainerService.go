@@ -765,8 +765,8 @@ func (tts *terminalTrainerService) GetOrgTerminalUsage(orgID uuid.UUID) (*dto.Or
 //
 // Resolution:
 //   - Plan envelope: EffectivePlanService.GetUserEffectivePlan(userID, orgID).
-//     plan_source = "organization" when result.Source == PlanSourceOrganization,
-//     else "personal". plan_source_name is the org name when source=organization.
+//     plan_source = result.Source. plan_source_name is the team organization
+//     the plan was resolved in, whichever rung answered; "" otherwise.
 //   - Used CPU/RAM: QuotaService.GetBudgetUsage(userID, orgID) — same path as
 //     CheckBudget, so the bars cannot disagree with the budget gate.
 //   - Session list: the user's own terminals under models.UsageListScope —
@@ -796,12 +796,7 @@ func (tts *terminalTrainerService) GetUserTerminalUsage(userID string, orgID *uu
 		resp.MaxMemoryMB = planResult.Plan.MaxMemoryMB
 		resp.MaxSessionDurationMinutes = planResult.Plan.MaxSessionDurationMinutes
 		resp.PlanSource = string(planResult.Source)
-		if planResult.Source == paymentServices.PlanSourceOrganization && orgID != nil {
-			var org orgModels.Organization
-			if lookupErr := tts.db.First(&org, "id = ?", *orgID).Error; lookupErr == nil {
-				resp.PlanSourceName = org.Name
-			}
-		}
+		resp.PlanSourceName = planResult.OrganizationName
 	}
 
 	// 2. Used CPU / RAM via the SSOT helper. Routes through
