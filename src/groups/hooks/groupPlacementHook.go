@@ -207,7 +207,7 @@ func (h *GroupPlacementValidationHook) validateStructure(
 	// only, collaboration not available" and then accepting classes into it is the
 	// contradiction that started this issue.
 	if org.IsPersonalOrg() {
-		return entityErrors.NewConflictError("a personal organization cannot hold groups — convert it to a team organization first")
+		return entityErrors.NewConflictError(paymentServices.ClassCreationRefusal(paymentServices.ClassroomDeniedPersonalOrg))
 	}
 
 	// Counted live rather than read off a preloaded association: the association is

@@ -86,8 +86,8 @@ func validateBulkPurchasablePlan(plan *models.SubscriptionPlan) error {
 // decides for the school (#461).
 //
 // The wording of each refusal stays here: the rule is shared, but "you cannot buy
-// licences" is a purchase-screen sentence, not something the entitlement service
-// should know how to say.
+// licences" is a purchase-screen sentence. ClassCreationRefusal words the class
+// creation refusals only.
 func validateBulkPurchaser(db *gorm.DB, purchaserUserID string) error {
 	verdict := NewEffectivePlanService(db).CanPurchaseSeats(purchaserUserID)
 	if verdict.Allowed {

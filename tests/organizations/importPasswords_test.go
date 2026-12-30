@@ -24,6 +24,7 @@ import (
 	"soli/formations/src/organizations/dto"
 	"soli/formations/src/organizations/models"
 	"soli/formations/src/organizations/services"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 	"github.com/gin-gonic/gin"
@@ -414,14 +415,10 @@ func groupMemberRows(t *testing.T, db *gorm.DB, userID string) int64 {
 // it for a group created in the same import. student-a, a member, is the
 // control that the membership path runs.
 func TestCsvImport_UpdateExisting_RefusedAccountJoinsNoGroup(t *testing.T) {
-	installMockEnforcer(t)
-	db := newOffboardingDB(t)
-	// SQLite cannot bind the jsonb Metadata map that a created class carries.
-	require.NoError(t, db.Callback().Create().Before("gorm:create").Register("test:omit_metadata", func(tx *gorm.DB) {
-		tx.Statement.Omits = append(tx.Statement.Omits, "Metadata")
-	}))
+	db, _ := importDB(t)
 	identity := newFakeIdentity("outsider", "student-a")
 	orgID := seedTeamOrg(t, db, "owner-1", new(10))
+	testTools.GrantOrgClassrooms(t, db, orgID)
 	seedMember(t, db, orgID, "student-a", models.OrgRoleMember)
 	markCreatedByOrganization(t, db, orgID, "student-a")
 
