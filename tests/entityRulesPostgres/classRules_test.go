@@ -4,6 +4,7 @@ package entityRulesPostgres_tests
 
 import (
 	"os"
+	"slices"
 	"testing"
 
 	access "soli/formations/src/auth/access"
@@ -56,6 +57,7 @@ func TestClassRules_OnPostgres_ScopeAndAllowsAgree(t *testing.T) {
 	enrol(classA.ID, "comanager-1", groupModels.GroupMemberRoleManager)
 	enrol(classA.ID, "learner-1", groupModels.GroupMemberRoleMember)
 	enrol(classGone.ID, "learner-1", groupModels.GroupMemberRoleMember)
+	subRow := enrol(classSub.ID, "sublearner-1", groupModels.GroupMemberRoleMember)
 	removed := enrol(classA.ID, "removed-1", groupModels.GroupMemberRoleManager)
 	require.NoError(t, tx.Model(&removed).Update("is_active", false).Error)
 	require.NoError(t, tx.Delete(&gone).Error)
@@ -72,12 +74,13 @@ func TestClassRules_OnPostgres_ScopeAndAllowsAgree(t *testing.T) {
 	}
 
 	readable := map[string][]uuid.UUID{
-		"creator-1":   {classSub.ID}, // no roster row here: the creator reads only the group of the class they manage
-		"comanager-1": {classA.ID, classSub.ID},
-		"learner-1":   {classA.ID, classGone.ID}, // a roster row reads a class of a deleted organization too
-		"manager-1":   {classA.ID, classSub.ID},
-		"removed-1":   {},
-		"outsider-1":  {},
+		"creator-1":    {classSub.ID}, // no roster row here: the creator reads only the group of the class they manage
+		"comanager-1":  {classA.ID, classSub.ID},
+		"learner-1":    {classA.ID, classGone.ID}, // a roster row reads a class of a deleted organization too
+		"manager-1":    {classA.ID, classSub.ID},
+		"removed-1":    {},
+		"outsider-1":   {},
+		"sublearner-1": {classSub.ID},
 	}
 	var callers []access.Caller
 	for user := range readable {
@@ -89,4 +92,36 @@ func TestClassRules_OnPostgres_ScopeAndAllowsAgree(t *testing.T) {
 	}
 	agreement.AssertScopeAgreesWithAllows(t, "managers", groupModels.ClassManagers, callers)
 	agreement.AssertScopeAgreesWithAllows(t, "deleters", groupModels.ClassDeleters, callers)
+
+	classDeleted := newClass("class-deleted", &org.ID, nil)
+	deletedRow := enrol(classDeleted.ID, "learner-1", groupModels.GroupMemberRoleMember)
+	require.NoError(t, tx.Delete(&classDeleted).Error)
+	var members []groupModels.GroupMember
+	require.NoError(t, tx.Where("group_id IN ?", append(ids, classDeleted.ID)).Find(&members).Error)
+	rows := make([]any, len(members))
+	memberIDs := make([]uuid.UUID, len(members))
+	rowOf := map[string]uuid.UUID{}
+	for i := range members {
+		rows[i], memberIDs[i] = &members[i], members[i].ID
+		rowOf[members[i].UserID+"@"+members[i].GroupID.String()] = members[i].ID
+	}
+	roster := testTools.RuleAgreement{
+		DB: tx, Query: func() *gorm.DB { return tx.Model(&groupModels.GroupMember{}).Where("group_members.id IN ?", memberIDs) }, IDColumn: "group_members.id",
+		Rows: rows, IDOf: func(row any) uuid.UUID { return row.(*groupModels.GroupMember).ID },
+	}
+	classARows := []uuid.UUID{rowOf["comanager-1@"+classA.ID.String()], rowOf["learner-1@"+classA.ID.String()], rowOf["removed-1@"+classA.ID.String()]}
+	readableRows := map[string][]uuid.UUID{
+		"creator-1":    {subRow.ID}, // manages classA, so reads the roster of the group inside it
+		"comanager-1":  append(slices.Clone(classARows), subRow.ID),
+		"learner-1":    append(slices.Clone(classARows), rowOf["learner-1@"+classGone.ID.String()], deletedRow.ID), // a deleted class's roster keeps its rows
+		"manager-1":    append(slices.Clone(classARows), subRow.ID),
+		"removed-1":    {},
+		"outsider-1":   {},
+		"sublearner-1": {subRow.ID},
+	}
+	readRows := roster.AssertScopeAgreesWithAllows(t, "roster readers", groupModels.RosterReaders, callers)
+	for user, want := range readableRows {
+		assert.ElementsMatch(t, want, readRows[user], user)
+	}
+	roster.AssertScopeAgreesWithAllows(t, "roster writers", groupModels.RosterWriters, callers)
 }
