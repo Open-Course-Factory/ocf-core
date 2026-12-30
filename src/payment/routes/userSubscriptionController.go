@@ -510,9 +510,11 @@ func (sc *SubscriptionController) UpgradeUserPlan(ctx *gin.Context) {
 		return
 	}
 
-	// Get the new plan to retrieve Stripe price ID
+	// Get the new plan to retrieve Stripe price ID. An unlisted or retired plan
+	// is assigned by an administrator, never switched to by id; it answers like
+	// an unknown id, before the Stripe price check could confirm it exists.
 	newPlan, err := sc.subscriptionService.GetSubscriptionPlan(newPlanID)
-	if err != nil {
+	if err != nil || !newPlan.IsSelfService() {
 		errors.Respond(ctx, http.StatusNotFound, "Subscription plan not found")
 		return
 	}

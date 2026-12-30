@@ -81,3 +81,41 @@ func TestPersonalCheckout_CatalogueFreePlan_StillActivates(t *testing.T) {
 	assert.Equal(t, free.ID, sub.SubscriptionPlanID)
 	assert.Equal(t, "active", sub.Status)
 }
+
+// TestUpgradeUserPlan_OffCataloguePlan_RefusedLikeAnUnknownID covers priced
+// plans (unlisted, retired) and #724's own shape, the free group plans with no
+// Stripe price: the gate answers before the "no Stripe price" 400 would.
+func TestUpgradeUserPlan_OffCataloguePlan_RefusedLikeAnUnknownID(t *testing.T) {
+	db := freshTestDB(t)
+	stripeCalls := installUpgradeCapturingStripe(t)
+	userID := "subscriber"
+	current := activeStripePlan(t, db, "Listed plan")
+	unlistedPriced := activeStripePlan(t, db, "Unlisted custom-price plan")
+	require.NoError(t, db.Model(unlistedPriced).Update("is_catalog", false).Error)
+	retiredPriced := activeStripePlan(t, db, "Retired plan")
+	require.NoError(t, db.Model(retiredPriced).Update("is_active", false).Error)
+	unlistedFree, retiredFree := seedOffCatalogueFreeGroupPlans(t, db)
+	sub := seedUpgradeSubscription(t, db, userID, current)
+	upgrade := func(planID uuid.UUID) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req, _ := http.NewRequest(http.MethodPost, "/upgrade", upgradeBody(planID))
+		req.Header.Set("Content-Type", "application/json")
+		newUpgradeRouter(t, db, userID).ServeHTTP(w, req)
+		return w
+	}
+
+	unknown := upgrade(uuid.New())
+	require.Equal(t, http.StatusNotFound, unknown.Code)
+
+	for _, plan := range []*models.SubscriptionPlan{unlistedPriced, retiredPriced, unlistedFree, retiredFree} {
+		w := upgrade(plan.ID)
+
+		assert.Equal(t, unknown.Code, w.Code, "%s must be refused (body: %s)", plan.Name, w.Body.String())
+		assert.Equal(t, unknown.Body.String(), w.Body.String(),
+			"the refusal must not tell the caller that %s exists", plan.Name)
+	}
+	assert.Zero(t, stripeCalls.count(), "Stripe must not be asked to switch to an off-catalogue price")
+	var reloaded models.UserSubscription
+	require.NoError(t, db.First(&reloaded, "id = ?", sub.ID).Error)
+	assert.Equal(t, current.ID, reloaded.SubscriptionPlanID)
+}
