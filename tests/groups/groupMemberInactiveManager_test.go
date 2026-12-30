@@ -3,7 +3,10 @@ package groups_tests
 // A deactivated group membership must grant nothing, like a deactivated
 // organization membership: the organization cleanup stands a class roster down
 // with is_active=false, and from then on a former class manager must no longer
-// add, remove or re-rank members through the GroupMember hooks.
+// re-rank members through GroupService.AuthorizeRoleChange, which the role
+// change hook and UpdateMemberRole share. Adding and removing members is the
+// rule hook's (models.RosterWriters), pinned by the groups and organizations
+// rights matrix (tests/authorization) as removed-class-manager.
 //
 // Each case runs the real hook as a non-creator class manager, once with the
 // row active (control) and once with it deactivated the way production does it
@@ -57,36 +60,6 @@ func seedManagedClass(t *testing.T, managerActive bool) (*gorm.DB, uuid.UUID) {
 	return db, groupID
 }
 
-func runAddMemberAsManager(t *testing.T, managerActive bool) error {
-	db, groupID := seedManagedClass(t, managerActive)
-	return groupHooks.NewGroupMemberValidationHook(db, testTools.EmailAccounts{}).Execute(&hooks.HookContext{
-		EntityName: "GroupMember",
-		HookType:   hooks.BeforeCreate,
-		NewEntity: &groupModels.GroupMember{
-			GroupID:   groupID,
-			UserEmail: testTools.AccountEmail("newcomer"),
-			Role:      groupModels.GroupMemberRoleMember,
-		},
-		UserID:    inactiveCaseManager,
-		UserRoles: platformMember,
-	})
-}
-
-func runRemoveMemberAsManager(t *testing.T, managerActive bool) error {
-	db, groupID := seedManagedClass(t, managerActive)
-	return groupHooks.NewGroupMemberCleanupHook(db).Execute(&hooks.HookContext{
-		EntityName: "GroupMember",
-		HookType:   hooks.BeforeDelete,
-		NewEntity: &groupModels.GroupMember{
-			GroupID: groupID,
-			UserID:  inactiveCaseMember,
-			Role:    groupModels.GroupMemberRoleMember,
-		},
-		UserID:    inactiveCaseManager,
-		UserRoles: platformMember,
-	})
-}
-
 func runChangeRoleAsManager(t *testing.T, managerActive bool) error {
 	db, groupID := seedManagedClass(t, managerActive)
 	return groupHooks.NewGroupMemberRoleChangeHook(db).Execute(&hooks.HookContext{
@@ -103,30 +76,12 @@ func runChangeRoleAsManager(t *testing.T, managerActive bool) error {
 	})
 }
 
-func TestGroupMemberHooks_ActiveManagerAddsMember_Allowed(t *testing.T) {
-	require.NoError(t, runAddMemberAsManager(t, true))
-}
-
-func TestGroupMemberHooks_DeactivatedManagerAddsMember_Rejected(t *testing.T) {
-	require.Error(t, runAddMemberAsManager(t, false),
-		"a deactivated class manager must not add members to the class")
-}
-
-func TestGroupMemberHooks_ActiveManagerRemovesMember_Allowed(t *testing.T) {
-	require.NoError(t, runRemoveMemberAsManager(t, true))
-}
-
-func TestGroupMemberHooks_DeactivatedManagerRemovesMember_Rejected(t *testing.T) {
-	require.Error(t, runRemoveMemberAsManager(t, false),
-		"a deactivated class manager must not remove members from the class")
-}
-
 func TestGroupMemberHooks_ActiveManagerChangesRole_Allowed(t *testing.T) {
 	require.NoError(t, runChangeRoleAsManager(t, true))
 }
 
 func TestGroupMemberHooks_DeactivatedManagerChangesRole_Rejected(t *testing.T) {
-	require.Error(t, runChangeRoleAsManager(t, false),
+	require.ErrorContains(t, runChangeRoleAsManager(t, false), "update roles in",
 		"a deactivated class manager must not change roles in the class")
 }
 

@@ -60,6 +60,10 @@ func InitGroupHooks(db *gorm.DB, accounts authServices.AccountsByEmail) {
 		log.Println("✅ Group cleanup hook registered")
 	}
 
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewGroupMemberClassRequiredHook()); err != nil {
+		log.Printf("❌ Failed to register group member class required hook: %v", err)
+	}
+
 	// Hook for validating group member addition
 	memberValidationHook := NewGroupMemberValidationHook(db, accounts)
 	if err := hooks.GlobalHookRegistry.RegisterHook(memberValidationHook); err != nil {

@@ -12,7 +12,6 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/entityManagement/hooks"
-	groupHooks "soli/formations/src/groups/hooks"
 	groupModels "soli/formations/src/groups/models"
 	groupServices "soli/formations/src/groups/services"
 	orgHooks "soli/formations/src/organizations/hooks"
@@ -92,29 +91,6 @@ func TestClassOfDeletedOrganization_CreatorUnarchivesClass_Refused(t *testing.T)
 	rec := env.do(http.MethodPost, classPath(group.ID)+"/unarchive", nil)
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.NotNil(t, reloadClass(t, env.db, group.ID).ArchivedAt, "a refused unarchive must leave the class archived")
-}
-
-// The archive alone would refuse the enrolment (409), so an administrator
-// reopens the class first; the creator must still be refused, for authority.
-// The enrolment authority hook is run directly: the generic create cannot
-// write a GroupMember on SQLite (metadata map), so an HTTP 201 is unreachable.
-func TestClassOfDeletedOrganization_CreatorAddsMember_Refused(t *testing.T) {
-	env := setupClassArchiveEnv(t)
-	org, group := seedOrgClass(t, env)
-	deleteOrg(t, env, org)
-
-	env.as("platform-admin", access.RoleAdministrator)
-	rec := env.do(http.MethodPost, classPath(group.ID)+"/unarchive", nil)
-	require.Equal(t, http.StatusOK, rec.Code, "an administrator still manages the class: %s", rec.Body.String())
-
-	err := groupHooks.NewGroupMemberValidationHook(env.db, nil).Execute(&hooks.HookContext{
-		EntityName: "GroupMember",
-		HookType:   hooks.BeforeCreate,
-		NewEntity:  &groupModels.GroupMember{GroupID: group.ID, UserID: "newcomer", Role: groupModels.GroupMemberRoleMember},
-		UserID:     deletedOrgCreator,
-		UserRoles:  platformMember,
-	})
-	assert.Error(t, err, "the creator of a class of a deleted organization must not enrol members")
 }
 
 func TestClassOfDeletedOrganization_ManagedByScope_ExcludesCreator(t *testing.T) {

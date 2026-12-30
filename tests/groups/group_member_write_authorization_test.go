@@ -4,10 +4,9 @@ package groups_tests
 // for write operations on group members honors the org-role hierarchy and
 // the direct group-role hierarchy.
 //
-// MR !201's fix is read-only (MembershipConfig.OrgIDViaParent is consumed by
-// the generic membership filter on read paths). Writes go through a separate
-// path: src/groups/hooks/groupHooks.go's GroupMemberValidationHook calls
-// groupService.CanUserManageGroup() to gate creates.
+// MR !201's fix was read-only. Writes are gated by GroupMember's rule hook,
+// models.RosterWriters, which asks the same rule as
+// groupService.CanUserManageGroup(): models.ClassManagers.
 //
 // These tests target groupService.CanUserManageGroup() directly. They assert
 // the existing behavior on main and serve as regression guards so future

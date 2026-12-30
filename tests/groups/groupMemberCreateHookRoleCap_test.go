@@ -3,10 +3,10 @@ package groups_tests
 // Tests for #410 (audit-P, MR P): the GroupMemberValidationHook (BeforeCreate on
 // GroupMember) must cap the role a granter can assign to a NEW member at the granter's own
 // rank — mirroring the org-member create cap already merged in
-// OrganizationMemberValidationHook (MR !293). Today the group hook checks that the granter
-// can manage the group (step 5) but NEVER caps the assigned role, so a manager can create
-// a GroupMember with Role="owner" (the client supplies Role; the binding tag is inert on
-// the generic create path).
+// OrganizationMemberValidationHook (MR !293). Before the cap, a manager could create a
+// GroupMember with Role="owner" (the client supplies Role; the binding tag is inert on the
+// generic create path). Whether the granter manages the group at all is the rule hook's
+// (models.RosterWriters), which runs first.
 //
 // Rule to enforce (matching the org hook):
 //

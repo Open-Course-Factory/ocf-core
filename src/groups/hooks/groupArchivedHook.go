@@ -16,8 +16,9 @@ import (
 // (ScenarioAssignment.BeforeCreate). The refusal lives here, on the class
 // side, because the rule is the class's — "archived grants nothing" — not the
 // assignment's. Enrolling a member applies the same rule in
-// group_member_validation, after its authorization (#722); bulk start applies
-// it in TeacherDashboardService.BulkStartScenario, which has no hook point.
+// group_member_validation, after the rule hook's authorization (#722); bulk
+// start applies it in TeacherDashboardService.BulkStartScenario, which has no
+// hook point.
 type GroupArchivedHook struct {
 	db         *gorm.DB
 	entityName string

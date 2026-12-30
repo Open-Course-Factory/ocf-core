@@ -565,208 +565,208 @@ anonymous               401  | missing Authorization header
 platform-admin          201  enrolled role=member active=true
 org-owner               403  not enrolled  | ENT006: add this person by their email
 org-manager             403  not enrolled  | ENT006: add this person by their email
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           403  not enrolled  | ENT006: add this person by their email
 class-co-manager        403  not enrolled  | ENT006: add this person by their email
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol an École member in classA (POST /group-members)
 platform-admin          201  enrolled role=member active=true
 org-owner               201  enrolled role=member active=true
 org-manager             201  enrolled role=member active=true
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           201  enrolled role=member active=true
 class-co-manager        201  enrolled role=member active=true
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol a stranger to École in classA by id (POST /group-members)
 platform-admin          201  enrolled role=member active=true
 org-owner               403  not enrolled  | ENT006: add this person by their email
 org-manager             403  not enrolled  | ENT006: add this person by their email
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           403  not enrolled  | ENT006: add this person by their email
 class-co-manager        403  not enrolled  | ENT006: add this person by their email
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol a stranger to École in classA by email (POST /group-members)
 platform-admin          201  enrolled role=member active=true
 org-owner               201  enrolled role=member active=true
 org-manager             201  enrolled role=member active=true
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           201  enrolled role=member active=true
 class-co-manager        201  enrolled role=member active=true
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol an unknown email in classA (POST /group-members)
 platform-admin          400  not enrolled  | ENT004: Validation failed
 org-owner               400  not enrolled  | ENT004: Validation failed
 org-manager             400  not enrolled  | ENT004: Validation failed
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           400  not enrolled  | ENT004: Validation failed
 class-co-manager        400  not enrolled  | ENT004: Validation failed
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: put a classParent learner from outside École in classSub by id (POST /group-members)
 platform-admin          201  enrolled role=member active=true
 org-owner               201  enrolled role=member active=true
 org-manager             201  enrolled role=member active=true
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-creator           403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-co-manager        403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: put a stranger to École in classSub by id as manager (POST /group-members)
 platform-admin          201  enrolled role=manager active=true
 org-owner               403  not enrolled  | ENT006: add this person by their email, or to the class first: they are not one of its members
 org-manager             403  not enrolled  | ENT006: add this person by their email, or to the class first: they are not one of its members
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-creator           403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-co-manager        403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol the offboarded manager in classA by id (POST /group-members)
 platform-admin          201  enrolled role=member active=true
 org-owner               403  not enrolled  | ENT006: add this person by their email
 org-manager             403  not enrolled  | ENT006: add this person by their email
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           403  not enrolled  | ENT006: add this person by their email
 class-co-manager        403  not enrolled  | ENT006: add this person by their email
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol an École member in classA as owner (POST /group-members)
 platform-admin          201  enrolled role=owner active=true
 org-owner               403  not enrolled  | ENT006: you don't have permission to assign a role higher than your own in this group  # #719 refused here, yet the PATCH to owner passes
 org-manager             403  not enrolled  | ENT006: you don't have permission to assign a role higher than your own in this group  # #719 refused here, yet the PATCH to owner passes
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           201  enrolled role=owner active=true
 class-co-manager        403  not enrolled  | ENT006: you don't have permission to assign a role higher than your own in this group
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol an École member in classGone, of a deleted organization (POST /group-members)
 platform-admin          409  not enrolled  | ENT012: The entity's current state forbids this operation
-org-owner               403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-manager             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-teacher             403  not enrolled  | ENT006: you don't have permission to add members to this group
-org-learner             403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-creator           403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-co-manager        403  not enrolled  | ENT006: you don't have permission to add members to this group
-class-learner           403  not enrolled  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  not enrolled  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  not enrolled  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  not enrolled  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  not enrolled  | ENT006: you don't have permission to add members to this group
-outsider                403  not enrolled  | ENT006: you don't have permission to add members to this group
+org-owner               403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-manager             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol class-learner in classA again (POST /group-members)
 platform-admin          409  role=member active=true  | ENT012: user is already a member of this group
 org-owner               409  role=member active=true  | ENT012: user is already a member of this group
 org-manager             409  role=member active=true  | ENT012: user is already a member of this group
-org-teacher             403  role=member active=true  | ENT006: you don't have permission to add members to this group
-org-learner             403  role=member active=true  | ENT006: you don't have permission to add members to this group
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           409  role=member active=true  | ENT012: user is already a member of this group
 class-co-manager        409  role=member active=true  | ENT012: user is already a member of this group
-class-learner           403  role=member active=true  | ENT006: you don't have permission to add members to this group
-removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to add members to this group
-parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to add members to this group
-offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to add members to this group
-csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to add members to this group
-outsider                403  role=member active=true  | ENT006: you don't have permission to add members to this group
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: enrol an École member in classA with an unknown role (POST /group-members)
 platform-admin          400  not enrolled  | ENT004: Validation failed
 org-owner               400  not enrolled  | ENT004: Validation failed
 org-manager             400  not enrolled  | ENT004: Validation failed
-org-teacher             400  not enrolled  | ENT004: Validation failed
-org-learner             400  not enrolled  | ENT004: Validation failed
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           400  not enrolled  | ENT004: Validation failed
 class-co-manager        400  not enrolled  | ENT004: Validation failed
-class-learner           400  not enrolled  | ENT004: Validation failed
-removed-class-manager   400  not enrolled  | ENT004: Validation failed
-parent-class-manager    400  not enrolled  | ENT004: Validation failed
-offboarded-org-manager  400  not enrolled  | ENT004: Validation failed
-csv-imported-learner    400  not enrolled  | ENT004: Validation failed
-outsider                400  not enrolled  | ENT004: Validation failed
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol nobody in classA (POST /group-members)
 platform-admin          400  not enrolled  | ENT004: Validation failed
 org-owner               400  not enrolled  | ENT004: Validation failed
 org-manager             400  not enrolled  | ENT004: Validation failed
-org-teacher             400  not enrolled  | ENT004: Validation failed
-org-learner             400  not enrolled  | ENT004: Validation failed
+org-teacher             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           400  not enrolled  | ENT004: Validation failed
 class-co-manager        400  not enrolled  | ENT004: Validation failed
-class-learner           400  not enrolled  | ENT004: Validation failed
-removed-class-manager   400  not enrolled  | ENT004: Validation failed
-parent-class-manager    400  not enrolled  | ENT004: Validation failed
-offboarded-org-manager  400  not enrolled  | ENT004: Validation failed
-csv-imported-learner    400  not enrolled  | ENT004: Validation failed
-outsider                400  not enrolled  | ENT004: Validation failed
+class-learner           403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  not enrolled  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  not enrolled  | missing Authorization header
 
 ## GroupMember: enrol an École member in no class (POST /group-members)
@@ -789,80 +789,80 @@ anonymous               401  not enrolled  | missing Authorization header
 platform-admin          204  role=manager active=true
 org-owner               204  role=manager active=true
 org-manager             204  role=manager active=true
-org-teacher             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-org-learner             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  role=manager active=true
 class-co-manager        204  role=manager active=true
-class-learner           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-outsider                403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: give class-learner an unknown role in classA (PATCH /group-members/:id)
 platform-admin          400  role=member active=true  | ENT004: Validation failed
 org-owner               400  role=member active=true  | ENT004: Validation failed
 org-manager             400  role=member active=true  | ENT004: Validation failed
-org-teacher             400  role=member active=true  | ENT004: Validation failed
-org-learner             400  role=member active=true  | ENT004: Validation failed
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           400  role=member active=true  | ENT004: Validation failed
 class-co-manager        400  role=member active=true  | ENT004: Validation failed
-class-learner           400  role=member active=true  | ENT004: Validation failed
-removed-class-manager   400  role=member active=true  | ENT004: Validation failed
-parent-class-manager    400  role=member active=true  | ENT004: Validation failed
-offboarded-org-manager  400  role=member active=true  | ENT004: Validation failed
-csv-imported-learner    400  role=member active=true  | ENT004: Validation failed
-outsider                400  role=member active=true  | ENT004: Validation failed
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: make class-learner a classA manager, once classA is deleted (PATCH /group-members/:id)
 platform-admin          204  role=manager active=true
-org-owner               500  role=member active=true  | ENT007: Hook execution failed
-org-manager             500  role=member active=true  | ENT007: Hook execution failed
-org-teacher             500  role=member active=true  | ENT007: Hook execution failed
-org-learner             500  role=member active=true  | ENT007: Hook execution failed
-class-creator           500  role=member active=true  | ENT007: Hook execution failed
-class-co-manager        500  role=member active=true  | ENT007: Hook execution failed
-class-learner           500  role=member active=true  | ENT007: Hook execution failed
-removed-class-manager   500  role=member active=true  | ENT007: Hook execution failed
-parent-class-manager    500  role=member active=true  | ENT007: Hook execution failed
-offboarded-org-manager  500  role=member active=true  | ENT007: Hook execution failed
-csv-imported-learner    500  role=member active=true  | ENT007: Hook execution failed
-outsider                500  role=member active=true  | ENT007: Hook execution failed
+org-owner               403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-manager             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: make class-learner a classA owner (PATCH /group-members/:id)
 platform-admin          204  role=owner active=true
 org-owner               204  role=owner active=true
 org-manager             204  role=owner active=true
-org-teacher             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-org-learner             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  role=owner active=true
 class-co-manager        403  role=member active=true  | ENT006: you don't have permission to assign a role higher than your own in this group
-class-learner           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-outsider                403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: make the classSub learner a classSub manager (PATCH /group-members/:id)
 platform-admin          204  role=manager active=true
 org-owner               204  role=manager active=true
 org-manager             204  role=manager active=true
-org-teacher             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-org-learner             403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-class-creator           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-class-co-manager        403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-class-learner           403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to update roles in this group
-outsider                403  role=member active=true  | ENT006: you don't have permission to update roles in this group
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: make myself classA owner (PATCH /group-members/:id)
@@ -873,8 +873,8 @@ org-teacher             404  not enrolled  | ENT001: Entity not found
 org-learner             404  not enrolled  | ENT001: Entity not found
 class-creator           204  enrolled role=owner active=true
 class-co-manager        403  enrolled role=manager active=true  | ENT006: you don't have permission to assign a role higher than your own in this group
-class-learner           403  enrolled role=member active=true  | ENT006: you don't have permission to update roles in this group
-removed-class-manager   403  enrolled role=manager active=false  | ENT006: you don't have permission to update roles in this group
+class-learner           403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  enrolled role=manager active=false  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 parent-class-manager    404  not enrolled  | ENT001: Entity not found
 offboarded-org-manager  404  not enrolled  | ENT001: Entity not found
 csv-imported-learner    404  not enrolled  | ENT001: Entity not found
@@ -885,80 +885,80 @@ anonymous               401  not enrolled  | missing Authorization header
 platform-admin          204  gone
 org-owner               204  gone
 org-manager             204  gone
-org-teacher             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-org-learner             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  gone
 class-co-manager        204  gone
-class-learner           403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-outsider                403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: remove class-learner from classA, once classA is deleted (DELETE /group-members/:id)
 platform-admin          204  gone
-org-owner               500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-org-manager             500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-org-teacher             500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-org-learner             500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-class-creator           500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-class-co-manager        500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-class-learner           500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-removed-class-manager   500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-parent-class-manager    500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-offboarded-org-manager  500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-csv-imported-learner    500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
-outsider                500  role=member active=true  | ENT007: Hook execution failed (permission check failed: record not found)
+org-owner               403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-manager             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## GroupMember: remove a classmate of class-learner from classA (DELETE /group-members/:id)
 platform-admin          204  not enrolled
 org-owner               204  not enrolled
 org-manager             204  not enrolled
-org-teacher             403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
-org-learner             403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+org-teacher             403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 class-creator           204  not enrolled
 class-co-manager        204  not enrolled
-class-learner           403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
-removed-class-manager   403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
-parent-class-manager    403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
-offboarded-org-manager  403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
-csv-imported-learner    403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
-outsider                403  enrolled role=member active=true  | ENT006: you don't have permission to remove members from this group
+class-learner           403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  enrolled role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  enrolled role=member active=true  | missing Authorization header
 
 ## GroupMember: remove class-creator's owner row from classA (DELETE /group-members/:id)
-platform-admin          500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-org-owner               500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-org-manager             500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-org-teacher             500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-org-learner             500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-class-creator           500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-class-co-manager        500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-class-learner           500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-removed-class-manager   500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-parent-class-manager    500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-offboarded-org-manager  500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-csv-imported-learner    500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
-outsider                500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a data rule answers 500 before authorization
+platform-admin          500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a bare 500, not a 409
+org-owner               500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a bare 500, not a 409
+org-manager             500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a bare 500, not a 409
+org-teacher             403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a bare 500, not a 409
+class-co-manager        500  role=owner active=true  | ENT007: Hook execution failed (failed to delete group: cannot remove the group owner)  # #719 a bare 500, not a 409
+class-learner           403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=owner active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=owner active=true  | missing Authorization header
 
 ## GroupMember: remove the classSub learner from classSub (DELETE /group-members/:id)
 platform-admin          204  gone
 org-owner               204  gone
 org-manager             204  gone
-org-teacher             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-org-learner             403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-class-creator           403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-class-co-manager        403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-class-learner           403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-removed-class-manager   403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-parent-class-manager    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-offboarded-org-manager  403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-csv-imported-learner    403  role=member active=true  | ENT006: you don't have permission to remove members from this group
-outsider                403  role=member active=true  | ENT006: you don't have permission to remove members from this group
+org-teacher             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+org-learner             403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-creator           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-co-manager        403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+class-learner           403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+removed-class-manager   403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+parent-class-manager    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+offboarded-org-manager  403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+csv-imported-learner    403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
+outsider                403  role=member active=true  | ENT006: permission denied on this GroupMember, allowed: the class's creator, a manager on its roster, or a manager of its organization
 anonymous               401  role=member active=true  | missing Authorization header
 
 ## Organization: list organizations (GET /organizations)

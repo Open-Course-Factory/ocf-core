@@ -3,7 +3,9 @@ package groups_tests
 // #474: POST /group-members with an empty user_id answered 201 and wrote a
 // membership row with user_id="". Binding tags are inert on the generic entity
 // path (#390), so the BeforeCreate hook is the only place that can refuse it.
-// The same goes for the group id, the other required key of the row.
+// The same goes for the group id, the other required key of the row: it is
+// refused before the rights check, so every caller learns the class is
+// mandatory rather than that they may not write to "no class".
 
 import (
 	"net/http"

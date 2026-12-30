@@ -139,16 +139,9 @@ func classOfOrganizationManagedBy(db *gorm.DB, user any, orgColumn string) *gorm
 // class, as ManagedByScope decides it. A group holds no groups
 // (services.ValidateParentClass), so the parent is a sub-class's only
 // ancestor. The class's own members gain nothing: managing needs a manager
-// role. Part of ClassReaders.
+// role. Part of ClassReaders, so of RosterReaders.
 func SubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
 	return table + ".parent_group_id IN (?)", []any{classesManagedBy(db, userID)}
-}
-
-// MemberOfSubClassOfClassManagedBy admits the roster rows of such a
-// sub-class. MembershipConfig.ReadableAlso of GroupMember.
-func MemberOfSubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
-	subClasses := db.Model(&ClassGroup{}).Select("id").Where("parent_group_id IN (?)", classesManagedBy(db, userID))
-	return table + ".group_id IN (?)", []any{subClasses}
 }
 
 func classesManagedBy(db *gorm.DB, userID string) *gorm.DB {

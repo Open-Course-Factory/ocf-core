@@ -176,8 +176,8 @@ func configurationEntityRoles() []entityRoleDefinition {
 // groupsEntityRoles covers ClassGroup and GroupMember. Members hold every
 // method on both: a trainer renames and deletes their own class (#459) and
 // enrols, promotes and removes its members. Which class and which member is
-// decided by ClassGroup's declared rules and the GroupMember hooks
-// (creation, role change, deletion).
+// decided by the declared rules of ClassGroup and GroupMember; the GroupMember
+// hooks keep the role rules (the cap, the creator's fixed role).
 func groupsEntityRoles() []entityRoleDefinition {
 	return []entityRoleDefinition{
 		{entityName: "ClassGroup", routeName: "class-groups", roles: rolesForMemberFullCRUD()},

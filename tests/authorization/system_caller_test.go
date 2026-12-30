@@ -147,6 +147,7 @@ func TestOwnershipHooks_RealRegistry_AdmitTheSystemCallerAndRefuseAnEmptyUser(t 
 // the rights hooks of their entity. Each writes nothing.
 var checksBeforeRights = map[string]string{
 	"machine_template_authorization": "answers 404 for a template the caller cannot read, and says why a write is refused",
+	"group_member_class_required":    "answers 400 to every caller for a roster row naming no class: the class is mandatory",
 }
 
 // The generated rights hooks (rule and ownership) run before every other

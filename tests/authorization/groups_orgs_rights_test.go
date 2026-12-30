@@ -99,7 +99,7 @@ var rightsActors = []struct{ label, id string }{
 // note never outlives the bug.
 var knownWrongCells = []knownWrongCell{
 	// #719: look wrong, to triage.
-	{"remove class-creator's owner row from classA", http.StatusInternalServerError, loggedInActors(), "#719 a data rule answers 500 before authorization"},
+	{"remove class-creator's owner row from classA", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager", "class-creator", "class-co-manager"}, "#719 a bare 500, not a 409"},
 	{"create a class with no organization", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 400"},
 	{"create a class in an organization that does not exist", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 404"},
 	{"create a class in École, at its group limit", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager", "org-teacher", "class-creator"}, "#719 a bare 500, not a 409"},
@@ -117,16 +117,6 @@ type knownWrongCell struct {
 	status int
 	actors []string
 	note   string
-}
-
-func loggedInActors() []string {
-	var labels []string
-	for _, a := range rightsActors {
-		if a.id != rxAnonymous {
-			labels = append(labels, a.label)
-		}
-	}
-	return labels
 }
 
 // ecoleLearners are the plain members of École among the actors.

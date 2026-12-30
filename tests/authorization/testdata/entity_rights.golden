@@ -340,11 +340,17 @@ casbin user /api/v1/group-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/group-members/:id (GET|POST|PATCH|DELETE)
 hook after_create group_member_auto_license
 hook after_create group_member_permission
+hook before_archive GroupMemberRuleHook
+hook before_create GroupMemberRuleHook
+hook before_create group_member_class_required
 hook before_create group_member_validation
+hook before_delete GroupMemberRuleHook
 hook before_delete group_member_cleanup
+hook before_unarchive GroupMemberRuleHook
+hook before_update GroupMemberRuleHook
 hook before_update group_member_role_change
-page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
-read-scope membership
+page create={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"} delete={"type":"group_role","description":"the class's creator, a manager on its roster, or a manager of its organization"}
+read-scope rule:{"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"}
 redactor soli/formations/src/groups/entityRegistration.rosterEmailRedactor
 route DELETE /group-members/:id login
 route GET /group-members login
@@ -354,9 +360,9 @@ route POST /group-members login
 swagger DELETE /group-members/{id} bearer
 swagger DELETE /group-members/{id} tags=[group-members] params=[path:id] responses=[204 401 403 404] summary="Retirer un membre d'un groupe" description="Retire un membre d'un groupe"
 swagger GET /group-members bearer
-swagger GET /group-members tags=[group-members] params=[] responses=[200 401 403] summary="Récupérer tous les membres de groupe" description="Retourne la liste de tous les membres de groupes"
+swagger GET /group-members tags=[group-members] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="Récupérer tous les membres de groupe" description="Retourne la liste de tous les membres de groupes"
 swagger GET /group-members/{id} bearer
-swagger GET /group-members/{id} tags=[group-members] params=[path:id] responses=[200 401 403 404] summary="Récupérer un membre de groupe" description="Retourne les détails d'un membre de groupe spécifique"
+swagger GET /group-members/{id} tags=[group-members] params=[path:id query:include] responses=[200 401 404] summary="Récupérer un membre de groupe" description="Retourne les détails d'un membre de groupe spécifique"
 swagger PATCH /group-members/{id} bearer
 swagger PATCH /group-members/{id} tags=[group-members] params=[path:id] responses=[204 400 401 403 404] summary="Changer le rôle d'un membre de groupe" description="Change le rôle d'un membre (gestionnaires de la classe ou de son organisation)"
 swagger POST /group-members bearer

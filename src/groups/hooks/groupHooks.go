@@ -1,7 +1,6 @@
 package groupHooks
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -121,6 +120,36 @@ func (h *GroupCleanupHook) Execute(ctx *hooks.HookContext) error {
 	return nil
 }
 
+// GroupMemberClassRequiredHook refuses a new roster row that names no class.
+// It runs before the rule hook: the class is mandatory, so every caller is
+// told so, rather than that nobody may write to "no class" (#474).
+type GroupMemberClassRequiredHook struct {
+	hooks.BaseHook
+}
+
+func NewGroupMemberClassRequiredHook() hooks.Hook {
+	return &GroupMemberClassRequiredHook{
+		BaseHook: hooks.BaseHook{
+			Name:       "group_member_class_required",
+			EntityName: "GroupMember",
+			HookTypes:  []hooks.HookType{hooks.BeforeCreate},
+			Enabled:    true,
+			Priority:   hooks.RightsHookPriority - 1,
+		},
+	}
+}
+
+func (h *GroupMemberClassRequiredHook) Execute(ctx *hooks.HookContext) error {
+	member, ok := ctx.NewEntity.(*models.GroupMember)
+	if !ok {
+		return fmt.Errorf("expected *models.GroupMember, got %T", ctx.NewEntity)
+	}
+	if member.GroupID == uuid.Nil {
+		return entityErrors.NewValidationError("group_id", "is required")
+	}
+	return nil
+}
+
 // GroupMemberValidationHook validates business rules when adding a member
 type GroupMemberValidationHook struct {
 	db           *gorm.DB
@@ -151,11 +180,9 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 	}
 
 	// Binding tags are inert on the generic entity path (#390), so the keys
-	// of the row are checked here. An empty user_id used to create a
-	// membership nobody could ever resolve (#474).
-	if member.GroupID == uuid.Nil {
-		return entityErrors.NewValidationError("group_id", "must not be empty")
-	}
+	// of the row are checked here (the class by GroupMemberClassRequiredHook).
+	// An empty user_id used to create a membership nobody could ever resolve
+	// (#474).
 	if strings.TrimSpace(member.UserID) == "" && strings.TrimSpace(member.UserEmail) == "" {
 		return entityErrors.NewValidationError("user_email", "name the new member by user_email or user_id")
 	}
@@ -166,9 +193,10 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 
-	// Authorization first: every check below reads the class or its roster, and
-	// answering them to an outsider tells who is in it, or that it exists (#722).
-	if err := h.authorizeAdd(ctx, member); err != nil {
+	// The rule hook (models.RosterWriters) has let only the class's managers
+	// this far: every check below reads the class or its roster, and answering
+	// them to an outsider tells who is in it, or that it exists (#722).
+	if err := h.capGrantedRole(ctx, member); err != nil {
 		return err
 	}
 	// Who added the member is the caller, whatever the body claims.
@@ -212,23 +240,12 @@ func (h *GroupMemberValidationHook) Execute(ctx *hooks.HookContext) error {
 	return nil
 }
 
-// authorizeAdd lets the caller add a member only if they manage the group, and
-// caps the role they grant at their own. Platform administrators hold no
-// membership in it and bypass this, like the removal side
-// (GroupMemberCleanupHook). An empty actor is an internal call.
-func (h *GroupMemberValidationHook) authorizeAdd(ctx *hooks.HookContext, member *models.GroupMember) error {
+// capGrantedRole caps the role a class manager grants at their own.
+// Platform administrators hold no membership in the class and bypass it. An
+// empty actor is an internal call.
+func (h *GroupMemberValidationHook) capGrantedRole(ctx *hooks.HookContext, member *models.GroupMember) error {
 	if bypassesClassRights(ctx) {
 		return nil
-	}
-
-	canManage, err := h.groupService.CanUserManageGroup(member.GroupID, ctx.UserID)
-	// Nobody manages a class that does not exist: refusing it like any other
-	// class keeps an outsider from probing which ids exist.
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !canManage {
-		return utils.PermissionDeniedError("add members to", "group")
 	}
 
 	// Cap the assigned role at the granter's own rank so a manager cannot mint a member
@@ -280,9 +297,6 @@ func (h *GroupMemberValidationHook) identifyNewMember(ctx *hooks.HookContext, gr
 	return entityErrors.NewForbiddenError("add this person by their email, or to the class first: they are not one of its members")
 }
 
-// GroupMemberRoleChangeHook authorizes PATCH /group-members/:id. The patch can
-// only carry a role (see the registration's DtoToMap); the rule itself lives in
-// GroupService.AuthorizeRoleChange.
 // requireLearnerInClass holds #701 for one learner: a group's learners are
 // chosen among its class's. A class, which has no class above it, takes anyone.
 func requireLearnerInClass(db *gorm.DB, groupID uuid.UUID, userID string) error {
@@ -303,6 +317,9 @@ func requireLearnerInClass(db *gorm.DB, groupID uuid.UUID, userID string) error 
 	return nil
 }
 
+// GroupMemberRoleChangeHook judges the role a PATCH /group-members/:id asks
+// for. The patch can only carry a role (see the registration's DtoToMap); the
+// rank rules live in GroupService.AuthorizeRoleChange.
 type GroupMemberRoleChangeHook struct {
 	db           *gorm.DB
 	groupService services.GroupService
@@ -334,22 +351,9 @@ func (h *GroupMemberRoleChangeHook) Execute(ctx *hooks.HookContext) error {
 	if !ok {
 		return fmt.Errorf("expected map[string]any for BeforeUpdate patch, got %T", ctx.NewEntity)
 	}
-	if ctx.UserID == "" {
-		return utils.PermissionDeniedError("update roles in", "group")
-	}
-
+	// Who may touch the row at all is the rule hook's (models.RosterWriters).
 	raw, present := patch["role"]
 	if !present {
-		if ctx.IsAdmin() {
-			return nil
-		}
-		canManage, err := h.groupService.CanUserManageGroup(current.GroupID, ctx.UserID)
-		if err != nil {
-			return fmt.Errorf("permission check failed: %w", err)
-		}
-		if !canManage {
-			return utils.PermissionDeniedError("update roles in", "group")
-		}
 		return nil
 	}
 	role, ok := raw.(models.GroupMemberRole)
@@ -409,8 +413,9 @@ func (h *GroupMemberPermissionHook) Execute(ctx *hooks.HookContext) error {
 	return nil
 }
 
-// GroupMemberCleanupHook gates the removal of a member on the requester's
-// right to manage the group, then revokes the member's permissions.
+// GroupMemberCleanupHook keeps the owner's row, then undoes what a removed
+// membership carried. Who may remove a member is the rule hook's
+// (models.RosterWriters).
 type GroupMemberCleanupHook struct {
 	db           *gorm.DB
 	groupService services.GroupService
@@ -440,19 +445,6 @@ func (h *GroupMemberCleanupHook) Execute(ctx *hooks.HookContext) error {
 	// Prevent removing the group owner
 	if member.Role == models.GroupMemberRoleOwner {
 		return utils.ErrCannotRemoveOwner("group")
-	}
-
-	// Same gate as the create path (GroupMemberValidationHook): the requester
-	// must be able to manage the group. Platform administrators bypass it. An
-	// empty UserID is an internal call (cascades, cleanup jobs), not a request.
-	if ctx.UserID != "" && !ctx.IsAdmin() {
-		canManage, err := h.groupService.CanUserManageGroup(member.GroupID, ctx.UserID)
-		if err != nil {
-			return fmt.Errorf("permission check failed: %w", err)
-		}
-		if !canManage {
-			return utils.PermissionDeniedError("remove members from", "group")
-		}
 	}
 
 	if err := h.release(member.UserID, member.GroupID); err != nil {
