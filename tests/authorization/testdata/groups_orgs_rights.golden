@@ -1314,9 +1314,9 @@ outsider                403  not a member  | ENT006: you don't have permission t
 anonymous               401  not a member  | missing Authorization header
 
 ## OrganizationMember: add the offboarded manager back to École (POST /organization-members)
-platform-admin          500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-org-owner               500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
-org-manager             500  role=manager active=false offboarded=true  | ENT007: Hook execution failed
+platform-admin          500  role=manager active=false offboarded=true  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
+org-owner               500  role=manager active=false offboarded=true  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
+org-manager             500  role=manager active=false offboarded=true  | ENT007: Hook execution failed  # #719 a bare 500, not a 409
 org-teacher             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
 org-learner             403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
 class-creator           403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
@@ -1328,6 +1328,86 @@ offboarded-org-manager  403  role=manager active=false offboarded=true  | ENT006
 csv-imported-learner    403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
 outsider                403  role=manager active=false offboarded=true  | ENT006: you don't have permission to add members to this organization
 anonymous               401  role=manager active=false offboarded=true  | missing Authorization header
+
+## OrganizationMember: add class-learner to École again (POST /organization-members)
+platform-admin          409  role=member active=true offboarded=false  | ENT012: user is already a member of this organization
+org-owner               409  role=member active=true offboarded=false  | ENT012: user is already a member of this organization
+org-manager             409  role=member active=true offboarded=false  | ENT012: user is already a member of this organization
+org-teacher             403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+org-learner             403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+class-creator           403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+class-learner           403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+outsider                403  role=member active=true offboarded=false  | ENT006: you don't have permission to add members to this organization
+anonymous               401  role=member active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: add a member to an organization that does not exist (POST /organization-members)
+platform-admin          500  not a member  | ENT007: Hook execution failed  # #719 a bare 500, not a 404
+org-owner               403  not a member  | ENT006: you don't have permission to add members to this organization
+org-manager             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
+class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  not a member  | ENT006: you don't have permission to add members to this organization
+class-learner           403  not a member  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  not a member  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  not a member  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  not a member  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  not a member  | ENT006: you don't have permission to add members to this organization
+outsider                403  not a member  | ENT006: you don't have permission to add members to this organization
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: add a member to no organization (POST /organization-members)
+platform-admin          500  not a member  | ENT007: Hook execution failed  # #719 a bare 500, not a 400
+org-owner               403  not a member  | ENT006: you don't have permission to add members to this organization
+org-manager             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
+class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  not a member  | ENT006: you don't have permission to add members to this organization
+class-learner           403  not a member  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  not a member  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  not a member  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  not a member  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  not a member  | ENT006: you don't have permission to add members to this organization
+outsider                403  not a member  | ENT006: you don't have permission to add members to this organization
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: add a member to École by email, once org-owner's membership row is deactivated (POST /organization-members)
+platform-admin          201  member role=member active=true
+org-owner               403  not a member  | ENT006: you don't have permission to add members to this organization
+org-manager             201  member role=member active=true
+org-teacher             403  not a member  | ENT006: you don't have permission to add members to this organization
+org-learner             403  not a member  | ENT006: you don't have permission to add members to this organization
+class-creator           403  not a member  | ENT006: you don't have permission to add members to this organization
+class-co-manager        403  not a member  | ENT006: you don't have permission to add members to this organization
+class-learner           403  not a member  | ENT006: you don't have permission to add members to this organization
+removed-class-manager   403  not a member  | ENT006: you don't have permission to add members to this organization
+parent-class-manager    403  not a member  | ENT006: you don't have permission to add members to this organization
+offboarded-org-manager  403  not a member  | ENT006: you don't have permission to add members to this organization
+csv-imported-learner    403  not a member  | ENT006: you don't have permission to add members to this organization
+outsider                403  not a member  | ENT006: you don't have permission to add members to this organization
+anonymous               401  not a member  | missing Authorization header
+
+## OrganizationMember: list organization memberships, once org-owner's membership row is deactivated (GET /organization-members)
+platform-admin          200  [otherOrg/mx-other-org-owner École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-owner               200  []
+org-manager             200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/offboarded-org-manager École/org-learner École/org-manager École/org-owner École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-teacher             200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+org-learner             200  [École/class-co-manager École/class-creator École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+class-creator           200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+class-co-manager        200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+class-learner           200  [École/class-co-manager École/class-creator École/class-learner École/org-manager École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+removed-class-manager   200  [École/class-co-manager École/class-creator École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+parent-class-manager    200  [École/class-co-manager École/class-creator École/class-learner École/csv-imported-learner École/mx-peer École/org-learner École/org-manager École/org-teacher École/parent-class-manager École/removed-class-manager École/rx-enrolee École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager École/rx-sub-learner]
+offboarded-org-manager  200  []
+csv-imported-learner    200  [École/class-co-manager École/class-creator École/csv-imported-learner École/org-manager École/org-teacher École/parent-class-manager École/rx-other-teacher École/rx-parent-owner École/rx-peer-manager]
+outsider                200  []
+anonymous               401  | missing Authorization header
 
 ## OrganizationMember: make class-learner an École teacher (PATCH /organization-members/:id)
 platform-admin          204  role=teacher active=true offboarded=false
@@ -1489,6 +1569,38 @@ csv-imported-learner    403  role=member active=true offboarded=false  | ENT006:
 outsider                403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
 anonymous               401  role=member active=true offboarded=false  | missing Authorization header
 
+## OrganizationMember: remove class-learner from École, once org-owner's membership row is deactivated (DELETE /organization-members/:id)
+platform-admin          204  gone
+org-owner               204  gone
+org-manager             204  gone
+org-teacher             403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+org-learner             403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-creator           403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-co-manager        403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+class-learner           403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+removed-class-manager   403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+parent-class-manager    403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+offboarded-org-manager  403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+csv-imported-learner    403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+outsider                403  role=member active=true offboarded=false  | ENT006: you don't have permission to remove members from this organization
+anonymous               401  role=member active=true offboarded=false  | missing Authorization header
+
+## OrganizationMember: remove org-owner from École (DELETE /organization-members/:id)
+platform-admin          500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+org-owner               500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+org-manager             500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+org-teacher             500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+org-learner             500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+class-creator           500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+class-co-manager        500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+class-learner           500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+removed-class-manager   500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+parent-class-manager    500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+offboarded-org-manager  500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+csv-imported-learner    500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+outsider                500  role=owner active=true offboarded=false  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
+anonymous               401  role=owner active=true offboarded=false  | missing Authorization header
+
 ## OrganizationMember: remove org-manager from École (DELETE /organization-members/:id)
 platform-admin          204  gone
 org-owner               204  gone
@@ -1539,7 +1651,7 @@ anonymous               401  role=teacher active=true offboarded=false  | missin
 
 ## OrganizationMember: remove myself from École (DELETE /organization-members/:id)
 platform-admin          404  not a member  | ENT001: Entity not found
-org-owner               500  member role=owner active=true  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)
+org-owner               500  member role=owner active=true  | ENT007: Hook execution failed (failed to delete organization: cannot remove the organization owner)  # #719 a bare 500, not a 409
 org-manager             403  member role=manager active=true  | ENT006: you don't have permission to remove members from this organization
 org-teacher             403  member role=teacher active=true  | ENT006: you don't have permission to remove members from this organization
 org-learner             403  member role=member active=true  | ENT006: you don't have permission to remove members from this organization
