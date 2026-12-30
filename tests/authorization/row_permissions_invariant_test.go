@@ -19,6 +19,7 @@ import (
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
+	groupModels "soli/formations/src/groups/models"
 	orgModels "soli/formations/src/organizations/models"
 	scenarioModels "soli/formations/src/scenarios/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -66,6 +67,7 @@ func TestRowPermissions_RealRegistry_EqualTheUpdateAndDeleteRules(t *testing.T) 
 // rowPermissionsTables are the tables an entity's rules and reads query
 // besides its own: memberships, the switch and plans, labs and runs.
 var rowPermissionsTables = map[string][]any{
+	"ClassGroup": {&orgModels.Organization{}, &orgModels.OrganizationMember{}, &groupModels.GroupMember{}},
 	"MachineTemplate": {
 		&orgModels.Organization{}, &orgModels.OrganizationMember{}, &configModels.Feature{},
 		&scenarioModels.MachineTemplateCategory{}, &scenarioModels.ScenarioInstanceType{},
@@ -99,7 +101,11 @@ func seedOwnedRows(t *testing.T, newModel func() any, tables ...any) *gorm.DB {
 		if field := value.FieldByName("UserID"); field.CanSet() && field.Kind() == reflect.String {
 			field.SetString(owner)
 		}
-		require.NoError(t, db.Create(row).Error)
+		create := db
+		if value.FieldByName("Metadata").IsValid() {
+			create = db.Omit("Metadata") // a jsonb map SQLite cannot bind
+		}
+		require.NoError(t, create.Create(row).Error)
 	}
 	return db
 }

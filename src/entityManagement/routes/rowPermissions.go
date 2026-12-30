@@ -91,6 +91,12 @@ func modelRows(pages []any) []any {
 	return rows
 }
 
+// RowsWithPermissions is fillRowPermissions for the request's caller, for a
+// custom route that answers a page of the entity's rows.
+func RowsWithPermissions(ctx *gin.Context, entityName string, entities, dtos []any) error {
+	return fillRowPermissions(entityName, callerOf(ctx), entities, dtos)
+}
+
 // RowWithPermissions is fillRowPermissions for one row and its DTO, for the
 // request's caller: as GET /:id, create and archive answer, and as a custom
 // route that answers one of the entity's rows must.

@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"soli/formations/src/auth/access"
+	sqldb "soli/formations/src/db"
 
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	controller "soli/formations/src/entityManagement/routes"
@@ -23,6 +24,10 @@ import (
 
 func readByIDAs(t *testing.T, db *gorm.DB, path, userID string, roles ...string) *httptest.ResponseRecorder {
 	t.Helper()
+	// The rows' permissions ask their rules, which read the framework's database.
+	previousDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previousDB })
 	generic := controller.NewGenericController(db, nil)
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

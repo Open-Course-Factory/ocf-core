@@ -240,7 +240,8 @@ func (oc *OrganizationController) GetOrganizationGroups(ctx *gin.Context) {
 	}
 
 	// Convert to output DTOs
-	groupsOutput := make([]groupDto.GroupOutput, 0, len(*groups))
+	rows := make([]any, len(*groups))
+	outputs := make([]any, len(*groups))
 	for i := range *groups {
 		groupOutput := groupDto.GroupModelToGroupOutput(&(*groups)[i])
 
@@ -249,7 +250,14 @@ func (oc *OrganizationController) GetOrganizationGroups(ctx *gin.Context) {
 			groupOutput.Members = nil
 		}
 
-		groupsOutput = append(groupsOutput, *groupOutput)
+		rows[i], outputs[i] = &(*groups)[i], groupOutput
+	}
+	if errors.HandleError(http.StatusInternalServerError, emRoutes.RowsWithPermissions(ctx, "ClassGroup", rows, outputs), ctx) {
+		return
+	}
+	groupsOutput := make([]groupDto.GroupOutput, len(outputs))
+	for i, output := range outputs {
+		groupsOutput[i] = *output.(*groupDto.GroupOutput)
 	}
 
 	ctx.JSON(http.StatusOK, groupsOutput)

@@ -1,6 +1,7 @@
 package dto
 
 import (
+	access "soli/formations/src/auth/access"
 	"soli/formations/src/groups/models"
 	"time"
 
@@ -66,6 +67,11 @@ type GroupOutput struct {
 	Members     *[]GroupMemberOutput `json:"members,omitempty"`
 	SubGroups   *[]GroupOutput       `json:"sub_groups,omitempty"`   // Child groups (loaded with ?includes=SubGroups)
 	ParentGroup *GroupOutput         `json:"parent_group,omitempty"` // Parent group (loaded with ?includes=ParentGroup)
+
+	// What the caller may do with the class, from its declared rules: filled
+	// by the generic reads and GET /organizations/:id/groups, false in the
+	// nested sub_groups and parent_group.
+	access.WithPermissions
 }
 
 // GroupListOutput - Simplified output for list views

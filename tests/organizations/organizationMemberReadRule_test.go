@@ -233,6 +233,10 @@ func listOrganizationClassesAs(t *testing.T, db *gorm.DB, orgID uuid.UUID, calle
 	original := ems.GlobalEntityRegistrationService
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	t.Cleanup(func() { ems.GlobalEntityRegistrationService = original })
+	// The classes' permissions ask their rules, which read the framework's database.
+	previousDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previousDB })
 	groupRegistration.RegisterGroup(ems.GlobalEntityRegistrationService)
 	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
 
