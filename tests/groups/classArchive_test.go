@@ -695,7 +695,7 @@ func TestClassArchive_NoOpByOutsider_RefusedWithoutTheClass(t *testing.T) {
 
 	env.as("outsider-A")
 	realChange := env.do(http.MethodPost, classGroupsPath+"/"+active.ID.String()+"/archive", nil)
-	require.Equal(t, http.StatusForbidden, realChange.Code, realChange.Body.String())
+	require.Equal(t, http.StatusNotFound, realChange.Code, realChange.Body.String()) // the outsider reads neither class
 	for path, name := range map[string]string{
 		classGroupsPath + "/" + archived.ID.String() + "/archive": "secret-archived",
 		classGroupsPath + "/" + active.ID.String() + "/unarchive": "secret-active",

@@ -78,9 +78,10 @@ func TestBillingAddressAccess_NonOwnerAndAnonymous_CannotWrite(t *testing.T) {
 	theirs := createTestBillingAddress(t, "user-B")
 	path := "/api/v1/billing-addresses/" + theirs.ID.String()
 
+	// Neither reads the address either: answered as for a missing id.
 	for _, caller := range []*gin.Engine{billingAddressRouter(db, "user-A", "member"), billingAddressRouter(db, "")} {
-		assert.Equal(t, http.StatusForbidden, sendBillingAddress(caller, "PATCH", path, `{"line1":"hijacked"}`))
-		assert.Equal(t, http.StatusForbidden, sendBillingAddress(caller, "DELETE", path, ""))
+		assert.Equal(t, http.StatusNotFound, sendBillingAddress(caller, "PATCH", path, `{"line1":"hijacked"}`))
+		assert.Equal(t, http.StatusNotFound, sendBillingAddress(caller, "DELETE", path, ""))
 	}
 	got, kept := reloadBillingAddress(t, db, theirs.ID)
 	require.True(t, kept)

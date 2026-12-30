@@ -57,9 +57,18 @@ func TestArchiveNoOp_RealRegistry_RefusedCallerGetsTheSameRefusal(t *testing.T) 
 			row, changed, err := svc.SetArchived(entity, c.noOpID, c.at, outsider, roles)
 			assert.False(t, changed, "%s %s", entity, c.action)
 			assert.Nil(t, row, "%s %s: a refused no-op returns no row", entity, c.action)
-			assert.Equal(t, refusal, err, "%s %s on a row already in that state", entity, c.action)
+			assert.Equal(t, refusalOf(structured, c.noOpID), err, "%s %s on a row already in that state", entity, c.action)
 		}
 	}
+}
+
+// refusalOf is the refusal a caller gets on row id: a not-found names the row
+// it was asked about, any other refusal is the same for every row.
+func refusalOf(refusal *entityErrors.EntityError, id uuid.UUID) *entityErrors.EntityError {
+	if refusal.Code == entityErrors.ErrEntityNotFound.Code {
+		return entityErrors.NewEntityNotFound(refusal.Details["entityName"].(string), id)
+	}
+	return refusal
 }
 
 // archiveRuleTables are the tables the archive hooks query besides the

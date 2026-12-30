@@ -45,7 +45,7 @@ func TestRuleHooks_RealRegistry_AdmitTheSystemCallerAndRefuseAnEmptyUser(t *test
 	service := ems.GlobalEntityRegistrationService
 	checked := 0
 
-	for entity := range service.GetAllDeclaredAccess() {
+	for entity, declared := range service.GetAllDeclaredAccess() {
 		ops, ok := service.GetEntityOps(entity)
 		require.True(t, ok, entity)
 		for hookType := range writeHookTypes {
@@ -62,12 +62,22 @@ func TestRuleHooks_RealRegistry_AdmitTheSystemCallerAndRefuseAnEmptyUser(t *test
 				err := hook.Execute(anonymous)
 				var refusal *entityErrors.EntityError
 				if assert.ErrorAs(t, err, &refusal, "%s %s: a write with no user passes", entity, hookType) {
-					assert.Equal(t, http.StatusForbidden, refusal.HTTPStatus, "%s %s", entity, hookType)
+					assert.Equal(t, refusalStatusForNoUser(hookType, declared.Read), refusal.HTTPStatus, "%s %s", entity, hookType)
 				}
 			}
 		}
 	}
 	assert.NotZero(t, checked, "no rule hook was found")
+}
+
+// refusalStatusForNoUser: a write on a loaded row the caller may not read
+// answers as for a missing id; a create, which loads none, or a row anyone
+// reads, is a 403.
+func refusalStatusForNoUser(hookType hooks.HookType, read access.Rule) int {
+	if hookType == hooks.BeforeCreate || read == nil || read.AdmitsAnonymous() {
+		return http.StatusForbidden
+	}
+	return http.StatusNotFound
 }
 
 // writeHookTypes maps each write hook to the method whose rule guards it.

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"soli/formations/src/entityManagement/hooks"
+	groupModels "soli/formations/src/groups/models"
 	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/organizations/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -46,6 +47,9 @@ func newOrgRoleCapDB(t *testing.T) *gorm.DB {
 		&models.Organization{},
 		&models.OrganizationMember{},
 		&terminalModels.SessionBlock{},
+		// the member rows' read rule reads the classes, on every refused write
+		&groupModels.ClassGroup{},
+		&groupModels.GroupMember{},
 	)
 	require.NoError(t, err, "failed to auto-migrate Organization / OrganizationMember")
 

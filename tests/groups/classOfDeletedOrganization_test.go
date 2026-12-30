@@ -4,7 +4,7 @@ package groups_tests
 // down, leaving them to platform administrators. The class creator is one of
 // those former staff: their authority over the class came through the
 // organization, so it ends with it. A class with no organization keeps its
-// creator.
+// creator. Their read ends too, so a refused write answers as a missing row.
 
 import (
 	"net/http"
@@ -64,7 +64,7 @@ func TestClassOfDeletedOrganization_CreatorEditsClass_Refused(t *testing.T) {
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	assert.Equal(t, "promo", reloadClass(t, env.db, group.ID).DisplayName)
 }
 
@@ -75,7 +75,7 @@ func TestClassOfDeletedOrganization_CreatorDeletesClass_Refused(t *testing.T) {
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodDelete, classPath(group.ID), nil)
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	var count int64
 	env.db.Model(&groupModels.ClassGroup{}).Where("id = ?", group.ID).Count(&count)
 	assert.EqualValues(t, 1, count, "a refused delete must leave the class in place")
@@ -89,7 +89,7 @@ func TestClassOfDeletedOrganization_CreatorUnarchivesClass_Refused(t *testing.T)
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPost, classPath(group.ID)+"/unarchive", nil)
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	assert.NotNil(t, reloadClass(t, env.db, group.ID).ArchivedAt, "a refused unarchive must leave the class archived")
 }
 
@@ -156,7 +156,7 @@ func TestClassOfDeletedOrganization_NewOrganizationCreated_CreatorStillRefused(t
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	assert.NotContains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
 }
 
@@ -169,7 +169,7 @@ func TestClassOfMissingOrganization_CreatorRefused(t *testing.T) {
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	assert.NotContains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
 }
 

@@ -259,8 +259,9 @@ func TestOrgMemberGenericRoutes_ActorKinds_StatusAndRow(t *testing.T) {
 		status         int
 		rowStays       bool
 	}{
-		{"actor holds no membership: patch", "stranger", platformMember, http.MethodPatch, "student-1", `{"role":"manager"}`, false, http.StatusForbidden, true},
-		{"actor holds no membership: delete", "stranger", platformMember, http.MethodDelete, "student-1", ``, false, http.StatusForbidden, true},
+		// A caller who may not read the row is answered as for a missing id.
+		{"actor holds no membership: patch", "stranger", platformMember, http.MethodPatch, "student-1", `{"role":"manager"}`, false, http.StatusNotFound, true},
+		{"actor holds no membership: delete", "stranger", platformMember, http.MethodDelete, "student-1", ``, false, http.StatusNotFound, true},
 		{"manager patches own metadata", "manager-1", platformMember, http.MethodPatch, "manager-1", `{"metadata":{"a":"b"}}`, false, http.StatusForbidden, true},
 		{"manager demotes self", "manager-1", platformMember, http.MethodPatch, "manager-1", `{"role":"member"}`, false, http.StatusForbidden, true},
 		{"manager removes self", "manager-1", platformMember, http.MethodDelete, "manager-1", ``, false, http.StatusForbidden, true},
@@ -269,7 +270,7 @@ func TestOrgMemberGenericRoutes_ActorKinds_StatusAndRow(t *testing.T) {
 		{"manager removes a teacher", "manager-1", platformMember, http.MethodDelete, "teacher-1", ``, false, http.StatusNoContent, false},
 		{"teacher patches a plain member", "teacher-1", platformMember, http.MethodPatch, "student-1", `{"metadata":{"a":"b"}}`, false, http.StatusForbidden, true},
 		{"teacher removes a plain member", "teacher-1", platformMember, http.MethodDelete, "student-1", ``, false, http.StatusForbidden, true},
-		{"non-manager removes an offboarded member", "teacher-1", platformMember, http.MethodDelete, "student-1", ``, true, http.StatusForbidden, true},
+		{"non-manager removes an offboarded member, a row they may not read", "teacher-1", platformMember, http.MethodDelete, "student-1", ``, true, http.StatusNotFound, true},
 		{"platform administrator demotes a manager", "platform-admin", platformAdministrator, http.MethodPatch, "manager-2", `{"role":"member"}`, false, http.StatusNoContent, true},
 		{"platform administrator promotes a platform administrator member", "platform-admin", platformAdministrator, http.MethodPatch, "admin-1", `{"role":"manager"}`, false, http.StatusNoContent, true},
 		{"platform administrator removes a manager", "platform-admin", platformAdministrator, http.MethodDelete, "manager-2", ``, false, http.StatusNoContent, false},
@@ -307,7 +308,7 @@ func TestOrgMemberGenericPatchRoute_OffboardedRow_Conflict(t *testing.T) {
 		{"manager patches metadata", "manager-1", platformMember, `{"metadata":{"a":"b"}}`, http.StatusConflict},
 		{"owner promotes to manager", "owner-1", platformMember, `{"role":"manager"}`, http.StatusConflict},
 		{"platform administrator promotes to manager", "platform-admin", platformAdministrator, `{"role":"manager"}`, http.StatusConflict},
-		{"non-manager is refused by the manage check first", "teacher-1", platformMember, `{"role":"manager"}`, http.StatusForbidden},
+		{"non-manager, who may not read the offboarded row, is answered as for a missing row", "teacher-1", platformMember, `{"role":"manager"}`, http.StatusNotFound},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db, orgID := seedGenericWritesOrg(t)

@@ -14,6 +14,7 @@ package organizations_tests
 import (
 	"testing"
 
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/organizations/models"
 
@@ -80,7 +81,8 @@ func TestOrgMemberDeleteHook_EmptyActor_Denied(t *testing.T) {
 	}
 
 	err := hooks.GlobalHookRegistry.ExecuteHooks(ctx)
-	require.ErrorContains(t, err, "permission denied on this OrganizationMember",
+	// Refused as a missing row: an unknown actor reads no member row.
+	require.ErrorContains(t, err, entityErrors.ErrEntityNotFound.Error(),
 		"removing an organization member with an unknown actor (empty UserID) must be denied; "+
 			"the manage-permission check must not be skipped for an empty actor")
 }

@@ -38,6 +38,7 @@ import (
 
 	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
+	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	orgEntityRegistration "soli/formations/src/organizations/entityRegistration"
 	"soli/formations/src/organizations/models"
@@ -92,7 +93,8 @@ func TestOrgMemberUpdateAuth_EmptyActor_Denied(t *testing.T) {
 	registerOrgHooks(t, db, nil)
 
 	err := runMemberUpdateAuth(t, db, orgID, targetID, models.OrgRoleMember, "", nil, models.OrgRoleManager)
-	require.ErrorContains(t, err, "permission denied on this OrganizationMember",
+	// Refused as a missing row: an unknown actor reads no member row.
+	require.ErrorContains(t, err, entityErrors.ErrEntityNotFound.Error(),
 		"changing a member's role with an unknown actor (empty UserID) must be denied; the manage check must not be skipped for an empty actor")
 }
 
