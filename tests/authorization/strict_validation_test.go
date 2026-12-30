@@ -10,6 +10,7 @@ import (
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/auth/mocks"
 	"soli/formations/src/initialization"
+	paymentController "soli/formations/src/payment/routes"
 	terminalController "soli/formations/src/terminalTrainer/routes"
 )
 
@@ -123,6 +124,11 @@ func TestPermissionSetup_ProductionRoutesHaveEnforcers_Strict(t *testing.T) {
 			return true
 		})
 	access.RegisterAccessEnforcer(terminalController.GroupScopedSelf,
+		func(ctx *gin.Context, rule access.AccessRule, userID string, roles []string) bool {
+			return true
+		})
+	// The batch seat rule is wired in BulkLicenseRoutes, next to its routes.
+	access.RegisterAccessEnforcer(paymentController.BatchSeatManager,
 		func(ctx *gin.Context, rule access.AccessRule, userID string, roles []string) bool {
 			return true
 		})

@@ -11,6 +11,7 @@ import (
 // BulkLicenseRoutes defines routes for bulk license management
 func BulkLicenseRoutes(router *gin.RouterGroup, db *gorm.DB) {
 	bulkController := NewBulkLicenseController(db)
+	registerBatchSeatEnforcer(db)
 	authMiddleware := auth.NewAuthMiddleware(db)
 
 	// Bulk purchase route (on user-subscriptions group)

@@ -273,23 +273,23 @@ func RegisterPaymentPermissions(enforcer interfaces.EnforcerInterface) {
 		},
 		access.RoutePermission{
 			Path: "/api/v1/subscription-batches/:id", Method: "GET",
-			Role: access.RoleMember, Access: access.AccessRule{Type: access.EntityOwner, Entity: "SubscriptionBatch", Field: "PurchaserUserID"},
-			Description: "Get subscription batch details",
+			Role: access.RoleMember, Access: access.AccessRule{Type: BatchSeatManager},
+			Description: "Get subscription batch details (purchaser, or manager+ of the batch's organization)",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/subscription-batches/:id/licenses", Method: "GET",
-			Role: access.RoleMember, Access: access.AccessRule{Type: access.EntityOwner, Entity: "SubscriptionBatch", Field: "PurchaserUserID"},
-			Description: "List licenses in a batch",
+			Role: access.RoleMember, Access: access.AccessRule{Type: BatchSeatManager},
+			Description: "List licenses in a batch (purchaser, or manager+ of the batch's organization)",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/subscription-batches/:id/assign", Method: "POST",
-			Role: access.RoleMember, Access: access.AccessRule{Type: access.EntityOwner, Entity: "SubscriptionBatch", Field: "PurchaserUserID"},
-			Description: "Assign license from batch to user",
+			Role: access.RoleMember, Access: access.AccessRule{Type: BatchSeatManager},
+			Description: "Assign license from batch to user (purchaser, or manager+ of the batch's organization)",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/subscription-batches/:id/licenses/:license_id/revoke", Method: "DELETE",
-			Role: access.RoleMember, Access: access.AccessRule{Type: access.EntityOwner, Entity: "SubscriptionBatch", Field: "PurchaserUserID"},
-			Description: "Revoke a batch license",
+			Role: access.RoleMember, Access: access.AccessRule{Type: BatchSeatManager},
+			Description: "Revoke a batch license (purchaser, or manager+ of the batch's organization)",
 		},
 		access.RoutePermission{
 			Path: "/api/v1/subscription-batches/:id/quantity", Method: "PATCH",

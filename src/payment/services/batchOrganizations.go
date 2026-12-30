@@ -31,7 +31,8 @@ func batchesOfOrganizations(db *gorm.DB, orgIDs any) *gorm.DB {
 // them out and take them back: its purchaser, or a manager or owner of an
 // organization the batch belongs to. A training organisation's manager thus
 // runs the seats a teacher bought for one of its classes, and a purchaser who
-// leaves does not orphan them.
+// leaves does not orphan them. Layer 2 (BatchSeatManager) and the service
+// both ask it.
 //
 // Changing the quantity and deleting the batch spend the purchaser's money and
 // are his alone (IsBatchPurchaser).
