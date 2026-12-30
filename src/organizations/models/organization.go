@@ -124,11 +124,6 @@ func (Organization) TableName() string {
 	return "organizations"
 }
 
-// GetMemberCount returns the current number of members
-func (o *Organization) GetMemberCount() int {
-	return len(o.Members)
-}
-
 // GetGroupCount returns the current number of groups
 func (o *Organization) GetGroupCount() int {
 	return len(o.Groups)
@@ -179,14 +174,6 @@ func (o *Organization) EffectiveExtraDiskQuotaGB() int {
 		return *o.ExtraDiskQuotaGB
 	}
 	return config.DefaultExtraDiskQuotaGB()
-}
-
-// IsFull checks if the organization has reached its member limit
-func (o *Organization) IsFull() bool {
-	if o.MaxMembers <= 0 {
-		return false // Unlimited
-	}
-	return o.GetMemberCount() >= o.MaxMembers
 }
 
 // HasReachedGroupLimit checks if the organization has reached its group limit

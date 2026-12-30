@@ -118,11 +118,6 @@ func (g *ClassGroup) HasMember(userID string) bool {
 	return false
 }
 
-// IsOwner checks if a user is the owner of this group
-func (g *ClassGroup) IsOwner(userID string) bool {
-	return g.OwnerUserID == userID
-}
-
 // GetMemberRole returns the role of a user in the group (if member)
 func (g *ClassGroup) GetMemberRole(userID string) string {
 	for _, member := range g.Members {

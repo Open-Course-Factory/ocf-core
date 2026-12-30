@@ -29,7 +29,6 @@ type GroupService interface {
 	// (personal organization, group limit) is GroupPlacementValidationHook.
 	GetGroup(groupID uuid.UUID, includeMembers bool) (*models.ClassGroup, error)
 	GetUserGroups(userID string) (*[]models.ClassGroup, error)
-	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)
 	GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error)
 
 	// Member management
@@ -89,11 +88,6 @@ func (gs *groupService) GetGroup(groupID uuid.UUID, includeMembers bool) (*model
 // GetUserGroups returns all groups a user is a member of
 func (gs *groupService) GetUserGroups(userID string) (*[]models.ClassGroup, error) {
 	return gs.repository.GetGroupsByUserID(userID)
-}
-
-// GetGroupsByOwner returns all groups owned by a user
-func (gs *groupService) GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error) {
-	return gs.repository.GetGroupsByOwner(ownerUserID)
 }
 
 // GetGroupsByOrganization returns the groups of an organization that classes

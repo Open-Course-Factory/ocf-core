@@ -30,11 +30,6 @@ type TeacherGroupSummary struct {
 	Name           string     `json:"name"`
 	DisplayName    string     `json:"display_name"`
 	OrganizationID *uuid.UUID `json:"organization_id,omitempty"`
-	// CallerRole is how the caller holds this class: "owner" when they created
-	// it (ClassGroup.OwnerUserID), "manager" when they reach it through a
-	// membership role. It mirrors what the caller may DO — deleting a class is
-	// owner-only — not which group_members row they happen to hold.
-	CallerRole string     `json:"caller_role"`
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 	// IsActive is DERIVED from ArchivedAt. Transitional until ocf-front #330
 	// reads archived_at; see groups/dto.GroupOutput.IsActive.
@@ -187,7 +182,7 @@ func (s *TeacherDashboardService) GetManagedGroupsOverview(callerUserID string) 
 	for _, group := range groups {
 		counts := headcounts[group.ID]
 		summary := buildTeacherGroupSummary(
-			group, callerUserID, counts,
+			group, counts,
 			buildAssignmentItems(assignments[group.ID], progress[group.ID], counts.learners),
 		)
 		if group.ParentGroupID != nil {
@@ -300,21 +295,14 @@ func buildAssignmentItems(assignments []groupAssignmentRow, progress []scenarioP
 // readable.
 func buildTeacherGroupSummary(
 	group groupModels.ClassGroup,
-	callerUserID string,
 	counts groupHeadcounts,
 	assignments []TeacherGroupAssignment,
 ) TeacherGroupSummary {
-	callerRole := string(groupModels.GroupMemberRoleManager)
-	if group.IsOwner(callerUserID) {
-		callerRole = string(groupModels.GroupMemberRoleOwner)
-	}
-
 	return TeacherGroupSummary{
 		GroupID:          group.ID,
 		Name:             group.Name,
 		DisplayName:      group.DisplayName,
 		OrganizationID:   group.OrganizationID,
-		CallerRole:       callerRole,
 		ArchivedAt:       group.ArchivedAt,
 		IsActive:         !group.IsArchived(),
 		ExpiresAt:        group.ExpiresAt,

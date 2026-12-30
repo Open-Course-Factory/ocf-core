@@ -18,7 +18,6 @@ type GroupRepository interface {
 	CreateGroup(group *models.ClassGroup) (*models.ClassGroup, error)
 	GetGroupByID(groupID uuid.UUID, includeMembers bool) (*models.ClassGroup, error)
 	GetGroupsByUserID(userID string) (*[]models.ClassGroup, error)
-	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)
 	GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error)
 
 	// Group member operations
@@ -75,16 +74,6 @@ func (gr *groupRepository) GetGroupsByUserID(userID string) (*[]models.ClassGrou
 		Preload("Members", "is_active = ?", true).
 		Find(&groups).Error
 
-	if err != nil {
-		return nil, err
-	}
-	return &groups, nil
-}
-
-// GetGroupsByOwner returns all groups owned by a user
-func (gr *groupRepository) GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error) {
-	var groups []models.ClassGroup
-	err := gr.db.Where("owner_user_id = ?", ownerUserID).Preload("Members").Find(&groups).Error
 	if err != nil {
 		return nil, err
 	}

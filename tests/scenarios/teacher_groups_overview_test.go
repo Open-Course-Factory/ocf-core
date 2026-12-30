@@ -103,8 +103,6 @@ func TestGetManagedGroupsOverview_OwnedAndManagedGroups_ReturnsOnlyThose(t *test
 	require.Contains(t, byID, managed.ID)
 	assert.NotContains(t, byID, memberOnly.ID, "plain membership is not management")
 
-	assert.Equal(t, "owner", byID[ownedA.ID].CallerRole)
-	assert.Equal(t, "manager", byID[managed.ID].CallerRole)
 
 	assert.Equal(t, 3, byID[ownedA.ID].MemberCount, "student-1, student-2 and the owner row")
 	assert.Equal(t, 2, byID[ownedB.ID].MemberCount, "student-3 and the owner row")
@@ -608,7 +606,6 @@ func TestTeacherGroupsEndpoint_ReturnsCallerGroupsAsJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
 	require.Len(t, response, 1)
 	assert.Equal(t, group.ID.String(), response[0]["group_id"])
-	assert.Equal(t, "owner", response[0]["caller_role"])
 
 	// #480 wire contract: both keys ship, and they differ on a class whose owner
 	// is enrolled. learner_count is always sent, 0 included — its absence would

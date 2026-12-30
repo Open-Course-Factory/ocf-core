@@ -38,7 +38,6 @@ import (
 	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/organizations/models"
 	organizationRoutes "soli/formations/src/organizations/routes"
-	organizationServices "soli/formations/src/organizations/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	testTools "soli/formations/tests/testTools"
 )
@@ -350,15 +349,6 @@ func TestOrgMemberDeletionHook_DeletesThatOrgSessionBlock(t *testing.T) {
 		UserID:     obManager,
 		UserRoles:  memberRoles,
 	}))
-	assertOnlyThatOrgBlockRemoved(t, f)
-}
-
-func TestRemoveMemberFromOrganization_DeletesThatOrgSessionBlock(t *testing.T) {
-	installMockEnforcer(t)
-	f := newOBFixture(t)
-	seedLeaverBlocks(t, f)
-
-	require.NoError(t, organizationServices.NewOrganizationService(f.db).RemoveMemberFromOrganization(f.orgID, obManager, obLearner))
 	assertOnlyThatOrgBlockRemoved(t, f)
 }
 

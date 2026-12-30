@@ -15,7 +15,6 @@ type OrganizationRepository interface {
 	GetOrganizationByID(orgID uuid.UUID, includeRelations bool) (*models.Organization, error)
 	GetOrganizationByName(name string) (*models.Organization, error)
 	GetOrganizationByNameAndOwner(name, ownerUserID string) (*models.Organization, error)
-	GetOrganizationsByOwner(ownerUserID string) (*[]models.Organization, error)
 	GetOrganizationsByUserID(userID string) (*[]models.Organization, error)
 	GetPersonalOrganization(userID string) (*models.Organization, error)
 	UpdateOrganization(orgID uuid.UUID, updates map[string]any) (*models.Organization, error)
@@ -84,16 +83,6 @@ func (r *organizationRepository) GetOrganizationByNameAndOwner(name, ownerUserID
 		return nil, result.Error
 	}
 	return &org, nil
-}
-
-// GetOrganizationsByOwner retrieves all organizations owned by a user
-func (r *organizationRepository) GetOrganizationsByOwner(ownerUserID string) (*[]models.Organization, error) {
-	orgs := make([]models.Organization, 0, 10)
-	result := r.db.Where("owner_user_id = ?", ownerUserID).Find(&orgs)
-	if result.Error != nil {
-		return nil, result.Error
-	}
-	return &orgs, nil
 }
 
 // GetOrganizationsByUserID retrieves all organizations a user is a member of
