@@ -1,16 +1,17 @@
 package entityRegistration
 
 import (
-	"net/http"
 	"time"
 
-	authModels "soli/formations/src/auth/models"
+	access "soli/formations/src/auth/access"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/organizations/dto"
 	"soli/formations/src/organizations/models"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
@@ -35,7 +36,9 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 						ScheduledErasureAt: member.ScheduledErasureAt,
 					}
 
-					// Include organization if loaded
+					// Include organization if loaded. Its member_count stays
+					// empty: the computed fields run on the page's own outputs,
+					// not on nested ones, and no client reads it here.
 					if member.Organization.ID != uuid.Nil {
 						orgReg := OrganizationRegistrationLegacy{}
 						orgOutput, err := orgReg.EntityModelToEntityOutput(member.Organization)
@@ -55,6 +58,7 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 					return &models.OrganizationMember{
 						OrganizationID: input.OrganizationID,
 						UserID:         input.UserID,
+						UserEmail:      input.UserEmail,
 						Role:           role,
 						Metadata:       input.Metadata,
 						JoinedAt:       time.Now(),
@@ -72,22 +76,18 @@ func RegisterOrganizationMember(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
+			Filters: map[string]entityManagementInterfaces.Filter{
+				models.IncludeInactiveMembersParam: {
+					Doc: "true also lists the plainly deactivated rows the caller reads (an organization's managers read them); offboarded rows are always listed",
+					Scope: func(q *gorm.DB, value string, _ *gin.Context) *gorm.DB {
+						return models.MemberRowsListed(value == "true")(q)
+					},
+					Default: "false",
 				},
 			},
-			MembershipConfig: &entityManagementInterfaces.MembershipConfig{
-				MemberTable:      "organization_members",
-				EntityIDColumn:   "organization_id",
-				UserIDColumn:     "user_id",
-				RoleColumn:       "role",
-				IsActiveColumn:   "is_active",
-				OrgAccessEnabled: false,
-				ManagerRoles:     []string{"owner", "manager"},
-				// A learner reads no list of the organization's learners.
-				MemberRowsReadable: models.MemberRowsReadableBy,
+			Access: &access.EntityAccess{
+				Read:  models.OrganizationMemberReaders,
+				Write: models.OrganizationMemberWriters,
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "organization-members",

@@ -11,6 +11,12 @@ import (
 	"gorm.io/gorm"
 )
 
+// ParentClassNotFound is the answer for a parent class that does not exist,
+// and for one the caller may not manage (the nesting hook), alike.
+func ParentClassNotFound() error {
+	return entityErrors.NewValidationError("parent_group_id", "this class does not exist")
+}
+
 // ValidateParentClass holds the nesting rules of #701: a group's parent is a
 // class of the same organization, there are two levels only — a class holds
 // groups, a group holds none — and a group's learners are learners of its
@@ -24,7 +30,7 @@ func ValidateParentClass(db *gorm.DB, groupID uuid.UUID, orgID *uuid.UUID, paren
 	var parent models.ClassGroup
 	if err := db.Select("id", "organization_id", "parent_group_id").Where("id = ?", parentID).First(&parent).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return entityErrors.NewValidationError("parent_group_id", "this class does not exist")
+			return ParentClassNotFound()
 		}
 		return fmt.Errorf("failed to load class %s: %w", parentID, err)
 	}
@@ -63,6 +69,13 @@ func ValidateParentClass(db *gorm.DB, groupID uuid.UUID, orgID *uuid.UUID, paren
 // learners are chosen among them (#701).
 func ClassMembers(db *gorm.DB, classID uuid.UUID) *gorm.DB {
 	return db.Model(&models.GroupMember{}).Select("user_id").Where("group_id = ? AND is_active = ?", classID, true)
+}
+
+// IsClassMember reports whether userID is an active member of the class.
+func IsClassMember(db *gorm.DB, classID uuid.UUID, userID string) (bool, error) {
+	var n int64
+	err := ClassMembers(db, classID).Where("user_id = ?", userID).Count(&n).Error
+	return n > 0, err
 }
 
 // HasGroups reports whether a class is divided into groups.

@@ -18,11 +18,14 @@ package authorization_tests
 // earlier cell has written to (reusedWorld).
 //
 // Not reachable over HTTP, so not in the matrix: a write with an empty user id
-// (orgMemberEmptyActor_test.go, the "SkipsUnauthenticatedWrites" cases of
-// groupPlacementValidation_test.go and organizationCreationEntitlement_test.go),
+// (orgMemberEmptyActor_test.go, the "SkipsUnauthenticatedWrites" case of
+// groupPlacementValidation_test.go, the "RefusesAWriteWithNoCaller" case of
+// organizationCreationEntitlement_test.go),
 // since every generic write needs a login; the anonymous actor covers the
 // HTTP side. Left to their own tests: data rules that refuse every caller
-// alike (nesting depth, a full organization, an unknown role), service calls
+// alike (nesting depth, a full organization, an organization member's unknown
+// role; a class member's unknown role or missing class is pinned, to show what
+// an outsider is told), service calls
 // with no generic route (UpdateMemberRole, CanUserManageGroup), the custom
 // organization routes (offboard, reinstate, erase, import, convert to team),
 // and the metadata-only and platform-administrator-member variants of the
@@ -53,6 +56,7 @@ import (
 	groupServices "soli/formations/src/groups/services"
 	orgModels "soli/formations/src/organizations/models"
 	orgServices "soli/formations/src/organizations/services"
+	paymentModels "soli/formations/src/payment/models"
 	paymentServices "soli/formations/src/payment/services"
 	"soli/formations/src/utils"
 )
@@ -96,12 +100,19 @@ var rightsActors = []struct{ label, id string }{
 // note never outlives the bug.
 var knownWrongCells = []knownWrongCell{
 	// #719: look wrong, to triage.
-	{"remove class-creator's owner row from classA", http.StatusInternalServerError, loggedInActors(), "#719 a data rule answers 500 before authorization"},
-	{"create a class with no organization", http.StatusInternalServerError, loggedInActors(), "#719 a bare 500, not a 400"},
-	{"move classA to otherOrg", http.StatusConflict, []string{"org-teacher", "org-learner", "class-learner", "removed-class-manager", "parent-class-manager", "offboarded-org-manager", "csv-imported-learner", "outsider"}, "#719 a data rule answers before authorization"},
+	{"remove class-creator's owner row from classA", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager", "class-creator", "class-co-manager"}, "#719 a bare 500, not a 409"},
+	{"create a class with no organization", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 400"},
+	{"create a class in an organization that does not exist", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 404"},
+	{"create a class in École, at its group limit", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager", "org-teacher", "class-creator"}, "#719 a bare 500, not a 409"},
+	{"add a member to an organization that does not exist", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 404"},
+	{"add a member to no organization", http.StatusInternalServerError, []string{"platform-admin"}, "#719 a bare 500, not a 400"},
+	{"remove org-owner from École", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager"}, "#719 a bare 500, not a 409"},
+	{"add the offboarded manager back to École", http.StatusInternalServerError, []string{"platform-admin", "org-owner", "org-manager"}, "#719 a bare 500, not a 409"},
+	{"remove myself from École", http.StatusInternalServerError, []string{"org-owner"}, "#719 a bare 500, not a 409"},
 	{"create a personal organization", http.StatusCreated, []string{"platform-admin"}, "#719 the organization created is a team"},
 	{"enrol an École member in classA as owner", http.StatusForbidden, []string{"org-owner", "org-manager"}, "#719 refused here, yet the PATCH to owner passes"},
 	{"list class memberships", http.StatusOK, []string{"class-creator", "class-co-manager", "class-learner"}, "#719 lists the removed manager's inactive row"},
+	{"list class memberships, once classA is deleted", http.StatusOK, []string{"class-creator", "class-co-manager", "class-learner"}, "#719 lists the removed manager's inactive row"},
 	{"rename classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"archive classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
 	{"preview archiving classSub", http.StatusForbidden, []string{"parent-class-manager"}, "#719 reads classSub, refused every write"},
@@ -112,16 +123,6 @@ type knownWrongCell struct {
 	status int
 	actors []string
 	note   string
-}
-
-func loggedInActors() []string {
-	var labels []string
-	for _, a := range rightsActors {
-		if a.id != rxAnonymous {
-			labels = append(labels, a.label)
-		}
-	}
-	return labels
 }
 
 // ecoleLearners are the plain members of École among the actors.
@@ -148,6 +149,7 @@ type rightsWorld struct {
 	managerOrgM, ownerOrgM, offboardedOrgM uuid.UUID
 	peerManagerOrgM, otherTeacherOrgM      uuid.UUID
 	classGone, classLoose, personalOrg     uuid.UUID // set by the operations that need them
+	ownTeam                                uuid.UUID // set by the operations that need it
 	actor                                  string    // the caller of the cell
 	labels                                 map[uuid.UUID]string
 }
@@ -183,7 +185,7 @@ func (w *rightsWorld) seedMembers(t *testing.T) {
 	w.otherTeacherOrgM = matrixEnrolInOrg(t, w.db, w.ecole, rxOtherTeacher, orgModels.OrganizationMemberRole(access.RoleTeacher))
 	w.managerOrgM = orgMembershipID(t, w.db, w.ecole, mxOrgManager)
 	w.ownerOrgM = orgMembershipID(t, w.db, w.ecole, mxOrgOwner)
-	w.ownerGrpM = groupMembershipID(t, w.db, w.classA, mxTeacherA)
+	w.ownerGrpM = groupMembershipIDOf(w, w.classA, mxTeacherA)
 }
 
 // seedDepartedAndImportedMembers goes through the production paths whose
@@ -211,7 +213,7 @@ func (w *rightsWorld) seedNestedClass(t *testing.T) {
 	require.NoError(t, groupSvc.EnrolMember(w.classParent, rxSubLearner, groupModels.GroupMemberRoleMember, rxParentOwner))
 	w.classSub = rightsClass(t, w.db, "class-sub", rxParentOwner, w.ecole, &w.classParent)
 	require.NoError(t, groupSvc.EnrolMember(w.classSub, rxSubLearner, groupModels.GroupMemberRoleMember, rxParentOwner))
-	w.subLearnerGrpM = groupMembershipID(t, w.db, w.classSub, rxSubLearner)
+	w.subLearnerGrpM = groupMembershipIDOf(w, w.classSub, rxSubLearner)
 }
 
 func rightsClass(t *testing.T, db *gorm.DB, name, owner string, org uuid.UUID, parent *uuid.UUID) uuid.UUID {
@@ -226,13 +228,6 @@ func orgMembershipID(t *testing.T, db *gorm.DB, org uuid.UUID, user string) uuid
 	t.Helper()
 	var m orgModels.OrganizationMember
 	require.NoError(t, db.Where("organization_id = ? AND user_id = ?", org, user).First(&m).Error)
-	return m.ID
-}
-
-func groupMembershipID(t *testing.T, db *gorm.DB, group uuid.UUID, user string) uuid.UUID {
-	t.Helper()
-	var m groupModels.GroupMember
-	require.NoError(t, db.Where("group_id = ? AND user_id = ?", group, user).First(&m).Error)
 	return m.ID
 }
 
@@ -482,6 +477,25 @@ func classOps() []rightsOp {
 			prepare: createPersonalOrg,
 			request: call(http.MethodPost, e, nil, "", create("new-class", func(w *rightsWorld) uuid.UUID { return w.personalOrg }, nil)),
 			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in my own team organization, on my personal plan",
+			prepare: ownTeamOnPersonalClassPlan,
+			request: call(http.MethodPost, e, nil, "", create("new-class", func(w *rightsWorld) uuid.UUID { return w.ownTeam }, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in École, whose plan does not include classes",
+			prepare: ecolePlanWithoutClasses,
+			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in École, with no plan at all",
+			prepare: noPlanInEcole,
+			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in an organization that does not exist",
+			request: call(http.MethodPost, e, nil, "", create("new-class", func(*rightsWorld) uuid.UUID { return unknownOrganization }, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
+		{entity: e, route: "POST /class-groups", name: "create a class in École, at its group limit",
+			prepare: ecoleAtItsGroupLimit,
+			request: call(http.MethodPost, e, nil, "", create("new-class", rwEcole, nil)),
+			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
 		{entity: e, route: "POST /class-groups", name: "create a class with no organization",
 			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-class", "display_name": "new-class", "max_members": 10})),
 			state:   func(w *rightsWorld) string { return w.createdClass("new-class") }},
@@ -491,6 +505,19 @@ func classOps() []rightsOp {
 		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA",
 			request: call(http.MethodPatch, e, rwClassA, "", rename),
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, whose creator's roster row is deactivated",
+			prepare: deactivateCreatorRow,
+			request: call(http.MethodPatch, e, rwClassA, "", rename),
+			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, once class-co-manager is offboarded from École",
+			prepare: offboardCoManager,
+			request: call(http.MethodPatch, e, rwClassA, "", rename),
+			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "PATCH /class-groups/:id", name: "rename classA, restating its organization",
+			request: call(http.MethodPatch, e, rwClassA, "", func(w *rightsWorld) any {
+				return map[string]any{"display_name": "Renamed", "organization_id": w.ecole}
+			}),
+			state: func(w *rightsWorld) string { return w.classState(w.classA) }},
 		{entity: e, route: "PATCH /class-groups/:id", name: "move classA to otherOrg",
 			request: call(http.MethodPatch, e, rwClassA, "", func(w *rightsWorld) any { return map[string]any{"organization_id": w.otherOrg} }),
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
@@ -509,6 +536,10 @@ func classOps() []rightsOp {
 			request: call(http.MethodPatch, e, rwClassLoose, "", rename),
 			state:   func(w *rightsWorld) string { return w.classState(w.classLoose) }},
 		{entity: e, route: "DELETE /class-groups/:id", name: "delete classA",
+			request: call(http.MethodDelete, e, rwClassA, "", nil),
+			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
+		{entity: e, route: "DELETE /class-groups/:id", name: "delete classA, once class-learner is promoted to owner on its roster",
+			prepare: promoteClassLearnerToOwner,
 			request: call(http.MethodDelete, e, rwClassA, "", nil),
 			state:   func(w *rightsWorld) string { return w.classState(w.classA) }},
 		{entity: e, route: "DELETE /class-groups/:id", name: "delete classGone, of a deleted organization",
@@ -544,7 +575,7 @@ func groupMemberOps() []rightsOp {
 	const e = "GroupMember"
 	enrol := func(role string) func(w *rightsWorld) any {
 		return func(w *rightsWorld) any {
-			return map[string]any{"group_id": w.classA, "user_id": rxEnrolee, "role": role}
+			return map[string]any{"group_id": w.classA, "user_email": accountEmail(rxEnrolee), "role": role}
 		}
 	}
 	role := func(r string) func(*rightsWorld) any { return fixed(map[string]any{"role": r}) }
@@ -554,13 +585,52 @@ func groupMemberOps() []rightsOp {
 	return []rightsOp{
 		{entity: e, route: "GET /group-members", name: "list class memberships",
 			request: call(http.MethodGet, e, nil, "", nil)},
+		{entity: e, route: "GET /group-members", name: "list class memberships, once classA is deleted",
+			prepare: deleteClassAAsAdministrator,
+			request: call(http.MethodGet, e, nil, "", nil)},
 		{entity: e, route: "GET /group-members/:id", name: "read class-learner's classA membership",
 			request: call(http.MethodGet, e, rwLearnerGrpM, "", nil)},
 		{entity: e, route: "GET /group-members/:id", name: "read the classSub learner's membership",
 			request: call(http.MethodGet, e, rwSubGrpM, "", nil)},
+		{entity: e, route: "POST /group-members", name: "enrol an École member in classA by id",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_id": rxEnrolee, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
 		{entity: e, route: "POST /group-members", name: "enrol an École member in classA",
 			request: call(http.MethodPost, e, nil, "", enrol("member")),
 			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
+		{entity: e, route: "POST /group-members", name: "enrol a stranger to École in classA by id",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_id": mxOtherOwner, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "enrol a stranger to École in classA by email",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_email": accountEmail(mxOtherOwner), "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "enrol an unknown email in classA",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_email": "nobody@elsewhere.test", "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, "nobody") }},
+		{entity: e, route: "POST /group-members", name: "put a classParent learner from outside École in classSub by id",
+			prepare: strangerLearnsInClassParent,
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classSub, "user_id": mxOtherOwner, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classSub, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "put a stranger to École in classSub by id as manager",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classSub, "user_id": mxOtherOwner, "role": "manager"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classSub, mxOtherOwner) }},
+		{entity: e, route: "POST /group-members", name: "enrol the offboarded manager in classA by id",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "user_id": rxOffboarded, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, rxOffboarded) }},
 		{entity: e, route: "POST /group-members", name: "enrol an École member in classA as owner",
 			request: call(http.MethodPost, e, nil, "", enrol("owner")),
 			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
@@ -572,10 +642,28 @@ func groupMemberOps() []rightsOp {
 			state: func(w *rightsWorld) string { return w.membershipOf(w.classGone, rxEnrolee) }},
 		{entity: e, route: "POST /group-members", name: "enrol class-learner in classA again",
 			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
-				return map[string]any{"group_id": w.classA, "user_id": mxLearner, "role": "member"}
+				return map[string]any{"group_id": w.classA, "user_email": accountEmail(mxLearner), "role": "member"}
 			}),
 			state: func(w *rightsWorld) string { return w.groupMemberState(w.learnerClassMembership) }},
+		{entity: e, route: "POST /group-members", name: "enrol an École member in classA with an unknown role",
+			request: call(http.MethodPost, e, nil, "", enrol("boss")),
+			state:   func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
+		{entity: e, route: "POST /group-members", name: "enrol nobody in classA",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"group_id": w.classA, "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, "") }},
+		{entity: e, route: "POST /group-members", name: "enrol an École member in no class",
+			request: call(http.MethodPost, e, nil, "", func(*rightsWorld) any {
+				return map[string]any{"user_email": accountEmail(rxEnrolee), "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.membershipOf(uuid.Nil, rxEnrolee) }},
 		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA manager",
+			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("manager")), state: state(rwLearnerGrpM)},
+		{entity: e, route: "PATCH /group-members/:id", name: "give class-learner an unknown role in classA",
+			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("boss")), state: state(rwLearnerGrpM)},
+		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA manager, once classA is deleted",
+			prepare: deleteClassAAsAdministrator,
 			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("manager")), state: state(rwLearnerGrpM)},
 		{entity: e, route: "PATCH /group-members/:id", name: "make class-learner a classA owner",
 			request: call(http.MethodPatch, e, rwLearnerGrpM, "", role("owner")), state: state(rwLearnerGrpM)},
@@ -588,6 +676,15 @@ func groupMemberOps() []rightsOp {
 			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, w.actor) }},
 		{entity: e, route: "DELETE /group-members/:id", name: "remove class-learner from classA",
 			request: call(http.MethodDelete, e, rwLearnerGrpM, "", nil), state: state(rwLearnerGrpM)},
+		{entity: e, route: "DELETE /group-members/:id", name: "remove class-learner from classA, once classA is deleted",
+			prepare: deleteClassAAsAdministrator,
+			request: call(http.MethodDelete, e, rwLearnerGrpM, "", nil), state: state(rwLearnerGrpM)},
+		{entity: e, route: "DELETE /group-members/:id", name: "remove a classmate of class-learner from classA",
+			prepare: enrolClassmateInClassA,
+			request: func(w *rightsWorld, _ string) matrixRequest {
+				return matrixRequest{http.MethodDelete, rowPath(e, groupMembershipIDOf(w, w.classA, rxEnrolee)), nil}
+			},
+			state: func(w *rightsWorld) string { return w.membershipOf(w.classA, rxEnrolee) }},
 		{entity: e, route: "DELETE /group-members/:id", name: "remove class-creator's owner row from classA",
 			request: call(http.MethodDelete, e, rwOwnerGrpM, "", nil), state: state(rwOwnerGrpM)},
 		{entity: e, route: "DELETE /group-members/:id", name: "remove the classSub learner from classSub",
@@ -608,6 +705,10 @@ func organizationOps() []rightsOp {
 		{entity: e, route: "POST /organizations", name: "create a team organization",
 			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-org", "display_name": "New org", "organization_type": "team"})),
 			state:   func(w *rightsWorld) string { return w.createdOrg("new-org") }},
+		{entity: e, route: "POST /organizations", name: "create a team organization, on my own plan that includes classes",
+			prepare: ownPlanIncludesClasses,
+			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-org", "display_name": "New org"})),
+			state:   func(w *rightsWorld) string { return w.createdOrg("new-org") }},
 		{entity: e, route: "POST /organizations", name: "create a personal organization",
 			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"name": "new-org", "display_name": "New org", "organization_type": "personal"})),
 			state:   func(w *rightsWorld) string { return w.createdOrg("new-org") }},
@@ -621,6 +722,22 @@ func organizationOps() []rightsOp {
 			request: call(http.MethodPatch, e, rwEcole, "", fixed(map[string]any{"require_server_runs": true})), state: ecoleState},
 		{entity: e, route: "DELETE /organizations/:id", name: "delete École",
 			request: call(http.MethodDelete, e, rwEcole, "", nil), state: ecoleState},
+		{entity: e, route: "DELETE /organizations/:id", name: "delete my personal organization",
+			prepare: createPersonalOrg,
+			request: call(http.MethodDelete, e, func(w *rightsWorld) uuid.UUID { return w.personalOrg }, "", nil),
+			state:   func(w *rightsWorld) string { return w.orgState(w.personalOrg) }},
+		{entity: e, route: "GET /organizations/:id", name: "read École, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodGet, e, rwEcole, "", nil)},
+		{entity: e, route: "PATCH /organizations/:id", name: "rename École, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodPatch, e, rwEcole, "", fixed(map[string]any{"display_name": "Renamed"})), state: ecoleState},
+		{entity: e, route: "PATCH /organizations/:id", name: "set École's retention_days, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodPatch, e, rwEcole, "", fixed(map[string]any{"retention_days": 30})), state: ecoleState},
+		{entity: e, route: "DELETE /organizations/:id", name: "delete École, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodDelete, e, rwEcole, "", nil), state: ecoleState},
 	}
 }
 
@@ -628,7 +745,7 @@ func organizationMemberOps() []rightsOp {
 	const e = "OrganizationMember"
 	add := func(role string) func(w *rightsWorld) any {
 		return func(w *rightsWorld) any {
-			return map[string]any{"organization_id": w.ecole, "user_id": "rx-fresh-member", "role": role}
+			return map[string]any{"organization_id": w.ecole, "user_email": accountEmail("rx-fresh-member"), "role": role}
 		}
 	}
 	role := func(r string) func(*rightsWorld) any { return fixed(map[string]any{"role": r}) }
@@ -641,16 +758,49 @@ func organizationMemberOps() []rightsOp {
 		{entity: e, route: "GET /organization-members/:id", name: "read class-learner's École membership",
 			request: call(http.MethodGet, e, rwLearnerOrgM, "", nil)},
 		{entity: e, route: "POST /organization-members", name: "add a member to École",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"organization_id": w.ecole, "user_id": "rx-fresh-member", "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
+		{entity: e, route: "POST /organization-members", name: "add a member to École by email",
 			request: call(http.MethodPost, e, nil, "", add("member")),
 			state:   func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
+		{entity: e, route: "POST /organization-members", name: "add an unknown email to École",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"organization_id": w.ecole, "user_email": "nobody@elsewhere.test", "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "nobody") }},
 		{entity: e, route: "POST /organization-members", name: "add an owner to École",
 			request: call(http.MethodPost, e, nil, "", add("owner")),
 			state:   func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
 		{entity: e, route: "POST /organization-members", name: "add the offboarded manager back to École",
 			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
-				return map[string]any{"organization_id": w.ecole, "user_id": rxOffboarded, "role": "member"}
+				return map[string]any{"organization_id": w.ecole, "user_email": accountEmail(rxOffboarded), "role": "member"}
 			}),
 			state: func(w *rightsWorld) string { return w.orgMemberState(w.offboardedOrgM) }},
+		{entity: e, route: "POST /organization-members", name: "add class-learner to École again",
+			request: call(http.MethodPost, e, nil, "", func(w *rightsWorld) any {
+				return map[string]any{"organization_id": w.ecole, "user_email": accountEmail(mxLearner), "role": "member"}
+			}),
+			state: state(rwLearnerOrgM)},
+		{entity: e, route: "POST /organization-members", name: "add a member to an organization that does not exist",
+			request: call(http.MethodPost, e, nil, "", func(*rightsWorld) any {
+				return map[string]any{"organization_id": unknownOrganization, "user_email": accountEmail("rx-fresh-member"), "role": "member"}
+			}),
+			state: func(w *rightsWorld) string { return w.orgMembershipOf(unknownOrganization, "rx-fresh-member") }},
+		{entity: e, route: "POST /organization-members", name: "add a member to no organization",
+			request: call(http.MethodPost, e, nil, "", fixed(map[string]any{"user_email": accountEmail("rx-fresh-member"), "role": "member"})),
+			state:   func(w *rightsWorld) string { return w.orgMembershipOf(uuid.Nil, "rx-fresh-member") }},
+		{entity: e, route: "POST /organization-members", name: "add a member to École by email, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodPost, e, nil, "", add("member")),
+			state:   func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, "rx-fresh-member") }},
+		{entity: e, route: "GET /organization-members", name: "list organization memberships, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodGet, e, nil, "", nil)},
+		{entity: e, route: "GET /organization-members", name: "list organization memberships with include_inactive=true, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodGet, e, nil, "?include_inactive=true", nil)},
 		{entity: e, route: "PATCH /organization-members/:id", name: "make class-learner an École teacher",
 			request: call(http.MethodPatch, e, rwLearnerOrgM, "", role("teacher")), state: state(rwLearnerOrgM)},
 		{entity: e, route: "PATCH /organization-members/:id", name: "make class-learner an École owner",
@@ -674,6 +824,11 @@ func organizationMemberOps() []rightsOp {
 			state: func(w *rightsWorld) string { return w.orgMembershipOf(w.ecole, w.actor) }},
 		{entity: e, route: "DELETE /organization-members/:id", name: "remove class-learner from École",
 			request: call(http.MethodDelete, e, rwLearnerOrgM, "", nil), state: state(rwLearnerOrgM)},
+		{entity: e, route: "DELETE /organization-members/:id", name: "remove class-learner from École, once org-owner's membership row is deactivated",
+			prepare: deactivateOrgOwnerRow,
+			request: call(http.MethodDelete, e, rwLearnerOrgM, "", nil), state: state(rwLearnerOrgM)},
+		{entity: e, route: "DELETE /organization-members/:id", name: "remove org-owner from École",
+			request: call(http.MethodDelete, e, rwOwnerOrgM, "", nil), state: state(rwOwnerOrgM)},
 		{entity: e, route: "DELETE /organization-members/:id", name: "remove org-manager from École",
 			request: call(http.MethodDelete, e, rwManagerOrgM, "", nil), state: state(rwManagerOrgM)},
 		{entity: e, route: "DELETE /organization-members/:id", name: "remove another École manager",
@@ -697,11 +852,7 @@ func groupsOrgsRightsOps() []rightsOp {
 // The self-targeted writes aim at the caller's own row; a caller without one
 // aims at the nil id.
 func ownGroupMembership(w *rightsWorld, actor string) uuid.UUID {
-	var m groupModels.GroupMember
-	if w.db.First(&m, "group_id = ? AND user_id = ?", w.classA, actor).Error != nil {
-		return uuid.Nil
-	}
-	return m.ID
+	return groupMembershipIDOf(w, w.classA, actor)
 }
 
 func ownOrgMembership(w *rightsWorld, actor string) uuid.UUID {
@@ -729,6 +880,112 @@ func archiveClassAAsAdministrator(t *testing.T, s *matrixStack, w *rightsWorld, 
 	t.Helper()
 	code, body := s.do(t, mxAdmin, matrixRequest{http.MethodPost, at("ClassGroup", w.classA, "/archive"), nil})
 	require.Equal(t, http.StatusOK, code, body)
+}
+
+// deleteClassAAsAdministrator deletes classA over the API. The class is
+// soft-deleted, and its roster rows stay.
+func deleteClassAAsAdministrator(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	code, body := s.do(t, mxAdmin, matrixRequest{http.MethodDelete, at("ClassGroup", w.classA, ""), nil})
+	require.Equal(t, http.StatusNoContent, code, body)
+}
+
+// enrolClassmateInClassA puts a second learner in classA, beside class-learner.
+func enrolClassmateInClassA(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, groupServices.NewGroupService(s.db).EnrolMember(w.classA, rxEnrolee, groupModels.GroupMemberRoleMember, mxTeacherA))
+}
+
+// groupMembershipIDOf is user's row on group's roster, or the nil id.
+func groupMembershipIDOf(w *rightsWorld, group uuid.UUID, user string) uuid.UUID {
+	var m groupModels.GroupMember
+	if w.db.First(&m, "group_id = ? AND user_id = ?", group, user).Error != nil {
+		return uuid.Nil
+	}
+	return m.ID
+}
+
+// strangerLearnsInClassParent enrols otherOrg's owner, who is not in École, in
+// classParent, as a class manager adding a learner by email does.
+func strangerLearnsInClassParent(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, groupServices.NewGroupService(s.db).EnrolMember(w.classParent, mxOtherOwner, groupModels.GroupMemberRoleMember, rxParentOwner))
+}
+
+// ownTeamOnPersonalClassPlan is the solo trainer: the actor owns a team
+// organization, which holds no plan, and their own plan includes classes.
+func ownTeamOnPersonalClassPlan(t *testing.T, s *matrixStack, w *rightsWorld, actor string) {
+	t.Helper()
+	if actor == rxAnonymous {
+		actor = mxOutsider
+	}
+	w.ownTeam = matrixOrg(t, s.db, "own-team", actor)
+	matrixEnrolInOrg(t, s.db, w.ownTeam, actor, orgModels.OrgRoleOwner)
+	w.labels[w.ownTeam] = "own-team"
+	ownPlanIncludesClasses(t, s, w, actor)
+}
+
+// ownPlanIncludesClasses puts classes in the plan the actor holds themselves:
+// the trainer's tier, which an organization of their own needs (#721).
+func ownPlanIncludesClasses(t *testing.T, s *matrixStack, _ *rightsWorld, actor string) {
+	t.Helper()
+	plans := s.db.Model(&paymentModels.UserSubscription{}).Select("subscription_plan_id").Where("user_id = ?", actor)
+	require.NoError(t, s.db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)", plans).Update("group_management_enabled", true).Error)
+}
+
+// deactivateOrgOwnerRow stands org-owner's membership row on École down,
+// grants untouched: the owner keeps the organization's owner_user_id only.
+func deactivateOrgOwnerRow(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, s.db.Model(&orgModels.OrganizationMember{}).Where("id = ?", w.ownerOrgM).Update("is_active", false).Error)
+}
+
+// offboardCoManager offboards class-co-manager from École, as its owner does:
+// they keep their seats in its classes (decided 2026-12-29).
+func offboardCoManager(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	offboarding := orgServices.NewMemberOffboardingService(s.db, nil, paymentServices.NewBulkLicenseService(s.db), nil, nil)
+	require.NoError(t, offboarding.Offboard(w.ecole, []string{mxCoTrainer}, mxOrgOwner))
+}
+
+var unknownOrganization = uuid.MustParse("00000000-0000-4000-8000-000000000719")
+
+// ecoleAtItsGroupLimit sets École's group limit to the classes it holds.
+func ecoleAtItsGroupLimit(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	var classes int64
+	require.NoError(t, s.db.Model(&groupModels.ClassGroup{}).Where("organization_id = ?", w.ecole).Count(&classes).Error)
+	require.NoError(t, s.db.Model(&orgModels.Organization{}).Where("id = ?", w.ecole).Update("max_groups", classes).Error)
+}
+
+// ecolePlanWithoutClasses takes classes out of the plan École holds.
+func ecolePlanWithoutClasses(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	plans := s.db.Model(&paymentModels.OrganizationSubscription{}).Select("subscription_plan_id").Where("organization_id = ?", w.ecole)
+	require.NoError(t, s.db.Model(&paymentModels.SubscriptionPlan{}).Where("id IN (?)", plans).Update("group_management_enabled", false).Error)
+}
+
+// noPlanInEcole ends École's subscription and the actor's own, so the actor
+// holds no plan there.
+func noPlanInEcole(t *testing.T, s *matrixStack, w *rightsWorld, actor string) {
+	t.Helper()
+	require.NoError(t, s.db.Where("organization_id = ?", w.ecole).Delete(&paymentModels.OrganizationSubscription{}).Error)
+	require.NoError(t, s.db.Where("user_id = ?", actor).Delete(&paymentModels.UserSubscription{}).Error)
+}
+
+// deactivateCreatorRow stands class-creator's owner row on classA down: the
+// creator manages the class through its creator field.
+func deactivateCreatorRow(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, s.db.Model(&groupModels.GroupMember{}).Where("id = ?", w.ownerGrpM).Update("is_active", false).Error)
+}
+
+// promoteClassLearnerToOwner makes class-learner a second owner of classA's
+// roster, as an organization manager may: an active owner row is an owner.
+func promoteClassLearnerToOwner(t *testing.T, s *matrixStack, w *rightsWorld, _ string) {
+	t.Helper()
+	require.NoError(t, s.db.Model(&groupModels.GroupMember{}).Where("id = ?", groupMembershipIDOf(w, w.classA, mxLearner)).
+		Update("role", groupModels.GroupMemberRoleOwner).Error)
 }
 
 // classWithNoOrganization seeds classLoose, made by class-creator outside any
@@ -806,7 +1063,8 @@ func (s *matrixStack) rightsCells(t *testing.T, op rightsOp, worlds *reusedWorld
 			op.prepare(t, s, w, actor.id)
 		}
 		req := op.request(w, actor.id)
-		require.Equal(t, op.route, req.method+" "+uuidPattern.ReplaceAllString(strings.TrimPrefix(req.path, "/api/v1"), ":id"), "%s calls another route than it says", op.name)
+		path, _, _ := strings.Cut(strings.TrimPrefix(req.path, "/api/v1"), "?")
+		require.Equal(t, op.route, req.method+" "+uuidPattern.ReplaceAllString(path, ":id"), "%s calls another route than it says", op.name)
 		code, body := s.do(t, actor.id, req)
 		if code >= http.StatusInternalServerError {
 			t.Logf("%s by %s answered %d: %s", op.name, actor.label, code, body)
@@ -859,7 +1117,12 @@ func refusal(w *rightsWorld, body string) string {
 		return w.unlabel(body)
 	}
 	if nested, ok := answer["error"].(map[string]any); ok {
-		return w.unlabel(fmt.Sprintf("%v: %v", nested["code"], nested["message"]))
+		text := fmt.Sprintf("%v: %v", nested["code"], nested["message"])
+		// The reason the front words its upgrade prompt from (Organizations.vue).
+		if details, ok := nested["details"].(map[string]any); ok && details["classroom_denied_reason"] != nil {
+			text += fmt.Sprintf(" (classroom_denied_reason=%v)", details["classroom_denied_reason"])
+		}
+		return w.unlabel(text)
 	}
 	for _, key := range []string{"error_message", "msg", "error", "message"} {
 		if text, ok := answer[key].(string); ok {

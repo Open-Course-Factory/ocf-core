@@ -612,6 +612,39 @@ func TestDeleteMyAccount_BlocksIfOwnsGroup(t *testing.T) {
 	assert.ErrorIs(t, err, authServices.ErrOwnsGroups)
 }
 
+// An active owner row on a class's roster is an owner too: it blocks
+// deletion as the creator's column does.
+func TestDeleteMyAccount_BlocksIfHoldsAClassOwnerRow(t *testing.T) {
+	db := setupDeleteMyAccountDB(t)
+	userID := newUserID()
+	gID := uuid.New()
+	require.NoError(t, db.Exec(
+		"INSERT INTO class_groups (id, name, display_name, owner_user_id, max_members) VALUES (?, ?, ?, ?, ?)",
+		gID, "co-owned-group-"+uuid.NewString()[:8], "Co-owned Group", "creator-"+uuid.NewString()[:8], 50,
+	).Error)
+	require.NoError(t, db.Exec(
+		"INSERT INTO group_members (id, group_id, user_id, role, joined_at, is_active) VALUES (?, ?, ?, ?, ?, ?)",
+		uuid.New(), gID, userID, "owner", time.Now(), true,
+	).Error)
+
+	casdoorMock, helperMock, _ := happyMocks(userID)
+	err := composedUserDeletionService(db, casdoorMock, helperMock).DeleteMyAccount(userID)
+	assert.ErrorIs(t, err, authServices.ErrOwnsGroups)
+}
+
+// An active owner row of a team organization blocks deletion too.
+func TestDeleteMyAccount_BlocksIfHoldsATeamOwnerRow(t *testing.T) {
+	db := setupDeleteMyAccountDB(t)
+	userID := newUserID()
+	org := organizationModels.Organization{Name: "co-owned-" + uuid.NewString()[:8], DisplayName: "Co-owned", OwnerUserID: "founder-" + uuid.NewString()[:8], OrganizationType: organizationModels.OrgTypeTeam, IsActive: true}
+	require.NoError(t, db.Omit("Metadata", "AllowedBackends", "Members", "Groups").Create(&org).Error)
+	require.NoError(t, db.Omit("Metadata").Create(&organizationModels.OrganizationMember{OrganizationID: org.ID, UserID: userID, Role: organizationModels.OrgRoleOwner, JoinedAt: time.Now(), IsActive: true}).Error)
+
+	casdoorMock, helperMock, _ := happyMocks(userID)
+	err := composedUserDeletionService(db, casdoorMock, helperMock).DeleteMyAccount(userID)
+	assert.ErrorIs(t, err, authServices.ErrOwnsOrganizations)
+}
+
 // Test 10: the user's PERSONAL org is allowed and gets deleted (not a 409).
 func TestDeleteMyAccount_AllowsAndDeletesPersonalOrg(t *testing.T) {
 	db := setupDeleteMyAccountDB(t)

@@ -8,7 +8,8 @@ import (
 )
 
 // Refusal codes for CanRunClassrooms. Machine-readable so the frontend can
-// translate them; the code is the contract, the English gloss below is not.
+// translate them; the code is the contract. ClassCreationRefusal words them
+// for the class create paths.
 const (
 	// ClassroomDeniedNoPlan: no subscription resolved for this user in this
 	// context, so there is no plan to grant anything.
@@ -42,12 +43,31 @@ const (
 type ClassroomEntitlement struct {
 	Allowed bool
 
-	// Reason carries a refusal code, empty when Allowed. Callers surfacing it to
-	// users must translate it — it is not a display string.
+	// Reason carries a refusal code, empty when Allowed. It is not a display
+	// string: a client translates it, a class create path words it with
+	// ClassCreationRefusal.
 	Reason string
 
 	// Plan is the plan the verdict was read from, nil when none resolved.
 	Plan *models.SubscriptionPlan
+}
+
+// ClassCreationRefusal is the sentence a user reads when a class may not be
+// created, for a refusal code. The class create hook and the CSV import (#725)
+// both answer with it, so they cannot drift apart.
+func ClassCreationRefusal(reason string) string {
+	switch reason {
+	case ClassroomDeniedNotOrgMember:
+		return "you are not a member of this organization"
+	case ClassroomDeniedInsufficientOrgRole:
+		return "only organization teachers and managers can create groups in this organization"
+	case ClassroomDeniedPersonalOrg:
+		return "a personal organization cannot hold groups — convert it to a team organization first"
+	case ClassroomDeniedNoPlan:
+		return "no active subscription plan allows managing groups"
+	default:
+		return "your subscription plan does not allow managing groups"
+	}
 }
 
 // classroomEntitlementFor applies the rule to an already-resolved plan.

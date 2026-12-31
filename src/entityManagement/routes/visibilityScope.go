@@ -31,6 +31,14 @@ func visibilityScope(ctx *gin.Context, entityName string) *access.VisibilityScop
 	return config
 }
 
+// IsVisibleToCaller reports whether the caller may see this loaded row under the
+// entity's VisibilityScope: GET /:id answers a 404 when it is false, and so must
+// any custom route that hands out a row of a scoped entity (#731).
+func IsVisibleToCaller(ctx *gin.Context, entityName string, entity any) bool {
+	vis := visibilityScope(ctx, entityName)
+	return vis == nil || entityBoolFieldIsTrue(entity, vis.Field)
+}
+
 // entityBoolFieldIsTrue reports whether the loaded entity's named bool field is
 // true. A missing or non-bool field is treated as false so a misconfigured entity
 // fails closed (hidden) rather than leaking — same fail-closed contract as

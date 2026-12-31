@@ -155,8 +155,8 @@ swagger POST /chapters bearer
 swagger POST /chapters tags=[chapters] params=[] responses=[201 400 401 403] summary="Créer un chapitre" description="Crée un nouveau chapitre"
 == ClassGroup
 action GET /api/v1/class-groups/:id/archive-preview role=member access={"type":"self_scoped"}
-action POST /api/v1/class-groups/:id/archive role=member access={"type":"public"}
-action POST /api/v1/class-groups/:id/unarchive role=member access={"type":"public"}
+action POST /api/v1/class-groups/:id/archive role=member access={"type":"public","description":"a manager or owner on the class's roster, or a manager of its organization"}
+action POST /api/v1/class-groups/:id/unarchive role=member access={"type":"public","description":"a manager or owner on the class's roster, or a manager of its organization"}
 casbin admin /api/v1/class-groups (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/class-groups (GET|POST|PATCH|DELETE)
@@ -181,20 +181,21 @@ casbin user /api/v1/class-groups/:id (GET|POST|PATCH|DELETE)
 hook after_archive class_archive_cascade
 hook after_create group_owner_setup
 hook after_unarchive class_archive_cascade
-hook before_archive group_write_authorization
+hook before_archive ClassGroupRuleHook
+hook before_create ClassGroupRuleHook
 hook before_create group_nesting_validation
 hook before_create group_owner_setup
 hook before_create group_placement_validation
+hook before_delete ClassGroupRuleHook
 hook before_delete group_cleanup
 hook before_delete group_nesting_validation
-hook before_delete group_write_authorization
-hook before_unarchive group_write_authorization
+hook before_unarchive ClassGroupRuleHook
+hook before_update ClassGroupRuleHook
 hook before_update group_course_days_validation
 hook before_update group_nesting_validation
 hook before_update group_placement_validation
-hook before_update group_write_authorization
-page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
-read-scope membership
+page create={"type":"org_role","field":"OrganizationID","min_role":"teacher","description":"teacher or above in the class's organization, with a plan there that includes classes"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"} delete={"type":"group_role","description":"the owner on the class's roster or a manager of its organization"}
+read-scope rule:{"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"}
 redactor none
 route DELETE /class-groups/:id login
 route GET /class-groups login
@@ -207,9 +208,9 @@ route POST /class-groups/:id/unarchive login
 swagger DELETE /class-groups/{id} bearer
 swagger DELETE /class-groups/{id} tags=[class-groups] params=[path:id] responses=[204 401 403 404] summary="Supprimer un groupe" description="Supprime un groupe (les membres sont également retirés)"
 swagger GET /class-groups bearer
-swagger GET /class-groups tags=[class-groups] params=[query:include_archived] responses=[200 401 403] summary="Récupérer tous les groupes" description="Retourne la liste de tous les groupes (classes, équipes, etc.)"
+swagger GET /class-groups tags=[class-groups] params=[query:include_archived query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="Récupérer tous les groupes" description="Retourne la liste de tous les groupes (classes, équipes, etc.)"
 swagger GET /class-groups/{id} bearer
-swagger GET /class-groups/{id} tags=[class-groups] params=[path:id] responses=[200 401 403 404] summary="Récupérer un groupe" description="Retourne les détails complets d'un groupe spécifique"
+swagger GET /class-groups/{id} tags=[class-groups] params=[path:id query:include] responses=[200 401 404] summary="Récupérer un groupe" description="Retourne les détails complets d'un groupe spécifique"
 swagger GET /class-groups/{id}/archive-preview bearer
 swagger GET /class-groups/{id}/archive-preview tags=[class-groups] params=[path:id] responses=[200 401 403] summary="Preview what archiving this class means for its members (group owner, manager or organization manager)" description="Preview what archiving this class means for its members (group owner, manager or organization manager)"
 swagger PATCH /class-groups/{id} bearer
@@ -339,11 +340,17 @@ casbin user /api/v1/group-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/group-members/:id (GET|POST|PATCH|DELETE)
 hook after_create group_member_auto_license
 hook after_create group_member_permission
+hook before_archive GroupMemberRuleHook
+hook before_create GroupMemberRuleHook
+hook before_create group_member_class_required
 hook before_create group_member_validation
+hook before_delete GroupMemberRuleHook
 hook before_delete group_member_cleanup
+hook before_unarchive GroupMemberRuleHook
+hook before_update GroupMemberRuleHook
 hook before_update group_member_role_change
-page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
-read-scope membership
+page create={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"} read={"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"} update={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"} delete={"type":"group_role","description":"a manager or owner on the class's roster, or a manager of its organization"}
+read-scope rule:{"type":"group_role","description":"someone on the class's roster, a manager of its organization, or a manager of the class it sits in"}
 redactor soli/formations/src/groups/entityRegistration.rosterEmailRedactor
 route DELETE /group-members/:id login
 route GET /group-members login
@@ -353,9 +360,9 @@ route POST /group-members login
 swagger DELETE /group-members/{id} bearer
 swagger DELETE /group-members/{id} tags=[group-members] params=[path:id] responses=[204 401 403 404] summary="Retirer un membre d'un groupe" description="Retire un membre d'un groupe"
 swagger GET /group-members bearer
-swagger GET /group-members tags=[group-members] params=[] responses=[200 401 403] summary="Récupérer tous les membres de groupe" description="Retourne la liste de tous les membres de groupes"
+swagger GET /group-members tags=[group-members] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="Récupérer tous les membres de groupe" description="Retourne la liste de tous les membres de groupes"
 swagger GET /group-members/{id} bearer
-swagger GET /group-members/{id} tags=[group-members] params=[path:id] responses=[200 401 403 404] summary="Récupérer un membre de groupe" description="Retourne les détails d'un membre de groupe spécifique"
+swagger GET /group-members/{id} tags=[group-members] params=[path:id query:include] responses=[200 401 404] summary="Récupérer un membre de groupe" description="Retourne les détails d'un membre de groupe spécifique"
 swagger PATCH /group-members/{id} bearer
 swagger PATCH /group-members/{id} tags=[group-members] params=[path:id] responses=[204 400 401 403 404] summary="Changer le rôle d'un membre de groupe" description="Change le rôle d'un membre (gestionnaires de la classe ou de son organisation)"
 swagger POST /group-members bearer
@@ -756,31 +763,34 @@ casbin admin /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/organizations (GET|POST|PATCH|DELETE)
 casbin administrator /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
-casbin member /api/v1/organizations (GET|POST)
-casbin member /api/v1/organizations/:id (GET|POST)
-casbin premium_student /api/v1/organizations (GET|POST)
-casbin premium_student /api/v1/organizations/:id (GET|POST)
-casbin student /api/v1/organizations (GET|POST)
-casbin student /api/v1/organizations/:id (GET|POST)
-casbin supervisor /api/v1/organizations (GET|POST)
-casbin supervisor /api/v1/organizations/:id (GET|POST)
-casbin teacher /api/v1/organizations (GET|POST)
-casbin teacher /api/v1/organizations/:id (GET|POST)
-casbin trainer /api/v1/organizations (GET|POST)
-casbin trainer /api/v1/organizations/:id (GET|POST)
-casbin user /api/v1/organizations (GET|POST)
-casbin user /api/v1/organizations/:id (GET|POST)
+casbin member /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin member /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin premium_student /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin student /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin student /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin supervisor /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin teacher /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin trainer /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+casbin user /api/v1/organizations (GET|POST|PATCH|DELETE)
+casbin user /api/v1/organizations/:id (GET|POST|PATCH|DELETE)
+computed declared
 hook after_create organization_owner_setup
+hook before_archive OrganizationRuleHook
+hook before_create OrganizationRuleHook
 hook before_create organization_admin_only_fields
-hook before_create organization_creation_entitlement
 hook before_create organization_owner_setup
+hook before_delete OrganizationRuleHook
 hook before_delete organization_cleanup
-hook before_delete organization_delete_authorization
+hook before_unarchive OrganizationRuleHook
+hook before_update OrganizationRuleHook
 hook before_update organization_admin_only_fields
 hook before_update organization_retention_authorization
-hook before_update organization_update_authorization
-page create={"type":"public"} read={"type":"public"} update={"type":"admin_only"} delete={"type":"admin_only"}
-read-scope membership
+page create={"type":"self_scoped","description":"a member whose own plan includes classes"} read={"type":"org_role","field":"ID","min_role":"member","description":"member or above in the row's organization"} update={"type":"org_role","field":"ID","min_role":"manager","description":"manager or above in the row's organization"} delete={"type":"org_role","field":"ID","min_role":"owner","description":"owner or above in the row's organization"}
+read-scope rule:{"type":"org_role","field":"ID","min_role":"member","description":"member or above in the row's organization"}
 redactor none
 route DELETE /organizations/:id login
 route GET /organizations login
@@ -788,15 +798,15 @@ route GET /organizations/:id login
 route PATCH /organizations/:id login
 route POST /organizations login
 swagger DELETE /organizations/{id} bearer
-swagger DELETE /organizations/{id} tags=[] params=[path:id] responses=[204 401 403 404] summary="Delete an organization" description="Delete an organization (owner only, cannot delete personal organizations)"
+swagger DELETE /organizations/{id} tags=[organizations] params=[path:id] responses=[204 401 403 404] summary="Delete an organization" description="Delete an organization (owner only, cannot delete personal organizations)"
 swagger GET /organizations bearer
-swagger GET /organizations tags=[] params=[] responses=[200 401 403] summary="List all organizations" description="Retrieve all organizations (system admin only) or organizations the user is a member of"
+swagger GET /organizations tags=[organizations] params=[query:include query:page query:size query:cursor query:limit] responses=[200 401] summary="List all organizations" description="Retrieve all organizations (system admin only) or organizations the user is a member of"
 swagger GET /organizations/{id} bearer
-swagger GET /organizations/{id} tags=[] params=[path:id] responses=[200 401 403 404] summary="Get organization details" description="Retrieve a specific organization by ID"
+swagger GET /organizations/{id} tags=[organizations] params=[path:id query:include] responses=[200 401 404] summary="Get organization details" description="Retrieve a specific organization by ID"
 swagger PATCH /organizations/{id} bearer
-swagger PATCH /organizations/{id} tags=[] params=[path:id] responses=[204 400 401 403 404] summary="Update an organization" description="Update organization details (owner or manager only)"
+swagger PATCH /organizations/{id} tags=[organizations] params=[path:id] responses=[204 400 401 403 404] summary="Update an organization" description="Update organization details (owner or manager only)"
 swagger POST /organizations bearer
-swagger POST /organizations tags=[] params=[] responses=[201 400 401 403] summary="Create a new organization" description="Create a new organization. The creator becomes the organization owner."
+swagger POST /organizations tags=[organizations] params=[] responses=[201 400 401 403] summary="Create a new organization" description="Create a new organization. The creator becomes the organization owner."
 == OrganizationMember
 casbin admin /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
@@ -816,16 +826,22 @@ casbin trainer /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin trainer /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organization-members (GET|POST|PATCH|DELETE)
 casbin user /api/v1/organization-members/:id (GET|POST|PATCH|DELETE)
+filter include_inactive
 hook after_create organization_member_permission
 hook after_create terminal_key_budget_sync_OrganizationMember
 hook after_delete terminal_key_budget_sync_OrganizationMember
 hook after_update organization_member_permission
 hook after_update terminal_key_budget_sync_OrganizationMember
+hook before_archive OrganizationMemberRuleHook
+hook before_create OrganizationMemberRuleHook
 hook before_create organization_member_validation
+hook before_delete OrganizationMemberRuleHook
 hook before_delete organization_member_deletion
+hook before_unarchive OrganizationMemberRuleHook
+hook before_update OrganizationMemberRuleHook
 hook before_update organization_member_update_authorization
-page create={"type":"public"} read={"type":"public"} update={"type":"public"} delete={"type":"public"}
-read-scope membership(member-rows-narrowed)
+page create={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization"} read={"type":"org_role","description":"every row for the organization's managers, former members included; the current members for its teachers; their own row and the current staff (teacher and above) for its learners"} update={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization"} delete={"type":"org_role","field":"OrganizationID","min_role":"manager","description":"manager or above in the row's organization"}
+read-scope rule:{"type":"org_role","description":"every row for the organization's managers, former members included; the current members for its teachers; their own row and the current staff (teacher and above) for its learners"}
 redactor none
 route DELETE /organization-members/:id login
 route GET /organization-members login
@@ -833,15 +849,15 @@ route GET /organization-members/:id login
 route PATCH /organization-members/:id login
 route POST /organization-members login
 swagger DELETE /organization-members/{id} bearer
-swagger DELETE /organization-members/{id} tags=[] params=[path:id] responses=[204 401 403 404] summary="Remove a member from an organization" description="Remove a member from an organization (owner or manager only, on a member they outrank; cannot remove the owner or an offboarded member)"
+swagger DELETE /organization-members/{id} tags=[organization-members] params=[path:id] responses=[204 401 403 404] summary="Remove a member from an organization" description="Remove a member from an organization (owner or manager only, on a member they outrank; cannot remove the owner or an offboarded member)"
 swagger GET /organization-members bearer
-swagger GET /organization-members tags=[] params=[] responses=[200 401 403] summary="List all organization members" description="Retrieve the members of the organizations the user belongs to: every row, former members included, where they are owner or manager; the current members where they are teacher; elsewhere their own row and its current staff (teacher and above) (all rows for a system admin)"
+swagger GET /organization-members tags=[organization-members] params=[query:include query:page query:size query:cursor query:limit query:include_inactive] responses=[200 401] summary="List all organization members" description="Retrieve the members of the organizations the user belongs to: every row, former members included, where they are owner or manager; the current members where they are teacher; elsewhere their own row and its current staff (teacher and above) (all rows for a system admin)"
 swagger GET /organization-members/{id} bearer
-swagger GET /organization-members/{id} tags=[] params=[path:id] responses=[200 401 403 404] summary="Get organization member details" description="Retrieve a specific organization member by ID, under the same rule as the list"
+swagger GET /organization-members/{id} tags=[organization-members] params=[path:id query:include] responses=[200 401 404] summary="Get organization member details" description="Retrieve a specific organization member by ID, under the same rule as the list"
 swagger PATCH /organization-members/{id} bearer
-swagger PATCH /organization-members/{id} tags=[] params=[path:id] responses=[204 400 401 403 404] summary="Update organization member" description="Update a member's role or metadata in an organization (owner or manager only, on a member they outrank)"
+swagger PATCH /organization-members/{id} tags=[organization-members] params=[path:id] responses=[204 400 401 403 404] summary="Update organization member" description="Update a member's role or metadata in an organization (owner or manager only, on a member they outrank)"
 swagger POST /organization-members bearer
-swagger POST /organization-members tags=[] params=[] responses=[201 400 401 403] summary="Add a member to an organization" description="Add a new member to an organization (owner or manager only)"
+swagger POST /organization-members tags=[organization-members] params=[] responses=[201 400 401 403] summary="Add a member to an organization" description="Add a new member to an organization (owner or manager only)"
 == OrganizationRolePlan
 casbin admin /api/v1/organization-role-plans (GET|POST|PATCH|DELETE)
 casbin admin /api/v1/organization-role-plans/:id (GET|POST|PATCH|DELETE)

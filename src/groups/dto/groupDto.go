@@ -1,6 +1,7 @@
 package dto
 
 import (
+	access "soli/formations/src/auth/access"
 	"soli/formations/src/groups/models"
 	"time"
 
@@ -9,28 +10,26 @@ import (
 
 // CreateGroupInput - DTO for creating a new group
 type CreateGroupInput struct {
-	Name               string         `json:"name" mapstructure:"name" binding:"required,min=2,max=255"`
-	DisplayName        string         `json:"display_name" mapstructure:"display_name" binding:"required,min=2,max=255"`
-	Description        string         `json:"description,omitempty" mapstructure:"description"`
-	OrganizationID     uuid.UUID      `json:"organization_id" mapstructure:"organization_id" binding:"required"` // Link to organization (MANDATORY)
-	ParentGroupID      *uuid.UUID     `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"`          // Link to parent group for nesting
-	SubscriptionPlanID *uuid.UUID     `json:"subscription_plan_id,omitempty" mapstructure:"subscription_plan_id"`
-	MaxMembers         int            `json:"max_members" mapstructure:"max_members" binding:"omitempty,gte=0"` // 0 = unlimited
-	ExpiresAt          *time.Time     `json:"expires_at,omitempty" mapstructure:"expires_at"`
-	Metadata           map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
+	Name           string         `json:"name" mapstructure:"name" binding:"required,min=2,max=255"`
+	DisplayName    string         `json:"display_name" mapstructure:"display_name" binding:"required,min=2,max=255"`
+	Description    string         `json:"description,omitempty" mapstructure:"description"`
+	OrganizationID uuid.UUID      `json:"organization_id" mapstructure:"organization_id" binding:"required"` // Link to organization (MANDATORY)
+	ParentGroupID  *uuid.UUID     `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"`          // Link to parent group for nesting
+	MaxMembers     int            `json:"max_members" mapstructure:"max_members" binding:"omitempty,gte=0"`  // 0 = unlimited
+	ExpiresAt      *time.Time     `json:"expires_at,omitempty" mapstructure:"expires_at"`
+	Metadata       map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
 }
 
 // EditGroupInput - DTO for editing a group (partial updates)
 type EditGroupInput struct {
-	DisplayName        *string         `json:"display_name,omitempty" mapstructure:"display_name" binding:"omitempty,min=2,max=255"`
-	Description        *string         `json:"description,omitempty" mapstructure:"description"`
-	OrganizationID     *uuid.UUID      `json:"organization_id,omitempty" mapstructure:"organization_id"` // Link to organization
-	ParentGroupID      *uuid.UUID      `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"` // Link to parent group for nesting
-	SubscriptionPlanID *uuid.UUID      `json:"subscription_plan_id,omitempty" mapstructure:"subscription_plan_id"`
-	MaxMembers         *int            `json:"max_members,omitempty" mapstructure:"max_members" binding:"omitempty,gte=0"`
-	ExpiresAt          *time.Time      `json:"expires_at,omitempty" mapstructure:"expires_at"`
-	Metadata           *map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
-	CourseDays         *[]string       `json:"course_days,omitempty" mapstructure:"course_days"`
+	DisplayName    *string         `json:"display_name,omitempty" mapstructure:"display_name" binding:"omitempty,min=2,max=255"`
+	Description    *string         `json:"description,omitempty" mapstructure:"description"`
+	OrganizationID *uuid.UUID      `json:"organization_id,omitempty" mapstructure:"organization_id"` // Link to organization
+	ParentGroupID  *uuid.UUID      `json:"parent_group_id,omitempty" mapstructure:"parent_group_id"` // Link to parent group for nesting
+	MaxMembers     *int            `json:"max_members,omitempty" mapstructure:"max_members" binding:"omitempty,gte=0"`
+	ExpiresAt      *time.Time      `json:"expires_at,omitempty" mapstructure:"expires_at"`
+	Metadata       *map[string]any `json:"metadata,omitempty" mapstructure:"metadata"`
+	CourseDays     *[]string       `json:"course_days,omitempty" mapstructure:"course_days"`
 	// An empty string clears it.
 	ConventionReference *string `json:"convention_reference,omitempty" mapstructure:"convention_reference"`
 }
@@ -66,6 +65,11 @@ type GroupOutput struct {
 	Members     *[]GroupMemberOutput `json:"members,omitempty"`
 	SubGroups   *[]GroupOutput       `json:"sub_groups,omitempty"`   // Child groups (loaded with ?includes=SubGroups)
 	ParentGroup *GroupOutput         `json:"parent_group,omitempty"` // Parent group (loaded with ?includes=ParentGroup)
+
+	// What the caller may do with the class, from its declared rules: filled
+	// by the generic reads and GET /organizations/:id/groups, false in the
+	// nested sub_groups and parent_group.
+	access.WithPermissions
 }
 
 // GroupListOutput - Simplified output for list views
@@ -110,10 +114,14 @@ type ArchivePreviewMember struct {
 	OrgMemberState string `json:"org_member_state"`
 }
 
-// CreateGroupMemberInput - DTO for creating a single group member (generic POST)
+// CreateGroupMemberInput - DTO for creating a single group member (generic POST).
+// The member is named by user_email, or by user_id when they already belong
+// to the class's organization or, for a group, to its class (#722). When both
+// are sent, the email decides.
 type CreateGroupMemberInput struct {
 	GroupID   uuid.UUID              `json:"group_id" mapstructure:"group_id" binding:"required"`
-	UserID    string                 `json:"user_id" mapstructure:"user_id" binding:"required"`
+	UserID    string                 `json:"user_id,omitempty" mapstructure:"user_id"`
+	UserEmail string                 `json:"user_email,omitempty" mapstructure:"user_email"`
 	Role      models.GroupMemberRole `json:"role" mapstructure:"role" binding:"omitempty,oneof=member manager owner"`
 	InvitedBy string                 `json:"invited_by,omitempty" mapstructure:"invited_by"`
 }

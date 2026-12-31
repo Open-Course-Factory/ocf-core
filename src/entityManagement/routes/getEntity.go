@@ -56,11 +56,9 @@ func (genericController genericController) GetEntity(ctx *gin.Context) {
 // redactor. The archive no-op path answers through it too.
 func (genericController genericController) respondWithReadableEntity(ctx *gin.Context, entityName string, id uuid.UUID, entityModelInterface any, entity any) {
 	// Visibility scope: a non-admin caller gets the 404 of a missing row for a row whose flag is off.
-	if vis := visibilityScope(ctx, entityName); vis != nil {
-		if !entityBoolFieldIsTrue(entity, vis.Field) {
-			errors.HandleError(http.StatusNotFound, &errors.APIError{ErrorMessage: "Entity Not Found"}, ctx)
-			return
-		}
+	if !IsVisibleToCaller(ctx, entityName, entity) {
+		errors.HandleError(http.StatusNotFound, &errors.APIError{ErrorMessage: "Entity Not Found"}, ctx)
+		return
 	}
 
 	readable, err := genericController.scopeAdmitsRow(ReadScopeFor(callerOf(ctx), entityName), id, entity)

@@ -42,6 +42,7 @@ func newLaunchCheckFixture(t *testing.T) launchCheckFixture {
 	grantLabAuthoring(t, f.db, f.trainer)
 	addOrgMember(t, f.db, f.orgID, f.learner, "member")
 	f.groupID = createTestGroupInOrg(t, f.db, f.orgID, f.trainer)
+	addGroupMember(t, f.db, f.groupID, f.trainer, "owner") // the creator's row, as the create hook writes it
 	addGroupMember(t, f.db, f.groupID, f.learner, "member")
 	require.NoError(t, f.db.Model(&models.Scenario{}).Where("id = ?", f.lab.ID).
 		Updates(map[string]any{"organization_id": f.orgID, "created_by_id": f.trainer, "is_public": false}).Error)
@@ -176,6 +177,7 @@ func TestLaunchCheck_LabAssignedToAClassOfAnotherOrganization_JudgedInTheClasssO
 	addOrgMember(t, f.db, classOrg, f.trainer, "teacher")
 	addOrgMember(t, f.db, classOrg, f.learner, "member")
 	class := createTestGroupInOrg(t, f.db, classOrg, f.trainer)
+	addGroupMember(t, f.db, class, f.trainer, "owner")
 	addGroupMember(t, f.db, class, f.learner, "member")
 	createScenarioAssignment(t, f.db, f.lab.ID, &class, nil, "group")
 	require.NoError(t, f.db.Where("group_id = ? AND user_id = ?", f.groupID, f.learner).Delete(&groupModels.GroupMember{}).Error)
@@ -283,6 +285,7 @@ func TestLaunchCheck_PlatformLab_LearnerInTwoClasses_JudgedWhereTheLabIsAssigned
 	require.NoError(t, f.db.Where("scenario_id = ?", f.lab.ID).Delete(&models.ScenarioAssignment{}).Error)
 	otherOrg := createTestOrg(t, f.db, "other-owner")
 	otherClass := createTestGroupInOrg(t, f.db, otherOrg, f.trainer)
+	addGroupMember(t, f.db, otherClass, f.trainer, "owner")
 	addGroupMember(t, f.db, otherClass, f.learner, "member")
 	createScenarioAssignment(t, f.db, f.lab.ID, &otherClass, nil, "group")
 

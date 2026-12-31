@@ -99,9 +99,8 @@ func CheckActorOutranksMember(db *gorm.DB, org *organizationModels.Organization,
 }
 
 func rankCheckAs(db *gorm.DB, org *organizationModels.Organization, actorID string, actorIsAdmin bool, reach MemberReach) (func(targetID string) (*organizationModels.OrganizationMember, error), error) {
-	actorIsOwner := actorID == org.OwnerUserID
 	var actorRole organizationModels.OrganizationMemberRole
-	if !actorIsAdmin && !actorIsOwner {
+	if !actorIsAdmin {
 		actor, err := findMembership(db, org.ID, actorID)
 		if err != nil && !errors.Is(err, ErrMemberNotFound) {
 			return nil, err
@@ -111,6 +110,10 @@ func rankCheckAs(db *gorm.DB, org *organizationModels.Organization, actorID stri
 			actorRole = actor.Role
 		}
 	}
+	// The owner's reach takes the recorded owner holding an active owner row:
+	// owner_user_id alone grants nothing, and another owner row keeps the
+	// rank rule, so it cannot reach the recorded owner.
+	actorIsOwner := actorID == org.OwnerUserID && actorRole == organizationModels.OrgRoleOwner
 
 	return func(targetID string) (*organizationModels.OrganizationMember, error) {
 		target, err := findMembership(db, org.ID, targetID)

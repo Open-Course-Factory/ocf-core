@@ -38,10 +38,12 @@ import (
 
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
+	sqldb "soli/formations/src/db"
+	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
+	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/organizations/models"
-	"soli/formations/src/organizations/services"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -65,12 +67,22 @@ func installMockEnforcer(t *testing.T) *mocks.MockEnforcer {
 // hook leaks into sibling tests. It also clears any globalDisable a prior test may have
 // left set, so ExecuteHooks actually runs the hooks. accounts is the identity the
 // member create path lifts offboarding blocks through (nil when the test sets none).
-func registerOrgHooks(t *testing.T, db *gorm.DB, accounts services.AccountForbidder) {
+// The member rows' rule hook comes along, from the real registration: it is the
+// manage check of every member write.
+func registerOrgHooks(t *testing.T, db *gorm.DB, accounts organizationHooks.Accounts) {
 	t.Helper()
 	hooks.GlobalHookRegistry.ClearAllHooks()
 	hooks.GlobalHookRegistry.DisableAllHooks(false)
 	organizationHooks.InitOrganizationHooks(db, accounts)
 	t.Cleanup(func() { hooks.GlobalHookRegistry.ClearAllHooks() })
+
+	// The rule reads memberships through the process database, as in production.
+	previous := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previous })
+	declaring := ems.NewEntityRegistrationService()
+	orgRegistration.RegisterOrganizationMember(declaring)
+	require.NoError(t, hooks.GlobalHookRegistry.RegisterHook(hooks.NewRuleHook("OrganizationMember", *declaring.GetDeclaredAccess("OrganizationMember"))))
 }
 
 func orgGrouping(orgID uuid.UUID) string {

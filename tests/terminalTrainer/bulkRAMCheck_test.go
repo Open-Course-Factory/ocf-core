@@ -141,6 +141,7 @@ func TestBulkCreateTerminals_InsufficientRAM_Refused(t *testing.T) {
 		InstanceType: "ubuntu-24.04",
 	}
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	response, svcErr := svc.BulkCreateTerminalsForGroup(
 		group.ID.String(),
 		ownerID,

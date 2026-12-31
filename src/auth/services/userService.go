@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"soli/formations/src/auth/interfaces"
 	"soli/formations/src/auth/models"
 	sqldb "soli/formations/src/db"
+	entityErrors "soli/formations/src/entityManagement/errors"
 	organizationServices "soli/formations/src/organizations/services"
 	paymentServices "soli/formations/src/payment/services"
 	ttServices "soli/formations/src/terminalTrainer/services"
@@ -237,19 +239,65 @@ func (us *userService) GetUserById(id string) (*dto.UserOutput, error) {
 	return dto.UserModelToUserOutput(user), nil
 }
 
+// AccountsByEmail is the slice of the identity provider an email lookup needs.
+type AccountsByEmail interface {
+	GetUserByEmail(email string) (*casdoorsdk.User, error)
+}
+
 // FindUserByEmail returns the account with this email, or nil when there is
-// none. Casdoor's lookup is case-sensitive on PostgreSQL and accounts are
-// stored as typed at sign-up, so the email is tried as given, then lowercased
-// (phones capitalise the first letter of a text field).
+// none.
 func (us *userService) FindUserByEmail(email string) (*dto.UserOutput, error) {
-	user, err := us.casdoorClient.GetUserByEmail(email)
-	if err == nil && user == nil && strings.ToLower(email) != email {
-		user, err = us.casdoorClient.GetUserByEmail(strings.ToLower(email))
-	}
+	user, err := FindAccountByEmail(us.casdoorClient, email)
 	if err != nil || user == nil {
 		return nil, err
 	}
 	return dto.UserModelToUserOutput(user), nil
+}
+
+// FindAccountByEmail is the one exact-match rule behind /users/search for
+// non-administrators and adding a member by email (#722): a text without "@"
+// matches nobody. Casdoor's lookup is case-sensitive on PostgreSQL and accounts
+// are stored as typed at sign-up, so the email is tried as given, then
+// lowercased (phones capitalise the first letter of a text field).
+func FindAccountByEmail(accounts AccountsByEmail, email string) (*casdoorsdk.User, error) {
+	email = strings.TrimSpace(email)
+	if !strings.Contains(email, "@") {
+		return nil, nil
+	}
+	if accounts == nil {
+		return nil, errors.New("no identity provider to look the email up in")
+	}
+	user, err := accounts.GetUserByEmail(email)
+	if err == nil && user == nil && strings.ToLower(email) != email {
+		user, err = accounts.GetUserByEmail(strings.ToLower(email))
+	}
+	return user, err
+}
+
+// AccountIDForEmail is the account id of the class or organization member an
+// email names. An unknown email tells the caller no more than /users/search.
+func AccountIDForEmail(accounts AccountsByEmail, email string) (string, error) {
+	user, err := FindAccountByEmail(accounts, email)
+	if err != nil {
+		// The SDK's error quotes the get-user URL, email included: it is kept
+		// out of the answer and the logs (RGPD).
+		utils.Error("member email lookup failed: %v", withoutRequestURL(err))
+		return "", errEmailLookupFailed
+	}
+	if user == nil {
+		return "", entityErrors.NewValidationError("user_email", "no account has this email")
+	}
+	return user.Id, nil
+}
+
+var errEmailLookupFailed = errors.New("the account directory could not be reached: try again")
+
+// withoutRequestURL drops the URL an HTTP client error quotes.
+func withoutRequestURL(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		return urlErr.Err
+	}
+	return err
 }
 
 func (us *userService) GetAllUsers() (*[]dto.UserOutput, error) {

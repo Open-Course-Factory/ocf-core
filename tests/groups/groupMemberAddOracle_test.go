@@ -20,12 +20,10 @@ import (
 func TestGroupMemberCreate_Outsider_GetsTheSameRefusalForARosterMemberAndAStranger(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	class := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, class.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, class.ID, "enrolled-learner", groupModels.GroupMemberRoleMember)
 	group := seedChildGroup(t, env.db, "teacher", class.ID)
 	seedMembership(t, env.db, group.ID, "enrolled-learner", groupModels.GroupMemberRoleMember)
 	archived := seedClass(t, env.db, "old-promo", "teacher", nil)
-	seedClassMember(t, env.db, archived.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, archived.ID, "enrolled-learner", groupModels.GroupMemberRoleMember)
 	env.as("teacher")
 	env.archive(t, archived.ID)

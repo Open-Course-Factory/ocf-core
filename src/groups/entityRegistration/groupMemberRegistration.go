@@ -1,12 +1,10 @@
 package groupRegistration
 
 import (
-	"net/http"
 	"sync"
 	"time"
 
 	"soli/formations/src/auth/access"
-	authModels "soli/formations/src/auth/models"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/groups/dto"
@@ -165,6 +163,7 @@ func RegisterGroupMember(service *ems.EntityRegistrationService) {
 					return &models.GroupMember{
 						GroupID:   input.GroupID,
 						UserID:    input.UserID,
+						UserEmail: input.UserEmail,
 						Role:      role,
 						InvitedBy: input.InvitedBy,
 						JoinedAt:  time.Now(),
@@ -181,30 +180,9 @@ func RegisterGroupMember(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-				},
-			},
-			MembershipConfig: &entityManagementInterfaces.MembershipConfig{
-				MemberTable:      "group_members",
-				EntityIDColumn:   "group_id",
-				UserIDColumn:     "user_id",
-				RoleColumn:       "role",
-				IsActiveColumn:   "is_active",
-				OrgAccessEnabled: true,
-				ManagerRoles:     []string{"owner", "manager"},
-				ReadableAlso:     models.MemberOfSubClassOfClassManagedBy,
-				// group_members has no organization_id column of its own;
-				// the org id lives on the parent class_groups row, so the
-				// filter must join through class_groups to enforce org
-				// owner/manager visibility (issue #288).
-				OrgIDViaParent: &entityManagementInterfaces.OrgIDViaParent{
-					ParentTable:       "class_groups",
-					ParentJoinColumn:  "id",
-					ParentOrgIDColumn: "organization_id",
-				},
+			Access: &access.EntityAccess{
+				Read:  models.RosterReaders,
+				Write: models.RosterWriters,
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "group-members",

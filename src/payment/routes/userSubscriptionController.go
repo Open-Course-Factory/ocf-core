@@ -1050,7 +1050,11 @@ func (sc *SubscriptionController) GetPricingPreview(ctx *gin.Context) {
 		return
 	}
 
-	// Create pricing service and calculate preview
+	if !sc.mayPreviewPlan(ctx, planID) {
+		errors.Respond(ctx, http.StatusNotFound, "Subscription plan not found")
+		return
+	}
+
 	pricingService := services.NewPricingService(sc.db)
 	preview, err := pricingService.CalculatePricingPreview(planID, quantity)
 	if err != nil {
@@ -1064,6 +1068,20 @@ func (sc *SubscriptionController) GetPricingPreview(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, preview)
+}
+
+// mayPreviewPlan says whether the caller may see this plan's name and price: the
+// rule GET /subscription-plans/:id applies, widened to the hidden seat plans the
+// caller may buy, which the purchase dialog prices. A plan that cannot be loaded
+// counts as not visible, so the answer never tells a hidden plan from a missing
+// one.
+func (sc *SubscriptionController) mayPreviewPlan(ctx *gin.Context, planID uuid.UUID) bool {
+	var plan paymentModels.SubscriptionPlan
+	if err := sc.db.First(&plan, "id = ?", planID).Error; err != nil {
+		return false
+	}
+	return controller.IsVisibleToCaller(ctx, "SubscriptionPlan", &plan) ||
+		services.MayBuySeatPlan(sc.db, ctx.GetString("userId"), &plan)
 }
 
 // PreviewProspectivePricing prices a tier ladder that has not been saved.

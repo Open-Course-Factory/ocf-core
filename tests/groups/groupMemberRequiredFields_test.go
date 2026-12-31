@@ -3,7 +3,9 @@ package groups_tests
 // #474: POST /group-members with an empty user_id answered 201 and wrote a
 // membership row with user_id="". Binding tags are inert on the generic entity
 // path (#390), so the BeforeCreate hook is the only place that can refuse it.
-// The same goes for the group id, the other required key of the row.
+// The same goes for the group id, the other required key of the row: it is
+// refused before the rights check, so every caller learns the class is
+// mandatory rather than that they may not write to "no class".
 
 import (
 	"net/http"
@@ -25,7 +27,6 @@ func countGroupMembersWithUserID(env *classArchiveEnv, groupID uuid.UUID, userID
 func TestGroupMemberCreate_MissingRequiredKey_IsRefusedWith400(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	env.as("teacher")
 
 	cases := []struct {

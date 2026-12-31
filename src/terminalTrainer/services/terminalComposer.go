@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -138,30 +139,20 @@ func (c *terminalComposer) BulkCreateTerminalsForGroup(
 		return nil, fmt.Errorf("group not found: %w", err)
 	}
 
-	// Check permissions - only group owner, group admin, or system administrator can bulk create terminals
+	// Check permissions - only a manager of the group or a system administrator can bulk create terminals
 	canManage := false
-	if group.OwnerUserID == requestingUserID {
-		canManage, err = access.NewGormMembershipChecker(c.db).CreatorKeepsAuthority(group.OrganizationID)
-		if err != nil {
-			return nil, fmt.Errorf("permission check failed: %w", err)
+	for _, role := range userRoles {
+		if authModels.IsSystemAdmin(authModels.RoleName(role)) {
+			canManage = true
+			break
 		}
 	}
+	// A manager of the group, on its roster (its owner included) or through its
+	// organization: the same rule as the route's GroupRole gate.
 	if !canManage {
-		// Check if user is a system administrator
-		for _, role := range userRoles {
-			if authModels.IsSystemAdmin(authModels.RoleName(role)) {
-				canManage = true
-				break
-			}
-		}
-		// A manager of the group, on its roster or through its organization:
-		// the same rule as the route's GroupRole gate.
-		if !canManage {
-			managed, err := access.NewGormMembershipChecker(c.db).CheckGroupRole(group.ID.String(), requestingUserID, access.RoleManager)
-			if err != nil {
-				return nil, fmt.Errorf("permission check failed: %w", err)
-			}
-			canManage = managed
+		canManage, err = access.NewGormMembershipChecker(c.db).CheckGroupRole(group.ID.String(), requestingUserID, access.RoleManager)
+		if err != nil {
+			return nil, fmt.Errorf("permission check failed: %w", err)
 		}
 	}
 
@@ -169,10 +160,11 @@ func (c *terminalComposer) BulkCreateTerminalsForGroup(
 		return nil, fmt.Errorf("only group owner or admin can create bulk terminals")
 	}
 
-	// Filter active members only
+	// Active learners only: the staff on the roster (owner, managers) run the
+	// class, they are not started with it.
 	activeMembers := make([]groupModels.GroupMember, 0, len(group.Members))
 	for _, member := range group.Members {
-		if member.IsActive {
+		if member.IsActive && slices.Contains(groupModels.LearnerRoles, member.Role) {
 			activeMembers = append(activeMembers, member)
 		}
 	}

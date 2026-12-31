@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
+	"soli/formations/src/auth/access"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	"soli/formations/src/entityManagement/repositories"
 	groupModels "soli/formations/src/groups/models"
-	orgRegistration "soli/formations/src/organizations/entityRegistration"
 	"soli/formations/src/organizations/models"
 	"reflect"
 
@@ -262,26 +262,18 @@ func TestOrganization_MemberVisibility_RemovedMemberSeesNothing(t *testing.T) {
 	assert.Equal(t, int64(0), total, "a removed member must not see the organization")
 }
 
-// KNOWN GAP, not an endorsement: GET /organization-members filters by direct
-// membership on the member table itself, with no live-organization check, so
-// an active member of a DELETED organization still lists all its member rows.
-// Flip this assertion when the gap is closed.
-func TestOrganizationMember_Visibility_KnownGap_MemberOfDeletedOrgStillListsMembers(t *testing.T) {
+// KNOWN GAP, not an endorsement: the member rows' read rule
+// (models.OrganizationMemberReaders) admits a member's own row with no
+// live-organization check, so an active member of a DELETED organization still
+// reads their own row of it. Flip this assertion when the gap is closed.
+func TestOrganizationMember_Visibility_KnownGap_MemberOfDeletedOrgStillReadsOwnRow(t *testing.T) {
 	db := setupMemberVisibilityDB(t)
-
-	original := ems.GlobalEntityRegistrationService
-	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
-	defer func() { ems.GlobalEntityRegistrationService = original }()
-
-	orgRegistration.RegisterOrganizationMember(ems.GlobalEntityRegistrationService)
 	// The read rule asks who manages a class of the organization.
 	require.NoError(t, db.AutoMigrate(&groupModels.ClassGroup{}, &groupModels.GroupMember{}))
 	orgID := seedMemberVisibilityData(t, db)
 	require.NoError(t, db.Delete(&models.Organization{}, "id = ?", orgID).Error)
 
-	_, total, err := repositories.NewGenericRepository(db).GetAllEntities(
-		models.OrganizationMember{}, 1, 100, map[string]any{"user_member_id": "userB"}, nil,
-	)
-	require.NoError(t, err)
+	var total int64
+	require.NoError(t, access.ScopeFor(models.OrganizationMemberReaders, db.Model(&models.OrganizationMember{}), access.Caller{UserID: "userB", Roles: []string{access.RoleMember}}).Count(&total).Error)
 	assert.Equal(t, int64(1), total, "known gap: userB still lists their own member row of the deleted organization (no longer the owner's: a learner reads only a live organization's staff)")
 }

@@ -15,6 +15,7 @@ import (
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
 	authModels "soli/formations/src/auth/models"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
@@ -32,11 +33,12 @@ func bootProductionEntitiesAndHooks(t *testing.T) *gorm.DB {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 
-	prevEnforcer, prevRegistry := casdoor.Enforcer, ems.GlobalEntityRegistrationService
+	prevEnforcer, prevRegistry, prevDB := casdoor.Enforcer, ems.GlobalEntityRegistrationService, sqldb.DB
 	t.Cleanup(func() {
-		casdoor.Enforcer, ems.GlobalEntityRegistrationService = prevEnforcer, prevRegistry
+		casdoor.Enforcer, ems.GlobalEntityRegistrationService, sqldb.DB = prevEnforcer, prevRegistry, prevDB
 		hooks.GlobalHookRegistry.ClearAllHooks()
 	})
+	sqldb.DB = db // the rule hooks read the framework's database, as in main.go
 	casdoor.Enforcer = mocks.NewMockEnforcer()
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	hooks.GlobalHookRegistry.ClearAllHooks()
@@ -54,10 +56,13 @@ func registerProductionEntities(db *gorm.DB) {
 }
 
 // offlineAccounts stands in for the Casdoor account client main.go gives
-// InitHooks: forbidding or allowing an account succeeds and changes nothing.
-type offlineAccounts struct{}
+// InitHooks: forbidding or allowing an account succeeds and changes nothing,
+// and every user id has the account accountEmail(id).
+type offlineAccounts struct{ testTools.EmailAccounts }
 
 func (offlineAccounts) SetForbidden(string, bool) error { return nil }
+
+var accountEmail = testTools.AccountEmail
 
 // TestMemberWritesWithoutBeforeHook_RealRegistry_ReportsNone asserts that
 // every generic write a member may call runs at least one Before hook. Layer 2
@@ -70,14 +75,15 @@ func TestMemberWritesWithoutBeforeHook_RealRegistry_ReportsNone(t *testing.T) {
 		"member-writable generic routes with no Before hook: add a hook (or an OwnershipConfig) for each")
 }
 
-// TestMemberWritesWithoutBeforeHook_GroupMemberRoleHookMissing_ReportsPatch
-// replays the 0.67.2 hole: without its role-change hook, GroupMember PATCH let
-// any member make themselves class owner.
-func TestMemberWritesWithoutBeforeHook_GroupMemberRoleHookMissing_ReportsPatch(t *testing.T) {
+// TestMemberWritesWithoutBeforeHook_GroupMemberRuleHookMissing_ReportsEveryWrite
+// replays the 0.67.2 hole, when GroupMember PATCH let any member make
+// themselves class owner: its writes are guarded by its rule hook now, and
+// without it every one of them is reported.
+func TestMemberWritesWithoutBeforeHook_GroupMemberRuleHookMissing_ReportsEveryWrite(t *testing.T) {
 	bootProductionEntitiesAndHooks(t)
-	require.NoError(t, hooks.GlobalHookRegistry.UnregisterHook("group_member_role_change"))
+	require.NoError(t, hooks.GlobalHookRegistry.UnregisterHook(hooks.RuleHookName("GroupMember")))
 
-	assert.Equal(t, []string{"GroupMember PATCH"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
+	assert.Equal(t, []string{"GroupMember DELETE", "GroupMember PATCH", "GroupMember POST"}, ems.GlobalEntityRegistrationService.MemberWritesWithoutBeforeHook())
 }
 
 // CreatorGrantThing is a minimal generic entity for the creator-grant cases.

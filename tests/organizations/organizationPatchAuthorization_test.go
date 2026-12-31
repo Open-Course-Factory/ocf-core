@@ -1,14 +1,15 @@
 package organizations_tests
 
 // Only the owner, an active manager or a platform administrator edits an
-// organization through PATCH /organizations/:id (#716). Casbin is no guard
-// here: the CSV import used to grant the member PATCH on the organization, and
-// offboarding revoked nothing. The positive cases (owner, manager, platform
-// administrator, the settings pages' payloads) live in
+// organization through PATCH /organizations/:id (#716): the rule is
+// OrganizationManagers, and the matrix (tests/authorization/
+// groups_orgs_rights.golden) pins the imported learner and the offboarded
+// manager it refuses. The Casbin grants the import and the offboarding give or
+// revoke are pinned here; the positive cases (owner, manager, platform
+// administrator, the settings pages' payloads) live here and in
 // organizationAdminOnlyFields_test.go.
 
 import (
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,38 +18,6 @@ import (
 	"soli/formations/src/organizations/models"
 )
 
-func TestOrganizationPatch_ImportedMember_Refused(t *testing.T) {
-	db := newOffboardingDB(t)
-	installMockEnforcer(t)
-	identity := newFakeIdentity("student-a")
-	orgID := seedTeamOrg(t, db, "owner-1", nil)
-	require.NoError(t, newOffboardingService(db, identity).Enrol(orgID, "student-a", true))
-	registerOrgHooks(t, db, nil)
-	before := loadOrganization(t, db, orgID)
-
-	rec := patchOrganization(t, db, orgID, "student-a", platformMember, `{"display_name":"Hijacked"}`)
-
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-	assert.Equal(t, before.DisplayName, loadOrganization(t, db, orgID).DisplayName)
-}
-
-func TestOrganizationPatch_OffboardedManager_Refused(t *testing.T) {
-	db := newOffboardingDB(t)
-	installMockEnforcer(t)
-	identity := newFakeIdentity("manager-a")
-	orgID := seedTeamOrg(t, db, "owner-1", nil)
-	seedMember(t, db, orgID, "manager-a", models.OrgRoleManager)
-	require.NoError(t, newOffboardingService(db, identity).Offboard(orgID, []string{"manager-a"}, "owner-1"))
-	registerOrgHooks(t, db, nil)
-	before := loadOrganization(t, db, orgID)
-
-	rec := patchOrganization(t, db, orgID, "manager-a", platformMember, `{"display_name":"Hijacked"}`)
-
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-	assert.Equal(t, before.DisplayName, loadOrganization(t, db, orgID).DisplayName)
-}
-
-// The body OrganizationIdentitySettings.vue (ocf-front) sends for a manager.
 func TestOrganizationPatch_Manager_IdentitySettingsPayloadApplied(t *testing.T) {
 	db, orgID := seedGenericWritesOrg(t)
 

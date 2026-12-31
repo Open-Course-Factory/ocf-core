@@ -4,7 +4,7 @@ package groups_tests
 // down, leaving them to platform administrators. The class creator is one of
 // those former staff: their authority over the class came through the
 // organization, so it ends with it. A class with no organization keeps its
-// creator.
+// creator. Their read ends too, so a refused write answers as a missing row.
 
 import (
 	"net/http"
@@ -12,7 +12,6 @@ import (
 
 	access "soli/formations/src/auth/access"
 	"soli/formations/src/entityManagement/hooks"
-	groupHooks "soli/formations/src/groups/hooks"
 	groupModels "soli/formations/src/groups/models"
 	groupServices "soli/formations/src/groups/services"
 	orgHooks "soli/formations/src/organizations/hooks"
@@ -32,7 +31,6 @@ func seedOrgClass(t *testing.T, env *classArchiveEnv) (orgModels.Organization, g
 	org := seedOrganization(t, env.db, "org-owner")
 	seedOrgMember(t, env.db, org.ID, deletedOrgCreator, orgModels.OrgRoleMember, true)
 	group := seedClass(t, env.db, "promo", deletedOrgCreator, &org.ID)
-	seedClassMember(t, env.db, group.ID, deletedOrgCreator, groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, group.ID, "student", groupModels.GroupMemberRoleMember)
 	return org, group
 }
@@ -65,7 +63,7 @@ func TestClassOfDeletedOrganization_CreatorEditsClass_Refused(t *testing.T) {
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	assert.Equal(t, "promo", reloadClass(t, env.db, group.ID).DisplayName)
 }
 
@@ -76,7 +74,7 @@ func TestClassOfDeletedOrganization_CreatorDeletesClass_Refused(t *testing.T) {
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodDelete, classPath(group.ID), nil)
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	var count int64
 	env.db.Model(&groupModels.ClassGroup{}).Where("id = ?", group.ID).Count(&count)
 	assert.EqualValues(t, 1, count, "a refused delete must leave the class in place")
@@ -90,31 +88,8 @@ func TestClassOfDeletedOrganization_CreatorUnarchivesClass_Refused(t *testing.T)
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPost, classPath(group.ID)+"/unarchive", nil)
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	assert.NotNil(t, reloadClass(t, env.db, group.ID).ArchivedAt, "a refused unarchive must leave the class archived")
-}
-
-// The archive alone would refuse the enrolment (409), so an administrator
-// reopens the class first; the creator must still be refused, for authority.
-// The enrolment authority hook is run directly: the generic create cannot
-// write a GroupMember on SQLite (metadata map), so an HTTP 201 is unreachable.
-func TestClassOfDeletedOrganization_CreatorAddsMember_Refused(t *testing.T) {
-	env := setupClassArchiveEnv(t)
-	org, group := seedOrgClass(t, env)
-	deleteOrg(t, env, org)
-
-	env.as("platform-admin", access.RoleAdministrator)
-	rec := env.do(http.MethodPost, classPath(group.ID)+"/unarchive", nil)
-	require.Equal(t, http.StatusOK, rec.Code, "an administrator still manages the class: %s", rec.Body.String())
-
-	err := groupHooks.NewGroupMemberValidationHook(env.db).Execute(&hooks.HookContext{
-		EntityName: "GroupMember",
-		HookType:   hooks.BeforeCreate,
-		NewEntity:  &groupModels.GroupMember{GroupID: group.ID, UserID: "newcomer", Role: groupModels.GroupMemberRoleMember},
-		UserID:     deletedOrgCreator,
-		UserRoles:  platformMember,
-	})
-	assert.Error(t, err, "the creator of a class of a deleted organization must not enrol members")
 }
 
 func TestClassOfDeletedOrganization_ManagedByScope_ExcludesCreator(t *testing.T) {
@@ -141,7 +116,6 @@ func TestClassOfLiveOrganization_CreatorEditsClass_Allowed(t *testing.T) {
 func TestClassWithoutOrganization_CreatorManagesClass_Allowed(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "personal", deletedOrgCreator, nil)
-	seedClassMember(t, env.db, group.ID, deletedOrgCreator, groupModels.GroupMemberRoleOwner)
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
@@ -159,14 +133,15 @@ func TestClassOfDeletedOrganization_PlatformAdminEditsClass_Allowed(t *testing.T
 	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 }
 
-// The creator branch alone (no roster seat, no organization membership) holds
-// while the organization lives.
-func TestClassOfLiveOrganization_CreatorOutsideOrganization_ManagesClass(t *testing.T) {
+// owner_user_id alone (no roster seat, no organization membership) grants
+// nothing, even while the organization lives: the roster row is the one truth.
+func TestClassOfLiveOrganization_CreatorWithoutRosterRow_DoesNotManageClass(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	org := seedOrganization(t, env.db, "org-owner")
 	group := seedClass(t, env.db, "promo", deletedOrgCreator, &org.ID)
+	require.NoError(t, env.db.Where("group_id = ?", group.ID).Delete(&groupModels.GroupMember{}).Error)
 
-	assert.Contains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
+	assert.NotContains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
 }
 
 // A later organization, even one the creator manages, does not revive the
@@ -180,7 +155,7 @@ func TestClassOfDeletedOrganization_NewOrganizationCreated_CreatorStillRefused(t
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	assert.NotContains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
 }
 
@@ -193,7 +168,7 @@ func TestClassOfMissingOrganization_CreatorRefused(t *testing.T) {
 
 	env.as(deletedOrgCreator)
 	rec := env.do(http.MethodPatch, classPath(group.ID), map[string]any{"display_name": "renamed"})
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String()) // their roster row still reads it
 	assert.NotContains(t, managedClassIDs(t, env, deletedOrgCreator), group.ID)
 }
 
@@ -210,21 +185,19 @@ func TestClassOfDeletedOrganization_ManagedByScope_ActiveOwnerRow_ExcludesCreato
 		"a class of a deleted organization is no longer the creator's to manage")
 }
 
-// CanUserManageGroup keeps the creator path ahead of the roster: a creator
-// whose own roster row is inactive still manages a personal class or a class
-// of a live organization.
-func TestCanUserManageGroup_CreatorOfPersonalClass_InactiveRosterRow_Allowed(t *testing.T) {
+// The roster row is the one truth: a creator whose own roster row is inactive
+// no longer manages a personal class or a class of a live organization.
+func TestCanUserManageGroup_CreatorOfPersonalClass_InactiveRosterRow_Refused(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "personal", deletedOrgCreator, nil)
-	seedClassMember(t, env.db, group.ID, deletedOrgCreator, groupModels.GroupMemberRoleOwner)
 	require.NoError(t, env.db.Model(&groupModels.GroupMember{}).Where("group_id = ?", group.ID).Update("is_active", false).Error)
 
 	ok, err := groupServices.NewGroupService(env.db).CanUserManageGroup(group.ID, deletedOrgCreator)
 	require.NoError(t, err)
-	assert.True(t, ok)
+	assert.False(t, ok)
 }
 
-func TestCanUserManageGroup_CreatorOfLiveOrgClass_InactiveRosterRow_Allowed(t *testing.T) {
+func TestCanUserManageGroup_CreatorOfLiveOrgClass_InactiveRosterRow_Refused(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	_, group := seedOrgClass(t, env)
 	require.NoError(t, env.db.Model(&groupModels.GroupMember{}).
@@ -232,5 +205,5 @@ func TestCanUserManageGroup_CreatorOfLiveOrgClass_InactiveRosterRow_Allowed(t *t
 
 	ok, err := groupServices.NewGroupService(env.db).CanUserManageGroup(group.ID, deletedOrgCreator)
 	require.NoError(t, err)
-	assert.True(t, ok)
+	assert.False(t, ok)
 }

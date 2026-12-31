@@ -193,6 +193,12 @@ func TestOrganizationMembersInclude_Learner_FollowsTheListRule(t *testing.T) {
 // listOrganizationMembersAs serves GET /organizations/:id/members for caller.
 func listOrganizationMembersAs(t *testing.T, db *gorm.DB, orgID uuid.UUID, caller string, roles ...string) []string {
 	t.Helper()
+	return listOrganizationMembersQueryAs(t, db, orgID, "", caller, roles...)
+}
+
+// listOrganizationMembersQueryAs is listOrganizationMembersAs with a query string.
+func listOrganizationMembersQueryAs(t *testing.T, db *gorm.DB, orgID uuid.UUID, query, caller string, roles ...string) []string {
+	t.Helper()
 	installMockEnforcer(t)
 	ctrl := orgController.NewOrganizationController(orgServices.NewOrganizationService(db), nil, nil, newDeletionService(db, nil), db)
 	gin.SetMode(gin.TestMode)
@@ -200,7 +206,7 @@ func listOrganizationMembersAs(t *testing.T, db *gorm.DB, orgID uuid.UUID, calle
 	router.Use(func(c *gin.Context) { c.Set("userId", caller); c.Set("userRoles", roles) })
 	router.GET("/api/v1/organizations/:id/members", ctrl.GetOrganizationMembers)
 	recorder := httptest.NewRecorder()
-	request, err := http.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID.String()+"/members", nil)
+	request, err := http.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID.String()+"/members?"+query, nil)
 	require.NoError(t, err)
 	router.ServeHTTP(recorder, request)
 
@@ -233,6 +239,10 @@ func listOrganizationClassesAs(t *testing.T, db *gorm.DB, orgID uuid.UUID, calle
 	original := ems.GlobalEntityRegistrationService
 	ems.GlobalEntityRegistrationService = ems.NewEntityRegistrationService()
 	t.Cleanup(func() { ems.GlobalEntityRegistrationService = original })
+	// The classes' permissions ask their rules, which read the framework's database.
+	previousDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previousDB })
 	groupRegistration.RegisterGroup(ems.GlobalEntityRegistrationService)
 	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
 

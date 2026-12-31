@@ -145,7 +145,7 @@ var allHookTypes = []hooks.HookType{
 func readScopeMechanism(entity string) string {
 	service := ems.GlobalEntityRegistrationService
 	var mechanisms []string
-	if config := service.GetMembershipConfig(entity); config != nil {
+	if config := controller.MembershipScopingReads(entity); config != nil {
 		membership := "membership"
 		if config.MemberRowsReadable != nil {
 			// It narrows which member rows a member reads (GDPR).

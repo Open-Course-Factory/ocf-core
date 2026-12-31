@@ -259,8 +259,9 @@ func TestOrgMemberGenericRoutes_ActorKinds_StatusAndRow(t *testing.T) {
 		status         int
 		rowStays       bool
 	}{
-		{"actor holds no membership: patch", "stranger", platformMember, http.MethodPatch, "student-1", `{"role":"manager"}`, false, http.StatusForbidden, true},
-		{"actor holds no membership: delete", "stranger", platformMember, http.MethodDelete, "student-1", ``, false, http.StatusForbidden, true},
+		// A caller who may not read the row is answered as for a missing id.
+		{"actor holds no membership: patch", "stranger", platformMember, http.MethodPatch, "student-1", `{"role":"manager"}`, false, http.StatusNotFound, true},
+		{"actor holds no membership: delete", "stranger", platformMember, http.MethodDelete, "student-1", ``, false, http.StatusNotFound, true},
 		{"manager patches own metadata", "manager-1", platformMember, http.MethodPatch, "manager-1", `{"metadata":{"a":"b"}}`, false, http.StatusForbidden, true},
 		{"manager demotes self", "manager-1", platformMember, http.MethodPatch, "manager-1", `{"role":"member"}`, false, http.StatusForbidden, true},
 		{"manager removes self", "manager-1", platformMember, http.MethodDelete, "manager-1", ``, false, http.StatusForbidden, true},
@@ -269,7 +270,7 @@ func TestOrgMemberGenericRoutes_ActorKinds_StatusAndRow(t *testing.T) {
 		{"manager removes a teacher", "manager-1", platformMember, http.MethodDelete, "teacher-1", ``, false, http.StatusNoContent, false},
 		{"teacher patches a plain member", "teacher-1", platformMember, http.MethodPatch, "student-1", `{"metadata":{"a":"b"}}`, false, http.StatusForbidden, true},
 		{"teacher removes a plain member", "teacher-1", platformMember, http.MethodDelete, "student-1", ``, false, http.StatusForbidden, true},
-		{"non-manager removes an offboarded member", "teacher-1", platformMember, http.MethodDelete, "student-1", ``, true, http.StatusForbidden, true},
+		{"non-manager removes an offboarded member, a row they may not read", "teacher-1", platformMember, http.MethodDelete, "student-1", ``, true, http.StatusNotFound, true},
 		{"platform administrator demotes a manager", "platform-admin", platformAdministrator, http.MethodPatch, "manager-2", `{"role":"member"}`, false, http.StatusNoContent, true},
 		{"platform administrator promotes a platform administrator member", "platform-admin", platformAdministrator, http.MethodPatch, "admin-1", `{"role":"manager"}`, false, http.StatusNoContent, true},
 		{"platform administrator removes a manager", "platform-admin", platformAdministrator, http.MethodDelete, "manager-2", ``, false, http.StatusNoContent, false},
@@ -307,7 +308,7 @@ func TestOrgMemberGenericPatchRoute_OffboardedRow_Conflict(t *testing.T) {
 		{"manager patches metadata", "manager-1", platformMember, `{"metadata":{"a":"b"}}`, http.StatusConflict},
 		{"owner promotes to manager", "owner-1", platformMember, `{"role":"manager"}`, http.StatusConflict},
 		{"platform administrator promotes to manager", "platform-admin", platformAdministrator, `{"role":"manager"}`, http.StatusConflict},
-		{"non-manager is refused by the manage check first", "teacher-1", platformMember, `{"role":"manager"}`, http.StatusForbidden},
+		{"non-manager, who may not read the offboarded row, is answered as for a missing row", "teacher-1", platformMember, `{"role":"manager"}`, http.StatusNotFound},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db, orgID := seedGenericWritesOrg(t)
@@ -336,6 +337,7 @@ func TestCheckActorOutranksMember_NarrowReach_OnlyActiveManagersAndOwner(t *test
 		{"inactive manager", "actor-inactive-manager", models.OrgRoleManager, true, false},
 		{"manager", "actor-manager", models.OrgRoleManager, false, true},
 		{"owner", "owner-1", models.OrgRoleOwner, false, true},
+		{"owner whose row is inactive (owner_user_id alone)", "owner-1", models.OrgRoleOwner, true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			installMockEnforcer(t)
@@ -358,6 +360,25 @@ func TestCheckActorOutranksMember_NarrowReach_OnlyActiveManagersAndOwner(t *test
 				assert.ErrorIs(t, err, services.ErrOutranksCaller)
 			}
 		})
+	}
+}
+
+// A second active owner row is not the recorded owner: it keeps the rank rule
+// and reaches neither the recorded owner nor, under the narrow reach, a manager.
+func TestCheckActorOutranksMember_SecondOwnerRow_DoesNotReachTheRecordedOwner(t *testing.T) {
+	for _, reach := range []services.MemberReach{services.ReachPlainMembers, services.ReachLowerRoles} {
+		installMockEnforcer(t)
+		db := newOrgRoleCapDB(t)
+		orgID := seedOrgWithMembers(t, db, "owner-1", map[string]models.OrganizationMemberRole{
+			"owner-1": models.OrgRoleOwner, "second-owner": models.OrgRoleOwner, "manager-1": models.OrgRoleManager,
+		})
+		var org models.Organization
+		require.NoError(t, db.First(&org, "id = ?", orgID).Error)
+
+		assert.ErrorIs(t, services.CheckActorOutranksMember(db, &org, "second-owner", false, "owner-1", reach), services.ErrOutranksCaller, "reach %d", reach)
+		if reach == services.ReachPlainMembers {
+			assert.ErrorIs(t, services.CheckActorOutranksMember(db, &org, "second-owner", false, "manager-1", reach), services.ErrOutranksCaller)
+		}
 	}
 }
 

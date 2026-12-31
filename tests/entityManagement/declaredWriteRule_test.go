@@ -54,13 +54,14 @@ func TestDeclaredWriteRule_DeleteOtherUsersRow_Returns403AndKeepsRow(t *testing.
 	assert.True(t, kept)
 }
 
-func TestDeclaredWriteRule_AnonymousPatchOfAnOwnerlessRow_Returns403(t *testing.T) {
+// An anonymous caller reads no row: the refusal answers as for a missing id.
+func TestDeclaredWriteRule_AnonymousPatchOfAnOwnerlessRow_Returns404(t *testing.T) {
 	db := registerRuleNote(t, access.EntityAccess{Read: rules.AnyMember(), Write: rules.Owner("AuthorID")}, readRuleNoteOutput)
 	ownerless := seedReadRuleNote(t, db, "", "nobody's")
 
 	w := sendRuleNote(readRuleNoteRouter(db, ""), "PATCH", "/api/v1/read-rule-notes/"+ownerless.ID.String(), `{"label":"hijacked"}`)
 
-	assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	got, _ := reloadRuleNote(t, db, ownerless)
 	assert.Equal(t, "nobody's", got.Label)
 }

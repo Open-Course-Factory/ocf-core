@@ -69,7 +69,10 @@ func (genericController genericController) GetEntities(ctx *gin.Context) {
 
 	// Extract filter parameters (all query params except pagination and include params)
 	filters := make(map[string]any)
-	excludedParams := map[string]bool{"page": true, "size": true, "cursor": true, "limit": true, "include": true, "include_archived": true}
+	// user_member_id is the membership read scope's own key, set server-side
+	// with the caller's id (ReadScopeFor): a client naming another user would
+	// learn whether that user shares a membership with them (#729).
+	excludedParams := map[string]bool{"page": true, "size": true, "cursor": true, "limit": true, "include": true, "include_archived": true, "user_member_id": true}
 	for key, values := range ctx.Request.URL.Query() {
 		if !excludedParams[key] && len(values) > 0 {
 			// Handle comma-separated values for array filters

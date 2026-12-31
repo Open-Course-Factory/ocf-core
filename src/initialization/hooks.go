@@ -6,7 +6,6 @@ import (
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	groupHooks "soli/formations/src/groups/hooks"
 	organizationHooks "soli/formations/src/organizations/hooks"
-	organizationServices "soli/formations/src/organizations/services"
 	scenarioHooks "soli/formations/src/scenarios/hooks"
 	terminalHooks "soli/formations/src/terminalTrainer/hooks"
 
@@ -17,11 +16,11 @@ import (
 // entities' OwnershipConfig declare, so it runs after RegisterEntities. main.go
 // and the registry guards in tests/authorization both call it, so the tests
 // boot the hooks production boots. accounts lifts an offboarding block when a
-// membership is created.
-func InitHooks(db *gorm.DB, accounts organizationServices.AccountForbidder) {
+// membership is created, and finds the account a new member's email names.
+func InitHooks(db *gorm.DB, accounts organizationHooks.Accounts) {
 	courseHooks.InitCourseHooks(db)
 	emailHooks.InitEmailHooks(db)
-	groupHooks.InitGroupHooks(db)
+	groupHooks.InitGroupHooks(db, accounts)
 	organizationHooks.InitOrganizationHooks(db, accounts)
 	terminalHooks.InitTerminalHooks(db)
 	scenarioHooks.InitScenarioHooks(db)

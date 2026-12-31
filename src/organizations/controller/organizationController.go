@@ -11,10 +11,12 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/errors"
 	authServices "soli/formations/src/auth/services"
+	sqldb "soli/formations/src/db"
 	emRoutes "soli/formations/src/entityManagement/routes"
 	groupDto "soli/formations/src/groups/dto"
 	groupServices "soli/formations/src/groups/services"
 	"soli/formations/src/organizations/dto"
+	"soli/formations/src/organizations/models"
 	"soli/formations/src/organizations/services"
 	paymentServices "soli/formations/src/payment/services"
 	ttServices "soli/formations/src/terminalTrainer/services"
@@ -59,12 +61,13 @@ func NewOrganizationController(
 
 // GetOrganizationMembers godoc
 // @Summary Get organization members
-// @Description The members of an organization the caller reads: every row, former members included, for its owner and managers; the current members for its teachers; for anyone else their own row and its current staff (teacher and above)
+// @Description The members of an organization the caller reads: every row, former members included, for its owner and managers; the current members for its teachers; for anyone else their own row and its current staff (teacher and above). Plainly deactivated rows are left out unless include_inactive=true; offboarded rows are always listed
 // @Tags organizations
 // @Accept json
 // @Produce json
 // @Param id path string true "Organization ID"
 // @Param include query string false "Relations to preload (e.g., 'User')"
+// @Param include_inactive query bool false "true also lists the plainly deactivated rows the caller reads (an organization's managers read them)"
 // @Success 200 {array} dto.OrganizationMemberOutput
 // @Failure 400 {object} errors.APIError "Invalid organization ID"
 // @Failure 404 {object} errors.APIError "Organization not found"
@@ -100,7 +103,7 @@ func (oc *OrganizationController) GetOrganizationMembers(ctx *gin.Context) {
 
 	// The members the caller reads (only with database relationships)
 	caller := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
-	members, err := oc.service.GetOrganizationMembers(orgID, includes, caller)
+	members, err := oc.service.GetOrganizationMembers(orgID, includes, caller, ctx.Query(models.IncludeInactiveMembersParam) == "true")
 	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
 		return
 	}
@@ -240,7 +243,8 @@ func (oc *OrganizationController) GetOrganizationGroups(ctx *gin.Context) {
 	}
 
 	// Convert to output DTOs
-	groupsOutput := make([]groupDto.GroupOutput, 0, len(*groups))
+	rows := make([]any, len(*groups))
+	outputs := make([]any, len(*groups))
 	for i := range *groups {
 		groupOutput := groupDto.GroupModelToGroupOutput(&(*groups)[i])
 
@@ -249,7 +253,14 @@ func (oc *OrganizationController) GetOrganizationGroups(ctx *gin.Context) {
 			groupOutput.Members = nil
 		}
 
-		groupsOutput = append(groupsOutput, *groupOutput)
+		rows[i], outputs[i] = &(*groups)[i], groupOutput
+	}
+	if errors.HandleError(http.StatusInternalServerError, emRoutes.RowsWithPermissions(ctx, "ClassGroup", rows, outputs), ctx) {
+		return
+	}
+	groupsOutput := make([]groupDto.GroupOutput, len(outputs))
+	for i, output := range outputs {
+		groupsOutput[i] = *output.(*groupDto.GroupOutput)
 	}
 
 	ctx.JSON(http.StatusOK, groupsOutput)
@@ -436,8 +447,12 @@ func (oc *OrganizationController) ConvertToTeam(ctx *gin.Context) {
 		UpdatedAt:        updatedOrg.UpdatedAt,
 	}
 
-	// Add member count
-	memberCount := updatedOrg.GetMemberCount()
+	caller := access.Caller{UserID: ctx.GetString("userId"), Roles: ctx.GetStringSlice("userRoles")}
+	counts, err := models.ActiveMemberCountsReadBy(sqldb.DB, caller, []uuid.UUID{updatedOrg.ID})
+	if errors.HandleError(http.StatusInternalServerError, err, ctx) {
+		return
+	}
+	memberCount := counts[updatedOrg.ID]
 	output.MemberCount = &memberCount
 
 	ctx.JSON(http.StatusOK, output)

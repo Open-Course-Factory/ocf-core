@@ -139,6 +139,11 @@ func (s *importService) ImportOrganizationData(
 		return response, fmt.Errorf("organization limits exceeded")
 	}
 
+	if refusal := s.refuseClassesWithoutClassrooms(&org, ownerUserID, groups); refusal != nil {
+		response.Errors = append(response.Errors, *refusal)
+		return response, fmt.Errorf("classes refused in this organization")
+	}
+
 	// Built once: the importer's rank does not change between rows.
 	var checkRank func(targetID string) (*organizationModels.OrganizationMember, error)
 	if updateExisting && !dryRun {
@@ -734,7 +739,37 @@ func (s *importService) assignFreeTrialPlan(userID string) error {
 	return nil
 }
 
+// refuseClassesWithoutClassrooms asks the class create path's questions
+// (#725): processGroup writes its rows directly, past the placement hook. The
+// whole import is refused, as for a limit, before anything is written.
+func (s *importService) refuseClassesWithoutClassrooms(org *organizationModels.Organization, importerID string, groups []dto.GroupImportRow) *dto.ImportError {
+	if len(groups) == 0 {
+		return nil
+	}
+	// Structural, not a privilege: the hook holds administrators to it too.
+	if org.IsPersonalOrg() {
+		return classImportRefusal(paymentServices.ClassroomDeniedPersonalOrg)
+	}
+	if IsPlatformAdmin(importerID) {
+		return nil
+	}
+	verdict := paymentServices.NewEffectivePlanService(s.db).CanRunClassrooms(importerID, &org.ID)
+	if verdict.Allowed {
+		return nil
+	}
+	return classImportRefusal(verdict.Reason)
+}
+
+func classImportRefusal(reason string) *dto.ImportError {
+	return &dto.ImportError{
+		File:    "groups",
+		Message: "Classes cannot be imported: " + paymentServices.ClassCreationRefusal(reason),
+		Code:    dto.ErrCodeValidation,
+	}
+}
+
 // validateOrganizationLimits checks if the import would exceed organization limits
+
 func (s *importService) validateOrganizationLimits(
 	org *organizationModels.Organization,
 	users []dto.UserImportRow,

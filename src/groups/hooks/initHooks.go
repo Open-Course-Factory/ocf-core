@@ -2,13 +2,14 @@ package groupHooks
 
 import (
 	"log"
+	authServices "soli/formations/src/auth/services"
 	"soli/formations/src/entityManagement/hooks"
 
 	"gorm.io/gorm"
 )
 
 // InitGroupHooks registers all group-related hooks
-func InitGroupHooks(db *gorm.DB) {
+func InitGroupHooks(db *gorm.DB, accounts authServices.AccountsByEmail) {
 	log.Println("🔗 Initializing group hooks...")
 
 	// Hook validating that a group may live in the organization it names.
@@ -29,16 +30,8 @@ func InitGroupHooks(db *gorm.DB) {
 		log.Printf("❌ Failed to register class archive cascade hook: %v", err)
 	}
 
-	// Hook deciding who may modify or delete an existing group. Registered
-	// alongside the placement hook because both gate the write.
-	writeAuthHook := NewGroupWriteAuthorizationHook(db)
 	if err := hooks.GlobalHookRegistry.RegisterHook(NewGroupCourseDaysValidationHook()); err != nil {
 		log.Printf("❌ Failed to register group course days validation hook: %v", err)
-	}
-	if err := hooks.GlobalHookRegistry.RegisterHook(writeAuthHook); err != nil {
-		log.Printf("❌ Failed to register group write authorization hook: %v", err)
-	} else {
-		log.Println("✅ Group write authorization hook registered")
 	}
 
 	// Hook refusing a new scenario assignment on an archived class (#491),
@@ -67,8 +60,12 @@ func InitGroupHooks(db *gorm.DB) {
 		log.Println("✅ Group cleanup hook registered")
 	}
 
+	if err := hooks.GlobalHookRegistry.RegisterHook(NewGroupMemberClassRequiredHook()); err != nil {
+		log.Printf("❌ Failed to register group member class required hook: %v", err)
+	}
+
 	// Hook for validating group member addition
-	memberValidationHook := NewGroupMemberValidationHook(db)
+	memberValidationHook := NewGroupMemberValidationHook(db, accounts)
 	if err := hooks.GlobalHookRegistry.RegisterHook(memberValidationHook); err != nil {
 		log.Printf("❌ Failed to register group member validation hook: %v", err)
 	} else {

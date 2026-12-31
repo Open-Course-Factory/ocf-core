@@ -242,11 +242,16 @@ func (s *userDeletionService) assertNoPaidPersonalSubscription(userID string) er
 // assertNoOwnedOrgsOrGroups blocks deletion while the user still owns shared
 // resources others depend on (a non-personal org or a group). The personal org
 // is excluded — it is deleted as part of the cascade. A non-nil exceptOrgID
-// also leaves out that organization and its groups.
+// also leaves out that organization and its groups. Owning is the recorded
+// owner or an active owner row: a protection, so it takes both.
 func (s *userDeletionService) assertNoOwnedOrgsOrGroups(userID string, exceptOrgID uuid.UUID) error {
+	ownerRowOrgs := s.db.Model(&organizationModels.OrganizationMember{}).Select("organization_id").
+		Where("user_id = ? AND role = ? AND is_active = ?", userID, organizationModels.OrgRoleOwner, true)
 	orgs := s.db.Model(&organizationModels.Organization{}).
-		Where("owner_user_id = ? AND organization_type != ?", userID, organizationModels.OrgTypePersonal)
-	groups := s.db.Model(&groupModels.ClassGroup{}).Where("owner_user_id = ?", userID)
+		Where("(owner_user_id = ? OR id IN (?)) AND organization_type != ?", userID, ownerRowOrgs, organizationModels.OrgTypePersonal)
+	ownerRowGroups := s.db.Model(&groupModels.GroupMember{}).Select("group_id").
+		Where("user_id = ? AND role = ? AND is_active = ?", userID, groupModels.GroupMemberRoleOwner, true)
+	groups := s.db.Model(&groupModels.ClassGroup{}).Where("(owner_user_id = ? OR id IN (?))", userID, ownerRowGroups)
 	if exceptOrgID != uuid.Nil {
 		orgs = orgs.Where("id <> ?", exceptOrgID)
 		groups = groups.Where("(organization_id IS NULL OR organization_id <> ?)", exceptOrgID)

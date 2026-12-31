@@ -84,6 +84,7 @@ func TestBulkCreateTerminals_ReservesFromTheReportedTotal(t *testing.T) {
 	plan := &paymentModels.SubscriptionPlan{Name: "BulkTotal", IsActive: true, MaxCPU: 100000, MaxMemoryMB: 51200, MaxSessionDurationMinutes: 60}
 	require.NoError(t, db.Create(plan).Error)
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	_, err := services.NewTerminalTrainerService(db).BulkCreateTerminalsForGroup(
 		group.ID.String(), ownerID, []string{"member"},
 		dto.BulkCreateTerminalsRequest{Terms: "accepted", InstanceType: "ubuntu-24.04"}, plan)

@@ -44,6 +44,19 @@ type CreatorStamp interface {
 	StampCreator(row any, caller Caller)
 }
 
+// Refusal is implemented by a rule that words its own refusal, for a client
+// that reads why it is refused (a plan that does not allow the create): once
+// Allows has refused the row, the rule hook answers this error instead of its
+// generic 403, to a caller who may read the row (any other gets the not-found
+// of a missing id). A nil error keeps the generic 403; it never admits the row.
+// Return an *EntityError (NewForbiddenError): a plain error reaches the client
+// as the hook-failure 500. AnyOf, AllOf and Not do not forward it.
+// RefusalFor is not told the operation: declare a worded rule as Create, not
+// Write, or every write is refused with the same sentence.
+type Refusal interface {
+	RefusalFor(caller Caller, row any) error
+}
+
 // EntityAccess declares who may do what on a generic entity. An operation
 // without a rule is not offered: no one, administrators included, is granted it.
 type EntityAccess struct {

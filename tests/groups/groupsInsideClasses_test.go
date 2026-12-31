@@ -42,7 +42,7 @@ func seedMembership(t *testing.T, db *gorm.DB, groupID uuid.UUID, userID string,
 
 func validateNewGroupMember(db *gorm.DB, groupID uuid.UUID, userID string, role groupModels.GroupMemberRole) error {
 	member := &groupModels.GroupMember{GroupID: groupID, UserID: userID, Role: role, IsActive: true}
-	return groupHooks.NewGroupMemberValidationHook(db).Execute(&hooks.HookContext{NewEntity: member, HookType: hooks.BeforeCreate})
+	return groupHooks.NewGroupMemberValidationHook(db, nil).Execute(&hooks.HookContext{NewEntity: member, HookType: hooks.BeforeCreate})
 }
 
 func TestGroupMemberValidation_TakesGroupLearnersFromTheClassOnly(t *testing.T) {
@@ -192,6 +192,7 @@ func TestAddMembersToGroup_PutsALearnerInTheClassFirst(t *testing.T) {
 	learner := uuid.NewString()
 	class := seedGroup(t, db, trainer)
 	groupA := seedChildGroup(t, db, trainer, class.ID)
+	seedMembership(t, db, groupA.ID, trainer, groupModels.GroupMemberRoleOwner) // as the create hook writes it
 
 	require.NoError(t, groupServices.NewGroupService(db).AddMembersToGroup(groupA.ID, trainer, []string{learner}, groupModels.GroupMemberRoleMember))
 

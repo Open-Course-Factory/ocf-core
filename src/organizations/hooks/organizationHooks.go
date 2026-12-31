@@ -14,13 +14,16 @@ import (
 	"soli/formations/src/utils"
 	"time"
 
+	authServices "soli/formations/src/auth/services"
+	"strings"
+
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 // adminOnlyOrganizationFields are the columns of an organization the platform
-// sets, not its owner or managers, who may PATCH the rest of it (managers hold
-// a Casbin PATCH grant on their organization):
+// sets, not its owner or managers, who may PATCH the rest of it
+// (models.OrganizationManagers):
 //   - subscription_plan_id: a paid plan injected into the body skips payment;
 //   - max_groups, max_members: the capacity the organization is sold;
 //   - allowed_backends, default_backend: which servers it may run on, set from
@@ -126,111 +129,32 @@ func (h *OrganizationOwnerSetupHook) Execute(ctx *hooks.HookContext) error {
 			org.OwnerUserID = ctx.UserID
 			utils.Debug("Setting organization owner to %s", ctx.UserID)
 		}
+		// The owner's row is the one truth for who owns the organization:
+		// attached here, it is written in the create's own transaction, so a
+		// create whose row fails leaves no organization behind.
+		if org.OwnerUserID != "" {
+			org.Members = append(org.Members, models.OrganizationMember{
+				UserID: org.OwnerUserID, Role: models.OrgRoleOwner,
+				InvitedBy: org.OwnerUserID, JoinedAt: time.Now(), IsActive: true,
+			})
+		}
 
 	case hooks.AfterCreate:
 		org, ok := ctx.NewEntity.(*models.Organization)
 		if !ok {
 			return fmt.Errorf("expected *models.Organization, got %T", ctx.NewEntity)
 		}
-
-		// Add owner as member and grant permissions
-		// Use ctx.UserID as org.OwnerUserID is not set yet (it's set in addOwnerIDs after the hook runs)
-		userID := ctx.UserID
-
-		// Add owner as a member with owner role
-		member := &models.OrganizationMember{
-			OrganizationID: org.ID,
-			UserID:         userID,
-			Role:           models.OrgRoleOwner,
-			InvitedBy:      userID,
-			JoinedAt:       org.CreatedAt,
-			IsActive:       true,
+		// The owner's row came with the create: grant its roles.
+		for i := range org.Members {
+			if org.Members[i].UserID == org.OwnerUserID {
+				h.organizationService.GrantMemberRoles(&org.Members[i])
+			}
 		}
 
-		err := h.db.Create(member).Error
-		if err != nil {
-			utils.Error("Failed to add owner as member: %v", err)
-			return fmt.Errorf("failed to add owner as member: %w", err)
-		}
-
-		h.organizationService.GrantMemberRoles(member)
-
-		utils.Info("Organization created: %s (ID: %s) by user %s", org.Name, org.ID, userID)
+		utils.Info("Organization created: %s (ID: %s) by user %s", org.Name, org.ID, org.OwnerUserID)
 	}
 
 	return nil
-}
-
-// OrganizationDeleteAuthorizationHook keeps deleting an organization to its
-// owners and platform administrators. Managers hold a Casbin DELETE grant on
-// their organization (GrantManagerPermissions grants GET|PATCH|DELETE for
-// editing), so without this hook any manager could delete it, classes and all.
-type OrganizationDeleteAuthorizationHook struct {
-	organizationService services.OrganizationService
-	hooks.BaseHook
-}
-
-func NewOrganizationDeleteAuthorizationHook(db *gorm.DB) hooks.Hook {
-	return &OrganizationDeleteAuthorizationHook{
-		organizationService: services.NewOrganizationService(db),
-		// Before OrganizationCleanupHook (10): nothing is torn down for a
-		// caller who may not delete.
-		BaseHook: hooks.BaseHook{
-			Name:       "organization_delete_authorization",
-			EntityName: "Organization",
-			HookTypes:  []hooks.HookType{hooks.BeforeDelete},
-			Enabled:    true,
-			Priority:   5,
-		},
-	}
-}
-
-func (h *OrganizationDeleteAuthorizationHook) Execute(ctx *hooks.HookContext) error {
-	// No authenticated caller: an internal deletion, nobody to authorize.
-	if ctx.UserID == "" || ctx.IsAdmin() {
-		return nil
-	}
-	org, ok := ctx.NewEntity.(*models.Organization)
-	if !ok {
-		return fmt.Errorf("expected Organization, got %T", ctx.NewEntity)
-	}
-	if org.OwnerUserID == ctx.UserID {
-		return nil
-	}
-	role, err := h.organizationService.GetUserOrganizationRole(org.ID, ctx.UserID)
-	if err == nil && role == models.OrgRoleOwner {
-		return nil
-	}
-	return utils.PermissionDeniedError("delete", "organization")
-}
-
-// OrganizationUpdateAuthorizationHook keeps PATCH /organizations/:id to the
-// owner, an active manager and platform administrators, whatever Casbin grants
-// (the CSV import used to grant members PATCH, #716).
-type OrganizationUpdateAuthorizationHook struct {
-	organizationService services.OrganizationService
-	hooks.BaseHook
-}
-
-func NewOrganizationUpdateAuthorizationHook(db *gorm.DB) hooks.Hook {
-	return &OrganizationUpdateAuthorizationHook{
-		organizationService: services.NewOrganizationService(db),
-		BaseHook: hooks.BaseHook{
-			Name:       "organization_update_authorization",
-			EntityName: "Organization",
-			HookTypes:  []hooks.HookType{hooks.BeforeUpdate},
-			Enabled:    true,
-			Priority:   1, // Refuse before any other hook reshapes the patch
-		},
-	}
-}
-
-func (h *OrganizationUpdateAuthorizationHook) Execute(ctx *hooks.HookContext) error {
-	org, ok := ctx.OldEntity.(*models.Organization)
-	if !ok {
-		return fmt.Errorf("expected *models.Organization as OldEntity, got %T", ctx.OldEntity)
-	}
-	return authorizeMemberWrite(ctx, h.organizationService, org.ID, "update")
 }
 
 // OrganizationCleanupHook revokes permissions when an organization is deleted
@@ -343,8 +267,8 @@ func (h *OrganizationCleanupHook) archiveOrganizationClasses(orgID uuid.UUID) er
 	now := time.Now()
 	genericService := entityServices.NewGenericService(h.db, nil)
 	for _, groupID := range groupIDs {
-		// A cascade the platform makes, with no acting user: the class
-		// authorization hook has nobody to refuse.
+		// A cascade the platform makes, with no acting user: it writes as
+		// the system, which the class rules admit.
 		if _, _, err := genericService.SetArchivedAsSystem("ClassGroup", groupID, &now); err != nil {
 			return fmt.Errorf("failed to archive class %s: %w", groupID, err)
 		}
@@ -365,13 +289,15 @@ func (h *OrganizationCleanupHook) archiveOrganizationClasses(orgID uuid.UUID) er
 type OrganizationMemberValidationHook struct {
 	db                  *gorm.DB
 	organizationService services.OrganizationService
+	accounts            authServices.AccountsByEmail
 	hooks.BaseHook
 }
 
-func NewOrganizationMemberValidationHook(db *gorm.DB) hooks.Hook {
+func NewOrganizationMemberValidationHook(db *gorm.DB, accounts authServices.AccountsByEmail) hooks.Hook {
 	return &OrganizationMemberValidationHook{
 		db:                  db,
 		organizationService: services.NewOrganizationService(db),
+		accounts:            accounts,
 		BaseHook: hooks.BaseHook{
 			Name:       "organization_member_validation",
 			EntityName: "OrganizationMember",
@@ -388,15 +314,10 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 		return fmt.Errorf("expected *models.OrganizationMember, got %T", ctx.NewEntity)
 	}
 
-	// Authorization and the role cap first: every check below reads the
-	// organization or its roster, and answering them to an outsider tells who
-	// is in it, who was offboarded from it, or that it exists (#722). Seeding
-	// the org creator as owner goes through the AfterCreate OwnerSetupHook,
-	// not this BeforeCreate hook, so it never reaches the fail-closed
-	// empty-actor check.
-	if err := authorizeMemberWrite(ctx, h.organizationService, member.OrganizationID, "add members to"); err != nil {
-		return err
-	}
+	// The role cap first: every check below reads the organization or its
+	// roster, and answering them to a granter who may not add this role tells
+	// who is in it or who was offboarded from it (#722). Outsiders are refused
+	// before this hook, by OrganizationMemberWriters.
 	if err := h.validateAssignedRole(ctx, member); err != nil {
 		return err
 	}
@@ -408,6 +329,9 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 	}
 	if org.MaxMembers > 0 && len(org.Members) >= org.MaxMembers {
 		return utils.CapacityExceededError("organization", len(org.Members), org.MaxMembers)
+	}
+	if err := h.identifyNewMember(ctx, member); err != nil {
+		return err
 	}
 
 	// An offboarded member still has a row: a BeforeCreate hook cannot turn
@@ -432,8 +356,9 @@ func (h *OrganizationMemberValidationHook) Execute(ctx *hooks.HookContext) error
 	}
 	member.AccountCreatedByOrganization = created
 
-	// Who added the member is the caller, whatever the body claims; the
-	// authorization above refuses an empty one.
+	// Who added the member is the caller, whatever the body claims.
+	// OrganizationMemberWriters refuses an empty caller unless it is the
+	// system caller, and the role cap above refuses that one.
 	member.InvitedBy = ctx.UserID
 
 	if member.JoinedAt.IsZero() {
@@ -469,6 +394,28 @@ func (h *OrganizationMemberValidationHook) validateAssignedRole(ctx *hooks.HookC
 	return nil
 }
 
+// identifyNewMember settles who is added (#722): the account an email names.
+// Nothing legitimate posts a bare id, so it is a platform administrator's
+// only; otherwise "add the stranger to my team organization by id, then enrol
+// them in its class" would stay open.
+func (h *OrganizationMemberValidationHook) identifyNewMember(ctx *hooks.HookContext, member *models.OrganizationMember) error {
+	if strings.TrimSpace(member.UserEmail) != "" {
+		userID, err := authServices.AccountIDForEmail(h.accounts, member.UserEmail)
+		if err != nil {
+			return err
+		}
+		member.UserID = userID
+		return nil
+	}
+	if strings.TrimSpace(member.UserID) == "" {
+		return entityErrors.NewValidationError("user_email", "name the new member by user_email")
+	}
+	if !ctx.IsAdmin() {
+		return entityErrors.NewForbiddenError("add this person by their email")
+	}
+	return nil
+}
+
 func (h *OrganizationMemberValidationHook) isOffboardedMember(orgID uuid.UUID, userID string) (bool, error) {
 	var offboarded int64
 	err := h.db.Model(&models.OrganizationMember{}).
@@ -477,34 +424,9 @@ func (h *OrganizationMemberValidationHook) isOffboardedMember(orgID uuid.UUID, u
 	return offboarded > 0, err
 }
 
-// authorizeMemberWrite is the manage check the organization update hook and the
-// three member hooks (add, update, remove) share: the caller manages the
-// organization, or is a platform administrator, who holds no membership in it.
-// Fail-closed: an unknown actor (empty UserID) reaching these
-// externally-triggered hooks is denied, never skipped. The role validation,
-// role cap and owner protection stay with each hook.
-func authorizeMemberWrite(ctx *hooks.HookContext, orgSvc services.OrganizationService, orgID uuid.UUID, action string) error {
-	if ctx.UserID == "" {
-		return utils.PermissionDeniedError(action, "organization")
-	}
-	if ctx.IsAdmin() {
-		return nil
-	}
-	canManage, err := orgSvc.CanUserManageOrganization(orgID, ctx.UserID)
-	// Nobody manages an organization that does not exist: refusing it like
-	// any other keeps an outsider from probing which ids exist (#722).
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return fmt.Errorf("permission check failed: %w", err)
-	}
-	if !canManage {
-		return utils.PermissionDeniedError(action, "organization")
-	}
-	return nil
-}
-
 // authorizeMemberRank applies the shared rank rule to the target row: the
 // caller must strictly outrank the member's current role. The hook's own answer on platform
-// administrator is the actor's, so this check and authorizeMemberWrite agree.
+// administrator is the actor's, as the rule hook's is.
 func authorizeMemberRank(ctx *hooks.HookContext, db *gorm.DB, member *models.OrganizationMember, action string) error {
 	var org models.Organization
 	if err := db.First(&org, "id = ?", member.OrganizationID).Error; err != nil {
@@ -519,7 +441,7 @@ func authorizeMemberRank(ctx *hooks.HookContext, db *gorm.DB, member *models.Org
 
 // refuseOffboardedRow keeps the generic PATCH and DELETE off an offboarded row,
 // for everyone: the offboarding owns it, reinstate or erase are the ways out.
-// Callers run it after the manage check, so a caller who cannot manage learns nothing.
+// It runs after the rule hook (OrganizationMemberWriters), so a caller who cannot manage learns nothing.
 func refuseOffboardedRow(member *models.OrganizationMember) error {
 	if member.IsOffboarded() {
 		return entityErrors.NewConflictError("an offboarded member is reinstated or erased, not changed or removed")
@@ -528,12 +450,12 @@ func refuseOffboardedRow(member *models.OrganizationMember) error {
 }
 
 // OrganizationMemberUpdateAuthorizationHook authorizes a role/metadata change on an existing
-// OrganizationMember via the generic PATCH route. It mirrors the create-side
-// OrganizationMemberValidationHook (manage check + role cap) and the delete-side
-// OrganizationMemberDeletionHook (owner protection, rank rule): only an org manager/owner may
-// change a member they outrank, no one may raise a member above the granter's own role, and an owner's role may not
-// be changed through this path. Platform administrators bypass the manage check and the
-// role cap, not the owner protection.
+// OrganizationMember via the generic PATCH route, once OrganizationMemberWriters let the
+// caller through. It mirrors the create-side OrganizationMemberValidationHook (role cap) and
+// the delete-side OrganizationMemberDeletionHook (owner protection, rank rule): a manager
+// changes only a member they outrank, no one may raise a member above the granter's own role,
+// and an owner's role may not be changed through this path. Platform administrators bypass
+// the role cap, not the owner protection.
 type OrganizationMemberUpdateAuthorizationHook struct {
 	db                  *gorm.DB
 	organizationService services.OrganizationService
@@ -566,9 +488,6 @@ func (h *OrganizationMemberUpdateAuthorizationHook) Execute(ctx *hooks.HookConte
 		return fmt.Errorf("expected map[string]any for BeforeUpdate patch, got %T", ctx.NewEntity)
 	}
 
-	if err := authorizeMemberWrite(ctx, h.organizationService, current.OrganizationID, "update members of"); err != nil {
-		return err
-	}
 	if err := refuseOffboardedRow(current); err != nil {
 		return err
 	}
@@ -751,15 +670,9 @@ func (h *OrganizationMemberDeletionHook) Execute(ctx *hooks.HookContext) error {
 		return fmt.Errorf("expected *models.OrganizationMember, got %T", ctx.NewEntity)
 	}
 
-	// 1. Prevent removing the organization owner
+	// Prevent removing the organization owner
 	if member.Role == models.OrgRoleOwner {
 		return utils.ErrCannotRemoveOwner("organization")
-	}
-
-	// 2. Check if requesting user can manage this organization; first, so a caller who
-	// cannot learns nothing about the row's state.
-	if err := authorizeMemberWrite(ctx, h.organizationService, member.OrganizationID, "remove members from"); err != nil {
-		return err
 	}
 
 	if err := refuseOffboardedRow(member); err != nil {
@@ -771,7 +684,7 @@ func (h *OrganizationMemberDeletionHook) Execute(ctx *hooks.HookContext) error {
 		return err
 	}
 
-	// 3. The member's block in the organization leaves with the membership.
+	// The member's block in the organization leaves with the membership.
 	if err := terminalModels.DeleteOrgBlock(h.db, member.UserID, member.OrganizationID); err != nil {
 		return fmt.Errorf("failed to remove the member's organization session block: %w", err)
 	}

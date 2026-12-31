@@ -577,7 +577,7 @@ func TestManualAddMember_ReenrolsAnOffboardedStudent(t *testing.T) {
 	orgID := seedTeamOrg(t, db, "owner-1", new(10))
 	seedMember(t, db, orgID, "student-a", models.OrgRoleMember)
 	require.NoError(t, svc.Offboard(orgID, []string{"student-a"}, "owner-1"))
-	registerOrgHooks(t, db, nil)
+	registerOrgHooks(t, db, identity)
 
 	// The manual add is the generic POST /organization-members create, whose
 	// BeforeCreate hook cannot turn an insert into an update. It must refuse
@@ -586,7 +586,7 @@ func TestManualAddMember_ReenrolsAnOffboardedStudent(t *testing.T) {
 	ctx := &hooks.HookContext{
 		EntityName: "OrganizationMember",
 		HookType:   hooks.BeforeCreate,
-		NewEntity:  &models.OrganizationMember{OrganizationID: orgID, UserID: "student-a", Role: models.OrgRoleMember},
+		NewEntity:  &models.OrganizationMember{OrganizationID: orgID, UserEmail: "student-a@example.com", Role: models.OrgRoleMember},
 		UserID:     "owner-1",
 		UserRoles:  platformMember,
 	}

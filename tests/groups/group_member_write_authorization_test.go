@@ -4,10 +4,9 @@ package groups_tests
 // for write operations on group members honors the org-role hierarchy and
 // the direct group-role hierarchy.
 //
-// MR !201's fix is read-only (MembershipConfig.OrgIDViaParent is consumed by
-// the generic membership filter on read paths). Writes go through a separate
-// path: src/groups/hooks/groupHooks.go's GroupMemberValidationHook calls
-// groupService.CanUserManageGroup() to gate creates.
+// MR !201's fix was read-only. Writes are gated by GroupMember's rule hook,
+// models.RosterWriters, which asks the same rule as
+// groupService.CanUserManageGroup(): models.ClassManagers.
 //
 // These tests target groupService.CanUserManageGroup() directly. They assert
 // the existing behavior on main and serve as regression guards so future
@@ -122,11 +121,10 @@ func TestGroupMember_WriteAuthz_OrgOwnerOfDifferentOrgCannotManage_False(t *test
 	})
 }
 
-// TestGroupMember_WriteAuthz_DirectGroupOwnerCanManage_True: the user set as
-// ClassGroup.OwnerUserID is allowed to manage. seedFixture sets OwnerUserID
-// to "userTeacher" — this exercises the OwnerUserID short-circuit at the top
-// of CanUserManageGroup.
-func TestGroupMember_WriteAuthz_DirectGroupOwnerCanManage_True(t *testing.T) {
+// TestGroupMember_WriteAuthz_OwnerColumnWithoutRosterRow_CannotManage: the
+// user set as ClassGroup.OwnerUserID, with no roster row (seedFixture writes
+// none for "userTeacher"), does not manage: the roster row is the one truth.
+func TestGroupMember_WriteAuthz_OwnerColumnWithoutRosterRow_CannotManage(t *testing.T) {
 	withFreshRegistration(func() {
 		db := setupGroupMemberVisibilityDB(t)
 		_, _, groupGID := seedFixture(t, db)
@@ -134,8 +132,8 @@ func TestGroupMember_WriteAuthz_DirectGroupOwnerCanManage_True(t *testing.T) {
 		svc := groupServices.NewGroupService(db)
 		canManage, err := svc.CanUserManageGroup(groupGID, "userTeacher")
 		require.NoError(t, err, "CanUserManageGroup returned an unexpected error for direct group owner")
-		assert.True(t, canManage,
-			"userTeacher (OwnerUserID of GroupG) MUST be allowed to manage GroupG")
+		assert.False(t, canManage,
+			"userTeacher (OwnerUserID of GroupG, no roster row) MUST NOT manage GroupG")
 	})
 }
 

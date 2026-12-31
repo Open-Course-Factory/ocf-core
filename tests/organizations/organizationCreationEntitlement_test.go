@@ -9,10 +9,10 @@ package organizations_tests
 // the same shape of gap #452 closed for groups and #458 closed for the
 // personal-to-team conversion.
 //
-// These drive OrganizationCreationEntitlementHook directly via hook.Execute(ctx):
-// organizations are created through the generic entity route (there is no POST
-// /organizations controller), and a Before* hook returning an error aborts that
-// write. See hookRegistry.ExecuteHooks.
+// These drive the rule hook of organizationHooks.OrganizationCreators, the
+// Create rule Organization declares, via hook.Execute(ctx): organizations are
+// created through the generic entity route (there is no POST /organizations
+// controller), and a Before* hook returning an error aborts that write.
 //
 // TestOrganizationCreationEntitlement_PersonalWorkspaceBootstrapIsUntouched is the
 // regression to watch: every new user gets a personal organization at signup,
@@ -26,6 +26,7 @@ import (
 	"soli/formations/src/auth/access"
 	"soli/formations/src/auth/casdoor"
 	"soli/formations/src/auth/mocks"
+	sqldb "soli/formations/src/db"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementModels "soli/formations/src/entityManagement/models"
@@ -130,7 +131,12 @@ func runOrgCreate(
 ) error {
 	t.Helper()
 
-	hook := organizationHooks.NewOrganizationCreationEntitlementHook(db)
+	// The rule reads plans through the process database, as in production.
+	previous := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previous })
+
+	hook := hooks.NewRuleHook("Organization", access.EntityAccess{Create: organizationHooks.OrganizationCreators})
 	return hook.Execute(&hooks.HookContext{
 		EntityName: "Organization",
 		HookType:   hooks.BeforeCreate,
@@ -232,12 +238,15 @@ func TestOrganizationCreationEntitlement_DoesNotGatePersonalWorkspaces(t *testin
 		"a personal workspace is what a planless user is entitled to")
 }
 
-// Writes with no authenticated caller are startup seeding, migrations and imports
-// that carry their own authorization. Failing closed there would break them.
-func TestOrganizationCreationEntitlement_SkipsUnauthenticatedWrites(t *testing.T) {
+// A write with no caller is refused like any other: no internal writer creates
+// an organization through the hooks (they write with raw GORM), and one that
+// did would say so as the system caller.
+func TestOrganizationCreationEntitlement_RefusesAWriteWithNoCaller(t *testing.T) {
 	db := orgGateDB(t)
 
-	require.NoError(t, runOrgCreate(t, db, "", organizationModels.OrgTypeTeam))
+	require.Error(t, runOrgCreate(t, db, "", organizationModels.OrgTypeTeam))
+	require.Error(t, runOrgCreate(t, db, "", organizationModels.OrgTypePersonal),
+		"a personal organization, open to every member, still needs a caller")
 }
 
 // THE REGRESSION. userService creates a personal organization for every new user

@@ -53,10 +53,11 @@ func LearnerRoleScope(alias string) func(*gorm.DB) *gorm.DB {
 }
 
 // ManagedByScope is the single home of the "callerUserID manages this class-group"
-// predicate as a composable WHERE clause on class_groups: the caller either OWNS
-// the group (ClassGroup.OwnerUserID) or holds an ACTIVE manager/owner
-// membership row, both only while the class has no organization or a live one
-// (access.CreatorAuthorityCondition). A plain member never manages.
+// predicate as a composable WHERE clause on class_groups: the caller holds an
+// ACTIVE manager/owner membership row, while the class has no organization or
+// a live one (access.RosterAuthorityCondition), or manages its organization.
+// The roster row is the one truth: owner_user_id records the creator and
+// grants nothing. A plain member never manages.
 //
 // The scope deliberately says nothing about whether the group itself is
 // archived, so the two questions stay separable:
@@ -84,16 +85,26 @@ func ManagedByScope(callerUserID string) func(*gorm.DB) *gorm.DB {
 
 // managedBy is ManagedByScope for user: a bound user id, or a column
 // (gorm.Expr) to ask it of the user of every row of an outer query.
+// readableClasses (classAccess.go) restates its roster test: change them
+// together.
 func managedBy(callerUserID any) func(*gorm.DB) *gorm.DB {
+	return rosterRoleOrOrgManager(callerUserID, ManagerRoles)
+}
+
+// rosterRoleOrOrgManager: the caller holds an active roster row with one of
+// roles, while the class has no organization or a live one, or manages its
+// organization. ManagedByScope asks it with the manager roles, ClassDeleters
+// with the owner's alone.
+func rosterRoleOrOrgManager(callerUserID any, roles []GroupMemberRole) func(*gorm.DB) *gorm.DB {
 	return func(tx *gorm.DB) *gorm.DB {
 		return tx.Where(
-			`(((class_groups.owner_user_id = ? OR EXISTS (
+			`((EXISTS (
 				SELECT 1 FROM group_members gm
 				WHERE gm.group_id = class_groups.id
 				  AND gm.user_id = ?
 				  AND gm.is_active = ?
 				  AND gm.deleted_at IS NULL
-				  AND gm.role IN ?)) AND `+access.CreatorAuthorityCondition+`) OR EXISTS (
+				  AND gm.role IN ?) AND `+access.RosterAuthorityCondition+`) OR EXISTS (
 				SELECT 1 FROM organization_members om
 				JOIN organizations o ON o.id = om.organization_id AND o.deleted_at IS NULL
 				WHERE om.organization_id = class_groups.organization_id
@@ -101,7 +112,7 @@ func managedBy(callerUserID any) func(*gorm.DB) *gorm.DB {
 				  AND om.is_active = ?
 				  AND om.deleted_at IS NULL
 				  AND om.role IN ?))`,
-			callerUserID, callerUserID, true, ManagerRoles,
+			callerUserID, true, roles,
 			// An organization's managers manage every class of it
 			// (access.GormMembershipChecker.ManagesGroupViaOrg).
 			callerUserID, true, access.RolesAtLeast(access.RoleManager),
@@ -137,16 +148,9 @@ func classOfOrganizationManagedBy(db *gorm.DB, user any, orgColumn string) *gorm
 // class, as ManagedByScope decides it. A group holds no groups
 // (services.ValidateParentClass), so the parent is a sub-class's only
 // ancestor. The class's own members gain nothing: managing needs a manager
-// role. MembershipConfig.ReadableAlso of ClassGroup.
+// role. Part of ClassReaders, so of RosterReaders.
 func SubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
 	return table + ".parent_group_id IN (?)", []any{classesManagedBy(db, userID)}
-}
-
-// MemberOfSubClassOfClassManagedBy admits the roster rows of such a
-// sub-class. MembershipConfig.ReadableAlso of GroupMember.
-func MemberOfSubClassOfClassManagedBy(db *gorm.DB, userID, table string) (string, []any) {
-	subClasses := db.Model(&ClassGroup{}).Select("id").Where("parent_group_id IN (?)", classesManagedBy(db, userID))
-	return table + ".group_id IN (?)", []any{subClasses}
 }
 
 func classesManagedBy(db *gorm.DB, userID string) *gorm.DB {

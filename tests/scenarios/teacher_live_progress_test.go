@@ -503,7 +503,7 @@ func TestGetManagedGroupsOverview_ConnectedButStaleLearner_CountsAsIdle(t *testi
 func TestGetManagedGroupsOverview_DisconnectedLearner_NotCountedAsIdle(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "teacher-absent")
-	group := createClassGroup(t, db, "absent-class", "teacher-absent", &orgID)
+	group := createOwnedClassGroup(t, db, "absent-class", "teacher-absent", &orgID)
 	addGroupMember(t, db, group.ID, "student-away", groupModels.GroupMemberRoleMember)
 
 	scenario := seedScenarioWithSteps(t, db, "absent-scenario", "One")
@@ -534,7 +534,7 @@ func TestGetManagedGroupsOverview_DisconnectedLearner_NotCountedAsIdle(t *testin
 func TestGetMyGroupsAPI_NobodyIdle_SendsExplicitZeroIdleMemberCount(t *testing.T) {
 	db := freshTestDB(t)
 	orgID := createTestOrg(t, db, "teacher-wire")
-	group := createClassGroup(t, db, "busy-class", "teacher-wire", &orgID)
+	group := createOwnedClassGroup(t, db, "busy-class", "teacher-wire", &orgID)
 	addGroupMember(t, db, group.ID, "student-working", groupModels.GroupMemberRoleMember)
 
 	router := setupRealTeacherRouter(t, db, "teacher-wire", []string{"member"})

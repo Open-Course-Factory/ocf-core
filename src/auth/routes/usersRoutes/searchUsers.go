@@ -56,6 +56,8 @@ func (u UserController) SearchUsers(ctx *gin.Context) {
 func (u UserController) respondExactEmailMatch(ctx *gin.Context, email string) {
 	// Casdoor's get-user falls back to other lookups on an empty email, and
 	// accounts without an email would match "": never ask it for one.
+	// Also checked by services.FindAccountByEmail; kept here because this
+	// handler's tests stub the service.
 	if !strings.Contains(email, "@") {
 		ctx.JSON(http.StatusOK, []dto.UserOutput{})
 		return

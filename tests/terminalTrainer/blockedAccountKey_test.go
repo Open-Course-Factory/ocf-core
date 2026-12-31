@@ -82,6 +82,7 @@ func TestBulkCreateTerminals_BlockedMember_ReportedUserBlockedOthersAttempted(t 
 	plan := &paymentModels.SubscriptionPlan{Name: "BulkBlocked", IsActive: true, MaxCPU: 100000, MaxMemoryMB: 51200, MaxSessionDurationMinutes: 60}
 	require.NoError(t, db.Create(plan).Error)
 
+	addActiveGroupMember(t, db, group.ID, ownerID, groupModels.GroupMemberRoleOwner) // the creator's row, as the create hook writes it
 	resp, err := services.NewTerminalTrainerService(db).BulkCreateTerminalsForGroup(
 		group.ID.String(), ownerID, []string{"member"},
 		dto.BulkCreateTerminalsRequest{Terms: "accepted", InstanceType: "ubuntu-24.04"}, plan)

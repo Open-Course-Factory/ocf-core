@@ -1,12 +1,12 @@
 package services
 
 import (
-	access "soli/formations/src/auth/access"
 	entityManagementModels "soli/formations/src/entityManagement/models"
 	"errors"
 	"fmt"
 	"time"
 
+	groupModels "soli/formations/src/groups/models"
 	scenarioModels "soli/formations/src/scenarios/models"
 	"soli/formations/src/terminalTrainer/dto"
 	"soli/formations/src/terminalTrainer/models"
@@ -464,7 +464,8 @@ func (l *terminalLifecycleService) LabState(sessionID string) (*dto.LabState, er
 var ErrNotALabRun = errors.New("this session is not a machine of a lab run")
 
 // HasTerminalAccess checks if a user has access to a terminal.
-// Only terminal owners and group owners of the owner's group have access.
+// Only terminal owners and the managers of a class of the owner, in the
+// terminal's own organization, have access.
 func (l *terminalLifecycleService) HasTerminalAccess(terminalIDOrSessionID, userID string) (bool, error) {
 	// Try to get terminal by UUID first (most common case from API)
 	terminal, err := l.repository.GetTerminalByUUID(terminalIDOrSessionID)
@@ -484,27 +485,32 @@ func (l *terminalLifecycleService) HasTerminalAccess(terminalIDOrSessionID, user
 		return true, nil
 	}
 
-	// Check if requesting user is a group owner with the terminal owner as member
-	isGroupOwner, err := l.checkGroupOwnerAccess(terminal.UserID, userID)
-	if err == nil && isGroupOwner {
+	managesOwner, err := l.managesAClassOf(terminal.UserID, terminal.OrganizationID, userID)
+	if err == nil && managesOwner {
 		return true, nil
 	}
 
 	return false, nil
 }
 
-// checkGroupOwnerAccess checks if requestingUserID is the owner of any open
-// (not archived) group that terminalOwnerUserID is an active member of.
-func (l *terminalLifecycleService) checkGroupOwnerAccess(terminalOwnerUserID, requestingUserID string) (bool, error) {
+// managesAClassOf checks if requestingUserID manages (ManagedByScope) an open
+// (not archived) class that terminalOwnerUserID is an active member of, in the
+// terminal's organization: a class of none for a terminal of none. A class
+// reaches nothing of its learners outside its own organization, as supervision.
+func (l *terminalLifecycleService) managesAClassOf(terminalOwnerUserID string, terminalOrgID *uuid.UUID, requestingUserID string) (bool, error) {
 	var count int64
-	err := l.db.Table("class_groups").
+	query := l.db.Table("class_groups").
 		Joins("JOIN group_members ON class_groups.id = group_members.group_id").
-		Where("class_groups.owner_user_id = ?", requestingUserID).
-		Where(access.CreatorAuthorityCondition).
+		Scopes(groupModels.ManagedByScope(requestingUserID)).
 		Where("group_members.user_id = ?", terminalOwnerUserID).
 		Where("group_members.is_active = ? AND group_members.deleted_at IS NULL", true).
-		Scopes(entityManagementModels.NotArchived("class_groups")).
-		Count(&count).Error
+		Scopes(entityManagementModels.NotArchived("class_groups"))
+	if terminalOrgID == nil {
+		query = query.Where("class_groups.organization_id IS NULL")
+	} else {
+		query = query.Where("class_groups.organization_id = ?", *terminalOrgID)
+	}
+	err := query.Count(&count).Error
 	if err != nil {
 		return false, err
 	}

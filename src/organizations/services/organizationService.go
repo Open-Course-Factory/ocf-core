@@ -13,7 +13,6 @@ import (
 	"soli/formations/src/organizations/repositories"
 	orgUtils "soli/formations/src/organizations/utils"
 	paymentServices "soli/formations/src/payment/services"
-	terminalModels "soli/formations/src/terminalTrainer/models"
 	"soli/formations/src/utils"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
@@ -33,15 +32,12 @@ type OrganizationService interface {
 	GetOrganization(orgID uuid.UUID, includeRelations bool) (*models.Organization, error)
 	GetUserOrganizations(userID string) (*[]models.Organization, error)
 	GetUserPersonalOrganization(userID string) (*models.Organization, error)
-	GetOrganizationsByOwner(ownerUserID string) (*[]models.Organization, error)
 	UpdateOrganization(orgID uuid.UUID, requestingUserID string, updates map[string]any) (*models.Organization, error)
 
 	// Member management
 	AddMemberToOrganization(orgID uuid.UUID, requestingUserID string, userID string, role models.OrganizationMemberRole) error
 	AddMembersToOrganization(orgID uuid.UUID, requestingUserID string, userIDs []string, role models.OrganizationMemberRole) error
-	RemoveMemberFromOrganization(orgID uuid.UUID, requestingUserID string, userID string) error
-	UpdateMemberRole(orgID uuid.UUID, requestingUserID string, userID string, newRole models.OrganizationMemberRole) error
-	GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller) (*[]models.OrganizationMember, error)
+	GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller, includeInactive bool) (*[]models.OrganizationMember, error)
 	IsUserInOrganization(orgID uuid.UUID, userID string) (bool, error)
 	GetUserOrganizationRole(orgID uuid.UUID, userID string) (models.OrganizationMemberRole, error)
 
@@ -190,8 +186,12 @@ func (os *organizationService) ConvertToTeam(orgID uuid.UUID, requestingUserID s
 		return nil, fmt.Errorf("organization not found")
 	}
 
-	// Only the owner can convert
-	if org.OwnerUserID != requestingUserID {
+	// Only the owner can convert: an active owner row, not owner_user_id
+	isOwner, err := access.NewGormMembershipChecker(os.db).CheckOrgRole(orgID.String(), requestingUserID, access.RoleOwner)
+	if err != nil {
+		return nil, err
+	}
+	if !isOwner {
 		return nil, utils.OwnerOnlyError("organization", "convert to team")
 	}
 
@@ -261,11 +261,6 @@ func (os *organizationService) GetUserOrganizations(userID string) (*[]models.Or
 // GetUserPersonalOrganization returns a user's personal organization
 func (os *organizationService) GetUserPersonalOrganization(userID string) (*models.Organization, error) {
 	return os.repository.GetPersonalOrganization(userID)
-}
-
-// GetOrganizationsByOwner returns all organizations owned by a user
-func (os *organizationService) GetOrganizationsByOwner(ownerUserID string) (*[]models.Organization, error) {
-	return os.repository.GetOrganizationsByOwner(ownerUserID)
 }
 
 // UpdateOrganization updates an organization (only owner or manager can update)
@@ -346,111 +341,12 @@ func (os *organizationService) AddMembersToOrganization(orgID uuid.UUID, request
 	return nil
 }
 
-// RemoveMemberFromOrganization removes a member from an organization
-func (os *organizationService) RemoveMemberFromOrganization(orgID uuid.UUID, requestingUserID string, userID string) error {
-	// Check if user can manage this organization
-	canManage, err := os.CanUserManageOrganization(orgID, requestingUserID)
-	if err != nil {
-		return err
-	}
-	if !canManage {
-		return utils.PermissionDeniedError("remove members from", "organization")
-	}
-
-	// Get organization
-	org, err := os.repository.GetOrganizationByID(orgID, false)
-	if err != nil {
-		return err
-	}
-
-	// Cannot remove the owner
-	if err := utils.ValidateNotOwner(userID, org.OwnerUserID, "Organization"); err != nil {
-		return err
-	}
-
-	// Remove member
-	err = os.repository.RemoveOrganizationMember(orgID, userID)
-	if err != nil {
-		return fmt.Errorf("failed to remove member: %w", err)
-	}
-	// The member's block in the organization leaves with the membership.
-	if err := terminalModels.DeleteOrgBlock(os.db, userID, orgID); err != nil {
-		return fmt.Errorf("failed to remove the member's organization session block: %w", err)
-	}
-
-	os.RevokeMemberRoles(userID, orgID)
-
-	utils.Info("User %s removed from organization %s", userID, orgID)
-	return nil
-}
-
-// UpdateMemberRole updates a member's role in an organization
-func (os *organizationService) UpdateMemberRole(orgID uuid.UUID, requestingUserID string, userID string, newRole models.OrganizationMemberRole) error {
-	// Check if user can manage this organization
-	canManage, err := os.CanUserManageOrganization(orgID, requestingUserID)
-	if err != nil {
-		return err
-	}
-	if !canManage {
-		return utils.PermissionDeniedError("update roles in", "organization")
-	}
-
-	// Get organization
-	org, err := os.repository.GetOrganizationByID(orgID, false)
-	if err != nil {
-		return err
-	}
-
-	// Cannot change owner role
-	if newRole != models.OrgRoleOwner {
-		if err := utils.ValidateNotOwner(userID, org.OwnerUserID, "Organization"); err != nil {
-			return fmt.Errorf("cannot change the owner's role")
-		}
-	}
-
-	// Cap the assigned role at the granter's own rank: a manager must not be able
-	// to promote a member above themselves (e.g. mint an owner). The owner short-circuits
-	// the check — GetUserOrganizationRole has no row for the owner and would otherwise deny.
-	if requestingUserID != org.OwnerUserID {
-		granterRole, err := os.GetUserOrganizationRole(orgID, requestingUserID)
-		if err != nil {
-			return utils.PermissionDeniedError("update roles in", "organization")
-		}
-		if !access.IsRoleAtLeast(string(granterRole), string(newRole)) {
-			return utils.PermissionDeniedError("assign a role higher than your own in", "organization")
-		}
-	}
-
-	// Update role
-	err = os.repository.UpdateOrganizationMemberRole(orgID, userID, newRole)
-	if err != nil {
-		return fmt.Errorf("failed to update member role: %w", err)
-	}
-
-	// Update permissions based on new role
-	if newRole == models.OrgRoleOwner || newRole == models.OrgRoleManager {
-		// Grant manager permissions
-		os.GrantOrganizationManagerPermissions(userID, orgID)
-	} else {
-		// Revoke manager permissions (keep member permissions)
-		os.RevokeOrganizationManagerPermissions(userID, orgID)
-	}
-
-	utils.Info("User %s role updated to %s in organization %s", userID, newRole, orgID)
-	return nil
-}
-
 // GetOrganizationMembers returns the members of an organization that caller
-// reads: the rule of the generic member reads, models.MemberRowsReadableBy.
-func (os *organizationService) GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller) (*[]models.OrganizationMember, error) {
-	if access.IsAdmin(caller.Roles) {
-		return os.repository.GetOrganizationMembers(orgID, includes)
-	}
-	readable := func(q *gorm.DB) *gorm.DB {
-		condition, args := models.MemberRowsReadableBy(q.Session(&gorm.Session{NewDB: true}), caller.UserID, "organization_members")
-		return q.Where(condition, args...)
-	}
-	return os.repository.GetOrganizationMembers(orgID, includes, readable)
+// reads (models.OrganizationMemberReaders) and the list shows
+// (models.MemberRowsListed), as the generic member list does.
+func (os *organizationService) GetOrganizationMembers(orgID uuid.UUID, includes []string, caller access.Caller, includeInactive bool) (*[]models.OrganizationMember, error) {
+	readable := func(q *gorm.DB) *gorm.DB { return access.ScopeFor(models.OrganizationMemberReaders, q, caller) }
+	return os.repository.GetOrganizationMembers(orgID, includes, readable, models.MemberRowsListed(includeInactive))
 }
 
 // IsUserInOrganization checks if a user is an active member of an organization
@@ -497,25 +393,19 @@ func (os *organizationService) CanUserAccessGroupViaOrg(groupID uuid.UUID, userI
 	return member.IsManager(), nil
 }
 
-// CanUserManageOrganization checks if a user can manage an organization (owner or manager)
+// CanUserManageOrganization answers models.OrganizationManagers for userID, as
+// a member: a platform administrator is the caller's to admit. An organization
+// that does not exist is an error.
 func (os *organizationService) CanUserManageOrganization(orgID uuid.UUID, userID string) (bool, error) {
 	org, err := os.repository.GetOrganizationByID(orgID, false)
 	if err != nil {
 		return false, err
 	}
-
-	// Owner can always manage
-	if org.OwnerUserID == userID {
-		return true, nil
+	allowed, err := access.AllowsIn(os.db, models.OrganizationManagers, access.Caller{UserID: userID}, []any{org})
+	if err != nil {
+		return false, err
 	}
-
-	// Check if user is a manager member
-	member, err := os.repository.GetOrganizationMember(orgID, userID)
-	if err != nil || member == nil {
-		return false, nil
-	}
-
-	return member.IsManager(), nil
+	return allowed[0], nil
 }
 
 // RegenerateGroupMemberPasswords regenerates passwords for selected group members

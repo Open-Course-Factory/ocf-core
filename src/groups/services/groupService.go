@@ -21,16 +21,15 @@ import (
 type GroupService interface {
 	// Group management.
 	//
-	// There is deliberately no CreateGroup here. Groups are created through the
-	// generic entity route, and the placement rules this service used to hold —
-	// org membership, manager role, group limit — live in
-	// GroupPlacementValidationHook, on the path that actually runs (#452).
+	// There is deliberately no CreateGroup, UpdateGroup or DeleteGroup here.
+	// Groups are written through the generic entity route (#452), under the
+	// class rules: who may create one (organization membership, rank, plan)
+	// is groupHooks.ClassCreators, who may edit or delete one is
+	// models.ClassManagers and ClassDeleters. The placement structure
+	// (personal organization, group limit) is GroupPlacementValidationHook.
 	GetGroup(groupID uuid.UUID, includeMembers bool) (*models.ClassGroup, error)
 	GetUserGroups(userID string) (*[]models.ClassGroup, error)
-	GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error)
 	GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error)
-	UpdateGroup(groupID uuid.UUID, ownerUserID string, updates map[string]any) (*models.ClassGroup, error)
-	DeleteGroup(groupID uuid.UUID, ownerUserID string) error
 
 	// Member management
 	//
@@ -91,57 +90,10 @@ func (gs *groupService) GetUserGroups(userID string) (*[]models.ClassGroup, erro
 	return gs.repository.GetGroupsByUserID(userID)
 }
 
-// GetGroupsByOwner returns all groups owned by a user
-func (gs *groupService) GetGroupsByOwner(ownerUserID string) (*[]models.ClassGroup, error) {
-	return gs.repository.GetGroupsByOwner(ownerUserID)
-}
-
 // GetGroupsByOrganization returns the groups of an organization that classes
 // admits, their relations preloaded under related (nil: every row).
 func (gs *groupService) GetGroupsByOrganization(organizationID uuid.UUID, includes []string, classes filters.ReadScope, related emRepositories.IncludeScopes) (*[]models.ClassGroup, error) {
 	return gs.repository.GetGroupsByOrganization(organizationID, includes, classes, related)
-}
-
-// UpdateGroup updates a group (only owner or manager can update)
-func (gs *groupService) UpdateGroup(groupID uuid.UUID, requestingUserID string, updates map[string]any) (*models.ClassGroup, error) {
-	// Check if user can manage this group
-	canManage, err := gs.CanUserManageGroup(groupID, requestingUserID)
-	if err != nil {
-		return nil, err
-	}
-	if !canManage {
-		return nil, utils.PermissionDeniedError("manage", "group")
-	}
-
-	updatedGroup, err := gs.repository.UpdateGroup(groupID, updates)
-	if err != nil {
-		return nil, fmt.Errorf("failed to update group: %w", err)
-	}
-
-	return updatedGroup, nil
-}
-
-// DeleteGroup deletes a group (only owner can delete)
-func (gs *groupService) DeleteGroup(groupID uuid.UUID, requestingUserID string) error {
-	group, err := gs.repository.GetGroupByID(groupID, false)
-	if err != nil {
-		return err
-	}
-
-	// Only owner can delete
-	if group.OwnerUserID != requestingUserID {
-		return utils.OwnerOnlyError("group", "delete")
-	}
-
-	// Revoke all member permissions
-	members, err := gs.repository.GetGroupMembers(groupID)
-	if err == nil && members != nil {
-		for _, member := range *members {
-			gs.RevokeGroupPermissionsFromUser(member.UserID, groupID)
-		}
-	}
-
-	return gs.repository.DeleteGroup(groupID)
 }
 
 // AddMembersToGroup adds multiple members to a group
@@ -314,9 +266,10 @@ func (gs *groupService) UpdateMemberRole(groupID uuid.UUID, requestingUserID str
 //
 // The requester must manage the class (CanUserManageGroup). The class
 // creator's role is fixed. The requester may neither grant a role above their
-// own rank nor touch a member who outranks them. The creator and the
-// organisation's managers rank as owner: they hand a class over when its
-// teacher leaves. Platform administrators are handled by the callers.
+// own rank nor touch a member who outranks them. The organisation's managers
+// rank as owner: they hand a class over when its teacher leaves. Everyone else,
+// the creator included, ranks by their roster row. Platform administrators are
+// handled by the callers.
 func (gs *groupService) AuthorizeRoleChange(groupID uuid.UUID, requestingUserID string, member *models.GroupMember, newRole models.GroupMemberRole) error {
 	canManage, err := gs.CanUserManageGroup(groupID, requestingUserID)
 	if err != nil {
@@ -343,11 +296,9 @@ func (gs *groupService) AuthorizeRoleChange(groupID uuid.UUID, requestingUserID 
 }
 
 // roleChangeRank is the rank a requester grants roles with: owner for the
-// class creator and the organisation's managers, otherwise their own class role.
+// organisation's managers, otherwise their own class role (the creator's owner
+// row included).
 func (gs *groupService) roleChangeRank(group *models.ClassGroup, userID string) models.GroupMemberRole {
-	if userID == group.OwnerUserID {
-		return models.GroupMemberRoleOwner
-	}
 	if viaOrg, _ := gs.CanUserAccessGroupViaOrg(group.ID, userID); viaOrg {
 		return models.GroupMemberRoleOwner
 	}
@@ -381,25 +332,18 @@ func (gs *groupService) GetUserGroupRole(groupID uuid.UUID, userID string) (mode
 	return member.Role, nil
 }
 
-// CanUserManageGroup checks if a user can manage a group (owner or manager)
+// CanUserManageGroup is the class's update rule, models.ClassManagers, asked
+// for one class. A class that does not exist is an error.
 func (gs *groupService) CanUserManageGroup(groupID uuid.UUID, userID string) (bool, error) {
 	group, err := gs.repository.GetGroupByID(groupID, false)
 	if err != nil {
 		return false, err
 	}
-
-	if group.OwnerUserID == userID {
-		keeps, err := access.NewGormMembershipChecker(gs.db).CreatorKeepsAuthority(group.OrganizationID)
-		if err != nil {
-			return false, err
-		}
-		if keeps {
-			return true, nil
-		}
+	manages, err := access.AllowsIn(gs.db, models.ClassManagers, access.Caller{UserID: userID}, []any{group})
+	if err != nil {
+		return false, err
 	}
-
-	// A manager on the roster or through the organization: the Layer 2 GroupRole rule.
-	return access.NewGormMembershipChecker(gs.db).CheckGroupRole(groupID.String(), userID, access.RoleManager)
+	return manages[0], nil
 }
 
 // CanUserAccessGroupViaOrg reports whether the user manages the group as a

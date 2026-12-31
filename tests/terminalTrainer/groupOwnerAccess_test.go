@@ -8,8 +8,10 @@ import (
 	orgModels "soli/formations/src/organizations/models"
 	"soli/formations/src/terminalTrainer/services"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // --- Test cases for group owner implicit terminal access ---
@@ -41,6 +43,9 @@ func TestGroupOwnerAccess_OwnerGetsOwnerAccess(t *testing.T) {
 
 	// Add student as an active member of the group
 	createTestGroupMember(t, db, group.ID, studentUserID, groupModels.GroupMemberRoleMember)
+
+	// The trainer's owner row, as the class create hook writes it
+	createTestGroupMember(t, db, group.ID, trainerUserID, groupModels.GroupMemberRoleOwner)
 
 	// Service-level check: trainer (group owner) should have access
 	svc := services.NewTerminalTrainerService(db)
@@ -75,6 +80,9 @@ func TestGroupOwnerAccess_OwnerAlsoGetsGroupAccess(t *testing.T) {
 
 	// Add student as an active member
 	createTestGroupMember(t, db, group.ID, studentUserID, groupModels.GroupMemberRoleMember)
+
+	// The trainer's owner row, as the class create hook writes it
+	createTestGroupMember(t, db, group.ID, trainerUserID, groupModels.GroupMemberRoleOwner)
 
 	// Service-level check: trainer (group owner) should have access
 	svc := services.NewTerminalTrainerService(db)
@@ -203,6 +211,7 @@ func TestGroupOwnerAccess_ClassOfDeletedOrganization_NoAccess(t *testing.T) {
 
 	org := createTestOrgForHistory(t, db, "org-owner")
 	group := createTestGroupForHistory(t, db, trainerUserID, &org.ID)
+	createTestGroupMember(t, db, group.ID, trainerUserID, groupModels.GroupMemberRoleOwner)
 	createTestGroupMember(t, db, group.ID, studentUserID, groupModels.GroupMemberRoleMember)
 	require.NoError(t, db.Delete(&orgModels.Organization{}, "id = ?", org.ID).Error)
 
@@ -222,10 +231,84 @@ func TestGroupOwnerAccess_RemovedMember_NoAccess(t *testing.T) {
 	require.NoError(t, err)
 	group := &groupModels.ClassGroup{Name: "devops-class", DisplayName: "DevOps Class", OwnerUserID: "trainer-1", MaxMembers: 50}
 	require.NoError(t, db.Omit("Metadata").Create(group).Error)
+	createTestGroupMember(t, db, group.ID, "trainer-1", groupModels.GroupMemberRoleOwner)
 	member := createTestGroupMember(t, db, group.ID, "student-1", groupModels.GroupMemberRoleMember)
 	require.NoError(t, db.Delete(member).Error)
 
 	hasAccess, err := services.NewTerminalTrainerService(db).HasTerminalAccess(terminal.ID.String(), "trainer-1")
 	assert.NoError(t, err)
 	assert.False(t, hasAccess, "a removed member's terminal is no longer the class owner's to reach")
+}
+
+// owner_user_id alone, without an active owner row, reaches no member's
+// terminal: the roster row is the one truth.
+func TestGroupOwnerAccess_OwnerColumnWithoutRosterRow_NoAccess(t *testing.T) {
+	db := setupTestDB(t)
+	userKey, err := createTestUserKey(db, "student-1")
+	require.NoError(t, err)
+	terminal, err := createTestTerminal(db, "student-1", "active", userKey.ID)
+	require.NoError(t, err)
+	group := &groupModels.ClassGroup{Name: "devops-class", DisplayName: "DevOps Class", OwnerUserID: "trainer-1", MaxMembers: 50}
+	require.NoError(t, db.Omit("Metadata").Create(group).Error)
+	createTestGroupMember(t, db, group.ID, "student-1", groupModels.GroupMemberRoleMember)
+
+	hasAccess, err := services.NewTerminalTrainerService(db).HasTerminalAccess(terminal.ID.String(), "trainer-1")
+	assert.NoError(t, err)
+	assert.False(t, hasAccess)
+}
+
+// The organization's owner reaches its sessions through an active owner row,
+// not through owner_user_id.
+func TestIsUserAuthorizedForSession_OrgOwner_NeedsAnActiveOwnerRow(t *testing.T) {
+	db := setupTestDB(t)
+	org := createTestOrgForHistory(t, db, "org-owner")
+	userKey, err := createTestUserKey(db, "student-1")
+	require.NoError(t, err)
+	terminal, err := createTestTerminal(db, "student-1", "active", userKey.ID)
+	require.NoError(t, err)
+	terminal.OrganizationID = &org.ID
+	svc := services.NewTerminalTrainerService(db)
+
+	assert.False(t, svc.IsUserAuthorizedForSession("org-owner", terminal, false), "owner_user_id alone")
+
+	createTestOrgMember(t, db, org.ID, "org-owner", orgModels.OrgRoleOwner)
+	assert.True(t, svc.IsUserAuthorizedForSession("org-owner", terminal, false), "with the owner row")
+}
+
+// classInOrgWithLearner seeds a class of a live organization, its manager on
+// the roster and a learner, and a terminal of the learner in sessionOrg (nil:
+// a personal session).
+func classInOrgWithLearner(t *testing.T, sessionOrg func(org *orgModels.Organization) *uuid.UUID) (*gorm.DB, string) {
+	t.Helper()
+	db := setupTestDB(t)
+	org := createTestOrgForHistory(t, db, "org-owner")
+	group := createTestGroupForHistory(t, db, "trainer-1", &org.ID)
+	createTestGroupMember(t, db, group.ID, "co-trainer-1", groupModels.GroupMemberRoleManager)
+	createTestGroupMember(t, db, group.ID, "student-1", groupModels.GroupMemberRoleMember)
+	userKey, err := createTestUserKey(db, "student-1")
+	require.NoError(t, err)
+	terminal, err := createTestTerminal(db, "student-1", "active", userKey.ID)
+	require.NoError(t, err)
+	require.NoError(t, db.Model(terminal).Update("organization_id", sessionOrg(org)).Error)
+	return db, terminal.ID.String()
+}
+
+// A class's manager reaches a learner's session in the class's organization,
+// as supervision does.
+func TestGroupOwnerAccess_ClassManager_SessionInTheClassOrganization_Allowed(t *testing.T) {
+	db, terminalID := classInOrgWithLearner(t, func(org *orgModels.Organization) *uuid.UUID { return &org.ID })
+
+	hasAccess, err := services.NewTerminalTrainerService(db).HasTerminalAccess(terminalID, "co-trainer-1")
+	assert.NoError(t, err)
+	assert.True(t, hasAccess)
+}
+
+// ... but not the learner's personal session, nor one in another
+// organization: the class grants nothing outside its own organization.
+func TestGroupOwnerAccess_ClassManager_LearnersPersonalSession_Refused(t *testing.T) {
+	db, terminalID := classInOrgWithLearner(t, func(*orgModels.Organization) *uuid.UUID { return nil })
+
+	hasAccess, err := services.NewTerminalTrainerService(db).HasTerminalAccess(terminalID, "co-trainer-1")
+	assert.NoError(t, err)
+	assert.False(t, hasAccess)
 }

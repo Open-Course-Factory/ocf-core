@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"soli/formations/src/entityManagement/hooks"
+	groupModels "soli/formations/src/groups/models"
 	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/organizations/models"
 	terminalModels "soli/formations/src/terminalTrainer/models"
@@ -46,6 +47,9 @@ func newOrgRoleCapDB(t *testing.T) *gorm.DB {
 		&models.Organization{},
 		&models.OrganizationMember{},
 		&terminalModels.SessionBlock{},
+		// the member rows' read rule reads the classes, on every refused write
+		&groupModels.ClassGroup{},
+		&groupModels.GroupMember{},
 	)
 	require.NoError(t, err, "failed to auto-migrate Organization / OrganizationMember")
 
@@ -54,8 +58,8 @@ func newOrgRoleCapDB(t *testing.T) *gorm.DB {
 
 // seedOrgWithMembers creates a team organization owned by ownerUserID and inserts a
 // real OrganizationMember row for every (userID -> role) pair in members. Seeding the
-// granter as a real member row is what lets GetUserOrganizationRole / the
-// CanUserManageOrganization check resolve the granter's role during hook execution.
+// granter as a real member row is what lets GetUserOrganizationRole and the member
+// rows' rule resolve the granter's role during hook execution.
 // Returns the organization ID.
 func seedOrgWithMembers(t *testing.T, db *gorm.DB, ownerUserID string, members map[string]models.OrganizationMemberRole) uuid.UUID {
 	t.Helper()
@@ -92,8 +96,7 @@ func seedOrgWithMembers(t *testing.T, db *gorm.DB, ownerUserID string, members m
 }
 
 // runRoleCapCase seeds an org whose owner_user_id is a distinct account, seeds the
-// granter as a member with granterRole (so the step-4 manage check and the granter's
-// org-role lookup both resolve), then runs the member-validation hook for a brand-new
+// granter as a member with granterRole (so the granter's org-role lookup resolves), then runs the member-validation hook for a brand-new
 // target being assigned assignedRole. granterPlatformRoles is the Layer-1 platform role
 // set (e.g. ["member"], or ["administrator"] for the admin-bypass guard). Returns the
 // hook's error.
@@ -121,14 +124,14 @@ func runRoleCapCase(
 	db := newOrgRoleCapDB(t)
 	orgID := seedOrgWithMembers(t, db, ownerID, seededMembers)
 
-	hook := organizationHooks.NewOrganizationMemberValidationHook(db)
+	hook := organizationHooks.NewOrganizationMemberValidationHook(db, newFakeIdentity(targetID))
 
 	ctx := &hooks.HookContext{
 		EntityName: "OrganizationMember",
 		HookType:   hooks.BeforeCreate,
 		NewEntity: &models.OrganizationMember{
 			OrganizationID: orgID,
-			UserID:         targetID,
+			UserEmail:      targetID + "@example.com",
 			Role:           assignedRole,
 		},
 		UserID:    granterID,
@@ -180,8 +183,7 @@ func TestOrgMemberValidationHook_OwnerAssignsOwner_Allowed(t *testing.T) {
 
 // TestOrgMemberValidationHook_AdminManagerBypassesCap_AssignsOwner_Allowed asserts
 // that a platform administrator bypasses the role CAP specifically. The granter is
-// seeded as a real manager member (so the pre-existing step-4 CanUserManageOrganization
-// check passes and the granter's org role resolves to manager) and carries
+// seeded as a real manager member (so the granter's org role resolves to manager) and carries
 // UserRoles=["administrator"]. Assigning owner would normally be rejected by the cap
 // (manager50 < owner100), but ctx.IsAdmin() bypasses it.
 //

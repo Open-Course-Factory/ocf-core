@@ -165,7 +165,7 @@ func (tc *terminalController) hasTerminalAccess(ctx *gin.Context, terminalID, us
 		return true, nil
 	}
 
-	// Utiliser le service pour vérifier l'accès (propriétaire ou accès en tant que propriétaire du groupe)
+	// Utiliser le service pour vérifier l'accès (propriétaire, ou manager d'une classe du propriétaire dans l'organisation du terminal)
 	return tc.service.HasTerminalAccess(terminalID, userID)
 }
 
@@ -224,7 +224,7 @@ func (tc *terminalController) ConnectConsole(ctx *gin.Context) {
 		return
 	}
 
-	// Vérifier les droits d'accès (propriétaire ou propriétaire du groupe)
+	// Vérifier les droits d'accès (propriétaire, ou manager d'une classe du propriétaire dans l'organisation du terminal)
 	hasAccess, accessErr := tc.hasTerminalAccess(ctx, sessionID, userId)
 	if accessErr != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check access")
@@ -474,7 +474,7 @@ func (tc *terminalController) StopSession(ctx *gin.Context) {
 		return
 	}
 
-	// Vérifier les droits d'accès (propriétaire ou propriétaire du groupe)
+	// Vérifier les droits d'accès (propriétaire, ou manager d'une classe du propriétaire dans l'organisation du terminal)
 	hasAccess, err := tc.hasTerminalAccess(ctx, terminalID, userId)
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check access")
@@ -745,7 +745,7 @@ func (tc *terminalController) SyncSession(ctx *gin.Context) {
 		return
 	}
 
-	// Vérifier les droits d'accès (propriétaire ou propriétaire du groupe)
+	// Vérifier les droits d'accès (propriétaire, ou manager d'une classe du propriétaire dans l'organisation du terminal)
 	hasAccess, err := tc.hasTerminalAccess(ctx, sessionID, userId)
 	if err != nil {
 		errors.Respond(ctx, http.StatusInternalServerError, "Failed to check access")
@@ -1332,18 +1332,19 @@ func (tc *terminalController) isSessionOwnerOrAdmin(ctx *gin.Context, terminal *
 func (tc *terminalController) GetSessionHistory(ctx *gin.Context) {
 	sessionID := ctx.Param("id")
 
-	// Command history is accessible to session owner, admin, or group owner.
+	// Command history is accessible to the session owner, an admin, or a manager of
+	// the owner's class in the session's organization (HasTerminalAccess).
 	terminal, err := tc.service.GetSessionInfo(sessionID)
 	if err != nil {
 		errors.Respond(ctx, http.StatusNotFound, "Session not found")
 		return
 	}
 	if !tc.isSessionOwnerOrAdmin(ctx, terminal) {
-		// Check if the user has access as a group owner
+		// Check if the user has access as a manager of the owner's class
 		userId := ctx.GetString("userId")
 		hasAccess, accessErr := tc.service.HasTerminalAccess(sessionID, userId)
 		if accessErr != nil || !hasAccess {
-			errors.Respond(ctx, http.StatusForbidden, "Only session owner, admin, or group owner can access command history")
+			errors.Respond(ctx, http.StatusForbidden, "Only the session owner, an admin, or a manager of the learner's class can access command history")
 			return
 		}
 	}

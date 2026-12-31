@@ -679,7 +679,7 @@ func joinAfterBlockingOffboarding(t *testing.T, join string) (blocked, bStamp bo
 		require.NoError(t, svc.Enrol(orgC, "student-1", false))
 	case "create":
 		registerOrgHooks(t, db, identity)
-		member := &models.OrganizationMember{OrganizationID: orgC, UserID: "student-1", Role: models.OrgRoleMember}
+		member := &models.OrganizationMember{OrganizationID: orgC, UserEmail: "student-1@example.com", Role: models.OrgRoleMember}
 		ctx := &hooks.HookContext{EntityName: "OrganizationMember", HookType: hooks.BeforeCreate, NewEntity: member, UserID: "owner-c", UserRoles: platformMember}
 		require.NoError(t, hooks.GlobalHookRegistry.ExecuteHooks(ctx))
 		require.NoError(t, db.Omit("Metadata").Create(member).Error)

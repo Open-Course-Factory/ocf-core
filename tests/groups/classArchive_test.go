@@ -18,6 +18,7 @@ import (
 	config "soli/formations/src/configuration"
 	authMocks "soli/formations/src/auth/mocks"
 	"soli/formations/src/cron"
+	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	"soli/formations/src/entityManagement/hooks"
 	"soli/formations/src/entityManagement/swagger"
@@ -35,6 +36,7 @@ import (
 	scenarioServices "soli/formations/src/scenarios/services"
 	terminalModels "soli/formations/src/terminalTrainer/models"
 	terminalServices "soli/formations/src/terminalTrainer/services"
+	testTools "soli/formations/tests/testTools"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
 	"github.com/gin-gonic/gin"
@@ -125,7 +127,12 @@ func setupClassArchiveEnv(t *testing.T) *classArchiveEnv {
 	groupRegistration.RegisterGroup(ems.GlobalEntityRegistrationService)
 	groupRegistration.RegisterGroupMember(ems.GlobalEntityRegistrationService)
 	scenarioRegistration.RegisterScenarioAssignment(ems.GlobalEntityRegistrationService)
-	groupHooks.InitGroupHooks(db)
+	groupHooks.InitGroupHooks(db, testTools.EmailAccounts{})
+	// The declared rights: rule hooks read the framework's database.
+	previousDB := sqldb.DB
+	sqldb.DB = db
+	t.Cleanup(func() { sqldb.DB = previousDB })
+	ems.RegisterOwnershipHooks(db)
 
 	caller := &identity{userID: "nobody", roles: []string{access.RoleMember}}
 	engine := gin.New()
@@ -198,6 +205,9 @@ func seedClass(t *testing.T, db *gorm.DB, name, owner string, orgID *uuid.UUID) 
 		Name: name, DisplayName: name, OwnerUserID: owner, OrganizationID: orgID, MaxMembers: 50,
 	}
 	require.NoError(t, db.Omit("Metadata", "Members", "SubGroups", "ParentGroup").Create(&group).Error)
+	// The creator's owner row, as the create hook writes it: it, not
+	// owner_user_id, is what makes them the class's owner.
+	seedClassMember(t, db, group.ID, owner, groupModels.GroupMemberRoleOwner)
 	return group
 }
 
@@ -269,7 +279,6 @@ func TestArchiveClass_AllowedForGroupOwner_ManagerAndOrgManager_RefusedForAMembe
 	org := seedOrganization(t, env.db, "org-owner")
 	seedOrgMember(t, env.db, org.ID, "org-manager", orgModels.OrgRoleManager, true)
 	group := seedClass(t, env.db, "promo", "teacher", &org.ID)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, group.ID, "assistant", groupModels.GroupMemberRoleManager)
 	seedClassMember(t, env.db, group.ID, "student", groupModels.GroupMemberRoleMember)
 
@@ -312,7 +321,6 @@ func TestArchiveClass_AllowedForGroupOwner_ManagerAndOrgManager_RefusedForAMembe
 func TestArchivedClass_RefusesANewMember(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	env.as("teacher")
 	env.archive(t, group.ID)
 
@@ -325,6 +333,28 @@ func TestArchivedClass_RefusesANewMember(t *testing.T) {
 	var count int64
 	env.db.Model(&groupModels.GroupMember{}).Where("group_id = ? AND user_id = ?", group.ID, "late-student").Count(&count)
 	assert.Zero(t, count, "the refused membership must not be written")
+}
+
+// The add box reads the field and the reason to say "No user found" (#722).
+func TestAddClassMember_UnknownEmail_NamesTheFieldTheFrontReads(t *testing.T) {
+	env := setupClassArchiveEnv(t)
+	group := seedClass(t, env.db, "promo", "teacher", nil)
+	env.as("teacher")
+
+	rec := env.do(http.MethodPost, "/api/v1/group-members", map[string]any{
+		"group_id": group.ID, "user_email": "nobody@elsewhere.test", "role": "member",
+	})
+
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	var answer struct {
+		Error struct {
+			Code    string            `json:"code"`
+			Details map[string]string `json:"details"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer))
+	assert.Equal(t, "ENT004", answer.Error.Code)
+	assert.Equal(t, map[string]string{"field": "user_email", "reason": "no account has this email"}, answer.Error.Details)
 }
 
 func TestArchivedClass_RefusesANewAssignment(t *testing.T) {
@@ -413,7 +443,6 @@ func TestArchivedClass_AssignmentNoLongerAuthorisesALaunch(t *testing.T) {
 func TestArchivedClass_TeacherStillReadsRosterAndSessions(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	group := seedClass(t, env.db, "promo", "teacher", nil)
-	seedClassMember(t, env.db, group.ID, "teacher", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, group.ID, "student", groupModels.GroupMemberRoleMember)
 	scenario := seedPrivateScenario(t, env.db)
 	seedAssignment(t, env.db, scenario.ID, group.ID)
@@ -544,14 +573,14 @@ func TestArchivePreview_ListsMembersWithTheirOtherActiveClassCount(t *testing.T)
 
 	env.as("stranger")
 	rec := env.do(http.MethodGet, previewPath, nil)
-	assert.Equal(t, http.StatusForbidden, rec.Code, "only someone who may archive the class may preview it")
+	assert.Equal(t, http.StatusNotFound, rec.Code, "only someone who may archive the class may preview it; a stranger, who does not read it, is told it is missing")
 
 	env.as("teacher")
 	rec = env.do(http.MethodGet, previewPath, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var preview dto.ArchivePreviewOutput
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &preview))
-	require.Len(t, preview.Members, 3)
+	require.Len(t, preview.Members, 4, "the three learners and the teacher's owner row")
 	assert.Equal(t, 30, preview.RetentionDays, "the organization's own retention period")
 
 	byUser := map[string]dto.ArchivePreviewMember{}
@@ -583,8 +612,10 @@ func TestArchivePreview_PersonalClassReportsThePlatformRetentionDefault(t *testi
 	var preview dto.ArchivePreviewOutput
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &preview))
 	assert.Equal(t, config.DefaultRetentionDays(), preview.RetentionDays, "no organization means the platform default")
-	require.Len(t, preview.Members, 1)
-	assert.Equal(t, "none", preview.Members[0].OrgMemberState)
+	require.Len(t, preview.Members, 2, "alice and the teacher's owner row")
+	for _, member := range preview.Members {
+		assert.Equal(t, "none", member.OrgMemberState, member.UserID)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -657,15 +688,13 @@ func TestClassMigration_LegacyInactiveClassesBecomeArchived(t *testing.T) {
 func TestClassArchive_NoOpByOutsider_RefusedWithoutTheClass(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	archived := seedClass(t, env.db, "secret-archived", "teacher-B", nil)
-	seedClassMember(t, env.db, archived.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	active := seedClass(t, env.db, "secret-active", "teacher-B", nil)
-	seedClassMember(t, env.db, active.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	env.as("teacher-B")
 	env.archive(t, archived.ID)
 
 	env.as("outsider-A")
 	realChange := env.do(http.MethodPost, classGroupsPath+"/"+active.ID.String()+"/archive", nil)
-	require.Equal(t, http.StatusForbidden, realChange.Code, realChange.Body.String())
+	require.Equal(t, http.StatusNotFound, realChange.Code, realChange.Body.String()) // the outsider reads neither class
 	for path, name := range map[string]string{
 		classGroupsPath + "/" + archived.ID.String() + "/archive": "secret-archived",
 		classGroupsPath + "/" + active.ID.String() + "/unarchive": "secret-active",
@@ -682,7 +711,6 @@ func TestClassArchive_NoOpByOutsider_RefusedWithoutTheClass(t *testing.T) {
 func TestClassArchive_LearnerReArchiving_RefusedLikeAFirstArchive(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	class := seedClass(t, env.db, "my-class", "teacher-B", nil)
-	seedClassMember(t, env.db, class.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	seedClassMember(t, env.db, class.ID, "learner-C", groupModels.GroupMemberRoleMember)
 	env.as("teacher-B")
 	env.archive(t, class.ID)
@@ -697,7 +725,6 @@ func TestClassArchive_LearnerReArchiving_RefusedLikeAFirstArchive(t *testing.T) 
 func TestClassArchive_NoOpByTeacher_ReturnsTheClass(t *testing.T) {
 	env := setupClassArchiveEnv(t)
 	class := seedClass(t, env.db, "my-class", "teacher-B", nil)
-	seedClassMember(t, env.db, class.ID, "teacher-B", groupModels.GroupMemberRoleOwner)
 	env.as("teacher-B")
 	env.archive(t, class.ID)
 

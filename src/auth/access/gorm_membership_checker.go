@@ -1,7 +1,6 @@
 package access
 
 import (
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -17,14 +16,14 @@ func NewGormMembershipChecker(db *gorm.DB) *GormMembershipChecker {
 
 // CheckGroupRole verifies whether a user has at least the given role in a group.
 // Returns false (not an error) if the user is not a member, is inactive or was
-// removed, or if the class's organization is deleted (CreatorAuthorityCondition).
+// removed, or if the class's organization is deleted (RosterAuthorityCondition).
 func (c *GormMembershipChecker) CheckGroupRole(groupID string, userID string, minRole string) (bool, error) {
 	var role string
 	// LEFT JOIN: a roster row whose class row is missing keeps its role, as before.
 	result := c.db.Table("group_members gm").
 		Select("gm.role").
 		Joins("LEFT JOIN class_groups ON class_groups.id = gm.group_id").
-		Where("gm.group_id = ? AND gm.user_id = ? AND gm.is_active = ? AND gm.deleted_at IS NULL AND "+CreatorAuthorityCondition,
+		Where("gm.group_id = ? AND gm.user_id = ? AND gm.is_active = ? AND gm.deleted_at IS NULL AND "+RosterAuthorityCondition,
 			groupID, userID, true).
 		Scan(&role)
 
@@ -54,23 +53,12 @@ func (c *GormMembershipChecker) ManagesGroupViaOrg(groupID string, userID string
 	return n > 0, err
 }
 
-// CreatorAuthorityCondition holds on a class_groups row while its creator, or
-// its roster, keeps authority over it: the class has no organization or its
-// organization is live. A class of a deleted organization is administrators' only.
-const CreatorAuthorityCondition = `(class_groups.organization_id IS NULL OR EXISTS (
+// RosterAuthorityCondition holds on a class_groups row while its roster keeps
+// authority over it: the class has no organization or its organization is
+// live. A class of a deleted organization is administrators' only.
+const RosterAuthorityCondition = `(class_groups.organization_id IS NULL OR EXISTS (
 	SELECT 1 FROM organizations o
 	WHERE o.id = class_groups.organization_id AND o.deleted_at IS NULL))`
-
-// CreatorKeepsAuthority is CreatorAuthorityCondition for a class whose
-// organization is orgID (nil: no organization).
-func (c *GormMembershipChecker) CreatorKeepsAuthority(orgID *uuid.UUID) (bool, error) {
-	if orgID == nil {
-		return true, nil
-	}
-	var n int64
-	err := c.db.Table("organizations").Where("id = ? AND deleted_at IS NULL", *orgID).Count(&n).Error
-	return n > 0, err
-}
 
 // CheckOrgRole verifies whether a user has at least the given role in an organization.
 // Returns false (not an error) if the user is not a member, is inactive or was

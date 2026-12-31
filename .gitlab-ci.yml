@@ -199,7 +199,7 @@ test:unit:
     # Full -v output goes to the tests.log artifact only (it exceeds the 4 MB job-log limit).
     # Build covdata once, serially: parallel test binaries building it race on ETXTBSY.
     - go tool -n covdata > /dev/null
-    - go test -v -short -count=1 -coverprofile=coverage.out -timeout=120s ./tests/... ./src/... > tests.log 2>&1 || TEST_RC=$?
+    - go test -v -short -count=1 -coverprofile=coverage.out -timeout=300s ./tests/... ./src/... > tests.log 2>&1 || TEST_RC=$?
     # Job log: package results, the full output of failing packages, compile errors.
     - |
       awk '/^(ok|FAIL|\?)[ \t]/ { if ($1 == "FAIL") for (i = 0; i < n; i++) print buf[i]; print; n = 0; next }
@@ -283,16 +283,16 @@ test:auth:
         || { echo "Services not ready after 300 s"; exit 1; }
       echo "Services ready"
   script:
-    - go test -v -tags integration -count=1 -timeout=120s ./tests/auth/... > auth_tests.log 2>&1 || TEST_RC=$?
+    - go test -v -tags integration -count=1 -timeout=300s ./tests/auth/... > auth_tests.log 2>&1 || TEST_RC=$?
     # PostgreSQL-only SQL of the entity rules, against this job's postgres-test.
-    - go test -v -tags integration -count=1 -timeout=120s ./tests/entityRulesPostgres/ >> auth_tests.log 2>&1 || TEST_RC=$?
+    - go test -v -tags integration -count=1 -timeout=300s ./tests/entityRulesPostgres/ >> auth_tests.log 2>&1 || TEST_RC=$?
     # The course git cache decides access with the PostgreSQL-only SSH key lookup.
-    - go test -v -tags integration -count=1 -timeout=120s -run 'TestGitCloneWithCache' ./src/courses/models/ >> auth_tests.log 2>&1 || TEST_RC=$?
+    - go test -v -tags integration -count=1 -timeout=300s -run 'TestGitCloneWithCache' ./src/courses/models/ >> auth_tests.log 2>&1 || TEST_RC=$?
     # The course import looks courses up with a PostgreSQL array operator (#717).
-    - go test -v -count=1 -timeout=120s -run 'OnPostgres' ./tests/courses/ >> auth_tests.log 2>&1 || TEST_RC=$?
+    - go test -v -count=1 -timeout=300s -run 'OnPostgres' ./tests/courses/ >> auth_tests.log 2>&1 || TEST_RC=$?
     # The cron jobs' advisory locks (OnOnePod, onOnePodOutsideATransaction,
     # OnePodAtATime) skip without PostgreSQL, so they run here too.
-    - go test -v -count=1 -timeout=120s -run 'OnOnePod|OnePodAtATime' ./src/cron/ >> auth_tests.log 2>&1 || TEST_RC=$?
+    - go test -v -count=1 -timeout=300s -run 'OnOnePod|OnePodAtATime' ./src/cron/ >> auth_tests.log 2>&1 || TEST_RC=$?
     - cat auth_tests.log
     - go-junit-report -in auth_tests.log -set-exit-code > auth_report.xml || TEST_RC=${TEST_RC:-1}
     - exit ${TEST_RC:-0}

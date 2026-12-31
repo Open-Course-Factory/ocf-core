@@ -9,16 +9,16 @@ package groups_tests
 // the reject signal the generic write path surfaces to the caller (before-hooks
 // fail fast and abort the write; see hookRegistry.ExecuteHooks).
 //
-// The case that opened the issue is TestGroupPlacement_RejectsPersonalOrganization;
-// the one that made it a security bug rather than a UX wart is
-// TestGroupPlacement_RejectsNonMemberOfTargetOrganization.
+// The case that opened the issue is TestGroupPlacement_RejectsPersonalOrganization.
+// Who may create a class (membership, rank, plan: ClassCreators) is pinned by
+// the groups and organizations rights matrix (tests/authorization); the edit
+// path's check of the same is tested here.
 
 import (
 	"net/http"
 	"testing"
 	"time"
 
-	access "soli/formations/src/auth/access"
 	entityErrors "soli/formations/src/entityManagement/errors"
 	"soli/formations/src/entityManagement/hooks"
 	entityManagementModels "soli/formations/src/entityManagement/models"
@@ -102,36 +102,6 @@ func seedOrg(
 	return org.ID
 }
 
-// seedSchool creates a team org that OWNS a classroom-granting plan, which is the
-// school / OF shape: every member inherits it, so the plan gate passes for
-// students as well as staff and only the role separates them.
-func seedSchool(t *testing.T, db *gorm.DB, ownerID string) uuid.UUID {
-	t.Helper()
-
-	orgID := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, ownerID, organizationModels.OrgRoleOwner)
-
-	plan := paymentModels.SubscriptionPlan{
-		BaseModel:              entityManagementModels.BaseModel{ID: uuid.New()},
-		Name:                   "Ecole / OF",
-		Priority:               30,
-		IsActive:               true,
-		GroupManagementEnabled: true,
-	}
-	require.NoError(t, db.Create(&plan).Error)
-
-	require.NoError(t, db.Create(&paymentModels.OrganizationSubscription{
-		BaseModel:          entityManagementModels.BaseModel{ID: uuid.New()},
-		OrganizationID:     orgID,
-		SubscriptionPlanID: plan.ID,
-		StripeCustomerID:   "cus_test_school",
-		Status:             "active",
-		CurrentPeriodStart: time.Now().Add(-time.Hour),
-		CurrentPeriodEnd:   time.Now().Add(24 * time.Hour),
-	}).Error)
-
-	return orgID
-}
-
 // enrol adds a member to an existing organization with the given role.
 func enrol(t *testing.T, db *gorm.DB, orgID uuid.UUID, userID string, role organizationModels.OrganizationMemberRole) {
 	t.Helper()
@@ -171,68 +141,6 @@ func runPlacementCreate(t *testing.T, db *gorm.DB, userID string, orgID *uuid.UU
 	})
 }
 
-func TestGroupPlacement_AllowsManagerWithClassroomPlan(t *testing.T) {
-	db := freshTestDB(t)
-	seedClassroomPlan(t, db, placementTrainerID, true)
-	orgID := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, placementTrainerID, organizationModels.OrgRoleOwner)
-
-	require.NoError(t, runPlacementCreate(t, db, placementTrainerID, &orgID),
-		"a trainer who manages the org and holds a classroom plan must be able to create a class")
-}
-
-// The security case: before #452 this succeeded, letting any authenticated Member
-// plant a group inside an organization they have nothing to do with.
-func TestGroupPlacement_RejectsNonMemberOfTargetOrganization(t *testing.T) {
-	db := freshTestDB(t)
-	seedClassroomPlan(t, db, placementStranger, true)
-	orgID := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, placementTrainerID, organizationModels.OrgRoleOwner)
-
-	err := runPlacementCreate(t, db, placementStranger, &orgID)
-
-	require.Error(t, err, "a non-member must not be able to create a group in someone else's organization")
-	require.Contains(t, err.Error(), "not a member")
-	requireClientStatus(t, err, http.StatusForbidden)
-}
-
-func TestGroupPlacement_RejectsPlainMemberOfOrganization(t *testing.T) {
-	db := freshTestDB(t)
-	seedClassroomPlan(t, db, placementTrainerID, true)
-	orgID := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, placementTrainerID, organizationModels.OrgRoleMember)
-
-	err := runPlacementCreate(t, db, placementTrainerID, &orgID)
-
-	require.Error(t, err, "a plain member must not create groups even with a classroom plan")
-	require.Contains(t, err.Error(), "teachers and managers")
-	requireClientStatus(t, err, http.StatusForbidden)
-}
-
-// --- the school case (#460) -------------------------------------------------
-//
-// In a school every member inherits the org's plan, so the plan gate passes for
-// students too. The ROLE is what separates staff from students, and these two
-// tests are the pair that proves it: same org, same plan, different rank.
-
-func TestGroupPlacement_TeacherInASchoolMayCreateClasses(t *testing.T) {
-	db := freshTestDB(t)
-	orgID := seedSchool(t, db, placementTrainerID)
-	enrol(t, db, orgID, "teacher-marie", organizationModels.OrganizationMemberRole(access.RoleTeacher))
-
-	require.NoError(t, runPlacementCreate(t, db, "teacher-marie", &orgID),
-		"a teacher holds the classroom threshold without organization administration")
-}
-
-func TestGroupPlacement_StudentInASchoolMayNotCreateClasses(t *testing.T) {
-	db := freshTestDB(t)
-	orgID := seedSchool(t, db, placementTrainerID)
-	enrol(t, db, orgID, "student-karim", organizationModels.OrgRoleMember)
-
-	err := runPlacementCreate(t, db, "student-karim", &orgID)
-
-	require.Error(t, err,
-		"a student inherits the school's plan, so only the role can refuse them")
-	require.Contains(t, err.Error(), "teachers and managers")
-}
-
 // The case that opened the issue: a personal organization is advertised as
 // "1 member only, collaboration not available", so it must not hold classes.
 func TestGroupPlacement_RejectsPersonalOrganization(t *testing.T) {
@@ -245,17 +153,6 @@ func TestGroupPlacement_RejectsPersonalOrganization(t *testing.T) {
 	require.Error(t, err, "a personal organization must not hold groups")
 	require.Contains(t, err.Error(), "personal organization")
 	requireClientStatus(t, err, http.StatusConflict)
-}
-
-func TestGroupPlacement_RejectsWhenPlanLacksGroupManagement(t *testing.T) {
-	db := freshTestDB(t)
-	seedClassroomPlan(t, db, placementTrainerID, false)
-	orgID := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, placementTrainerID, organizationModels.OrgRoleOwner)
-
-	err := runPlacementCreate(t, db, placementTrainerID, &orgID)
-
-	require.Error(t, err, "managing the org is not enough — the plan must grant classrooms")
-	require.Contains(t, err.Error(), "subscription plan")
 }
 
 func TestGroupPlacement_RejectsWhenOrganizationIsAtItsGroupLimit(t *testing.T) {
@@ -297,6 +194,8 @@ func TestGroupPlacement_RejectsMissingOrganization(t *testing.T) {
 	require.Contains(t, err.Error(), "must belong to an organization")
 }
 
+// Only an administrator reaches this hook with an unknown organization: the
+// create rule refuses a member first ("not a member of this organization").
 func TestGroupPlacement_RejectsUnknownOrganization(t *testing.T) {
 	db := freshTestDB(t)
 	seedClassroomPlan(t, db, placementTrainerID, true)
@@ -306,16 +205,6 @@ func TestGroupPlacement_RejectsUnknownOrganization(t *testing.T) {
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "not found")
-}
-
-// Administrators bypass the permission checks — they operate the platform and are
-// not members of their customers' organizations.
-func TestGroupPlacement_AdminBypassesMembershipAndPlan(t *testing.T) {
-	db := freshTestDB(t)
-	orgID := seedOrg(t, db, organizationModels.OrgTypeTeam, 250, placementTrainerID, organizationModels.OrgRoleOwner)
-
-	require.NoError(t, runPlacementCreate(t, db, "platform-operator", &orgID, "administrator"),
-		"an administrator holds no membership and no plan, and must still be able to act")
 }
 
 // ...but an administrator does not get to break the data model. Personal orgs

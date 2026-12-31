@@ -38,7 +38,7 @@ func seedSellableSeat(t *testing.T, db *gorm.DB, name string, active bool) *mode
 		},
 	})
 	if !active {
-		// is_active is default:true, so Create cannot clear it (#447).
+		// seedPlan always seeds an active plan.
 		require.NoError(t, db.Model(plan).Update("is_active", false).Error)
 	}
 	return plan
@@ -160,6 +160,8 @@ func TestPurchasableSeats_OffersOnlyWhatAPurchaseWouldAccept(t *testing.T) {
 		Currency:        "eur",
 		BillingInterval: "month",
 		PriceAmount:     1200,
+		IsActive:        true,
+		IsCatalog:       true,
 	}
 	require.NoError(t, db.Create(solo).Error)
 

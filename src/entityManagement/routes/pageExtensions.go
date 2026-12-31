@@ -40,6 +40,9 @@ func ClaimRegisteredFilters(ctx *gin.Context, entityName string, filters map[str
 		delete(filters, param)
 		value := ctx.Query(param)
 		if value == "" {
+			value = filter.Default
+		}
+		if value == "" {
 			continue
 		}
 		scopes = append(scopes, func(q *gorm.DB) *gorm.DB { return filter.Scope(q, value, ctx) })

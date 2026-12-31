@@ -96,15 +96,6 @@ func rolesForReadOnlyMember() entityManagementInterfaces.EntityRoles {
 	}}
 }
 
-// rolesForCreatableByMember returns the pattern where members can list and
-// create (GET|POST); admins have full CRUD.
-func rolesForCreatableByMember() entityManagementInterfaces.EntityRoles {
-	return entityManagementInterfaces.EntityRoles{Roles: map[string]string{
-		memberRoles(): methodRegex(http.MethodGet, http.MethodPost),
-		adminRoles():  adminFullCRUD(),
-	}}
-}
-
 // rolesForMemberFullCRUD returns the pattern where members hold every method
 // at the Casbin layer and a Before hook decides which row they may write.
 func rolesForMemberFullCRUD() entityManagementInterfaces.EntityRoles {
@@ -176,8 +167,8 @@ func configurationEntityRoles() []entityRoleDefinition {
 // groupsEntityRoles covers ClassGroup and GroupMember. Members hold every
 // method on both: a trainer renames and deletes their own class (#459) and
 // enrols, promotes and removes its members. Which class and which member is
-// decided by GroupWriteAuthorizationHook and the GroupMember hooks
-// (creation, role change, deletion).
+// decided by the declared rules of ClassGroup and GroupMember; the GroupMember
+// hooks keep the role rules (the cap, the creator's fixed role).
 func groupsEntityRoles() []entityRoleDefinition {
 	return []entityRoleDefinition{
 		{entityName: "ClassGroup", routeName: "class-groups", roles: rolesForMemberFullCRUD()},
@@ -186,14 +177,14 @@ func groupsEntityRoles() []entityRoleDefinition {
 }
 
 // organizationsEntityRoles covers Organization and OrganizationMember.
-// Members can create organizations they will own; OrganizationMember
-// modifications are gated by Layer 2 org-role hooks.
+// Members get full CRUD at the Casbin layer on both: Organization's Access
+// rules and the OrganizationMember hooks gate who may actually write a row.
 func organizationsEntityRoles() []entityRoleDefinition {
 	return []entityRoleDefinition{
 		{
 			entityName: "Organization",
 			routeName:  "organizations",
-			roles:      rolesForCreatableByMember(),
+			roles:      rolesForMemberFullCRUD(),
 		},
 		{
 			entityName: "OrganizationMember",
@@ -747,7 +738,8 @@ func TestRBAC_ResourceIDDoesNotLeakViaPathTraversal(t *testing.T) {
 func TestRBAC_CasdoorRoleMappingConsistency(t *testing.T) {
 	setupCasbinEnforcer(t)
 
-	// Organization: members really hold GET|POST only in production.
+	// A GET|POST member grant, as a fixture: what is under test is that every
+	// Casdoor role mapped to member gets it.
 	groupDef := entityRoleDefinition{
 		entityName: "Organization",
 		routeName:  "organizations",

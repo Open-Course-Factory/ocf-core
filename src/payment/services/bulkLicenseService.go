@@ -86,8 +86,8 @@ func validateBulkPurchasablePlan(plan *models.SubscriptionPlan) error {
 // decides for the school (#461).
 //
 // The wording of each refusal stays here: the rule is shared, but "you cannot buy
-// licences" is a purchase-screen sentence, not something the entitlement service
-// should know how to say.
+// licences" is a purchase-screen sentence. ClassCreationRefusal words the class
+// creation refusals only.
 func validateBulkPurchaser(db *gorm.DB, purchaserUserID string) error {
 	verdict := NewEffectivePlanService(db).CanPurchaseSeats(purchaserUserID)
 	if verdict.Allowed {
@@ -97,6 +97,16 @@ func validateBulkPurchaser(db *gorm.DB, purchaserUserID string) error {
 		return fmt.Errorf("no active subscription plan allows purchasing licenses")
 	}
 	return fmt.Errorf("your subscription plan does not allow purchasing licenses for a group")
+}
+
+// MayBuySeatPlan says whether this user may buy this seat plan for learners:
+// the two gates a purchase applies, so a hidden seat plan is shown to exactly
+// the callers ListPurchasableSeatPlans offers it to. An anonymous caller ("")
+// never may.
+func MayBuySeatPlan(db *gorm.DB, userID string, plan *models.SubscriptionPlan) bool {
+	return userID != "" &&
+		validateBulkPurchasablePlan(plan) == nil &&
+		validateBulkPurchaser(db, userID) == nil
 }
 
 // PurchaseBulkLicenses creates a batch purchase and individual license records

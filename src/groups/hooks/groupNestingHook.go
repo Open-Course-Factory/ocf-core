@@ -1,6 +1,7 @@
 package groupHooks
 
 import (
+	"errors"
 	"fmt"
 
 	entityErrors "soli/formations/src/entityManagement/errors"
@@ -42,10 +43,7 @@ func (h *GroupNestingValidationHook) Execute(ctx *hooks.HookContext) error {
 		if payload.ParentGroupID == nil || *payload.ParentGroupID == uuid.Nil {
 			return nil
 		}
-		if err := services.ValidateParentClass(h.db, uuid.Nil, payload.OrganizationID, *payload.ParentGroupID); err != nil {
-			return err
-		}
-		return h.authorizeParent(ctx, *payload.ParentGroupID)
+		return h.checkParent(ctx, uuid.Nil, payload.OrganizationID, *payload.ParentGroupID)
 
 	case map[string]any:
 		return h.validateUpdate(ctx, payload)
@@ -82,10 +80,7 @@ func (h *GroupNestingValidationHook) validateUpdate(ctx *hooks.HookContext, upda
 	if group.ParentGroupID != nil && *group.ParentGroupID == parentID {
 		return nil
 	}
-	if err := services.ValidateParentClass(h.db, groupID, group.OrganizationID, parentID); err != nil {
-		return err
-	}
-	return h.authorizeParent(ctx, parentID)
+	return h.checkParent(ctx, groupID, group.OrganizationID, parentID)
 }
 
 // validateDelete keeps a class with groups: deleting it would leave them
@@ -105,19 +100,31 @@ func (h *GroupNestingValidationHook) validateDelete(ctx *hooks.HookContext) erro
 	return nil
 }
 
+// checkParent authorizes the parent before ValidateParentClass looks at it, so
+// its answers (organization, shape, learners) never describe a class the
+// caller may not manage.
+func (h *GroupNestingValidationHook) checkParent(ctx *hooks.HookContext, groupID uuid.UUID, orgID *uuid.UUID, parentID uuid.UUID) error {
+	if err := h.authorizeParent(ctx, parentID); err != nil {
+		return err
+	}
+	return services.ValidateParentClass(h.db, groupID, orgID, parentID)
+}
+
 // authorizeParent refuses to hang a group on a class the caller does not
 // manage: the group's creator joins the class, with its learners and places.
-// An empty caller is an internal write; a platform administrator manages all.
+// Such a class answers as a missing one (ValidateParentClass's wording), so a
+// refusal does not tell it exists. An empty caller is an internal write; a
+// platform administrator manages all.
 func (h *GroupNestingValidationHook) authorizeParent(ctx *hooks.HookContext, parentID uuid.UUID) error {
 	if ctx.UserID == "" || ctx.IsAdmin() {
 		return nil
 	}
 	manages, err := services.NewGroupService(h.db).CanUserManageGroup(parentID, ctx.UserID)
-	if err != nil {
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return fmt.Errorf("failed to check rights on class %s: %w", parentID, err)
 	}
 	if !manages {
-		return entityErrors.NewForbiddenError("only someone who manages this class can add a group to it")
+		return services.ParentClassNotFound()
 	}
 	return nil
 }

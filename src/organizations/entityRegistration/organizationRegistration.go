@@ -2,16 +2,19 @@ package entityRegistration
 
 import (
 	"encoding/json"
-	"net/http"
 
-	authModels "soli/formations/src/auth/models"
+	access "soli/formations/src/auth/access"
 	sqldb "soli/formations/src/db"
 	ems "soli/formations/src/entityManagement/entityManagementService"
 	entityManagementInterfaces "soli/formations/src/entityManagement/interfaces"
 	groupModels "soli/formations/src/groups/models"
 	"soli/formations/src/organizations/dto"
+	organizationHooks "soli/formations/src/organizations/hooks"
 	"soli/formations/src/organizations/models"
 	"soli/formations/src/organizations/services"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 func RegisterOrganization(service *ems.EntityRegistrationService) {
@@ -85,10 +88,8 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 						output.Groups = &groups
 					}
 
-					// Add counts - query database if relationships not preloaded
+					// member_count needs the caller: organizationMemberCounts fills it.
 					groupCount := 0
-					memberCount := 0
-
 					if len(org.Groups) > 0 {
 						groupCount = len(org.Groups)
 					} else {
@@ -97,16 +98,7 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 						groupCount = int(count)
 					}
 
-					if len(org.Members) > 0 {
-						memberCount = len(org.Members)
-					} else {
-						var count int64
-						sqldb.DB.Model(&models.OrganizationMember{}).Where("organization_id = ? AND is_active = ?", org.ID, true).Count(&count)
-						memberCount = int(count)
-					}
-
 					output.GroupCount = &groupCount
-					output.MemberCount = &memberCount
 
 					return output, nil
 				},
@@ -200,20 +192,21 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 					return updates
 				},
 			},
-			Roles: entityManagementInterfaces.EntityRoles{
-				Roles: map[string]string{
-					string(authModels.Member): "(" + http.MethodGet + "|" + http.MethodPost + ")",
-					string(authModels.Admin):  "(" + http.MethodGet + "|" + http.MethodPost + "|" + http.MethodPatch + "|" + http.MethodDelete + ")",
-				},
+			Computed: organizationMemberCounts,
+			Access: &access.EntityAccess{
+				Read:   models.OrganizationReaders,
+				Create: organizationHooks.OrganizationCreators,
+				Update: models.OrganizationManagers,
+				Delete: models.OrganizationOwners,
 			},
+			// Read by /users/me/permissions only: reads follow OrganizationReaders.
 			MembershipConfig: &entityManagementInterfaces.MembershipConfig{
-				MemberTable:      "organization_members",
-				EntityIDColumn:   "organization_id",
-				UserIDColumn:     "user_id",
-				RoleColumn:       "role",
-				IsActiveColumn:   "is_active",
-				OrgAccessEnabled: false,
-				FeatureProvider:  services.NewOrganizationFeatureProvider(sqldb.DB),
+				MemberTable:     "organization_members",
+				EntityIDColumn:  "organization_id",
+				UserIDColumn:    "user_id",
+				RoleColumn:      "role",
+				IsActiveColumn:  "is_active",
+				FeatureProvider: services.NewOrganizationFeatureProvider(sqldb.DB),
 			},
 			SwaggerConfig: &entityManagementInterfaces.EntitySwaggerConfig{
 				Tag:        "organizations",
@@ -246,6 +239,25 @@ func RegisterOrganization(service *ems.EntityRegistrationService) {
 			},
 		},
 	)
+}
+
+// organizationMemberCounts fills member_count on a page of organizations,
+// with or without their members included: models.ActiveMemberCountsReadBy.
+func organizationMemberCounts(c *gin.Context, items []*dto.OrganizationOutput) error {
+	ids := make([]uuid.UUID, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	caller := access.Caller{UserID: c.GetString("userId"), Roles: c.GetStringSlice("userRoles")}
+	counts, err := models.ActiveMemberCountsReadBy(sqldb.DB, caller, ids)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		count := counts[item.ID]
+		item.MemberCount = &count
+	}
+	return nil
 }
 
 // extraDiskQuotaUpdate is the column value of an edited extra-disk quota:
